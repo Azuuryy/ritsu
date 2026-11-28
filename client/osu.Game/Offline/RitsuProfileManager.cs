@@ -349,6 +349,12 @@ namespace osu.Game.Offline
                 return data.Scores.Count(item => item.Value.ProfileId == profileId && item.Value.Synced);
         }
 
+        internal Dictionary<Guid, Guid> GetLocalPlayOwners()
+        {
+            lock (sync)
+                return data.Scores.Where(item => item.Value.LocalPlay).ToDictionary(item => item.Key, item => item.Value.ProfileId);
+        }
+
         internal Dictionary<Guid, bool> GetProfilePlayIds(Guid profileId, string? ruleset = null)
         {
             lock (sync)

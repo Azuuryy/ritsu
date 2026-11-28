@@ -5730,19 +5730,21 @@ index 0000000000..e76ed9ba27
 +}
 diff --git a/osu.Game/LocalPriority/LocalPrioritySection.cs b/osu.Game/LocalPriority/LocalPrioritySection.cs
 new file mode 100644
-index 0000000000..fb8c3e8f33
+index 0000000000..1dc9b2487b
 --- /dev/null
 +++ b/osu.Game/LocalPriority/LocalPrioritySection.cs
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,348 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
 +using osu.Framework.Allocation;
 +using osu.Framework.Bindables;
++using osu.Framework.Extensions;
 +using osu.Framework.Graphics;
 +using osu.Framework.Graphics.Sprites;
 +using osu.Framework.Localisation;
++using osu.Framework.Logging;
 +using osu.Game.Graphics.UserInterfaceV2;
 +using osu.Game.Online.API;
 +using osu.Game.Online.API.Requests.Responses;
@@ -5797,6 +5799,7 @@ index 0000000000..fb8c3e8f33
 +        private SettingsButtonV2 importReplaysButton = null!;
 +        private SettingsButtonV2 exportTopReplaysButton = null!;
 +        private SettingsButtonV2 exportAllReplaysButton = null!;
++        private SettingsButtonV2 rebuildStatisticsButton = null!;
 +
 +        protected override void LoadComplete()
 +        {
@@ -5830,6 +5833,28 @@ index 0000000000..fb8c3e8f33
 +            }
 +
 +            dialogs?.Push(new RemoveOldPlaysDialog(scores, plays, manager.RemovePlaysBefore2000));
++        }
++
++        private void rebuildStatistics()
++        {
++            rebuildStatisticsButton.Enabled.Value = false;
++
++            manager.RebuildStatisticsFromScoresAsync().ContinueWith(t => Schedule(() =>
++            {
++                rebuildStatisticsButton.Enabled.Value = true;
++
++                if (t.IsFaulted)
++                {
++                    Logger.Error(t.Exception?.InnerException ?? t.Exception, @"Could not rebuild play statistics from saved scores");
++                    return;
++                }
++
++                var (profiles, scores) = t.GetResultSafely();
++
++                dialogs?.Push(new LocalPriorityInfoDialog(@"Play statistics rebuilt",
++                    $@"Counted {scores:N0} saved score(s) of local profiles again; {profiles:N0} profile(s) got higher statistics. "
++                    + @"Values only go up, so attempts recorded without a score (failed, quit or restarted) are kept."));
++            }));
 +        }
 +
 +        private partial class RemoveOldPlaysDialog : DangerousActionDialog
@@ -5885,6 +5910,14 @@ index 0000000000..fb8c3e8f33
 +                        if (activeProfile.Value != null)
 +                            manager.BeginReplayExport(activeProfile.Value.Id, false);
 +                    },
++                },
++                rebuildStatisticsButton = new SettingsButtonV2
++                {
++                    Text = @"Rebuild play statistics from saved scores (every profile)",
++                    TooltipText = @"Counts every saved score (replay) of every local profile again: play count, play time, hits, most played beatmaps "
++                                  + @"and play history. Values only go up, so attempts recorded without a score are kept.",
++                    Keywords = new[] { @"statistics", @"stats", @"rebuild", @"recalculate", @"repair", @"replay", @"play count", @"history" },
++                    Action = rebuildStatistics,
 +                },
 +                new DangerousSettingsButtonV2
 +                {
@@ -6494,10 +6527,10 @@ index 0000000000..21dedd6169
 +}
 diff --git a/osu.Game/LocalPriority/LocalProfileManager.cs b/osu.Game/LocalPriority/LocalProfileManager.cs
 new file mode 100644
-index 0000000000..edf3191829
+index 0000000000..4e22dfe396
 --- /dev/null
 +++ b/osu.Game/LocalPriority/LocalProfileManager.cs
-@@ -0,0 +1,1299 @@
+@@ -0,0 +1,1375 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +using System;
 +using System.Collections.Generic;
@@ -7493,6 +7526,82 @@ index 0000000000..edf3191829
 +            Schedule(() => revision.Value++);
 +            refreshScoreDisplays();
 +        }
++
++        /// <summary>
++        /// Settings button: counts every local profile's saved scores (replays) again as plays (play count, play time, hits,
++        /// most played beatmaps and play history) and fills in its statistics with them (values only go up, see
++        /// <see cref="LocalProfileStore.MergeStatisticsFromScores"/>). Synced plays are left out, since the profile page counts
++        /// them on top. Runs in the background.
++        /// </summary>
++        public System.Threading.Tasks.Task<(int Profiles, int Scores)> RebuildStatisticsFromScoresAsync() => System.Threading.Tasks.Task.Run(() =>
++        {
++            var profiles = Store.GetProfiles().ToDictionary(p => p.Id, p => p.UserId);
++            var localPlays = Profiles.GetLocalPlayOwners();
++            var cutoff = new DateTimeOffset(OLDEST_VALID_PLAY_DATE, TimeSpan.Zero);
++            var counted = new Dictionary<int, Dictionary<string, LocalPlayStatistics>>();
++            int scoreCount = 0;
++
++            realm.Run(r =>
++            {
++                foreach (var (scoreId, profileId) in localPlays)
++                {
++                    if (!profiles.TryGetValue(profileId, out int userId))
++                        continue;
++
++                    var score = r.Find<ScoreInfo>(scoreId);
++                    if (score == null || score.DeletePending || score.Date < cutoff)
++                        continue;
++
++                    if (!counted.TryGetValue(userId, out var perRuleset))
++                        counted[userId] = perRuleset = new Dictionary<string, LocalPlayStatistics>();
++
++                    string ruleset = score.Ruleset.ShortName;
++
++                    if (!perRuleset.TryGetValue(ruleset, out var stats))
++                        perRuleset[ruleset] = stats = new LocalPlayStatistics();
++
++                    stats.PlayCount++;
++
++                    // A score of a ruleset that isn't installed (or with mods that can't be read) counts at normal speed.
++                    double rate = 1;
++
++                    try
++                    {
++                        if (score.Ruleset.Available)
++                            rate = ModUtils.CalculateRateWithMods(score.Mods);
++                    }
++                    catch (Exception)
++                    {
++                        rate = 1;
++                    }
++
++                    if (score.BeatmapInfo != null && rate > 0)
++                        stats.PlayTimeSeconds += score.BeatmapInfo.Length / 1000 / rate;
++
++                    if (stats.LastPlayed == null || score.Date > stats.LastPlayed)
++                        stats.LastPlayed = score.Date;
++
++                    // Plays are counted per beatmap MD5 hash (scores keep a different hash), like recorded attempts.
++                    stats.AddPlay(score.BeatmapInfo?.MD5Hash, score.Date, 1);
++
++                    foreach (var (result, count) in score.Statistics)
++                    {
++                        if (count <= 0)
++                            continue;
++
++                        stats.Hits.TryGetValue(result, out long existing);
++                        stats.Hits[result] = existing + count;
++                    }
++
++                    scoreCount++;
++                }
++            });
++
++            int changed = Store.MergeStatisticsFromScores(counted);
++
++            Schedule(() => revision.Value++);
++            return (changed, scoreCount);
++        });
 +
 +        #endregion
 +
@@ -12650,10 +12759,10 @@ index 0000000000..5952450a16
 +}
 diff --git a/osu.Game/LocalPriority/LocalProfileStore.cs b/osu.Game/LocalPriority/LocalProfileStore.cs
 new file mode 100644
-index 0000000000..924948ad82
+index 0000000000..9ddfc39844
 --- /dev/null
 +++ b/osu.Game/LocalPriority/LocalProfileStore.cs
-@@ -0,0 +1,1255 @@
+@@ -0,0 +1,1354 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +using System;
 +using System.Collections.Generic;
@@ -13301,6 +13410,51 @@ index 0000000000..924948ad82
 +        /// since it was counted from the score rather than recorded as an attempt.
 +        /// </summary>
 +        /// <summary>
++        /// Fills in play statistics counted again from saved scores (keyed by profile user ID, then ruleset short name),
++        /// e.g. after profiles.json was lost. Every value only goes up: attempts recorded without a score (failed, quit or
++        /// restarted) are kept, and plays already counted aren't counted twice.
++        /// </summary>
++        /// <returns>How many profiles changed.</returns>
++        public int MergeStatisticsFromScores(IReadOnlyDictionary<int, Dictionary<string, LocalPlayStatistics>> fromScores)
++        {
++            int changedProfiles = 0;
++
++            lock (sync)
++            {
++                foreach (var profile in data.Profiles)
++                {
++                    if (!fromScores.TryGetValue(profile.UserId, out var perRuleset))
++                        continue;
++
++                    bool changed = false;
++
++                    foreach (var (ruleset, counted) in perRuleset)
++                    {
++                        // Replaced, not changed in place: profile copies handed out by the store share the dictionaries.
++                        var merged = profile.Stats.TryGetValue(ruleset, out var current) ? current.Clone() : new LocalPlayStatistics();
++
++                        if (merged.MergeMaximum(counted))
++                        {
++                            profile.Stats[ruleset] = merged;
++                            changed = true;
++                        }
++                    }
++
++                    if (changed)
++                        changedProfiles++;
++                }
++
++                if (changedProfiles > 0)
++                    save();
++            }
++
++            if (changedProfiles > 0)
++                Changed?.Invoke();
++
++            return changedProfiles;
++        }
++
++        /// <summary>
 +        /// Plays recorded on days before <paramref name="cutoff"/> (every profile and ruleset), as counted in the play history.
 +        /// </summary>
 +        public long CountDailyPlaysBefore(DateTime cutoff)
@@ -13897,6 +14051,60 @@ index 0000000000..924948ad82
 +        /// Total hits as the website counts them: every basic judgement that isn't a miss (300 / 100 / 50 and mania's geki / katu).
 +        /// </summary>
 +        public long TotalHits => Count(HitResult.Perfect) + Count(HitResult.Great) + Count(HitResult.Good) + Count(HitResult.Ok) + Count(HitResult.Meh);
++
++        /// <summary>
++        /// Raises every value to at least the one in <paramref name="other"/> (per hit result, beatmap and day).
++        /// </summary>
++        /// <returns>Whether anything changed.</returns>
++        public bool MergeMaximum(LocalPlayStatistics other)
++        {
++            bool changed = false;
++
++            if (other.PlayCount > PlayCount)
++            {
++                PlayCount = other.PlayCount;
++                changed = true;
++            }
++
++            if (other.PlayTimeSeconds > PlayTimeSeconds + 0.5)
++            {
++                PlayTimeSeconds = other.PlayTimeSeconds;
++                changed = true;
++            }
++
++            if (other.LastPlayed != null && (LastPlayed == null || other.LastPlayed > LastPlayed))
++            {
++                LastPlayed = other.LastPlayed;
++                changed = true;
++            }
++
++            Hits ??= new Dictionary<HitResult, long>();
++            BeatmapPlays ??= new Dictionary<string, long>();
++            DailyPlays ??= new Dictionary<string, long>();
++
++            changed |= raise(Hits, other.Hits);
++            changed |= raise(BeatmapPlays, other.BeatmapPlays);
++            changed |= raise(DailyPlays, other.DailyPlays);
++
++            return changed;
++
++            static bool raise<TKey>(Dictionary<TKey, long> target, Dictionary<TKey, long>? source)
++                where TKey : notnull
++            {
++                bool any = false;
++
++                foreach (var (key, value) in source ?? new Dictionary<TKey, long>())
++                {
++                    if (value > target.GetValueOrDefault(key))
++                    {
++                        target[key] = value;
++                        any = true;
++                    }
++                }
++
++                return any;
++            }
++        }
 +
 +        public LocalPlayStatistics Clone() => new LocalPlayStatistics
 +        {
@@ -14824,7 +15032,7 @@ index 0000000000..c2bc3b79bb
 +    }
 +}
 diff --git a/osu.Game/Offline/RitsuProfileManager.cs b/osu.Game/Offline/RitsuProfileManager.cs
-index 9a3bc138f2..c934e2ac80 100644
+index 9a3bc138f2..cfeb0b948b 100644
 --- a/osu.Game/Offline/RitsuProfileManager.cs
 +++ b/osu.Game/Offline/RitsuProfileManager.cs
 @@ -5,8 +5,10 @@
@@ -14970,7 +15178,7 @@ index 9a3bc138f2..c934e2ac80 100644
          {
              lock (sync)
              {
-@@ -245,12 +284,205 @@ public void AssociateNewScore(Guid scoreId, Guid profileId, string ruleset, int
+@@ -245,12 +284,211 @@ public void AssociateNewScore(Guid scoreId, Guid profileId, string ruleset, int
                      Ruleset = ruleset,
                      CalculatorVersion = calculatorVersion,
                      ModsJson = modsJson,
@@ -15037,6 +15245,12 @@ index 9a3bc138f2..c934e2ac80 100644
 +        {
 +            lock (sync)
 +                return data.Scores.Count(item => item.Value.ProfileId == profileId && item.Value.Synced);
++        }
++
++        internal Dictionary<Guid, Guid> GetLocalPlayOwners()
++        {
++            lock (sync)
++                return data.Scores.Where(item => item.Value.LocalPlay).ToDictionary(item => item.Key, item => item.Value.ProfileId);
 +        }
 +
 +        internal Dictionary<Guid, bool> GetProfilePlayIds(Guid profileId, string? ruleset = null)
@@ -15176,7 +15390,7 @@ index 9a3bc138f2..c934e2ac80 100644
          public void SetScoreIncludedInPP(Guid scoreId, bool include)
          {
              lock (sync)
-@@ -265,45 +497,150 @@ public void SetScoreIncludedInPP(Guid scoreId, bool include)
+@@ -265,45 +503,150 @@ public void SetScoreIncludedInPP(Guid scoreId, bool include)
  
          public bool IsScoreIncludedInPP(Guid scoreId)
          {
@@ -15214,9 +15428,10 @@ index 9a3bc138f2..c934e2ac80 100644
 -            var matchingIds = getMatchingScoreIds(profileId, score => score.BeatmapInfo?.ID == beatmapId
 -                || (beatmapSetId.HasValue && score.BeatmapInfo?.BeatmapSet?.ID == beatmapSetId.Value));
 +            var matchingScoreIds = include ? getMatchingScoreIds(beatmapId) : Array.Empty<Guid>();
-+            bool changed = false;
-+            lock (sync)
-+            {
+             bool changed = false;
+             lock (sync)
+             {
+-                foreach (Guid id in matchingIds)
 +                var profile = data.Profiles.FirstOrDefault(p => p.Id == profileId);
 +                if (profile == null)
 +                    return;
@@ -15252,10 +15467,9 @@ index 9a3bc138f2..c934e2ac80 100644
 +        {
 +            var matchingScoreIds = include ? getMatchingScoreIds(beatmapSetId, wholeSet: true) : Array.Empty<Guid>();
 +            var beatmapIds = getBeatmapIdsInSet(beatmapSetId);
-             bool changed = false;
-             lock (sync)
-             {
--                foreach (Guid id in matchingIds)
++            bool changed = false;
++            lock (sync)
++            {
 +                var profile = data.Profiles.FirstOrDefault(p => p.Id == profileId);
 +                if (profile == null)
 +                    return;
@@ -15345,7 +15559,7 @@ index 9a3bc138f2..c934e2ac80 100644
          }
  
          public RitsuResultRanks? GetResultRanks(Guid scoreId, Guid beatmapId, string ruleset)
-@@ -370,16 +707,15 @@ public void ApplyProfileNameToDetachedScore(ScoreInfo score)
+@@ -370,16 +713,15 @@ public void ApplyProfileNameToDetachedScore(ScoreInfo score)
              }
          }
  
@@ -15366,7 +15580,7 @@ index 9a3bc138f2..c934e2ac80 100644
                                             .Select(s => s!)
                                             .Detach());
              foreach (var score in scores)
-@@ -404,56 +740,82 @@ public RitsuProfileStatistics GetStatistics(Guid id, string ruleset)
+@@ -404,56 +746,82 @@ public RitsuProfileStatistics GetStatistics(Guid id, string ruleset)
              if (best.Length > 0)
                  accuracy *= 100.0 / (20 * (1 - Math.Pow(0.95, best.Length)));
              var historicalBest = new Dictionary<string, double>();
@@ -15467,7 +15681,7 @@ index 9a3bc138f2..c934e2ac80 100644
          private string validateName(string name, Guid? except = null)
          {
              name = (name ?? string.Empty).Trim();
-@@ -464,16 +826,79 @@ private string validateName(string name, Guid? except = null)
+@@ -464,16 +832,79 @@ private string validateName(string name, Guid? except = null)
              return name;
          }
  
@@ -15551,7 +15765,7 @@ index 9a3bc138f2..c934e2ac80 100644
              public Guid ActiveProfileId { get; set; }
              public List<RitsuProfile> Profiles { get; set; } = new List<RitsuProfile>();
              public Dictionary<Guid, RitsuScoreMetadata> Scores { get; set; } = new Dictionary<Guid, RitsuScoreMetadata>();
-@@ -488,6 +913,11 @@ public sealed class RitsuProfile
+@@ -488,6 +919,11 @@ public sealed class RitsuProfile
          public string? AvatarFileName { get; set; }
          public CountryCode CountryCode { get; set; }
          public string? FlagFileName { get; set; }
@@ -15563,7 +15777,7 @@ index 9a3bc138f2..c934e2ac80 100644
          public override string ToString() => Name;
      }
  
-@@ -496,14 +926,20 @@ public sealed class RitsuScoreMetadata
+@@ -496,14 +932,20 @@ public sealed class RitsuScoreMetadata
          public Guid ProfileId { get; set; }
          public string Ruleset { get; set; } = string.Empty;
          public int CalculatorVersion { get; set; }
@@ -18667,6 +18881,63 @@ index 0000000000..7cc596966d
 +                Logger.Error(e, $@"Could not read {path}");
 +                return false;
 +            }
++        }
++    }
++}
+diff --git a/osu.Game.Tests/NonVisual/LocalPlayStatisticsMergeTest.cs b/osu.Game.Tests/NonVisual/LocalPlayStatisticsMergeTest.cs
+new file mode 100644
+index 0000000000..3e59bdb135
+--- /dev/null
++++ b/osu.Game.Tests/NonVisual/LocalPlayStatisticsMergeTest.cs
+@@ -0,0 +1,51 @@
++// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
++using System;
++using System.Collections.Generic;
++using NUnit.Framework;
++using osu.Game.LocalPriority;
++using osu.Game.Rulesets.Scoring;
++
++namespace osu.Game.Tests.NonVisual
++{
++    [TestFixture]
++    public class LocalPlayStatisticsMergeTest
++    {
++        [Test]
++        public void TestValuesOnlyGoUp()
++        {
++            var recorded = new LocalPlayStatistics
++            {
++                PlayCount = 10,
++                PlayTimeSeconds = 500,
++                LastPlayed = new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero),
++                Hits = new Dictionary<HitResult, long> { [HitResult.Great] = 1000, [HitResult.Miss] = 50 },
++                BeatmapPlays = new Dictionary<string, long> { ["a"] = 5 },
++                DailyPlays = new Dictionary<string, long> { ["2026-11-20"] = 10 },
++            };
++
++            var fromScores = new LocalPlayStatistics
++            {
++                PlayCount = 4,
++                PlayTimeSeconds = 900,
++                LastPlayed = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero),
++                Hits = new Dictionary<HitResult, long> { [HitResult.Great] = 3000, [HitResult.Miss] = 10, [HitResult.Ok] = 7 },
++                BeatmapPlays = new Dictionary<string, long> { ["a"] = 2, ["b"] = 3 },
++                DailyPlays = new Dictionary<string, long> { ["2026-11-01"] = 4 },
++            };
++
++            Assert.That(recorded.MergeMaximum(fromScores), Is.True);
++
++            Assert.That(recorded.PlayCount, Is.EqualTo(10));
++            Assert.That(recorded.PlayTimeSeconds, Is.EqualTo(900));
++            Assert.That(recorded.LastPlayed, Is.EqualTo(new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero)));
++            Assert.That(recorded.Count(HitResult.Great), Is.EqualTo(3000));
++            Assert.That(recorded.Count(HitResult.Miss), Is.EqualTo(50));
++            Assert.That(recorded.Count(HitResult.Ok), Is.EqualTo(7));
++            Assert.That(recorded.BeatmapPlays, Is.EquivalentTo(new Dictionary<string, long> { ["a"] = 5, ["b"] = 3 }));
++            Assert.That(recorded.DailyPlays, Is.EquivalentTo(new Dictionary<string, long> { ["2026-11-20"] = 10, ["2026-11-01"] = 4 }));
++
++            // Merging the same again changes nothing.
++            Assert.That(recorded.MergeMaximum(fromScores), Is.False);
 +        }
 +    }
 +}
