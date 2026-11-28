@@ -111,12 +111,7 @@ namespace osu.Game.LocalPriority
         {
             try
             {
-                if (!storage.Exists(file))
-                    return null;
-
-                using (var stream = storage.GetStream(file, FileAccess.Read, FileMode.Open))
-                using (var reader = new StreamReader(stream))
-                    return JsonConvert.DeserializeObject<Dictionary<string, string[]>>(reader.ReadToEnd());
+                return LocalDurableFile.Read(storage, file, JsonConvert.DeserializeObject<Dictionary<string, string[]>>);
             }
             catch (Exception e)
             {
@@ -129,9 +124,7 @@ namespace osu.Game.LocalPriority
         {
             try
             {
-                using (var stream = storage.CreateFileSafely(file))
-                using (var writer = new StreamWriter(stream))
-                    writer.Write(JsonConvert.SerializeObject(tags, Formatting.Indented));
+                LocalDurableFile.WriteText(storage, file, JsonConvert.SerializeObject(tags, Formatting.Indented));
             }
             catch (Exception e)
             {

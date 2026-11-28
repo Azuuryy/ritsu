@@ -455,8 +455,7 @@ namespace osu.Game.LocalPriority
                     }));
                 }
 
-                using (var destination = AvatarStorage.CreateFileSafely(file))
-                    image.SaveAsPng(destination);
+                LocalDurableFile.Write(AvatarStorage, file, destination => image.SaveAsPng(destination));
             }
 
             return file;
@@ -872,32 +871,7 @@ namespace osu.Game.LocalPriority
 
         private T? read<T>(string filename)
             where T : class
-        {
-            try
-            {
-                if (!storage.Exists(filename))
-                    return null;
-
-                using (var stream = storage.GetStream(filename, FileAccess.Read, FileMode.Open))
-                using (var reader = new StreamReader(stream))
-                    return JsonConvert.DeserializeObject<T>(reader.ReadToEnd());
-            }
-            catch (Exception e)
-            {
-                Logger.Error(e, $@"Could not read {filename}; starting with empty data. The broken file was kept as {filename}.broken");
-
-                try
-                {
-                    storage.Move(filename, filename + @".broken");
-                }
-                catch
-                {
-                    // ignore.
-                }
-
-                return null;
-            }
-        }
+            => LocalDurableFile.Read(storage, filename, JsonConvert.DeserializeObject<T>);
 
         private bool savePending;
 
@@ -935,9 +909,7 @@ namespace osu.Game.LocalPriority
         {
             try
             {
-                using (var stream = storage.CreateFileSafely(filename))
-                using (var writer = new StreamWriter(stream))
-                    writer.Write(JsonConvert.SerializeObject(value, Formatting.Indented));
+                LocalDurableFile.WriteText(storage, filename, JsonConvert.SerializeObject(value, Formatting.Indented));
             }
             catch (Exception e)
             {

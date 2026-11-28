@@ -4810,10 +4810,10 @@ index 0000000000..1dc2387288
 +}
 diff --git a/osu.Game/LocalPriority/LocalBeatmapTags.cs b/osu.Game/LocalPriority/LocalBeatmapTags.cs
 new file mode 100644
-index 0000000000..a09c9a580f
+index 0000000000..a9fae5ae6e
 --- /dev/null
 +++ b/osu.Game/LocalPriority/LocalBeatmapTags.cs
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,135 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +using System;
 +using System.Collections.Generic;
@@ -4927,12 +4927,7 @@ index 0000000000..a09c9a580f
 +        {
 +            try
 +            {
-+                if (!storage.Exists(file))
-+                    return null;
-+
-+                using (var stream = storage.GetStream(file, FileAccess.Read, FileMode.Open))
-+                using (var reader = new StreamReader(stream))
-+                    return JsonConvert.DeserializeObject<Dictionary<string, string[]>>(reader.ReadToEnd());
++                return LocalDurableFile.Read(storage, file, JsonConvert.DeserializeObject<Dictionary<string, string[]>>);
 +            }
 +            catch (Exception e)
 +            {
@@ -4945,9 +4940,7 @@ index 0000000000..a09c9a580f
 +        {
 +            try
 +            {
-+                using (var stream = storage.CreateFileSafely(file))
-+                using (var writer = new StreamWriter(stream))
-+                    writer.Write(JsonConvert.SerializeObject(tags, Formatting.Indented));
++                LocalDurableFile.WriteText(storage, file, JsonConvert.SerializeObject(tags, Formatting.Indented));
 +            }
 +            catch (Exception e)
 +            {
@@ -12657,10 +12650,10 @@ index 0000000000..5952450a16
 +}
 diff --git a/osu.Game/LocalPriority/LocalProfileStore.cs b/osu.Game/LocalPriority/LocalProfileStore.cs
 new file mode 100644
-index 0000000000..565f9714c4
+index 0000000000..924948ad82
 --- /dev/null
 +++ b/osu.Game/LocalPriority/LocalProfileStore.cs
-@@ -0,0 +1,1283 @@
+@@ -0,0 +1,1255 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +using System;
 +using System.Collections.Generic;
@@ -13118,8 +13111,7 @@ index 0000000000..565f9714c4
 +                    }));
 +                }
 +
-+                using (var destination = AvatarStorage.CreateFileSafely(file))
-+                    image.SaveAsPng(destination);
++                LocalDurableFile.Write(AvatarStorage, file, destination => image.SaveAsPng(destination));
 +            }
 +
 +            return file;
@@ -13535,32 +13527,7 @@ index 0000000000..565f9714c4
 +
 +        private T? read<T>(string filename)
 +            where T : class
-+        {
-+            try
-+            {
-+                if (!storage.Exists(filename))
-+                    return null;
-+
-+                using (var stream = storage.GetStream(filename, FileAccess.Read, FileMode.Open))
-+                using (var reader = new StreamReader(stream))
-+                    return JsonConvert.DeserializeObject<T>(reader.ReadToEnd());
-+            }
-+            catch (Exception e)
-+            {
-+                Logger.Error(e, $@"Could not read {filename}; starting with empty data. The broken file was kept as {filename}.broken");
-+
-+                try
-+                {
-+                    storage.Move(filename, filename + @".broken");
-+                }
-+                catch
-+                {
-+                    // ignore.
-+                }
-+
-+                return null;
-+            }
-+        }
++            => LocalDurableFile.Read(storage, filename, JsonConvert.DeserializeObject<T>);
 +
 +        private bool savePending;
 +
@@ -13598,9 +13565,7 @@ index 0000000000..565f9714c4
 +        {
 +            try
 +            {
-+                using (var stream = storage.CreateFileSafely(filename))
-+                using (var writer = new StreamWriter(stream))
-+                    writer.Write(JsonConvert.SerializeObject(value, Formatting.Indented));
++                LocalDurableFile.WriteText(storage, filename, JsonConvert.SerializeObject(value, Formatting.Indented));
 +            }
 +            catch (Exception e)
 +            {
@@ -14859,18 +14824,21 @@ index 0000000000..c2bc3b79bb
 +    }
 +}
 diff --git a/osu.Game/Offline/RitsuProfileManager.cs b/osu.Game/Offline/RitsuProfileManager.cs
-index 9a3bc138f2..3b62b682dc 100644
+index 9a3bc138f2..c934e2ac80 100644
 --- a/osu.Game/Offline/RitsuProfileManager.cs
 +++ b/osu.Game/Offline/RitsuProfileManager.cs
-@@ -5,6 +5,7 @@
+@@ -5,8 +5,10 @@
  using System.Linq;
  using Newtonsoft.Json;
  using Realms;
 +using osu.Framework.Statistics;
  using osu.Framework.Platform;
  using osu.Game.Database;
++using osu.Game.LocalPriority;
  using osu.Game.Beatmaps;
-@@ -27,6 +28,8 @@ public sealed class RitsuProfileManager
+ using osu.Game.Rulesets.Mods;
+ using osu.Game.Scoring;
+@@ -27,6 +29,8 @@ public sealed class RitsuProfileManager
          private readonly RealmAccess realm;
          private readonly ProfileStore data;
  
@@ -14879,25 +14847,24 @@ index 9a3bc138f2..3b62b682dc 100644
          public event Action? Changed;
          public event Action<string>? ActiveProfileChanged;
  
-@@ -36,15 +39,27 @@ public RitsuProfileManager(Storage storage, RealmAccess realm)
+@@ -36,15 +40,22 @@ public RitsuProfileManager(Storage storage, RealmAccess realm)
              avatarStorage = this.storage.GetStorageForDirectory("avatars");
              this.realm = realm;
  
 -            if (this.storage.Exists(filename))
-+            LoadedExistingProfiles = this.storage.Exists(filename);
++            var stored = LocalDurableFile.Read(this.storage, filename, parseStore);
++            LoadedExistingProfiles = stored != null;
 +
-+            if (LoadedExistingProfiles)
++            if (stored != null)
              {
 -                using var stream = this.storage.GetStream(filename, FileAccess.Read, FileMode.Open);
 -                using var reader = new StreamReader(stream);
-+                using (var stream = this.storage.GetStream(filename, FileAccess.Read, FileMode.Open))
-+                using (var reader = new StreamReader(stream))
-                 data = JsonConvert.DeserializeObject<ProfileStore>(reader.ReadToEnd())
-                        ?? throw new InvalidDataException("Ritsu profile metadata is empty or invalid.");
+-                data = JsonConvert.DeserializeObject<ProfileStore>(reader.ReadToEnd())
+-                       ?? throw new InvalidDataException("Ritsu profile metadata is empty or invalid.");
 -                if (data.Version != 1 || data.Profiles == null || data.Scores == null || data.Profiles.Count == 0
-+                if ((data.Version != 1 && data.Version != 2) || data.Profiles == null || data.Scores == null || data.Profiles.Count == 0
-                     || data.Profiles.All(p => p.Id != data.ActiveProfileId))
-                     throw new InvalidDataException("Ritsu profile metadata is invalid or has an unsupported version.");
+-                    || data.Profiles.All(p => p.Id != data.ActiveProfileId))
+-                    throw new InvalidDataException("Ritsu profile metadata is invalid or has an unsupported version.");
++                data = stored;
 +
 +                foreach (var profile in data.Profiles)
 +                {
@@ -14911,7 +14878,17 @@ index 9a3bc138f2..3b62b682dc 100644
              }
              else
              {
-@@ -140,7 +155,7 @@ public void SetFlagImage(Guid profileId, FileInfo? file)
+@@ -96,8 +107,7 @@ public void SetAvatar(Guid profileId, FileInfo? imageFile)
+                     throw new InvalidDataException("Profile pictures must be 4096 × 4096 pixels or smaller.");
+ 
+                 avatarFileName = $"{prefix}-{profileId:N}-{Guid.NewGuid():N}";
+-                using var stream = avatarStorage.CreateFileSafely($"{avatarFileName}.png");
+-                image.SaveAsPng(stream);
++                LocalDurableFile.Write(avatarStorage, $"{avatarFileName}.png", stream => image.SaveAsPng(stream));
+             }
+ 
+             return avatarFileName;
+@@ -140,7 +150,7 @@ public void SetFlagImage(Guid profileId, FileInfo? file)
          public IReadOnlyList<RitsuProfile> GetProfiles()
          {
              lock (sync)
@@ -14920,7 +14897,7 @@ index 9a3bc138f2..3b62b682dc 100644
          }
  
          public RitsuProfile GetActiveProfile()
-@@ -148,7 +163,7 @@ public RitsuProfile GetActiveProfile()
+@@ -148,7 +158,7 @@ public RitsuProfile GetActiveProfile()
              lock (sync)
              {
                  var profile = activeProfile();
@@ -14929,7 +14906,7 @@ index 9a3bc138f2..3b62b682dc 100644
              }
          }
  
-@@ -166,6 +181,28 @@ public void AddProfile(string name)
+@@ -166,6 +176,28 @@ public void AddProfile(string name)
              Changed?.Invoke();
          }
  
@@ -14958,7 +14935,7 @@ index 9a3bc138f2..3b62b682dc 100644
          public void SelectProfile(Guid id)
          {
              string name;
-@@ -199,16 +236,23 @@ public void RenameProfile(Guid id, string name)
+@@ -199,16 +231,23 @@ public void RenameProfile(Guid id, string name)
  
          public void DeleteActiveProfile() => DeleteProfile(ActiveProfileId);
  
@@ -14984,7 +14961,7 @@ index 9a3bc138f2..3b62b682dc 100644
                  foreach (Guid score in data.Scores.Where(s => s.Value.ProfileId == id).Select(s => s.Key).ToArray())
                      data.Scores.Remove(score);
                  if (data.ActiveProfileId == id)
-@@ -233,7 +277,7 @@ public void SetIncludeRelaxAutopilot(bool include)
+@@ -233,7 +272,7 @@ public void SetIncludeRelaxAutopilot(bool include)
              Changed?.Invoke();
          }
  
@@ -14993,7 +14970,7 @@ index 9a3bc138f2..3b62b682dc 100644
          {
              lock (sync)
              {
-@@ -245,12 +289,205 @@ public void AssociateNewScore(Guid scoreId, Guid profileId, string ruleset, int
+@@ -245,12 +284,205 @@ public void AssociateNewScore(Guid scoreId, Guid profileId, string ruleset, int
                      Ruleset = ruleset,
                      CalculatorVersion = calculatorVersion,
                      ModsJson = modsJson,
@@ -15199,7 +15176,7 @@ index 9a3bc138f2..3b62b682dc 100644
          public void SetScoreIncludedInPP(Guid scoreId, bool include)
          {
              lock (sync)
-@@ -265,45 +502,150 @@ public void SetScoreIncludedInPP(Guid scoreId, bool include)
+@@ -265,45 +497,150 @@ public void SetScoreIncludedInPP(Guid scoreId, bool include)
  
          public bool IsScoreIncludedInPP(Guid scoreId)
          {
@@ -15368,7 +15345,7 @@ index 9a3bc138f2..3b62b682dc 100644
          }
  
          public RitsuResultRanks? GetResultRanks(Guid scoreId, Guid beatmapId, string ruleset)
-@@ -370,16 +712,15 @@ public void ApplyProfileNameToDetachedScore(ScoreInfo score)
+@@ -370,16 +707,15 @@ public void ApplyProfileNameToDetachedScore(ScoreInfo score)
              }
          }
  
@@ -15389,7 +15366,7 @@ index 9a3bc138f2..3b62b682dc 100644
                                             .Select(s => s!)
                                             .Detach());
              foreach (var score in scores)
-@@ -404,56 +745,82 @@ public RitsuProfileStatistics GetStatistics(Guid id, string ruleset)
+@@ -404,56 +740,82 @@ public RitsuProfileStatistics GetStatistics(Guid id, string ruleset)
              if (best.Length > 0)
                  accuracy *= 100.0 / (20 * (1 - Math.Pow(0.95, best.Length)));
              var historicalBest = new Dictionary<string, double>();
@@ -15490,7 +15467,7 @@ index 9a3bc138f2..3b62b682dc 100644
          private string validateName(string name, Guid? except = null)
          {
              name = (name ?? string.Empty).Trim();
-@@ -464,16 +831,65 @@ private string validateName(string name, Guid? except = null)
+@@ -464,16 +826,79 @@ private string validateName(string name, Guid? except = null)
              return name;
          }
  
@@ -15543,12 +15520,28 @@ index 9a3bc138f2..3b62b682dc 100644
 +
          private void save()
          {
-+            using var measurement = FrameProfileCapture.Measure("Profiles.Save");
-             using var stream = storage.CreateFileSafely(filename);
-             using var writer = new StreamWriter(stream);
+-            using var stream = storage.CreateFileSafely(filename);
+-            using var writer = new StreamWriter(stream);
 -            writer.Write(JsonConvert.SerializeObject(data, Formatting.Indented));
-+            using var json = new JsonTextWriter(writer) { Formatting = Formatting.Indented };
-+            JsonSerializer.CreateDefault().Serialize(json, data);
++            using var measurement = FrameProfileCapture.Measure("Profiles.Save");
++            LocalDurableFile.WriteText(storage, filename, JsonConvert.SerializeObject(data, Formatting.Indented));
++        }
++
++        private static ProfileStore? parseStore(string json)
++        {
++            var store = JsonConvert.DeserializeObject<ProfileStore>(json);
++
++            if (store == null)
++                return null;
++
++            // A newer Ritsu's file: stop instead of replacing it with defaults.
++            if (store.Version != 1 && store.Version != 2)
++                throw new NotSupportedException($"Ritsu profile metadata has an unsupported version ({store.Version}).");
++
++            if (store.Profiles == null || store.Scores == null || store.Profiles.Count == 0 || store.Profiles.All(p => p.Id != store.ActiveProfileId))
++                throw new InvalidDataException("Ritsu profile metadata is invalid.");
++
++            return store;
          }
  
          public sealed class ProfileStore
@@ -15558,7 +15551,7 @@ index 9a3bc138f2..3b62b682dc 100644
              public Guid ActiveProfileId { get; set; }
              public List<RitsuProfile> Profiles { get; set; } = new List<RitsuProfile>();
              public Dictionary<Guid, RitsuScoreMetadata> Scores { get; set; } = new Dictionary<Guid, RitsuScoreMetadata>();
-@@ -488,6 +904,11 @@ public sealed class RitsuProfile
+@@ -488,6 +913,11 @@ public sealed class RitsuProfile
          public string? AvatarFileName { get; set; }
          public CountryCode CountryCode { get; set; }
          public string? FlagFileName { get; set; }
@@ -15570,7 +15563,7 @@ index 9a3bc138f2..3b62b682dc 100644
          public override string ToString() => Name;
      }
  
-@@ -496,14 +917,20 @@ public sealed class RitsuScoreMetadata
+@@ -496,14 +926,20 @@ public sealed class RitsuScoreMetadata
          public Guid ProfileId { get; set; }
          public string Ruleset { get; set; } = string.Empty;
          public int CalculatorVersion { get; set; }
@@ -18393,3 +18386,287 @@ index eafe189..331218c 100644
  
                  updateCountStatistics();
                  updateDifficultyStatistics();
+diff --git a/osu.Game.Tests/NonVisual/LocalDurableFileTest.cs b/osu.Game.Tests/NonVisual/LocalDurableFileTest.cs
+new file mode 100644
+index 0000000000..2f2069a68e
+--- /dev/null
++++ b/osu.Game.Tests/NonVisual/LocalDurableFileTest.cs
+@@ -0,0 +1,99 @@
++// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
++using System;
++using System.IO;
++using NUnit.Framework;
++using osu.Framework.Testing;
++using osu.Game.LocalPriority;
++
++namespace osu.Game.Tests.NonVisual
++{
++    [TestFixture]
++    public class LocalDurableFileTest
++    {
++        private TemporaryNativeStorage storage = null!;
++
++        [SetUp]
++        public void SetUp() => storage = new TemporaryNativeStorage($"local-durable-file-{Guid.NewGuid():N}");
++
++        [TearDown]
++        public void TearDown() => storage.Dispose();
++
++        private string read(string path) => LocalDurableFile.Read(storage, path, text => text)!;
++
++        private string contents(string path) => File.ReadAllText(storage.GetFullPath(path));
++
++        [Test]
++        public void TestMissingFileReadsAsNull()
++        {
++            Assert.That(LocalDurableFile.Read(storage, "data.json", text => text), Is.Null);
++        }
++
++        [Test]
++        public void TestSaveKeepsPreviousVersion()
++        {
++            LocalDurableFile.WriteText(storage, "data.json", "one");
++            LocalDurableFile.WriteText(storage, "data.json", "two");
++
++            Assert.That(read("data.json"), Is.EqualTo("two"));
++            Assert.That(contents("data.json" + LocalDurableFile.BACKUP_SUFFIX), Is.EqualTo("one"));
++            Assert.That(storage.GetFiles(string.Empty, "*.tmp"), Is.Empty);
++        }
++
++        [Test]
++        public void TestEmptyFileFallsBackToBackup()
++        {
++            LocalDurableFile.WriteText(storage, "data.json", "one");
++            LocalDurableFile.WriteText(storage, "data.json", "two");
++            File.WriteAllText(storage.GetFullPath("data.json"), string.Empty);
++
++            Assert.That(read("data.json"), Is.EqualTo("one"));
++            Assert.That(storage.Exists("data.json" + LocalDurableFile.BROKEN_SUFFIX), Is.True);
++
++            // Written back right away, so the next start finds it even if nothing is saved in between.
++            Assert.That(contents("data.json"), Is.EqualTo("one"));
++            Assert.That(contents("data.json" + LocalDurableFile.BACKUP_SUFFIX), Is.EqualTo("one"));
++        }
++
++        [Test]
++        public void TestMissingFileFallsBackToBackup()
++        {
++            LocalDurableFile.WriteText(storage, "data.json", "one");
++            LocalDurableFile.WriteText(storage, "data.json", "two");
++            File.Delete(storage.GetFullPath("data.json"));
++
++            Assert.That(read("data.json"), Is.EqualTo("one"));
++            Assert.That(contents("data.json"), Is.EqualTo("one"));
++        }
++
++        [Test]
++        public void TestEmptyFileNeverReplacesBackup()
++        {
++            LocalDurableFile.WriteText(storage, "data.json", "one");
++            File.WriteAllText(storage.GetFullPath("data.json"), string.Empty);
++            File.WriteAllText(storage.GetFullPath("data.json" + LocalDurableFile.BACKUP_SUFFIX), "good");
++
++            LocalDurableFile.WriteText(storage, "data.json", "two");
++
++            Assert.That(read("data.json"), Is.EqualTo("two"));
++            Assert.That(contents("data.json" + LocalDurableFile.BACKUP_SUFFIX), Is.EqualTo("good"));
++        }
++
++        [Test]
++        public void TestRejectedFileWithoutBackupStartsEmpty()
++        {
++            File.WriteAllText(storage.GetFullPath("data.json", true), "garbage");
++
++            Assert.That(LocalDurableFile.Read<string>(storage, "data.json", _ => throw new InvalidDataException()), Is.Null);
++            Assert.That(contents("data.json" + LocalDurableFile.BROKEN_SUFFIX), Is.EqualTo("garbage"));
++        }
++
++        [Test]
++        public void TestUnsupportedFileIsLeftAlone()
++        {
++            File.WriteAllText(storage.GetFullPath("data.json", true), "future");
++
++            Assert.Throws<NotSupportedException>(() => LocalDurableFile.Read<string>(storage, "data.json", _ => throw new NotSupportedException()));
++            Assert.That(contents("data.json"), Is.EqualTo("future"));
++        }
++    }
++}
+diff --git a/osu.Game/LocalPriority/LocalDurableFile.cs b/osu.Game/LocalPriority/LocalDurableFile.cs
+new file mode 100644
+index 0000000000..7cc596966d
+--- /dev/null
++++ b/osu.Game/LocalPriority/LocalDurableFile.cs
+@@ -0,0 +1,173 @@
++// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
++using System;
++using System.IO;
++using System.Text;
++using osu.Framework.Logging;
++using osu.Framework.Platform;
++
++namespace osu.Game.LocalPriority
++{
++    /// <summary>
++    /// Saves profile data so a crash or power loss can't leave it empty, and loads it back with a fallback.
++    /// The framework's <see cref="Storage.CreateFileSafely"/> only flushes to disk on Windows, so on Linux a crash
++    /// shortly after a save could leave a 0-byte file behind.
++    /// </summary>
++    public static class LocalDurableFile
++    {
++        /// <summary>
++        /// The previous good version, kept next to the file on every save.
++        /// </summary>
++        public const string BACKUP_SUFFIX = @".bak";
++
++        /// <summary>
++        /// A file that could not be read is moved here, so nothing is overwritten.
++        /// </summary>
++        public const string BROKEN_SUFFIX = @".broken";
++
++        public static void WriteText(Storage storage, string path, string text) =>
++            Write(storage, path, stream =>
++            {
++                using (var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, true))
++                    writer.Write(text);
++            });
++
++        /// <summary>
++        /// Writes a temporary file, flushes it to disk, then puts it in place, keeping the old version as <see cref="BACKUP_SUFFIX"/>.
++        /// </summary>
++        public static void Write(Storage storage, string path, Action<Stream> write)
++        {
++            string fullPath = storage.GetFullPath(path, true);
++            string backupPath = fullPath + BACKUP_SUFFIX;
++            string temporaryPath = $@"{fullPath}.{Guid.NewGuid():N}.tmp";
++
++            try
++            {
++                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
++                {
++                    write(stream);
++                    stream.Flush(true);
++                }
++
++                // An empty or missing file is never worth keeping, and must not replace the last good backup.
++                if (!File.Exists(fullPath) || new FileInfo(fullPath).Length == 0)
++                {
++                    File.Move(temporaryPath, fullPath, true);
++                    return;
++                }
++
++                try
++                {
++                    File.Replace(temporaryPath, fullPath, backupPath, true);
++                }
++                catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
++                {
++                    File.Copy(fullPath, backupPath, true);
++                    File.Move(temporaryPath, fullPath, true);
++                }
++            }
++            catch
++            {
++                try
++                {
++                    File.Delete(temporaryPath);
++                }
++                catch
++                {
++                    // ignore.
++                }
++
++                throw;
++            }
++        }
++
++        /// <summary>
++        /// Reads a file saved with <see cref="Write"/>. Returns null if neither it nor its backup exists.
++        /// If it is missing, empty or <paramref name="parse"/> rejects it (returns null or throws), the backup is loaded and
++        /// written back in its place, and a damaged file is kept as <see cref="BROKEN_SUFFIX"/>. With no usable backup, null is
++        /// returned the same way. A <see cref="NotSupportedException"/> from <paramref name="parse"/> (a file from a newer
++        /// version) is passed on, leaving the file untouched.
++        /// </summary>
++        public static T? Read<T>(Storage storage, string path, Func<string, T?> parse)
++            where T : class
++        {
++            string backup = path + BACKUP_SUFFIX;
++            bool exists = storage.Exists(path);
++
++            if (!exists && !storage.Exists(backup))
++                return null;
++
++            T? value = null;
++            string? backupText = null;
++
++            if (exists && tryRead(storage, path, parse, out value, out _))
++                return value;
++
++            bool restored = storage.Exists(backup) && tryRead(storage, backup, parse, out value, out backupText);
++
++            if (exists)
++            {
++                try
++                {
++                    storage.Move(path, path + BROKEN_SUFFIX);
++                }
++                catch (Exception e)
++                {
++                    Logger.Error(e, $@"Could not move the damaged {path} aside");
++                }
++            }
++
++            if (restored)
++            {
++                // Put the backup back right away: otherwise closing the game before the next save would leave no file at all.
++                try
++                {
++                    WriteText(storage, path, backupText!);
++                }
++                catch (Exception e)
++                {
++                    Logger.Error(e, $@"Could not restore {path} from its backup");
++                }
++            }
++
++            string fullPath = storage.GetFullPath(path);
++            string what = exists ? @"was damaged" : @"was missing";
++            string kept = exists ? $@" The damaged file was kept as {Path.GetFileName(fullPath)}{BROKEN_SUFFIX}." : string.Empty;
++
++            Logger.Log(restored
++                ? $@"{fullPath} {what}, so its previous copy ({BACKUP_SUFFIX}) was loaded.{kept}"
++                : $@"{fullPath} {what} and has no usable backup, so it starts empty.{kept}",
++                LoggingTarget.Runtime, LogLevel.Important);
++
++            return restored ? value : null;
++        }
++
++        private static bool tryRead<T>(Storage storage, string path, Func<string, T?> parse, out T? value, out string? text)
++            where T : class
++        {
++            value = null;
++            text = null;
++
++            try
++            {
++                using (var stream = storage.GetStream(path, FileAccess.Read, FileMode.Open))
++                using (var reader = new StreamReader(stream))
++                    text = reader.ReadToEnd();
++
++                if (string.IsNullOrWhiteSpace(text))
++                    return false;
++
++                value = parse(text);
++                return value != null;
++            }
++            catch (NotSupportedException)
++            {
++                throw;
++            }
++            catch (Exception e)
++            {
++                Logger.Error(e, $@"Could not read {path}");
++                return false;
++            }
++        }
++    }
++}
