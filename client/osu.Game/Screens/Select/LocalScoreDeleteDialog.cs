@@ -24,11 +24,16 @@ namespace osu.Game.Screens.Select
         {
             BodyText = LocalisableString.Interpolate($"{score.User} ({score.DisplayAccuracy}, {score.Rank.GetLocalisableDescription()})");
 
-            // Ritsu: deleting a local profile's score shows the PP it loses on the toolbar.
-            if (localProfiles != null)
-                DangerousAction = () => localProfiles.DeleteScoreShowingChange(score, () => scoreManager.Delete(score));
-            else
+            if (localProfiles == null)
+            {
                 DangerousAction = () => scoreManager.Delete(score);
+                return;
+            }
+
+            if (!localProfiles.CanDeleteLeaderboardScore(score.ID))
+                HeaderText = @"Remove score from this profile?";
+
+            DangerousAction = () => localProfiles.DeleteScoreShowingChange(score, () => localProfiles.RemoveLeaderboardScore(score));
         }
     }
 }

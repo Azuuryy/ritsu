@@ -15,6 +15,7 @@ using osu.Game.Rulesets.Scoring;
 using osu.Game.Scoring;
 using osu.Game.Scoring.Legacy;
 using osu.Game.Utils;
+using Realms;
 
 namespace osu.Game.LocalPriority
 {
@@ -33,7 +34,7 @@ namespace osu.Game.LocalPriority
         public IReadOnlyList<(string BeatmapHash, double PP)> BestPerformance { get; init; } = Array.Empty<(string, double)>();
 
         /// <summary>
-        /// Estimated online global rank for this PP (osu! standard only), or null.
+        /// Estimated online global rank for this PP, or null.
         /// </summary>
         public int? EstimatedGlobalRank { get; init; }
         public double Accuracy { get; init; }
@@ -116,9 +117,9 @@ namespace osu.Game.LocalPriority
         /// Plays per beatmap: the plays counted by Ritsu, or the number of saved scores on it if that's higher
         /// (plays from before Ritsu counted them, synced or transferred scores).
         /// </summary>
-        private static (IReadOnlyList<LocalBeatmapEntry>, int) calculateMostPlayed(LocalPlayStatistics plays, IReadOnlyList<ScoreSummary> scores, HashSet<string> hiddenBeatmaps)
+        private static (IReadOnlyList<LocalBeatmapEntry>, int) calculateMostPlayed(LocalPlayStatistics plays, IReadOnlyList<ScoreSummary> scores)
         {
-            var perBeatmap = new Dictionary<string, long>(plays.BeatmapPlays.Where(p => p.Value > 0 && !hiddenBeatmaps.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value));
+            var perBeatmap = new Dictionary<string, long>(plays.BeatmapPlays.Where(p => p.Value > 0).ToDictionary(p => p.Key, p => p.Value));
 
             // Plays are counted per beatmap MD5 hash. Beatmaps that only have scores (synced / imported / from before Ritsu counted plays)
             // count one play per score.
@@ -369,12 +370,9 @@ namespace osu.Game.LocalPriority
 
                 foreach (var score in results)
                 {
-                    // Settings → Ritsu "Count LOCAL maps towards PP" off: plays on beatmaps changed in the editor aren't part of the profile.
-                    if (!options.LocalMapsGivePerformance && score.BeatmapInfo?.Status == BeatmapOnlineStatus.LocallyModified)
-                        continue;
-
                     var facts = modFacts.Get(score, countAll, profile);
-                    string? noPerformanceReason = exclusions.GetReason(score) ?? getNoPerformanceReason(score, profile, countAll, facts);
+                    string? noPerformanceReason = exclusions.GetReason(score)
+                                                   ?? getNoPerformanceReason(score, profile, countAll, options.LocalMapsGivePerformance, facts);
 
                     bool mapAvailable = score.BeatmapInfo != null && score.BeatmapInfo.Hash == score.BeatmapHash;
                     if (mapAvailable && versionMap == null)
@@ -540,17 +538,7 @@ namespace osu.Game.LocalPriority
                 weight *= 0.95;
             }
 
-            // Beatmaps marked LOCAL, when Settings → Ritsu leaves them out of profiles (by MD5 hash, like recorded plays).
-            var hiddenBeatmaps = options.LocalMapsGivePerformance
-                ? new HashSet<string>()
-                : realm.Run(r => r.All<BeatmapInfo>().Filter($@"{nameof(BeatmapInfo.StatusInt)} == $0", (int)BeatmapOnlineStatus.LocallyModified)
-                                  .AsEnumerable().Select(b => b.MD5Hash).ToHashSet());
-
-            // Failed and quit plays of the last day are listed with the saved scores, like the website's recent plays.
-            var unfinished = store.UnfinishedPlays.Get(profile.UserId, ruleset.ShortName)
-                                  .Where(p => !hiddenBeatmaps.Contains(p.BeatmapMD5))
-                                  .ToArray();
-
+            var unfinished = store.UnfinishedPlays.Get(profile.UserId, ruleset.ShortName);
             var recent = scores.Select(s => (s.Date, Entry: new LocalScoreEntry(s.ID, performance.GetValueOrDefault(s.ID), null, s.NoPerformanceReason)))
                                .Concat(unfinished.Select(p => (p.Date, Entry: new LocalScoreEntry(p.Id, null, null) { Unfinished = p })))
                                .OrderByDescending(s => s.Date)
@@ -612,7 +600,7 @@ namespace osu.Game.LocalPriority
 
             var plays = withSyncedScores(store.GetPlayStatistics(profile.Id, ruleset.ShortName), scores.Where(s => s.SyncedHits != null));
 
-            var (mostPlayed, mostPlayedCount) = calculateMostPlayed(plays, scores, hiddenBeatmaps);
+            var (mostPlayed, mostPlayedCount) = calculateMostPlayed(plays, scores);
             var (monthly, weekly) = calculatePlayHistory(plays, scores);
 
             // Load the rows shown right away (the rest is loaded when "show more" needs it), still off the update thread.
@@ -628,12 +616,12 @@ namespace osu.Game.LocalPriority
                 History = history,
                 PP = totalPP,
                 BestPerformance = bestPerformance,
-                EstimatedGlobalRank = ruleset.ShortName == @"osu" && best.Length > 0 ? LocalPriorityPolicy.EstimateGlobalRank(totalPP) : null,
+                EstimatedGlobalRank = best.Length > 0 ? LocalPriorityPolicy.EstimateGlobalRank(ruleset.ShortName, totalPP) : null,
                 Accuracy = accuracy,
                 TotalAccuracy = options.ShowTotalAccuracy ? calculateTotalAccuracy(plays, ruleset) : null,
                 Plays = plays,
                 SavedScoreCount = scores.Count,
-                RecentPlayCount = scores.Count + unfinished.Length,
+                RecentPlayCount = scores.Count + unfinished.Count,
                 RankedScore = topScorePerBeatmap.Where(s => s.GrantsPerformance).Sum(s => s.TotalScore),
                 TotalScore = scores.Sum(s => s.TotalScore),
                 RankedScoreClassic = topScorePerBeatmap.Where(s => s.GrantsPerformance).Sum(s => s.ClassicScore),
@@ -679,10 +667,13 @@ namespace osu.Game.LocalPriority
         /// (Relax / Autopilot never do), unless the profile's options say otherwise.
         /// </summary>
         /// <returns>Why the score gives no PP on this profile, or null when it does.</returns>
-        private static string? getNoPerformanceReason(ScoreInfo score, LocalProfile profile, bool countAll, ModFacts facts)
+        private static string? getNoPerformanceReason(ScoreInfo score, LocalProfile profile, bool countAll, bool localMapsGivePerformance, ModFacts facts)
         {
             if (score.BeatmapInfo == null)
                 return @"The beatmap of this score is missing.";
+
+            if (score.BeatmapInfo.Status == BeatmapOnlineStatus.LocallyModified && !localMapsGivePerformance)
+                return @"PP is not awarded for locally modified beatmaps.";
 
             if (!countAll && !score.BeatmapInfo.Status.GrantsPerformancePoints())
                 return @"PP is not awarded for unranked beatmaps on this profile.";

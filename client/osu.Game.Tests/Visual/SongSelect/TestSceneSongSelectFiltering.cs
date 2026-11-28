@@ -739,13 +739,14 @@ namespace osu.Game.Tests.Visual.SongSelect
             WaitForFiltering();
             AddStep("select the last difficulty in the scoped view", () =>
             {
-                var selected = Carousel.GetCarouselItems()!.Select(item => item.Model).OfType<GroupedBeatmap>().Last();
+                var item = Carousel.GetCarouselItems()!.Last(item => item.Model is GroupedBeatmap);
+                var selected = (GroupedBeatmap)item.Model;
                 difficultyId = selected.Beatmap.ID;
                 originalGroup = selected.Group;
                 Assert.That(originalGroup, Is.Not.Null);
-                Beatmap.Value = Beatmaps.GetWorkingBeatmap(selected.Beatmap);
-                Carousel.CurrentGroupedBeatmap = selected;
+                Carousel.Activate(item);
             });
+            AddUntilStep("wait for the selected difficulty", () => Beatmap.Value.BeatmapInfo.ID == difficultyId);
             ChangeMods(new OsuModDoubleTime { SpeedChange = { Value = 2 } });
             AddUntilStep("Double Time moves the difficulty to another star group", () => !SongSelect.IsFiltering &&
                 Carousel.GetCarouselItems()!.Select(item => item.Model).OfType<GroupedBeatmap>()
