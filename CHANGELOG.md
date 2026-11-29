@@ -4,6 +4,40 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+### Added
+
+- **Settings › Debug › Frame profiler** records a 30-second capture or a continuous recording until stopped, and opens the local profiles folder. Continuous recordings tag frames with the current screen, the open overlays and the Max PP precalculation, write a compressed segment at least every minute and stop by themselves after 2 hours or 2 GiB. The command palette drives the same profiler.
+- **Settings › Maintenance › Max PP › Precalculation priority** sets how much the Max PP precalculation competes with the game (Lowest, Low by default, Normal, High). A change applies at once, and frame recordings show which priority was active.
+- For contributors: `tools/Analyze-FrameCapture.py` summarises a frame recording per screen with average FPS, 1% and 0.1% lows, p50/p95/p99 frame times, memory and GC pauses.
+
+### Changed
+
+- **Preview mods in Compose** frees space for the playfield. The timeline and playback controls reappear independently when you move to their edges.
+- Mod cards indicate their origin with a badge. The selection and keyboard highlight still show which mods you are using or selecting.
+- PP precalculation is much faster. About 40x faster. On a library of about 8,500 osu!standard difficulties (measured on an i7-14700KF), the automatic precalculation went from about 14 minutes to about 20 seconds, and the full grid (307,296 variants) completes in about 53 seconds. It runs in a separate process without a window, stops while a map is played and resumes afterwards. The calculated values are unchanged.
+- **Precalculate full Max PP grid** covers the base mods with their default settings: No mod, HR or EZ, with or without HD, HT, 1.0× or DT, with or without FL (36 variants per difficulty). Other speeds acre still calculated when selected.
+- Max PP for mods outside the precalculation is calculated on two background threads instead of the thread shared with Song Select previews.
+- Collection subgroups are now folders that can contain other folders. Existing subgroups become top-level folders. A folder can keep each difficulty in a single folder of its branch, and deleting a folder asks whether to move its content up or remove its subfolders. Folders are stored in Ritsu's library, so the shared collections themselves do not change.
+- **Manage collections** always uses the tree and panel layout: collections and folders on the left, the selected one's content on the right. The accordion layout was removed.
+- Grouping Song Select by **Collections** shows each collection's folders below it, indented. A difficulty placed in a folder is listed in that folder rather than at the collection's top level, and a collection's count includes its folders.
+- The Song Select **Options** popover uses smaller buttons grouped under **General**, **For all difficulties** and **For selected difficulty**.
+- The beatmap context menus have a single **Copy link** entry, which copies the official osu! page. The former entry copied an unusable offline address.
+- The top bar buttons no longer have a light outline.
+- Score simulation no longer offers **PP: Stable**; it always uses lazer scoring.
+- For contributors: `client/` is now edited directly. The client patches and the bundle marker were removed; `dependencies.json` still records the Torii revision it is based on, and the framework keeps its patch.
+
+### Fixed
+
+- **Look for similar** opens recommendations for the selected difficulty in your browser.
+- **Check for update** in Song Select and map details looks for a newer revision in the Torii catalogue. Ritsu asks before replacing a modified local map.
+- **Max PP** now accounts for mods which only change the performance formula, such as Spun Out and Blinds, which were ignored before. They apply instantly once the difficulty is known. Max PP entries saved before this change are completed by the next automatic precalculation.
+- The live star rating during a map drifted towards the end of long maps, because part of the calculation accumulated between steps. Max PP and full calculations were not affected.
+- **Details** in the beatmap context menus now loads the set’s information from the Torii catalogue without signing in, and reports a notification if the request fails. Beatmap links handled by the game use the same lookup.
+
+### Removed
+
+- Difficulty memos, including the `/memo` command. Memos saved earlier in `ritsu/library.json` are dropped the next time the library is saved.
+
 ## [0.5.1] - 2026-11-21
 
 ### Added

@@ -5,9 +5,22 @@
 - **Local play.** Ritsu started as a portable Windows x64 Torii client with local play, editors, file imports, and a choice between local storage and linking an osu!lazer folder. Linking uses shared maps, scores, replays, skins, and collections in place. osu!stable detection and imports are local. Local play and editing work offline.
 - **Torii catalogue.** Unauthenticated Torii catalogue searches, media and beatmap downloads are allowed. Scores remain local; imports from local files and linked libraries remain available. Catalogue pagination requires investigation.
 - **Modosu and profiles.** Modosu mods use the shared osu! ruleset mod list and shared score and replay storage. Local profiles have stable internal IDs and start with scores played in Ritsu. Local PP estimates use the calculator version and mods of each score and support profile-specific settings. Ritsu includes JSON mod presets, reuse of mods from a score, comparison of preset settings, and a live star counter for the HUD. Cross-client compatibility of the integrated mods, scores, and replays still requires in-game checks in lazer and Torii.
+- **Library and everyday play.** Pinned searches with filter suggestions (**Ctrl+Left Alt**), menu pinning with manual, alphabetical or most-used ordering, smart collections built from saved searches, a command palette (**Ctrl+Shift+P**, `/recent`, `/mods`, `/queue`, `/session`), a session play queue, target BPM and session presets. Collections share one menu across Song Select, profile scores and results, and the manager supports search, multi-selection, undo and nested folders in a tree and panel layout. The `/compare` alias is not available yet.
+- **Local profiles.** osu!local profiles decide who is playing, with play statistics rebuilt from associated scores, speedrun profiles and a versioned PP cache. Existing local profile data is migrated in place.
 - **Song Select and results.** In both Song Select layouts, clicking the search field opens local history and favourites beneath it, and the adjacent star saves or removes the current query. It also has PP and farmability sorting, PP filters and groups, and reverse ordering. Score rows show stars calculated with the score's difficulty-changing mods. Results already have a collection button, and osu!standard replays have an overlay for click markers and cursor paths.
 
 Torii remains the primary upstream. Record the client, framework, and resources revisions and rerun the relevant checks on each upstream update.
+
+## Upstream revisions and backports
+
+[`dependencies.json`](dependencies.json) is the source of truth for the build. Ritsu's client started from Torii `v2026.1026.0-torii` (`27291c03874c`). The framework and resources remain pinned at `25e68d530f71` and `2a516e45ba41` respectively. The framework backports are applied through `patches/framework-offline.patch`.
+
+The review on **2026-11-29** covered these upstream references.
+
+| Upstream reference | Result in Ritsu |
+| --- | --- |
+| [Torii `v2026.1129.1-torii`](https://github.com/ShikkesoraSIM/torii/releases/tag/v2026.1129.1-torii) | Ported the audio latency display fix ([`8e797de2`](https://github.com/ShikkesoraSIM/torii/commit/8e797de2)), notification blur caching ([`8404af74`](https://github.com/ShikkesoraSIM/torii/commit/8404af74)), and the storyboard texture cleanup portion of [`1edabc33`](https://github.com/ShikkesoraSIM/torii/commit/1edabc33). Song Select transition and Veldrid gains announced upstream still need a source-level comparison and measurement in Ritsu. |
+| [osu!lazer `2026.1117.0-lazer`](https://github.com/ppy/osu/releases/tag/2026.1117.0-lazer) and [osu!framework #6844](https://github.com/ppy/osu-framework/pull/6844) | The WASAPI output recovery fix was adapted to Torii's audio implementation. Switching physical devices still needs validation. The [path shader precompilation](https://github.com/ppy/osu/pull/38647) was already present in Ritsu. |
 
 ## Feedback implementation steps
 
@@ -22,20 +35,9 @@ Torii remains the primary upstream. Record the client, framework, and resources 
 
    The follow-up audit of [Nova v2026.1117.1](https://github.com/ShikkesoraSIM/torii/releases/tag/v2026.1117.1-nova) found that the public tag `a2628b3` still targets .NET 10. The published binaries were built from a separately identified private revision. The public [Nova branch snapshot](https://github.com/ShikkesoraSIM/torii/tree/e6f9f48032b68888d4db198310e538db50eec8a4) provides the migration reference: desktop and Android entry points target .NET 11, while the shared game, rulesets, tests and iOS still target .NET 10. The desktop entry point runs its managed dependencies on the same .NET 11 runtime. Nova's framework and resource pins match Ritsu's.
 
-   The desktop entry point and Ritsu validation tool now target .NET 11 with the stable Microsoft SDK. The Windows x64 self-contained build includes CoreCLR 11.0.0, and targeted profile, replay-mod and catalogue tests pass. Keep shared library targets until startup, gameplay, replay playback and the other desktop platforms are validated. Evaluate Satori 11 as a separate build using a pinned runtime, the upstream GC/async/pinning probe and per-platform checks. Nova specifies macOS 14 and x86-64-v2 requirements. Android is outside the Ritsu migration scope. Leave Score V2, mod presentation and the new Aspire/2B rendering out of the runtime change. The Ritsu client patch does not apply to clean public source even at the current pin, so port the changes onto the bundled Ritsu source and regenerate the affected patch hunks instead of replacing the bundle.
+   The desktop entry point and Ritsu validation tool now target .NET 11 with the stable Microsoft SDK. The Windows x64 self-contained build includes CoreCLR 11.0.0, and targeted profile, replay-mod and catalogue tests pass. Keep shared library targets until startup, gameplay, replay playback and the other desktop platforms are validated. Evaluate Satori 11 as a separate build using a pinned runtime, the upstream GC/async/pinning probe and per-platform checks. Nova specifies macOS 14 and x86-64-v2 requirements. Android is outside the Ritsu migration scope. Leave Score V2, mod presentation and the new Aspire/2B rendering out of the runtime change. Port upstream changes onto the Ritsu client fork instead of replacing it.
 
-Each client change must be included in the offline patch and validated with Bootstrap and focused checks. Cross-client compatibility and unresolved reports require in-game confirmation.
-
-## Library and everyday play
-
-Start with pinned searches, custom menu ordering, and quick access to collections from results.
-
-- **Search.** Add autocomplete for filter names and values. Let players name and pin a search that restores its query, filters, sort, and group together.
-- **Menu ordering.** Let players pin and manually reorder sorts, scopes, groups, and collections using drag and drop or keyboard actions. Offer alphabetical and most-used ordering as selectable modes.
-- **Collection management.** Use a common menu in Song Select, profile scores, and results. Pin frequently used collections and let players add a difficulty or the whole set, or mark a specific score for analysis. In the manager, support search, multi-selection, undo for removal, and user-created subgroups.
-- **Smart collections.** Let players turn a saved search into a collection that refreshes as the library or the active profile's play history changes. For example, surface short maps with one to three misses on the personal best that the player has yet to revisit this week.
-- **Local command palette.** Provide a shortcut to searchable, clickable actions such as opening the last score, loading a mod preset, or adding a map to the queue. Add short GuraBot-style aliases such as `/recent` and `/compare` as the underlying actions become available.
-- **Small improvements.** Add a private memo per difficulty, visible in Song Select and results, with replay links for timestamps when a replay is available. Let players enter a target BPM to set the playback rate, using a reference section on maps with variable BPM. Add session presets that combine mods, rate, skin, HUD, and a starting search.
+Each client change must be validated with Bootstrap and focused checks. Cross-client compatibility and unresolved reports require in-game confirmation.
 
 ## Replay analysis and practice
 
@@ -48,14 +50,14 @@ Build the judgement timeline first, then add bookmarks, practice from a selected
 
 ## Mods and beatmap variants
 
-### Available on the integration branch
+### Shipped in 0.5.0
 
 - **RandomV2.** Custom angle offers 15 optional patterns, with separate lists for jumps, streams and bursts, mirrored responses and progressive spacing. Solo pause and fail menus offer **Retry same seed** and **New seed**. The Autoplay preview can show the numbered trajectory and keep its seed for solo play.
 - **No Sliding and Spacing Adjust.** Select short, long or repeating sliders and choose streams, head-only taps, or head-and-tail taps. Set a maximum jump distance while preserving rapid sequences where possible.
 - **osu!standard variants.** Streamline (formerly Half-Stream) is a difficulty reduction. No Sliding and Reversed Sliders are difficulty increases. One Eye halves the approach rate after other difficulty adjustments. Echo, Swing and Phrase Mirror were retired from the selection and kept for existing replays.
-- **osu!standard judgement variants.** Both mods are in Difficulty Increase. Decoy Circles offers adjustable spacing and uses the skin's circle in color or grayscale, with a white cross or a configurable number. Clicking a decoy applies a miss. Its local difficulty and PP bonus scales with the placed decoy count and appearance. Directional Flicks checks the cursor entry direction and allows another attempt within the hit window.
+- **osu!standard judgement variants.** Both mods are in Difficulty Increase. Decoy Circles offers adjustable spacing and uses the skin's circle in color or grayscale, with a white cross or a configurable number. Clicking a decoy applies a miss. Its local difficulty and PP bonus scales with the placed decoy count and appearance. Directional Flicks, which checks the cursor entry direction and allows another attempt within the hit window, is still marked work in progress and cannot be selected; existing replays remain readable.
 
-Scores and Ritsu OSR exports store variant settings, the transformation version and the seed where applicable. Before promotion to `main`, review each mod on real maps and verify compatibility with the relevant linked-library clients.
+Scores and Ritsu OSR exports store variant settings, the transformation version and the seed where applicable. Each mod still needs review on real maps, and compatibility with the relevant linked-library clients remains to be verified.
 
 ### Later prototypes
 
@@ -64,7 +66,7 @@ Scores and Ritsu OSR exports store variant settings, the transformation version 
 ## Measured performance and compatibility
 
 - **Performance baselines.** Measure frame times, latency, memory use, and resource consumption on identical maps and skins. Measure the delay from typing to results on a large library. Evaluate EMPYREAN ideas against these baselines and adopt changes backed by measurements and gameplay and rendering checks.
-- **Local diagnostics.** Show progress for PP calculations used by the current view. Mark frame-time spikes and compare two runs on the same map with different skins or settings.
+- **Local diagnostics.** PP calculation progress and a 30-second local frame capture with an offline report are available. Next: longer captures, marked frame-time spikes, and comparing two runs on the same map with different skins or settings.
 - **tosu adaptation.** Use the separate Modosu integration reference in `references/modosu-tosu/`. Define a Ritsu-specific adaptation covering client and mod identity, PP and difficulty, selection, gameplay, results, counter compatibility, and local data exchange. Validate the scenarios and protocol before enabling it.
 
 ## Local community and LAN
@@ -87,6 +89,8 @@ Evaluate client updates, online sharing of creations, direct osu! access and OAu
 Release announcements are handled on the repository side by `.github/workflows/github-releases-to-discord.yml` and require a configured webhook. See the [release announcement guide](artifacts/README.md#announce-on-discord).
 
 ### GitHub release updates
+
+Windows x64 has a Velopack implementation and a packaging command for the separate `Ritsu.Desktop` installation. A disposable 0.5.1 installation upgraded to 0.5.2 from a local feed using test signatures. Production signing and an upgrade from the public release feed remain to be validated. Existing ZIP installations still use manual downloads.
 
 Plan opt-in update checks and downloads, with manual downloads from the release page and offline startup available. Define the supported platforms and package formats first. Use Torii's desktop Velopack implementation in `client/osu.Desktop/Updater/VelopackUpdateManager.cs` and the release stream and pagination logic in `ToriiUpdateSource.cs` as references. Torii also has a separate macOS install path and a mobile update notifier.
 
