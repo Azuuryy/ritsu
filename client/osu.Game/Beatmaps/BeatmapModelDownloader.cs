@@ -22,6 +22,10 @@ namespace osu.Game.Beatmaps
     public class BeatmapModelDownloader : ModelDownloader<BeatmapSetInfo, IBeatmapSetInfo>
     {
         private readonly Dictionary<int, Task<APIBeatmapSet>> catalogueChecks = new Dictionary<int, Task<APIBeatmapSet>>();
+
+        // ritsu: the result of the last catalogue check of each set during this session, keyed by the set's online ID and local hash,
+        // so Song Select checks a set once instead of on every selection.
+        private readonly Dictionary<(int OnlineID, string Hash), CatalogueUpdate> checkedRevisions = new Dictionary<(int, string), CatalogueUpdate>();
         protected override ArchiveDownloadRequest<IBeatmapSetInfo> CreateDownloadRequest(IBeatmapSetInfo set, bool minimiseDownloadSize) =>
             new DownloadBeatmapSetRequest(set, minimiseDownloadSize);
 
@@ -37,7 +41,10 @@ namespace osu.Game.Beatmaps
             try
             {
                 var remote = knownRevision ?? await getCatalogueSet(local.OnlineID).ConfigureAwait(false);
-                return CompareCatalogueRevision(local, remote);
+                var result = CompareCatalogueRevision(local, remote);
+                lock (checkedRevisions)
+                    checkedRevisions[(local.OnlineID, local.Hash)] = result;
+                return result;
             }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.NotFound)
             {
@@ -49,6 +56,26 @@ namespace osu.Game.Beatmaps
             }
         }
 
+        /// <summary>
+        /// The result of an earlier catalogue check of this exact local set during this session, if any.
+        /// </summary>
+        internal CatalogueUpdate? GetCheckedRevision(BeatmapSetInfo local)
+        {
+            lock (checkedRevisions)
+                return checkedRevisions.GetValueOrDefault((local.OnlineID, local.Hash));
+        }
+
+        /// <summary>
+        /// Whether a difficulty of the set is a local edit of a published difficulty. A copy made in the editor gets no online ID,
+        /// so it is a separate local difficulty and does not count.
+        /// </summary>
+        internal static bool HasEditedOnlineDifficulty(BeatmapSetInfo set) => set.Beatmaps.Any(isEditedOnlineDifficulty);
+
+        private static bool isEditedOnlineDifficulty(BeatmapInfo difficulty)
+            => difficulty.OnlineID > 0 && (string.IsNullOrEmpty(difficulty.OnlineMD5Hash)
+                ? difficulty.Status == BeatmapOnlineStatus.LocallyModified
+                : !sameHash(difficulty.OnlineMD5Hash, difficulty.MD5Hash));
+
         internal static CatalogueUpdate CompareCatalogueRevision(BeatmapSetInfo local, APIBeatmapSet remote)
         {
             if (local.Protected)
@@ -58,9 +85,12 @@ namespace osu.Game.Beatmaps
                 || remote.Beatmaps.Any(beatmap => string.IsNullOrEmpty(beatmap.MD5Hash)))
                 return new CatalogueUpdate("The catalogue did not provide a verifiable revision.");
 
-            bool confirm = local.Status == BeatmapOnlineStatus.LocallyModified;
-            bool changed = local.Beatmaps.Count != remote.Beatmaps.Length;
-            foreach (var difficulty in local.Beatmaps)
+            // difficulties without an online ID (copies made in the editor) are local additions: they do not make the set outdated,
+            // but updating replaces the set, so they require a confirmation.
+            var published = local.Beatmaps.Where(difficulty => difficulty.OnlineID > 0).ToArray();
+            bool confirm = local.Status == BeatmapOnlineStatus.LocallyModified || published.Length != local.Beatmaps.Count;
+            bool changed = published.Length != remote.Beatmaps.Length;
+            foreach (var difficulty in published)
             {
                 var candidate = remote.Beatmaps.FirstOrDefault(beatmap => beatmap.OnlineID == difficulty.OnlineID);
                 if (candidate != null && sameHash(candidate.MD5Hash, difficulty.MD5Hash))

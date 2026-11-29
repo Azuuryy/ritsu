@@ -30,6 +30,38 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void LocalCopyOfDifficultyDoesNotMakeSetOutdated()
+        {
+            var previous = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            var local = new BeatmapSetInfo(new[]
+            {
+                new BeatmapInfo { OnlineID = 75, MD5Hash = "same", OnlineMD5Hash = "same", LastOnlineUpdate = previous },
+                // a copy made in the editor: no online ID, edited and renamed.
+                new BeatmapInfo { OnlineID = -1, MD5Hash = "copy", Status = BeatmapOnlineStatus.LocallyModified },
+            }) { OnlineID = 10 };
+            var remote = new APIBeatmapSet { OnlineID = 10, Beatmaps = new[] { new APIBeatmap { OnlineID = 75, Checksum = "same", LastUpdated = previous } } };
+
+            Assert.That(BeatmapModelDownloader.CompareCatalogueRevision(local, remote).Revision, Is.Null);
+            Assert.That(BeatmapModelDownloader.HasEditedOnlineDifficulty(local), Is.False);
+
+            remote.Beatmaps[0].Checksum = "new";
+            var update = BeatmapModelDownloader.CompareCatalogueRevision(local, remote);
+            Assert.That(update.Revision, Is.Not.Null);
+            Assert.That(update.RequiresConfirmation, Is.True, "updating replaces the set, including the local copy");
+        }
+
+        [TestCase(75, "edited", "old", BeatmapOnlineStatus.LocallyModified, true)]
+        [TestCase(75, "old", "old", BeatmapOnlineStatus.LocallyModified, false)]
+        [TestCase(75, "edited", "", BeatmapOnlineStatus.LocallyModified, true)]
+        [TestCase(75, "any", "", BeatmapOnlineStatus.Ranked, false)]
+        [TestCase(-1, "edited", "", BeatmapOnlineStatus.LocallyModified, false)]
+        public void DetectsLocalEditsOfPublishedDifficulties(int onlineId, string hash, string onlineHash, BeatmapOnlineStatus status, bool edited)
+        {
+            var local = new BeatmapSetInfo(new[] { new BeatmapInfo { OnlineID = onlineId, MD5Hash = hash, OnlineMD5Hash = onlineHash, Status = status } }) { OnlineID = 10 };
+            Assert.That(BeatmapModelDownloader.HasEditedOnlineDifficulty(local), Is.EqualTo(edited));
+        }
+
+        [Test]
         public async Task CataloguePassesCursorWithoutAuthentication()
         {
             using var handler = new RecordingHandler();

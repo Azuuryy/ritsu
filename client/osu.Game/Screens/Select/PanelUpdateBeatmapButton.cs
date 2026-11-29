@@ -46,7 +46,6 @@ namespace osu.Game.Screens.Select
 
         private SpriteIcon icon = null!;
         private Box progressFill = null!;
-        private OsuSpriteText buttonLabel = null!;
         private string? catalogueStatus;
         internal APIBeatmapSet? CatalogueRevision { get; init; }
         private (BeatmapSetInfo Local, BeatmapModelDownloader.CatalogueUpdate Result)? availableUpdate;
@@ -68,6 +67,9 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private IBindable<WorkingBeatmap> working { get; set; } = null!;
 
         public PanelUpdateBeatmapButton()
         {
@@ -121,7 +123,7 @@ namespace osu.Game.Screens.Select
                                 },
                             }
                         },
-                        buttonLabel = new OsuSpriteText
+                        new OsuSpriteText
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -139,23 +141,50 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
             beatmapChanged();
+            working.BindValueChanged(_ => checkSelectedSet());
         }
 
         private void beatmapChanged()
         {
             if (Offline.RitsuOffline.Enabled)
             {
-                Alpha = beatmapSet?.OnlineID > 0 ? 1 : 0;
-                buttonLabel.Text = "Check for update";
                 catalogueStatus = null;
                 availableUpdate = null;
                 Enabled.Value = true;
-                if (CatalogueRevision != null && beatmapSet is { OnlineID: > 0 })
-                    showCatalogueStatus(beatmapSet, BeatmapModelDownloader.CompareCatalogueRevision(beatmapSet, CatalogueRevision));
+
+                // ritsu: the button only appears when there is something to update: a newer revision in the Torii catalogue,
+                // or a local edit of a published difficulty, which updating restores.
+                if (beatmapSet is { OnlineID: > 0 })
+                {
+                    var known = CatalogueRevision != null
+                        ? BeatmapModelDownloader.CompareCatalogueRevision(beatmapSet, CatalogueRevision)
+                        : beatmapDownloader.GetCheckedRevision(beatmapSet);
+                    if (known != null)
+                        showCatalogueStatus(beatmapSet, known);
+                }
+
+                updateVisibility();
+                checkSelectedSet();
             }
             else
                 Alpha = beatmapSet?.AllBeatmapsUpToDate == false ? 1 : 0;
             icon.Spin(4000, RotationDirection.Clockwise);
+        }
+
+        private void updateVisibility()
+            => Alpha = beatmapSet is { OnlineID: > 0 } && (availableUpdate != null || BeatmapModelDownloader.HasEditedOnlineDifficulty(beatmapSet)) ? 1 : 0;
+
+        /// <summary>
+        /// Checks the catalogue once per session for the selected set, so that a newer revision shows the button.
+        /// Sets which are only scrolled past are not checked, to avoid a request per visible panel.
+        /// </summary>
+        private void checkSelectedSet()
+        {
+            if (!Offline.RitsuOffline.Enabled || CatalogueRevision != null || beatmapSet is not { OnlineID: > 0 } set
+                || working.Value?.BeatmapSetInfo?.ID != set.ID || beatmapDownloader.GetCheckedRevision(set) != null)
+                return;
+
+            _ = checkCatalogueUpdate(userInitiated: false);
         }
 
         protected override bool OnHover(HoverEvent e)
@@ -183,7 +212,7 @@ namespace osu.Game.Screens.Select
                 if (availableUpdate is { } update)
                     downloadCatalogueUpdate(update.Local, update.Result);
                 else
-                    _ = checkCatalogueUpdate();
+                    _ = checkCatalogueUpdate(userInitiated: true);
                 return;
             }
 
@@ -210,7 +239,7 @@ namespace osu.Game.Screens.Select
             attachExistingDownload();
         }
 
-        private async Task checkCatalogueUpdate()
+        private async Task checkCatalogueUpdate(bool userInitiated)
         {
             var selected = beatmapSet;
             if (selected == null || selected.OnlineID <= 0 || beatmapDownloader.GetExistingDownload(selected) != null)
@@ -221,7 +250,8 @@ namespace osu.Game.Screens.Select
             if (original == null)
                 return;
 
-            Enabled.Value = false;
+            if (userInitiated)
+                Enabled.Value = false;
             var result = await beatmapDownloader.CheckCatalogueUpdateAsync(original, CatalogueRevision).ConfigureAwait(false);
             Schedule(() =>
             {
@@ -230,18 +260,23 @@ namespace osu.Game.Screens.Select
 
                 Enabled.Value = true;
                 showCatalogueStatus(original, result);
-                notifications?.Post(new SimpleNotification { Text = result.Message });
+                updateVisibility();
+
+                if (!userInitiated)
+                    return;
+
+                // a click updates directly when the catalogue has something to apply; otherwise it explains why not.
+                if (availableUpdate is { } update)
+                    downloadCatalogueUpdate(update.Local, update.Result);
+                else
+                    notifications?.Post(new SimpleNotification { Text = result.Message });
             });
         }
 
         private void showCatalogueStatus(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate result)
         {
             catalogueStatus = result.Message;
-            if (result.Revision != null)
-            {
-                availableUpdate = (original, result);
-                buttonLabel.Text = "Update beatmap";
-            }
+            availableUpdate = result.Revision != null ? (original, result) : null;
         }
 
         private void downloadCatalogueUpdate(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate update)
@@ -255,7 +290,6 @@ namespace osu.Game.Screens.Select
                     return;
 
                 availableUpdate = null;
-                buttonLabel.Text = "Check for update";
                 if (beatmapDownloader.DownloadCatalogueUpdate(original, revision, preferNoVideo.Value, beatmapManager, onCompleted))
                     attachExistingDownload();
                 else
