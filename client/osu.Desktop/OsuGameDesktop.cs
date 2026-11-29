@@ -115,7 +115,7 @@ namespace osu.Desktop
             // This ensures that if a user is trying to recover from a failed startup, it will keep them
             // on the stream which is imminently being reinstalled.
             if (osu.Game.Offline.RitsuOffline.Enabled)
-                return new UpdateManager();
+                return !IsPackageManaged && RitsuWindowsUpdateManager.IsManagedInstallation ? new RitsuWindowsUpdateManager() : new UpdateManager();
 
             if (IsFirstRun)
                 LocalConfig.SetValue(OsuSetting.ReleaseStream, ReleaseStream.Torii);
