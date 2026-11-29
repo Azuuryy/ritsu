@@ -223,7 +223,9 @@ namespace osu.Game.Rulesets.Osu.Objects
                 }
             }
 
-            UpdateNestedSamples();
+            // ritsu: samples play no part in a calculation, and copying them onto every tick, repeat and the head allocates heavily.
+            if (!HitObjectCalculationScope.Active)
+                UpdateNestedSamples();
         }
 
         private void updateNestedPositions()

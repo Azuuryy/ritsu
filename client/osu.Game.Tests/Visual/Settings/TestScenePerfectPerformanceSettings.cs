@@ -77,7 +77,7 @@ namespace osu.Game.Tests.Visual.Settings
                             Assert.That(cached, Is.EqualTo(warmup));
                         }
 
-                        Assert.That(playable.Value.SharedSkillResults, Has.Count.EqualTo(2));
+                        Assert.That(playable.Value.SharedCalculation!.ClockRateCount, Is.EqualTo(2), "one set of skill results per clock rate");
                     }
 
                     Assert.That(working.IsValueCreated, Is.True);

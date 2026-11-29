@@ -90,11 +90,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             if (flashlight is not null)
                 flashlightRating = osuRatingCalculator.ComputeFlashlightRating(flashlight.DifficultyValue());
 
-            double sliderNestedScorePerObject = LegacyScoreUtils.CalculateNestedScorePerObject(beatmap, totalHits);
-            double legacyScoreBaseMultiplier = LegacyScoreUtils.CalculateDifficultyPeppyStars(WorkingBeatmap.Beatmap);
-
-            var simulator = new OsuLegacyScoreSimulator();
-            var scoreAttributes = simulator.Simulate(WorkingBeatmap, beatmap);
+            var legacyScore = getLegacyScore(beatmap, totalHits);
 
             double baseAimPerformance = OsuPerformanceCalculator.DifficultyToPerformance(aimRating);
             double baseSpeedPerformance = HarmonicSkill.DifficultyToPerformance(speedRating);
@@ -127,13 +123,29 @@ namespace osu.Game.Rulesets.Osu.Difficulty
                 HitCircleCount = hitCircleCount,
                 SliderCount = sliderCount,
                 SpinnerCount = spinnerCount,
-                NestedScorePerObject = sliderNestedScorePerObject,
-                LegacyScoreBaseMultiplier = legacyScoreBaseMultiplier,
-                MaximumLegacyComboScore = scoreAttributes.ComboScore
+                NestedScorePerObject = legacyScore.NestedScorePerObject,
+                LegacyScoreBaseMultiplier = legacyScore.BaseMultiplier,
+                MaximumLegacyComboScore = legacyScore.ComboScore
             };
 
             return attributes;
         }
+
+        /// <summary>
+        /// The legacy score values depend on the playable beatmap and the original beatmap only, not on the clock rate or Hidden,
+        /// so the variants which share a playable beatmap (see <see cref="DifficultyCalculator.SharedCalculation"/>) simulate them once.
+        /// </summary>
+        private LegacyScoreValues getLegacyScore(IBeatmap beatmap, int totalHits)
+        {
+            LegacyScoreValues calculate() => new LegacyScoreValues(
+                LegacyScoreUtils.CalculateNestedScorePerObject(beatmap, totalHits),
+                LegacyScoreUtils.CalculateDifficultyPeppyStars(WorkingBeatmap.Beatmap),
+                new OsuLegacyScoreSimulator().Simulate(WorkingBeatmap, beatmap).ComboScore);
+
+            return SharedCalculation?.Get(calculate) ?? calculate();
+        }
+
+        private sealed record LegacyScoreValues(double NestedScorePerObject, double BaseMultiplier, double ComboScore);
 
         public static double SumCognitionDifficulty(double reading, double flashlight)
         {
@@ -154,20 +166,37 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
         protected override IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, Mod[] mods)
         {
-            List<DifficultyHitObject> objects = new List<DifficultyHitObject>();
-
             double clockRate = ModUtils.CalculateRateWithMods(mods);
 
-            // The first jump is formed by the first two hitobjects of the map.
-            // If the map has less than two OsuHitObjects, the enumerator will not return anything.
-            osu.Game.Rulesets.Objects.HitObject? previous = null;
-            foreach (var current in beatmap.HitObjects)
+            // ritsu: the objects depend on the playable beatmap and the clock rate only. Hidden variants which share them
+            // (see SharedCalculation) reuse the sorted list built by the first variant; Hidden is read live through OpacityAt.
+            if (sharedAt(clockRate)?.Objects is { } shared)
+                return shared;
+
+            List<DifficultyHitObject> objects = new List<DifficultyHitObject>(beatmap.HitObjects.Count);
+
+            // the variants sharing this playable beatmap also share the slider cursor paths, whatever their clock rate.
+            var previousCache = OsuDifficultyHitObject.ActiveSliderCursorCache;
+            if (SharedCalculation != null)
+                OsuDifficultyHitObject.ActiveSliderCursorCache = SharedCalculation.Get(() => new OsuDifficultyHitObject.SliderCursorCache());
+
+            try
             {
-                if (current is DecoyCircle)
-                    continue;
-                if (previous != null)
-                    objects.Add(new OsuDifficultyHitObject(current, previous, clockRate, objects, objects.Count));
-                previous = current;
+                // The first jump is formed by the first two hitobjects of the map.
+                // If the map has less than two OsuHitObjects, the enumerator will not return anything.
+                osu.Game.Rulesets.Objects.HitObject? previous = null;
+                foreach (var current in beatmap.HitObjects)
+                {
+                    if (current is DecoyCircle)
+                        continue;
+                    if (previous != null)
+                        objects.Add(new OsuDifficultyHitObject(current, previous, clockRate, objects, objects.Count));
+                    previous = current;
+                }
+            }
+            finally
+            {
+                OsuDifficultyHitObject.ActiveSliderCursorCache = previousCache;
             }
 
             return objects;
@@ -176,10 +205,28 @@ namespace osu.Game.Rulesets.Osu.Difficulty
         private readonly record struct MotionDifficulty(double Aim, double AimWithoutSliders, double Speed, double AimStrains,
             double SpeedStrains, double SpeedNotes, double AimSliderFactor, double SpeedSliderFactor, double DifficultSliders);
 
+        protected override IEnumerable<DifficultyHitObject> SortObjects(IEnumerable<DifficultyHitObject> input)
+        {
+            if (SharedCalculation == null || input is not List<DifficultyHitObject> list || list.Count == 0)
+                return base.SortObjects(input);
+
+            var shared = sharedAt(((OsuDifficultyHitObject)list[0]).ClockRate);
+            if (shared == null)
+                return base.SortObjects(input);
+
+            if (ReferenceEquals(shared.Objects, list))
+                return list;
+
+            return shared.Objects = base.SortObjects(list).ToList();
+        }
+
+        private SharedDifficulty? sharedAt(double clockRate) => SharedCalculation?.FindForClockRate<SharedDifficulty>(clockRate);
+
         private sealed class SharedDifficulty
         {
             public readonly ReadingEvaluator.Visibility[] Visibility;
             public MotionDifficulty? Motion;
+            public List<DifficultyHitObject>? Objects;
 
             public SharedDifficulty(int objectCount)
             {
@@ -189,7 +236,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
         private MotionDifficulty getMotionDifficulty(Skill[] skills, double clockRate)
         {
-            SharedDifficulty? shared = SharedSkillResults != null ? (SharedDifficulty)SharedSkillResults[clockRate] : null;
+            SharedDifficulty? shared = sharedAt(clockRate);
             if (shared?.Motion is MotionDifficulty cached)
                 return cached;
 
@@ -216,21 +263,15 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
         protected override Skill[] CreateSkills(IBeatmap beatmap, Mod[] mods)
         {
-            SharedDifficulty? shared = null;
-            if (SharedSkillResults != null)
-            {
-                double clockRate = ModUtils.CalculateRateWithMods(mods);
-                if (SharedSkillResults.TryGetValue(clockRate, out var cached))
-                    shared = (SharedDifficulty)cached;
-                else
-                {
-                    shared = new SharedDifficulty(beatmap.HitObjects.Count);
-                    SharedSkillResults.Add(clockRate, shared);
-                }
-            }
+            var shared = SharedCalculation?.GetForClockRate(ModUtils.CalculateRateWithMods(mods), () => new SharedDifficulty(beatmap.HitObjects.Count));
 
+            // a variant sharing the motion results of an earlier variant at this rate still needs its own Reading, and Flashlight when selected.
             if (shared?.Motion != null)
-                return new Skill[] { new Reading(mods, shared.Visibility) };
+            {
+                return mods.Any(h => h is OsuModFlashlight)
+                    ? new Skill[] { new Reading(mods, shared.Visibility), new Flashlight(mods) }
+                    : new Skill[] { new Reading(mods, shared.Visibility) };
+            }
 
             var skills = new List<Skill>
             {
@@ -242,6 +283,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
             if (mods.Any(h => h is OsuModFlashlight))
                 skills.Add(new Flashlight(mods));
+
+            foreach (var skill in skills)
+                skill.ReserveObjects(beatmap.HitObjects.Count);
 
             return skills.ToArray();
         }

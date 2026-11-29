@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Game.Database;
 using osu.Game.Overlays;
@@ -21,7 +23,8 @@ namespace osu.Game.Beatmaps
 {
     internal partial class PerfectPerformanceWarmup : Component
     {
-        private const int presets_per_batch = 12;
+        // every variant of the full grid in one batch, so all the variants sharing a converted beatmap are calculated together.
+        private const int presets_per_batch = 36;
         private const double minimum_star_rating = 0.1;
 
         private readonly Bindable<string> status = new Bindable<string>();
@@ -49,6 +52,42 @@ namespace osu.Game.Beatmaps
         [Resolved]
         private Bindable<WorkingBeatmap> selectedBeatmap { get; set; } = null!;
 
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        private readonly Bindable<PerfectPerformanceWorkerPriority> workerPriority = new Bindable<PerfectPerformanceWorkerPriority>();
+        private readonly Bindable<string?> workerActivity = new Bindable<string?>();
+        private Process? workerProcess;
+
+        /// <summary>
+        /// Describes the separate Max PP process while it runs, such as "Max PP worker (Low)", so frame captures can show when it was active.
+        /// Updated on the update thread.
+        /// </summary>
+        internal IBindable<string?> WorkerActivity => workerActivity;
+
+        [BackgroundDependencyLoader]
+        private void load(osu.Game.Configuration.OsuConfigManager config)
+        {
+            config.BindWith(osu.Game.Configuration.OsuSetting.RitsuPerformanceWorkerPriority, workerPriority);
+            workerPriority.BindValueChanged(change =>
+            {
+                // applied at once to a running worker, so its effect on smoothness can be compared during one run.
+                if (workerProcess is Process process && PerfectPerformanceWorker.SetPriority(process, change.NewValue))
+                    workerActivity.Value = describeWorker(change.NewValue);
+            });
+        }
+
+        private static string describeWorker(PerfectPerformanceWorkerPriority priority) => $"Max PP worker ({priority})";
+
+        private void setWorker(Process? process)
+        {
+            Schedule(() =>
+            {
+                workerProcess = process;
+                workerActivity.Value = process == null ? null : describeWorker(workerPriority.Value);
+            });
+        }
+
         internal enum RunState
         {
             Idle,
@@ -64,7 +103,7 @@ namespace osu.Game.Beatmaps
         public void StartAutomatic(int difficultyVersion, string libraryPath, INotificationOverlay? notifications = null)
         {
             notificationOverlay = notifications;
-            start(new RunRequest(false, BeatmapDifficultyCache.CreateStablePerformanceKey(difficultyVersion, "osu", libraryPath, "automatic-grid-v1")));
+            start(new RunRequest(false, BeatmapDifficultyCache.CreateStablePerformanceKey(difficultyVersion, "osu", libraryPath, "automatic-grid-v2")));
         }
 
         public void StopOrStartFull()
@@ -172,7 +211,7 @@ namespace osu.Game.Beatmaps
             int unavailable = 0;
             int uncached = 0;
             Action countCacheMiss = () => Interlocked.Increment(ref uncached);
-            int workers = cache.BenchmarkWorkers ?? Math.Min(2, Math.Max(1, Environment.ProcessorCount - 2));
+            int workers = cache.BenchmarkWorkers ?? BeatmapDifficultyCache.DefaultPerformanceWorkers;
             string title = full ? "Full Max PP precalculation" : "Base Max PP precalculation";
             var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = token };
 
@@ -207,6 +246,17 @@ namespace osu.Game.Beatmaps
                         timer!.Cancel();
                 }, 1000, true);
             });
+
+            if (await runInWorker().ConfigureAwait(false))
+            {
+                token.ThrowIfCancellationRequested();
+                if (request.CompletionMarker != null)
+                    cache.SavePerfectPerformanceMarker(request.CompletionMarker);
+
+                publish(cancellation, $"{title} complete ({total - unavailable:N0}/{total:N0} available). Elapsed: {formatDuration(request.Elapsed + elapsed.Elapsed)}");
+                Logger.Log($"{title} completed {total:N0} variants ({unavailable:N0} unavailable) in a separate process with up to {workers} worker(s) in {elapsed.Elapsed.TotalSeconds:F2}s.");
+                return;
+            }
 
             foreach (var batch in presets.Chunk(presets_per_batch))
             {
@@ -244,6 +294,45 @@ namespace osu.Game.Beatmaps
             publish(cancellation, $"{title} complete ({total - unavailable:N0}/{total:N0} available). Elapsed: {formatDuration(request.Elapsed + elapsed.Elapsed)}");
             Logger.Log($"{title} completed {total:N0} variants ({total - uncached:N0} from Max PP cache, {uncached:N0} missing from cache, {unavailable:N0} unavailable) with {workers} worker(s) in {elapsed.Elapsed.TotalSeconds:F2}s.");
 
+            // Runs the precalculation in a separate process (see PerfectPerformanceWorker), stopped while a map is played and started again afterwards.
+            // Returns false when the process is not available, so the precalculation runs in the game instead.
+            async Task<bool> runInWorker()
+            {
+                if (PerfectPerformanceWorker.ExecutablePath == null || cache.BenchmarkWorkers.HasValue || cache.PerformanceDatabasePath is not string database)
+                    return false;
+
+                // the file paths are read from the database, where every file of a set is available.
+                var files = storage.GetStorageForDirectory(@"files");
+                var jobMaps = realm.Run(r => maps.Select(map => (map, path: r.Find<BeatmapInfo>(map.ID)?.BeatmapSet?.GetPathForFile(map.Path)))
+                                                 .Where(pair => pair.path != null && !string.IsNullOrEmpty(pair.map.MD5Hash))
+                                                 .Select(pair => new PerfectPerformanceWorker.Map(pair.map.Hash, pair.map.MD5Hash, files.GetFullPath(pair.path!)))
+                                                 .ToArray());
+                int difficultyVersion = ruleset.CreateInstance().CreateDifficultyCalculator(beatmapManager.DefaultBeatmap).Version;
+                string jobPath = Path.Combine(Path.GetDirectoryName(database)!, "pp-worker-job.json");
+                File.WriteAllText(jobPath, Newtonsoft.Json.JsonConvert.SerializeObject(new PerfectPerformanceWorker.Job(database, full, difficultyVersion, jobMaps, ParentProcessId: Environment.ProcessId)));
+
+                // the worker skips what is already stored, so values calculated in the game so far must be saved first.
+                cache.FlushPerfectPerformanceCache();
+                workers = BeatmapDifficultyCache.WorkerProcessWorkers;
+                int skipped = (maps.Length - jobMaps.Length) * presets.Length;
+
+                var runner = new PerfectPerformanceWorkerRunner(jobPath)
+                {
+                    IsPaused = () => playing,
+                    Priority = () => workerPriority.Value,
+                };
+                runner.ProcessChanged += setWorker;
+                runner.ProgressChanged += (workerDone, workerUnavailable) =>
+                {
+                    Volatile.Write(ref completed, Math.Min(total, workerDone + skipped));
+                    Volatile.Write(ref unavailable, workerUnavailable + skipped);
+                    Scheduler.AddOnce(updateProgress);
+                };
+                runner.Paused += () => Scheduler.AddOnce(updateProgress);
+
+                return await runner.RunAsync(token).ConfigureAwait(false);
+            }
+
             void updateProgress()
             {
                 if (!isRunning(cancellation))
@@ -277,18 +366,27 @@ namespace osu.Game.Beatmaps
             });
         }
 
-        internal static IEnumerable<Mod[][]> GroupVariantsForConversion(IEnumerable<Mod[]> variants, bool full) => full
-            ? variants.Select(mods => new[] { mods })
-            : variants.GroupBy(mods => BeatmapDifficultyCache.CreatePerfectPerformanceModKey(mods.Where(mod => mod is not ModDoubleTime and not ModHidden)))
-                      .Select(group => group.OrderBy(mods => mods.Any(mod => mod is ModHidden)).ToArray());
+        /// <summary>
+        /// Groups variants which share one converted beatmap: speed, Hidden and Flashlight do not change it, only Hard Rock and Easy do.
+        /// Within a group, variants without Hidden come first, since Hidden is then applied to the shared beatmap in place.
+        /// </summary>
+        internal static IEnumerable<Mod[][]> GroupVariantsForConversion(IEnumerable<Mod[]> variants, bool full)
+            => variants.GroupBy(mods => BeatmapDifficultyCache.CreatePerfectPerformanceModKey(mods.Where(mod => mod is not ModRateAdjust and not ModHidden and not ModFlashlight)))
+                       .Select(group => group.OrderBy(mods => mods.Any(mod => mod is ModHidden)).ToArray());
 
+        /// <summary>
+        /// The automatic precalculation covers 1.0× and DT with or without HR and HD (8 variants). The full grid covers every combination of
+        /// the base mods with their default settings: none, HR or EZ, with or without HD, HT, 1.0× or DT, with or without FL (36 variants).
+        /// </summary>
         internal static IEnumerable<Mod[]> CreateVariants(RulesetInfo ruleset, bool full)
         {
-            int[] rates = full ? Enumerable.Range(10, 31).Select(rate => rate * 5).ToArray() : new[] { 100, 150 };
+            string?[] rates = full ? [null, "HT", "DT"] : [null, "DT"];
             string?[] difficulties = full ? [null, "HR", "EZ"] : [null, "HR"];
+            bool[] flashlight = full ? [false, true] : [false];
             var available = ruleset.CreateInstance().AllMods.OfType<Mod>().ToArray();
-            foreach (int rate in rates)
+            foreach (string? rate in rates)
             foreach (string? difficulty in difficulties)
+            foreach (bool fl in flashlight)
             foreach (bool hidden in new[] { false, true })
             {
                 var mods = new List<Mod>();
@@ -296,13 +394,10 @@ namespace osu.Game.Beatmaps
                     mods.Add(available.Single(mod => mod.Acronym == difficulty).DeepClone());
                 if (hidden)
                     mods.Add(available.Single(mod => mod.Acronym == "HD").DeepClone());
-                if (rate != 100)
-                {
-                    var speed = available.Single(mod => mod.Acronym == (rate < 100 ? "HT" : "DT")).DeepClone();
-                    if (full && speed is ModRateAdjust rateAdjust)
-                        rateAdjust.SpeedChange.Value = rate / 100d;
-                    mods.Add(speed);
-                }
+                if (fl)
+                    mods.Add(available.Single(mod => mod.Acronym == "FL").DeepClone());
+                if (rate != null)
+                    mods.Add(available.Single(mod => mod.Acronym == rate).DeepClone());
                 yield return mods.ToArray();
             }
         }

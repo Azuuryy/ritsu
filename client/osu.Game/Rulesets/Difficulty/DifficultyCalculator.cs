@@ -33,7 +33,7 @@ namespace osu.Game.Rulesets.Difficulty
         /// </summary>
         protected readonly IWorkingBeatmap WorkingBeatmap;
 
-        protected internal Dictionary<double, object>? SharedSkillResults { get; set; }
+        protected internal SharedDifficultyCalculation? SharedCalculation { get; set; }
 
         private Mod[] playableMods;
 

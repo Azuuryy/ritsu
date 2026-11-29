@@ -86,6 +86,24 @@ namespace osu.Game.Beatmaps
 
         internal int? BenchmarkWorkers { get; private set; }
 
+        /// <summary>
+        /// The full path of the SQLite Max PP cache, when it could be opened.
+        /// </summary>
+        internal string? PerformanceDatabasePath { get; private set; }
+
+        /// <summary>
+        /// The number of difficulties calculated at once by default. With the workstation garbage collector, collections stop every worker
+        /// and more than two workers were measured slower; with the server collector, up to eight workers kept scaling on a 28-thread CPU.
+        /// </summary>
+        /// <summary>
+        /// The number of difficulties calculated at once by the separate Max PP process, which always uses the server collector.
+        /// </summary>
+        internal static int WorkerProcessWorkers => Math.Clamp(Environment.ProcessorCount / 3, 1, 8);
+
+        internal static int DefaultPerformanceWorkers => System.Runtime.GCSettings.IsServerGC
+            ? Math.Clamp(Environment.ProcessorCount / 3, 1, 8)
+            : Math.Min(2, Math.Max(1, Environment.ProcessorCount - 2));
+
         [BackgroundDependencyLoader]
         private void load(Storage storage, GameHost host)
         {
@@ -103,6 +121,7 @@ namespace osu.Game.Beatmaps
             try
             {
                 performanceStorage = new PerfectPerformanceStorage(local.GetFullPath(path, true));
+                PerformanceDatabasePath = local.GetFullPath(path);
                 if (!BenchmarkWorkers.HasValue)
                     performanceStorage.ImportJson(() => loadPerformanceCache(storage, performance_cache_file));
             }
@@ -144,10 +163,27 @@ namespace osu.Game.Beatmaps
         }
 
         internal static IEnumerable<Mod> FilterPerformanceMods(IEnumerable<Mod>? mods)
-            => mods?.Where(mod => ModUtils.FlattenMods(new[] { mod }).Any(StarRatingApproximator.ModAffectsDifficulty)) ?? Enumerable.Empty<Mod>();
+            => mods?.Where(AffectsDifficultyAttributes) ?? Enumerable.Empty<Mod>();
+
+        /// <summary>
+        /// Whether a mod can change the difficulty attributes, or the maximum statistics of a perfect score, of a beatmap.
+        /// Other mods can still change the performance of a score, which is then calculated again from stored attributes
+        /// (see <see cref="PerfectPerformanceAttributes"/>), without a new difficulty calculation.
+        /// </summary>
+        internal static bool AffectsDifficultyAttributes(Mod mod) => ModUtils.FlattenMods(new[] { mod }).Any(m =>
+            StarRatingApproximator.ModAffectsDifficulty(m)
+            || m is IApplicableToBeatmapConverter or IApplicableAfterBeatmapConversion or IApplicableToBeatmapProcessor
+                or IApplicableToHitObject or IApplicableToBeatmap or IApplicableToDifficulty);
 
         internal static string CreatePerfectPerformanceModKey(IEnumerable<Mod>? mods)
             => JsonConvert.SerializeObject(FilterPerformanceMods(mods).OrderBy(mod => mod.Acronym)
+                .Select(mod => new { Type = mod.GetType().FullName, Settings = new APIMod(mod) }));
+
+        /// <summary>
+        /// Identifies every mod with its settings, including mods which only change the performance formula.
+        /// </summary>
+        internal static string CreatePerfectPerformanceSessionKey(IEnumerable<Mod>? mods)
+            => JsonConvert.SerializeObject((mods ?? Enumerable.Empty<Mod>()).OrderBy(mod => mod.Acronym)
                 .Select(mod => new { Type = mod.GetType().FullName, Settings = new APIMod(mod) }));
 
         internal Task<StarDifficulty?> GetProfileDifficultyAsync(BeatmapInfo map, RulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken token)
@@ -161,7 +197,13 @@ namespace osu.Game.Beatmaps
             private readonly BeatmapDifficultyCache owner;
             private readonly RulesetInfo? ruleset;
             private readonly Mod[] mods;
+
+            // every mod, for the performance calculator. Mods missing from `mods` do not change the difficulty attributes (see AffectsDifficultyAttributes).
+            private readonly Mod[] allMods;
+            private readonly bool hasPerformanceOnlyMods;
+            private readonly Dictionary<string, Ruleset> rulesets = new Dictionary<string, Ruleset>();
             internal string ModKey { get; }
+            internal string SessionKey { get; }
             private readonly string gameVersion = typeof(BeatmapDifficultyCache).Assembly.ManifestModule.ModuleVersionId.ToString();
             private readonly Dictionary<string, (int difficultyVersion, string legacyVersion)> versions = new Dictionary<string, (int, string)>();
 
@@ -170,7 +212,38 @@ namespace osu.Game.Beatmaps
                 this.owner = owner;
                 this.ruleset = ruleset;
                 this.mods = FilterPerformanceMods(mods).OrderBy(m => m.Acronym).Select(m => m.DeepClone()).ToArray();
+                allMods = (mods ?? Array.Empty<Mod>()).OrderBy(m => m.Acronym).Select(m => m.DeepClone()).ToArray();
+                hasPerformanceOnlyMods = allMods.Length != this.mods.Length;
                 ModKey = CreatePerfectPerformanceModKey(this.mods);
+                SessionKey = CreatePerfectPerformanceSessionKey(allMods);
+            }
+
+            /// <summary>
+            /// The PP of a stored entry with all the mods of this lookup.
+            /// Null when performance-only mods are selected and the entry has no stored attributes yet.
+            /// </summary>
+            private double? valueOf(BeatmapInfo beatmap, PerfectPerformanceStorage.Entry entry)
+            {
+                if (!hasPerformanceOnlyMods)
+                    return entry.PP;
+
+                if (entry.Attributes == null)
+                    return null;
+
+                Ruleset? instance;
+                var info = ruleset ?? beatmap.Ruleset;
+                lock (rulesets)
+                {
+                    if (!rulesets.TryGetValue(info.ShortName, out instance))
+                    {
+                        instance = info.CreateInstance();
+                        rulesets[info.ShortName] = instance;
+                    }
+                }
+
+                var attributes = owner.parsePerfectAttributes(entry.Attributes, instance);
+                double? pp = attributes?.CalculatePerformance(instance, beatmap, allMods)?.Total;
+                return pp is double value && double.IsFinite(value) && value >= 0 ? value : null;
             }
 
             private readonly Dictionary<string, Dictionary<string, PerfectPerformanceStorage.Entry>> loadedPresets = new Dictionary<string, Dictionary<string, PerfectPerformanceStorage.Entry>>();
@@ -199,8 +272,8 @@ namespace osu.Game.Beatmaps
             internal bool TryGet(BeatmapInfo beatmap, out double value)
             {
                 var (stable, legacy) = getKeys(beatmap);
-                var cached = getCached(stable, legacy);
-                value = cached?.PP ?? 0;
+                double? cached = getCached(stable, legacy) is { } entry ? valueOf(beatmap, entry) : null;
+                value = cached ?? 0;
                 return cached.HasValue;
             }
 
@@ -227,7 +300,8 @@ namespace osu.Game.Beatmaps
                 return null;
             }
 
-            internal double? ReadPersisted(BeatmapInfo beatmap, bool loadPreset) => readPersisted(getKeys(beatmap, includeLegacy: false).stable, loadPreset)?.PP;
+            internal double? ReadPersisted(BeatmapInfo beatmap, bool loadPreset)
+                => readPersisted(getKeys(beatmap, includeLegacy: false).stable, loadPreset) is { } entry ? valueOf(beatmap, entry) : null;
 
             internal StarDifficulty? ReadPreview(BeatmapInfo beatmap, bool loadPreset)
             {
@@ -257,7 +331,7 @@ namespace osu.Game.Beatmaps
             private void rememberDifficulty(string stable, StarDifficulty difficulty)
             {
                 if (difficulty.PerformanceAttributes?.Total is double value && double.IsFinite(value) && value >= 0)
-                    owner.rememberPerformance(stable, new PerfectPerformanceStorage.Entry(value, difficulty.Stars, difficulty.MaxCombo));
+                    owner.rememberPerformance(stable, new PerfectPerformanceStorage.Entry(value, difficulty.Stars, difficulty.MaxCombo, difficulty.Perfect?.Serialize()));
             }
 
             private PerfectPerformanceStorage.Entry? readPersisted(string? stable, bool loadPreset)
@@ -289,24 +363,33 @@ namespace osu.Game.Beatmaps
             internal double? Calculate(BeatmapInfo beatmap, CancellationToken cancellationToken) =>
                 CalculateAsync(beatmap, cancellationToken, background: false).GetAwaiter().GetResult();
 
+            /// <summary>
+            /// Calculates a missing value for a Song Select session on the background threads, so several difficulties can be calculated at once
+            /// without delaying the single thread used for previews. The result is kept like a foreground calculation.
+            /// </summary>
+            internal double? CalculateInBackground(BeatmapInfo beatmap, CancellationToken cancellationToken) =>
+                CalculateAsync(beatmap, cancellationToken, background: false, backgroundThreads: true).GetAwaiter().GetResult();
+
             internal async Task<double?> CalculateAsync(BeatmapInfo beatmap, CancellationToken cancellationToken, bool background, bool loadPreset = true, Lazy<WorkingBeatmap>? workingBeatmap = null, Action? onCacheMiss = null,
-                                                            Lazy<PlayableCachedWorkingBeatmap>? sharedPlayableBeatmap = null)
+                                                            Lazy<PlayableCachedWorkingBeatmap>? sharedPlayableBeatmap = null, bool backgroundThreads = false)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var (stable, legacy) = getKeys(beatmap);
-                var cached = getCached(stable, legacy);
-                if (cached is { } memory && (!background || memory.Stars.HasValue))
-                    return memory.PP;
 
-                var persisted = readPersisted(stable, loadPreset);
-                if (persisted is { } stored && (!background || stored.Stars.HasValue))
-                    return stored.PP;
+                // the background precalculation also fills the stars and the attributes of entries saved before they were stored.
+                bool complete(PerfectPerformanceStorage.Entry entry) => !background || (entry.Stars.HasValue && entry.Attributes != null);
+
+                if (getCached(stable, legacy) is { } memory && complete(memory) && valueOf(beatmap, memory) is double fromMemory)
+                    return fromMemory;
+
+                if (readPersisted(stable, loadPreset) is { } stored && complete(stored) && valueOf(beatmap, stored) is double fromStorage)
+                    return fromStorage;
 
                 onCacheMiss?.Invoke();
                 using var measurement = FrameProfileCapture.Measure("PerfectPP.Calculate");
                 var key = new DifficultyCacheLookup(beatmap, ruleset ?? beatmap.Ruleset, mods)
                 {
-                    Background = background,
+                    Background = background || backgroundThreads,
                     WarmupOnly = background,
                     WorkingBeatmap = workingBeatmap,
                     SharedPlayableBeatmap = sharedPlayableBeatmap,
@@ -315,16 +398,49 @@ namespace osu.Game.Beatmaps
                 if (stable != null && difficulty.HasValue)
                     rememberDifficulty(stable, difficulty.Value);
 
+                if (hasPerformanceOnlyMods)
+                {
+                    var serialized = difficulty?.Perfect?.Serialize();
+                    return serialized == null || difficulty?.PerformanceAttributes?.Total is not double
+                        ? null
+                        : valueOf(beatmap, new PerfectPerformanceStorage.Entry(difficulty.Value.PerformanceAttributes!.Total, Attributes: serialized));
+                }
+
                 double? pp = difficulty?.PerformanceAttributes?.Total;
                 return pp is double result && double.IsFinite(result) && result >= 0 ? result : null;
             }
+        }
+
+        private readonly Dictionary<string, PerfectPerformanceAttributes?> parsedPerfectAttributes = new Dictionary<string, PerfectPerformanceAttributes?>();
+
+        /// <summary>
+        /// Reads stored attributes once and keeps them, since performance-only mods are applied to the same entries many times while a library is shown.
+        /// </summary>
+        private PerfectPerformanceAttributes? parsePerfectAttributes(string serialized, Ruleset ruleset)
+        {
+            lock (parsedPerfectAttributes)
+            {
+                if (parsedPerfectAttributes.TryGetValue(serialized, out var parsed))
+                    return parsed;
+            }
+
+            var attributes = PerfectPerformanceAttributes.Deserialize(serialized, ruleset);
+
+            lock (parsedPerfectAttributes)
+            {
+                if (parsedPerfectAttributes.Count > 16384)
+                    parsedPerfectAttributes.Clear();
+                parsedPerfectAttributes[serialized] = attributes;
+            }
+
+            return attributes;
         }
 
         private void rememberPerformance(string key, PerfectPerformanceStorage.Entry value)
         {
             lock (performanceCacheLock)
             {
-                if (performanceCache.TryGetValue(key, out var existing) && existing.Stars.HasValue)
+                if (performanceCache.TryGetValue(key, out var existing) && existing.Stars.HasValue && (existing.Attributes != null || value.Attributes == null))
                     return;
 
                 performanceCache[key] = value;
@@ -768,38 +884,7 @@ namespace osu.Game.Beatmaps
                     return null;
 
                 var workingBeatmap = key.SharedPlayableBeatmap?.Value ?? new PlayableCachedWorkingBeatmap(source);
-                IBeatmap playableBeatmap = workingBeatmap.GetPlayableBeatmap(ruleset.RulesetInfo, key.OrderedMods, cancellationToken);
-
-                var difficultyCalculator = ruleset.CreateDifficultyCalculator(workingBeatmap);
-                difficultyCalculator.SharedSkillResults = workingBeatmap.SharedSkillResults;
-                var difficulty = difficultyCalculator.Calculate(key.OrderedMods, cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var performanceCalculator = ruleset.CreatePerformanceCalculator();
-                if (performanceCalculator == null)
-                    return new StarDifficulty(difficulty, new PerformanceAttributes());
-
-                ScoreProcessor scoreProcessor = ruleset.CreateScoreProcessor();
-                scoreProcessor.Mods.Value = key.OrderedMods;
-                scoreProcessor.ApplyBeatmap(playableBeatmap);
-                cancellationToken.ThrowIfCancellationRequested();
-
-                ScoreInfo perfectScore = new ScoreInfo(key.BeatmapInfo, ruleset.RulesetInfo)
-                {
-                    Passed = true,
-                    Accuracy = 1,
-                    Mods = key.OrderedMods,
-                    MaxCombo = scoreProcessor.MaximumCombo,
-                    Combo = scoreProcessor.MaximumCombo,
-                    TotalScore = scoreProcessor.MaximumTotalScore,
-                    Statistics = scoreProcessor.MaximumStatistics,
-                    MaximumStatistics = scoreProcessor.MaximumStatistics
-                };
-
-                var performance = performanceCalculator.Calculate(perfectScore, difficulty);
-                cancellationToken.ThrowIfCancellationRequested();
-
-                return new StarDifficulty(difficulty, performance);
+                return CalculatePerfect(ruleset, workingBeatmap, key.BeatmapInfo, key.OrderedMods, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -819,6 +904,66 @@ namespace osu.Game.Beatmaps
 
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Calculates the difficulty and the performance of a perfect score. Variants sharing <paramref name="workingBeatmap"/> reuse its playable beatmap,
+        /// skill results, legacy score values and maximum statistics.
+        /// </summary>
+        internal static StarDifficulty CalculatePerfect(Ruleset ruleset, PlayableCachedWorkingBeatmap workingBeatmap, BeatmapInfo beatmapInfo, Mod[] mods, CancellationToken cancellationToken)
+        {
+            IBeatmap playableBeatmap = workingBeatmap.GetPlayableBeatmap(ruleset.RulesetInfo, mods, cancellationToken);
+
+            var difficultyCalculator = ruleset.CreateDifficultyCalculator(workingBeatmap);
+            difficultyCalculator.SharedCalculation = workingBeatmap.SharedCalculation;
+            var difficulty = difficultyCalculator.Calculate(mods, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var performanceCalculator = ruleset.CreatePerformanceCalculator();
+            if (performanceCalculator == null)
+                return new StarDifficulty(difficulty, new PerformanceAttributes());
+
+            // the maximum statistics depend on the playable beatmap only, so variants sharing it (rate and Hidden) simulate the perfect play once.
+            // The total score depends on the mods, but the performance calculators do not read it.
+            Dictionary<HitResult, int> maximumStatistics;
+            int maximumCombo;
+            long maximumTotalScore = 0;
+
+            if (workingBeatmap.SharedCalculation != null && workingBeatmap.PerfectScore is { } shared)
+                (maximumStatistics, maximumCombo) = shared;
+            else
+            {
+                ScoreProcessor scoreProcessor = ruleset.CreateScoreProcessor();
+                scoreProcessor.Mods.Value = mods;
+                scoreProcessor.ApplyBeatmap(playableBeatmap);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                maximumStatistics = new Dictionary<HitResult, int>(scoreProcessor.MaximumStatistics);
+                maximumCombo = scoreProcessor.MaximumCombo;
+                maximumTotalScore = scoreProcessor.MaximumTotalScore;
+                if (workingBeatmap.SharedCalculation != null)
+                    workingBeatmap.PerfectScore = (maximumStatistics, maximumCombo);
+            }
+
+            ScoreInfo perfectScore = new ScoreInfo(beatmapInfo, ruleset.RulesetInfo)
+            {
+                Passed = true,
+                Accuracy = 1,
+                Mods = mods,
+                MaxCombo = maximumCombo,
+                Combo = maximumCombo,
+                TotalScore = maximumTotalScore,
+                Statistics = new Dictionary<HitResult, int>(maximumStatistics),
+                MaximumStatistics = new Dictionary<HitResult, int>(maximumStatistics)
+            };
+
+            var performance = performanceCalculator.Calculate(perfectScore, difficulty);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return new StarDifficulty(difficulty, performance)
+            {
+                Perfect = new PerfectPerformanceAttributes(difficulty, maximumStatistics, maximumCombo),
+            };
         }
 
         protected override void Dispose(bool isDisposing)
@@ -973,7 +1118,12 @@ namespace osu.Game.Beatmaps
             private IBeatmap? playable;
             private bool hiddenApplied;
 
-            internal Dictionary<double, object>? SharedSkillResults { get; }
+            internal SharedDifficultyCalculation? SharedCalculation { get; }
+
+            /// <summary>
+            /// The maximum statistics and combo of the shared playable beatmap, once a variant has simulated them.
+            /// </summary>
+            internal (Dictionary<HitResult, int> Statistics, int Combo)? PerfectScore { get; set; }
 
             public PlayableCachedWorkingBeatmap(IWorkingBeatmap working, bool shareHidden = false, SliderEventGenerator.EventCache? sliderEvents = null)
             {
@@ -981,7 +1131,7 @@ namespace osu.Game.Beatmaps
                 this.shareHidden = shareHidden;
                 this.sliderEvents = sliderEvents;
                 if (shareHidden)
-                    SharedSkillResults = new Dictionary<double, object>(2);
+                    SharedCalculation = new SharedDifficultyCalculation();
             }
 
             public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods)
@@ -989,6 +1139,10 @@ namespace osu.Game.Beatmaps
 
             public IBeatmap GetPlayableBeatmap(IRulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken cancellationToken)
             {
+                // the playable beatmap only feeds calculations, so its objects are created without the bindings and samples used for display
+                // and editing. Mods which rebuild the beatmap (variants, conversion mods) may read those samples, so they keep the full objects.
+                using var calculation = mods.Any(rebuildsBeatmap) ? default : HitObjectCalculationScope.Begin();
+
                 if (playable == null)
                 {
                     using var scope = new SliderEventGenerator.CacheScope(sliderEvents);
@@ -1004,6 +1158,8 @@ namespace osu.Game.Beatmaps
 
                 return playable;
             }
+
+            private static bool rebuildsBeatmap(Mod mod) => mod is IBeatmapVariant or IApplicableAfterBeatmapConversion or IApplicableToBeatmapConverter;
 
             IBeatmapInfo IWorkingBeatmap.BeatmapInfo => working.BeatmapInfo;
             bool IWorkingBeatmap.BeatmapLoaded => working.BeatmapLoaded;

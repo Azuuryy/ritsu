@@ -318,6 +318,15 @@ namespace osu.Desktop
         [STAThread]
         public static void Main(string[] args)
         {
+            // Ritsu: the Max PP precalculation runs in a copy of this executable, without a window, host or IPC.
+            if (args.Length == 2 && args[0] == osu.Game.Beatmaps.PerfectPerformanceWorker.ARGUMENT)
+            {
+                Environment.Exit(osu.Game.Beatmaps.PerfectPerformanceWorker.Run(args[1], new osu.Game.Rulesets.Osu.OsuRuleset()));
+                return;
+            }
+
+            osu.Game.Beatmaps.PerfectPerformanceWorker.ExecutablePath = Environment.ProcessPath;
+
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             {
                 if (e.ExceptionObject is Exception ex)
@@ -326,7 +335,14 @@ namespace osu.Desktop
 
             try
             {
-                // Manual portable updates only; no Velopack hooks or file associations.
+            if (OperatingSystem.IsWindows())
+            {
+                bool isUpdateHook = args.Length > 0 && args[0] is "--veloapp-install" or "--veloapp-updated" or "--veloapp-obsolete" or "--veloapp-uninstall";
+                if (isUpdateHook || Updater.RitsuWindowsUpdateManager.IsManagedInstallation)
+                    VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+                if (isUpdateHook)
+                    return;
+            }
 
             if (OperatingSystem.IsWindows())
             {

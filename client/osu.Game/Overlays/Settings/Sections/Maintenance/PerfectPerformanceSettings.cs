@@ -2,6 +2,8 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
+using osu.Game.Graphics.UserInterfaceV2;
 
 namespace osu.Game.Overlays.Settings.Sections.Maintenance
 {
@@ -13,7 +15,7 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         protected override LocalisableString Header => "Max PP";
 
         [BackgroundDependencyLoader(true)]
-        private void load(PerfectPerformanceWarmup? warmup)
+        private void load(PerfectPerformanceWarmup? warmup, OsuConfigManager config)
         {
             if (warmup == null)
             {
@@ -49,6 +51,16 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
             }, true);
             Add(toggle);
             Add(note);
+            Add(new SettingsItemV2(new FormEnumDropdown<PerfectPerformanceWorkerPriority>
+            {
+                Caption = "Precalculation priority",
+                HintText = "The priority of the separate process that precalculates Max PP. A lower priority leaves more room to the game; "
+                           + "a change applies at once to a running precalculation. Frame captures show which priority was active.",
+                Current = config.GetBindable<PerfectPerformanceWorkerPriority>(OsuSetting.RitsuPerformanceWorkerPriority),
+            })
+            {
+                Keywords = new[] { "Max PP", "worker", "process", "priority", "smoothness" },
+            });
         }
     }
 }

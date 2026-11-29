@@ -183,7 +183,32 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
         /// <summary>
         /// Returns how possible is it to doubletap this object together with the next one and get perfect judgement in range from 0 to 1
         /// </summary>
+        // ritsu: the Great hit window and the doubletapness towards a given object are read many times per object by Speed and Rhythm
+        // (Rhythm looks back up to 32 objects), so they are computed once. The values are the same.
+        private double? greatHitWindow;
+        private OsuDifficultyHitObject? doubletapnessTarget;
+        private double doubletapness;
+
+        /// <summary>
+        /// <see cref="DifficultyHitObject.HitWindow"/> for <see cref="HitResult.Great"/>, computed once.
+        /// </summary>
+        public double GreatHitWindow => greatHitWindow ??= HitWindow(HitResult.Great);
+
         public double GetDoubletapness(OsuDifficultyHitObject? osuNextObj)
+        {
+            if (osuNextObj == null)
+                return 0;
+
+            if (!ReferenceEquals(doubletapnessTarget, osuNextObj))
+            {
+                doubletapness = computeDoubletapness(osuNextObj);
+                doubletapnessTarget = osuNextObj;
+            }
+
+            return doubletapness;
+        }
+
+        private double computeDoubletapness(OsuDifficultyHitObject? osuNextObj)
         {
             if (osuNextObj != null)
             {
@@ -193,7 +218,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
                 double deltaDifference = Math.Abs(nextDeltaTime - currDeltaTime);
 
                 double speedRatio = currDeltaTime / Math.Max(currDeltaTime, deltaDifference);
-                double windowRatio = Math.Pow(Math.Min(1, currDeltaTime / HitWindow(HitResult.Great)), 5);
+                double windowRatio = Math.Pow(Math.Min(1, currDeltaTime / GreatHitWindow), 5);
 
                 // Can't doubletap if circles don't intersect
                 double distanceFactor = Math.Pow(DiffUtils.ReverseLerp(LazyJumpDistance, NORMALISED_DIAMETER, NORMALISED_RADIUS), 2);
@@ -276,6 +301,24 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
             }
         }
 
+        /// <summary>
+        /// Ritsu: the lazy cursor path of each slider, shared by the difficulty objects built for several clock rates of one playable beatmap.
+        /// The path does not depend on the clock rate, so it is computed once per slider. Set by <see cref="OsuDifficultyCalculator"/> while it builds objects.
+        /// </summary>
+        internal sealed class SliderCursorCache
+        {
+            internal readonly Dictionary<Slider, (Vector2? EndPosition, double TravelTime, double TravelDistance)> Values =
+                new Dictionary<Slider, (Vector2? EndPosition, double TravelTime, double TravelDistance)>(ReferenceEqualityComparer.Instance);
+        }
+
+        [ThreadStatic]
+        internal static SliderCursorCache? ActiveSliderCursorCache;
+
+        /// <summary>
+        /// Ritsu: the agility difficulty of this object, the same for the aim skills with and without sliders, computed once.
+        /// </summary>
+        internal double? AgilityDifficulty;
+
         private void computeSliderCursorPosition()
         {
             if (BaseObject is not Slider slider)
@@ -283,6 +326,23 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
 
             if (LazyEndPosition != null)
                 return;
+
+            var cache = ActiveSliderCursorCache;
+
+            if (cache != null && cache.Values.TryGetValue(slider, out var known))
+            {
+                LazyEndPosition = known.EndPosition;
+                LazyTravelTime = known.TravelTime;
+                LazyTravelDistance = known.TravelDistance;
+                return;
+            }
+
+            computeUncachedSliderCursorPosition(slider);
+            cache?.Values.Add(slider, (LazyEndPosition, LazyTravelTime, LazyTravelDistance));
+        }
+
+        private void computeUncachedSliderCursorPosition(Slider slider)
+        {
 
             // TODO: This commented version is actually correct by the new lazer implementation, but intentionally held back from
             // difficulty calculator to preserve known behaviour.

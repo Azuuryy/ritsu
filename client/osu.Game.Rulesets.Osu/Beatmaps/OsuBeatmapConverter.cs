@@ -1,6 +1,8 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
+using osu.Game.Audio;
 using osuTK;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Objects;
@@ -37,7 +39,7 @@ namespace osu.Game.Rulesets.Osu.Beatmaps
                     return new Slider
                     {
                         StartTime = original.StartTime,
-                        Samples = original.Samples,
+                        Samples = samplesOf(original),
                         Path = curveData.Path,
                         NodeSamples = curveData.NodeSamples,
                         RepeatCount = curveData.RepeatCount,
@@ -57,7 +59,7 @@ namespace osu.Game.Rulesets.Osu.Beatmaps
                     return new Spinner
                     {
                         StartTime = original.StartTime,
-                        Samples = original.Samples,
+                        Samples = samplesOf(original),
                         EndTime = endTimeData.EndTime,
                         Position = positionData?.Position ?? OsuPlayfield.BASE_SIZE / 2,
                         NewCombo = comboData?.NewCombo ?? false,
@@ -68,13 +70,16 @@ namespace osu.Game.Rulesets.Osu.Beatmaps
                     return new HitCircle
                     {
                         StartTime = original.StartTime,
-                        Samples = original.Samples,
+                        Samples = samplesOf(original),
                         Position = positionData?.Position ?? Vector2.Zero,
                         NewCombo = comboData?.NewCombo ?? false,
                         ComboOffset = comboData?.ComboOffset ?? 0,
                     }.Yield();
             }
         }
+
+        // ritsu: calculation-only objects (see HitObjectCalculationScope) need no samples, and setting them allocates for every object and slider node.
+        private static IList<HitSampleInfo> samplesOf(HitObject original) => HitObjectCalculationScope.Active ? Array.Empty<HitSampleInfo>() : original.Samples;
 
         protected override Beatmap<OsuHitObject> CreateBeatmap() => new OsuBeatmap();
     }

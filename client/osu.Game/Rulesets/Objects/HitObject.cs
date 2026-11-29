@@ -120,6 +120,15 @@ namespace osu.Game.Rulesets.Objects
 
                     if (hitObject is IHasComboInformation n)
                     {
+                        // ritsu: a calculation reads the combo after it is final, so it is copied rather than bound (see HitObjectCalculationScope).
+                        if (HitObjectCalculationScope.Active)
+                        {
+                            n.ComboIndex = hasCombo.ComboIndex;
+                            n.ComboIndexWithOffsets = hasCombo.ComboIndexWithOffsets;
+                            n.IndexInCurrentCombo = hasCombo.IndexInCurrentCombo;
+                            continue;
+                        }
+
                         n.ComboIndexBindable.BindTo(hasCombo.ComboIndexBindable);
                         n.ComboIndexWithOffsetsBindable.BindTo(hasCombo.ComboIndexWithOffsetsBindable);
                         n.IndexInCurrentComboBindable.BindTo(hasCombo.IndexInCurrentComboBindable);
@@ -136,6 +145,13 @@ namespace osu.Game.Rulesets.Objects
             // to prevent subscribing to `StartTimeBindable.ValueChanged` multiple times with the same callback,
             // remove the previous subscription (if present) before (re-)registering.
             StartTimeBindable.ValueChanged -= onStartTimeChanged;
+
+            // ritsu: the start time of a calculation-only object never changes after default application.
+            if (HitObjectCalculationScope.Active)
+            {
+                DefaultsApplied?.Invoke(this);
+                return;
+            }
 
             // this callback must be (re-)registered after default application
             // to ensure that the read of `this.GetEndTime()` within `onStartTimeChanged` doesn't return an invalid value

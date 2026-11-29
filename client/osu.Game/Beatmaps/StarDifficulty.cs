@@ -31,6 +31,11 @@ namespace osu.Game.Beatmaps
         public readonly PerformanceAttributes? PerformanceAttributes;
 
         /// <summary>
+        /// Ritsu: the attributes of a perfect score, so mods which only change the performance formula can be applied without calculating the difficulty again.
+        /// </summary>
+        internal PerfectPerformanceAttributes? Perfect { get; init; }
+
+        /// <summary>
         /// Creates a <see cref="StarDifficulty"/> structure.
         /// </summary>
         public StarDifficulty(DifficultyAttributes difficulty, PerformanceAttributes performance)

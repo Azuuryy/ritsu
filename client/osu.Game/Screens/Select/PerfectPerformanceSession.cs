@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Logging;
@@ -39,19 +40,28 @@ namespace osu.Game.Screens.Select
         private Guid? currentBeatmap;
         private long currentStart;
 
+        /// <summary>
+        /// The number of difficulties calculated at once, the same as the automatic precalculation.
+        /// </summary>
+        internal static int DefaultWorkers => BeatmapDifficultyCache.DefaultPerformanceWorkers;
+
+        private readonly int workers = 1;
+        private int lastReported;
+
         internal PerfectPerformanceSession(BeatmapDifficultyCache cache, RulesetInfo? ruleset, IReadOnlyList<Mod>? mods, Action<PerfectPerformanceSession> changed, bool allowCalculations = true)
         {
             var lookup = cache.CreatePerfectPerformanceLookup(ruleset, mods);
             tryCached = beatmap => (lookup.TryGet(beatmap, out double value), value);
             calculate = allowCalculations
-                ? lookup.Calculate
+                ? lookup.CalculateInBackground
                 : (beatmap, _) => lookup.ReadPersisted(beatmap, loadPreset: true);
+            workers = cache.BenchmarkWorkers ?? DefaultWorkers;
             flush = cache.FlushPerfectPerformanceCache;
             this.changed = changed;
             processMissingValues = true;
             CalculatesMissingValues = allowCalculations;
             rulesetName = ruleset?.ShortName;
-            modKey = lookup.ModKey;
+            modKey = lookup.SessionKey;
             Logger.Log($"Ritsu PP calculation session started, calculations enabled: {allowCalculations}");
         }
 
@@ -67,7 +77,7 @@ namespace osu.Game.Screens.Select
 
         internal bool Matches(RulesetInfo? ruleset, IReadOnlyList<Mod>? mods, bool calculateMissing)
             => CalculatesMissingValues == calculateMissing && rulesetName == ruleset?.ShortName
-               && modKey == BeatmapDifficultyCache.CreatePerfectPerformanceModKey(mods);
+               && modKey == BeatmapDifficultyCache.CreatePerfectPerformanceSessionKey(mods);
 
         internal (int completed, int total, int cached, int failures) Progress
         {
@@ -118,7 +128,6 @@ namespace osu.Game.Screens.Select
 
         private void run()
         {
-            int lastReported = 0;
             using var diagnosticTimer = new Timer(_ =>
             {
                 lock (sync)
@@ -131,49 +140,27 @@ namespace osu.Game.Screens.Select
             {
                 while (true)
                 {
-                    BeatmapInfo beatmap;
+                    if (workers == 1)
+                        work();
+                    else
+                        Task.WaitAll(Enumerable.Range(0, workers).Select(_ => Task.Run(work)).ToArray());
+
+                    // a difficulty queued after the last worker found the queue empty is picked up here.
                     lock (sync)
                     {
-                        cancellation.Token.ThrowIfCancellationRequested();
-                        if (queue.Count == 0)
-                        {
-                            running = false;
-                            break;
-                        }
-                        beatmap = queue.Dequeue();
-                        currentBeatmap = beatmap.ID;
-                        currentStart = elapsed.ElapsedMilliseconds;
-                    }
-                    double? pp;
-                    try { pp = calculate(beatmap, cancellation.Token); }
-                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
-                    catch (OperationCanceledException) { pp = null; }
-                    catch (Exception e)
-                    {
-                        if (failures < 5) Logger.Error(e, $"Ritsu PP calculation failed for beatmap {beatmap.ID}");
-                        pp = null;
-                    }
-                    lock (sync)
-                    {
-                        currentBeatmap = null;
-                        results[(beatmap.ID, beatmap.Hash)] = pp.HasValue ? new PerfectPerformanceResult(PerfectPerformanceState.Available, pp.Value) : new PerfectPerformanceResult(PerfectPerformanceState.Unavailable);
-                        completed++;
-                        if (!pp.HasValue) failures++;
-                    }
-                    if (++lastReported >= 5)
-                    {
-                        lastReported = 0;
-                        var current = Progress;
-                        if ((current.completed - current.cached) % 250 == 0)
-                            Logger.Log($"Ritsu PP progress: {current.completed}/{current.total}, cached={current.cached}, unavailable={current.failures}, elapsed={elapsed.ElapsedMilliseconds}ms");
-                        changed(this);
+                        if (queue.Count > 0)
+                            continue;
+
+                        running = false;
+                        break;
                     }
                 }
+
                 var progress = Progress;
-                Logger.Log($"Ritsu PP session batch finished in {elapsed.ElapsedMilliseconds}ms: {progress.completed}/{progress.total}, cached={progress.cached}, unavailable={progress.failures}");
+                Logger.Log($"Ritsu PP session batch finished in {elapsed.ElapsedMilliseconds}ms with {workers} worker(s): {progress.completed}/{progress.total}, cached={progress.cached}, unavailable={progress.failures}");
                 changed(this);
             }
-            catch (OperationCanceledException)
+            catch (Exception e) when (e is OperationCanceledException || (e is AggregateException aggregate && aggregate.InnerExceptions.All(inner => inner is OperationCanceledException)))
             {
                 var progress = Progress;
                 Logger.Log($"Ritsu PP session cancelled after {elapsed.ElapsedMilliseconds}ms: {progress.completed}/{progress.total}, cached={progress.cached}, unavailable={progress.failures}");
@@ -198,6 +185,52 @@ namespace osu.Game.Screens.Select
             finally
             {
                 flush();
+            }
+        }
+
+        /// <summary>
+        /// Calculates queued difficulties until the queue is empty. Several of these run at once when <see cref="workers"/> is above one.
+        /// </summary>
+        private void work()
+        {
+            {
+                while (true)
+                {
+                    BeatmapInfo beatmap;
+                    lock (sync)
+                    {
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (queue.Count == 0)
+                            break;
+                        beatmap = queue.Dequeue();
+                        currentBeatmap = beatmap.ID;
+                        currentStart = elapsed.ElapsedMilliseconds;
+                    }
+                    double? pp;
+                    try { pp = calculate(beatmap, cancellation.Token); }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+                    catch (OperationCanceledException) { pp = null; }
+                    catch (Exception e)
+                    {
+                        if (failures < 5) Logger.Error(e, $"Ritsu PP calculation failed for beatmap {beatmap.ID}");
+                        pp = null;
+                    }
+                    lock (sync)
+                    {
+                        currentBeatmap = null;
+                        results[(beatmap.ID, beatmap.Hash)] = pp.HasValue ? new PerfectPerformanceResult(PerfectPerformanceState.Available, pp.Value) : new PerfectPerformanceResult(PerfectPerformanceState.Unavailable);
+                        completed++;
+                        if (!pp.HasValue) failures++;
+                    }
+                    if (Interlocked.Increment(ref lastReported) >= 5)
+                    {
+                        Interlocked.Exchange(ref lastReported, 0);
+                        var current = Progress;
+                        if ((current.completed - current.cached) % 250 == 0)
+                            Logger.Log($"Ritsu PP progress: {current.completed}/{current.total}, cached={current.cached}, unavailable={current.failures}, elapsed={elapsed.ElapsedMilliseconds}ms");
+                        changed(this);
+                    }
+                }
             }
         }
 

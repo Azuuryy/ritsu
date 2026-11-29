@@ -50,5 +50,10 @@ namespace osu.Game.Rulesets.Difficulty.Skills
         public abstract double DifficultyValue();
 
         public IReadOnlyList<double> GetObjectDifficulties() => ObjectDifficulties;
+
+        /// <summary>
+        /// Ritsu: reserves room for the difficulty of <paramref name="count"/> objects, so the list does not grow repeatedly during a calculation.
+        /// </summary>
+        public void ReserveObjects(int count) => ObjectDifficulties.EnsureCapacity(count);
     }
 }

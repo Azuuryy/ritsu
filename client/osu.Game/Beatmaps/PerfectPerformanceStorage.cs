@@ -8,7 +8,11 @@ namespace osu.Game.Beatmaps
 {
     internal sealed class PerfectPerformanceStorage
     {
-        internal readonly record struct Entry(double PP, double? Stars = null, int MaxCombo = 0)
+        /// <param name="PP">The perfect-score PP with the mods of the key.</param>
+        /// <param name="Stars">The star rating, when known.</param>
+        /// <param name="MaxCombo">The maximum combo, when the star rating is known.</param>
+        /// <param name="Attributes">Serialized <see cref="PerfectPerformanceAttributes"/>, when known.</param>
+        internal readonly record struct Entry(double PP, double? Stars = null, int MaxCombo = 0, string? Attributes = null)
         {
             public StarDifficulty? Preview => Stars is double stars ? new StarDifficulty(stars, MaxCombo) : null;
         }
@@ -39,6 +43,14 @@ namespace osu.Game.Beatmaps
                 command.CommandText = "ALTER TABLE performance ADD COLUMN stars REAL; ALTER TABLE performance ADD COLUMN max_combo INTEGER;";
                 command.ExecuteNonQuery();
             }
+
+            command.CommandText = "SELECT 1 FROM pragma_table_info('performance') WHERE name = 'attributes'";
+            if (command.ExecuteScalar() == null)
+            {
+                command.CommandText = "ALTER TABLE performance ADD COLUMN attributes TEXT;";
+                command.ExecuteNonQuery();
+            }
+
             migration.Commit();
         }
 
@@ -79,7 +91,7 @@ namespace osu.Game.Beatmaps
         {
             using var connection = open();
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT pp, stars, max_combo FROM performance WHERE key = $key";
+            command.CommandText = "SELECT pp, stars, max_combo, attributes FROM performance WHERE key = $key";
             command.Parameters.AddWithValue("$key", key);
             using var reader = command.ExecuteReader();
             return reader.Read() ? readEntry(reader, 0) : null;
@@ -89,7 +101,7 @@ namespace osu.Game.Beatmaps
         {
             using var connection = open();
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT key, pp, stars, max_combo FROM performance WHERE preset = $preset";
+            command.CommandText = "SELECT key, pp, stars, max_combo, attributes FROM performance WHERE preset = $preset";
             command.Parameters.AddWithValue("$preset", preset);
             using var reader = command.ExecuteReader();
             var values = new Dictionary<string, Entry>();
@@ -99,8 +111,12 @@ namespace osu.Game.Beatmaps
         }
 
         private static Entry readEntry(SqliteDataReader reader, int column)
-            => reader.IsDBNull(column + 1) ? new Entry(reader.GetDouble(column))
-                : new Entry(reader.GetDouble(column), reader.GetDouble(column + 1), reader.GetInt32(column + 2));
+        {
+            string? attributes = reader.IsDBNull(column + 3) ? null : reader.GetString(column + 3);
+            return reader.IsDBNull(column + 1)
+                ? new Entry(reader.GetDouble(column), Attributes: attributes)
+                : new Entry(reader.GetDouble(column), reader.GetDouble(column + 1), reader.GetInt32(column + 2), attributes);
+        }
 
         public void Save(IReadOnlyDictionary<string, double> values)
             => Save(values.Select(pair => new KeyValuePair<string, Entry>(pair.Key, new Entry(pair.Value))));
@@ -112,15 +128,19 @@ namespace osu.Game.Beatmaps
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                INSERT INTO performance(key, preset, pp, stars, max_combo) VALUES ($key, $preset, $pp, $stars, $max_combo)
-                ON CONFLICT(key) DO UPDATE SET stars = excluded.stars, max_combo = excluded.max_combo
-                WHERE performance.stars IS NULL AND excluded.stars IS NOT NULL
+                INSERT INTO performance(key, preset, pp, stars, max_combo, attributes) VALUES ($key, $preset, $pp, $stars, $max_combo, $attributes)
+                ON CONFLICT(key) DO UPDATE SET
+                    stars = COALESCE(performance.stars, excluded.stars),
+                    max_combo = CASE WHEN performance.stars IS NULL THEN excluded.max_combo ELSE performance.max_combo END,
+                    attributes = COALESCE(performance.attributes, excluded.attributes)
+                WHERE (performance.stars IS NULL AND excluded.stars IS NOT NULL) OR (performance.attributes IS NULL AND excluded.attributes IS NOT NULL)
                 """;
             var key = command.Parameters.Add("$key", SqliteType.Text);
             var preset = command.Parameters.Add("$preset", SqliteType.Text);
             var pp = command.Parameters.Add("$pp", SqliteType.Real);
             var stars = command.Parameters.Add("$stars", SqliteType.Real);
             var maxCombo = command.Parameters.Add("$max_combo", SqliteType.Integer);
+            var attributes = command.Parameters.Add("$attributes", SqliteType.Text);
             foreach (var (id, value) in values)
             {
                 if (!double.IsFinite(value.PP) || value.PP < 0)
@@ -143,6 +163,7 @@ namespace osu.Game.Beatmaps
                 pp.Value = value.PP;
                 stars.Value = (object?)value.Stars ?? DBNull.Value;
                 maxCombo.Value = value.Stars.HasValue ? value.MaxCombo : DBNull.Value;
+                attributes.Value = (object?)value.Attributes ?? DBNull.Value;
                 command.ExecuteNonQuery();
             }
             transaction.Commit();

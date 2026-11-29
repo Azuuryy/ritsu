@@ -86,7 +86,25 @@ namespace osu.Game.Rulesets.Osu.Objects
         public int StackHeight
         {
             get => stackHeight.Value;
-            set => stackHeight.Value = value;
+            set
+            {
+                stackHeight.Value = value;
+
+                // ritsu: calculation-only objects have no subscription; the stack height reaches the nested objects here instead.
+                if (!stackHeightSubscribed)
+                    propagateStackHeight(value);
+            }
+        }
+
+        private readonly bool stackHeightSubscribed;
+
+        private void propagateStackHeight(int height)
+        {
+            foreach (var nested in NestedHitObjects)
+            {
+                if (nested is OsuHitObject osuHitObject)
+                    osuHitObject.StackHeight = height;
+            }
         }
 
         public virtual Vector2 StackOffset => new Vector2(StackHeight * Scale * -6.4f);
@@ -157,14 +175,12 @@ namespace osu.Game.Rulesets.Osu.Objects
 
         protected OsuHitObject()
         {
-            StackHeightBindable.BindValueChanged(height =>
-            {
-                foreach (var nested in NestedHitObjects)
-                {
-                    if (nested is OsuHitObject osuHitObject)
-                        osuHitObject.StackHeight = height.NewValue;
-                }
-            });
+            // ritsu: subscribing creates the stack height bindable of every object, nested ones included; calculation-only objects skip it.
+            if (HitObjectCalculationScope.Active)
+                return;
+
+            stackHeightSubscribed = true;
+            StackHeightBindable.BindValueChanged(height => propagateStackHeight(height.NewValue));
         }
 
         protected override void ApplyDefaultsToSelf(ControlPointInfo controlPointInfo, IBeatmapDifficultyInfo difficulty)
