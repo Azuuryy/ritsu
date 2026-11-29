@@ -186,6 +186,8 @@ namespace osu.Game.Screens.Edit
         private BottomBar bottomBar;
         private Container editorScreenArea;
         private EditorPreviewPanel bottomPreviewPanel;
+        private EditorPreviewPanel topPreviewPanel;
+        private readonly List<EditorPreviewPanel> previewPanels = new List<EditorPreviewPanel>();
 
         [CanBeNull] // Should be non-null once it can support custom rulesets.
         private EditorChangeHandler changeHandler;
@@ -391,13 +393,16 @@ namespace osu.Game.Screens.Edit
                             RelativeSizeAxes = Axes.Both,
                         }
                     },
-                    new Container
+                    topPreviewPanel = new EditorPreviewPanel
                     {
                         Name = "Top bar",
                         RelativeSizeAxes = Axes.X,
                         Height = 40,
-                        Children = new Drawable[]
+                        Child = new Container
                         {
+                            RelativeSizeAxes = Axes.Both,
+                            Children = new Drawable[]
+                            {
                             new EditorMenuBar
                             {
                                 Anchor = Anchor.CentreLeft,
@@ -510,6 +515,7 @@ namespace osu.Game.Screens.Edit
                                 Origin = Anchor.BottomRight,
                                 X = -10,
                                 Current = Mode,
+                            },
                             },
                         },
                     },
@@ -683,14 +689,31 @@ namespace osu.Game.Screens.Edit
         {
             bool collapse = PreviewMods.Value && Mode.Value == EditorScreenMode.Compose;
             bottomPreviewPanel.CollapseEnabled = collapse;
-            editorScreenArea.Padding = new MarginPadding { Top = 40, Bottom = collapse ? 0 : 50 };
+            topPreviewPanel.CollapseEnabled = collapse;
+            editorScreenArea.Padding = new MarginPadding { Top = collapse ? 0 : 40, Bottom = collapse ? 0 : 50 };
             updatePreviewTempo();
+        }
+
+        internal void RegisterPreviewPanel(EditorPreviewPanel panel) => previewPanels.Add(panel);
+
+        internal void UnregisterPreviewPanel(EditorPreviewPanel panel) => previewPanels.Remove(panel);
+
+        /// <summary>
+        /// While mods are previewed in Compose, the whole interface (top bar, timeline, playback controls; the composer and its sidebars give way to the gameplay view) is hidden. It is revealed
+        /// all at once when the cursor enters the area of any of these parts, and hidden again when the cursor is back over the playfield.
+        /// </summary>
+        internal void UpdatePreviewInterface()
+        {
+            bool revealed = previewPanels.Any(panel => panel.CollapseEnabled && panel.WantsReveal);
+            foreach (var panel in previewPanels)
+                panel.Revealed = revealed;
         }
 
         protected override void Update()
         {
             base.Update();
             clock.ProcessFrame();
+            UpdatePreviewInterface();
 
             discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges;
         }

@@ -20,6 +20,7 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Configuration;
 using osu.Game.Extensions;
@@ -185,14 +186,22 @@ namespace osu.Game.Screens.Edit.Compose
             previewCancellation?.Dispose();
             previewCancellation = null;
 
-            if (!previewEditor.PreviewMods.Value || previewEditor.Mods.Value.Count == 0)
+            // ritsu: the preview always shows the map as in gameplay, also without mods, since the editor's own playfield is larger than in play.
+            if (!previewEditor.PreviewMods.Value)
             {
                 previewContainer.Clear();
                 composer.Show();
                 return;
             }
 
-            previewUpdate = Scheduler.AddDelayed(startPreview, 150);
+            // when the preview is turned on, the editor's own playfield (larger than in play) is hidden right away, otherwise it would
+            // first grow into the space left by the hidden interface, then shrink when the gameplay view replaces it.
+            // only later changes (edits, mod settings) are debounced, while the current preview stays visible.
+            bool showingPreview = previewContainer.Children.FirstOrDefault() is ModPreviewContent;
+            if (!showingPreview)
+                composer.Hide();
+
+            previewUpdate = Scheduler.AddDelayed(startPreview, showingPreview ? 150 : 0);
         }
 
         private void startPreview()
@@ -330,8 +339,10 @@ namespace osu.Game.Screens.Edit.Compose
             {
                 try
                 {
-                    LoadComponent(preview);
-                    InternalChild = preview;
+                    // the same scaling as gameplay (Player wraps the ruleset in a gameplay ScalingContainer), so the playfield has the size it has in play.
+                    var scaling = new ScalingContainer(ScalingMode.Gameplay) { Child = preview };
+                    LoadComponent(scaling);
+                    InternalChild = scaling;
                 }
                 catch (Exception error)
                 {

@@ -21,6 +21,8 @@ namespace osu.Game.Screens.Edit
         private Container mainArea = null!;
         private EditorPreviewPanel timelinePanel = null!;
 
+        private const float preview_top_bar_height = 40;
+
         protected EditorScreenWithTimeline(EditorScreenMode type)
             : base(type)
         {
@@ -71,6 +73,9 @@ namespace osu.Game.Screens.Edit
             float inset = timelinePanel.CollapseEnabled ? 0 : timelinePanel.DrawHeight;
             if (mainArea.Padding.Top != inset)
                 mainArea.Padding = new MarginPadding { Top = inset };
+
+            // ritsu: while previewing, the editor's top bar overlays the screen; the timeline sits right below it so both stay usable once revealed.
+            timelinePanel.Y = timelinePanel.CollapseEnabled ? preview_top_bar_height : 0;
         }
 
         protected void SetTimelinePreview(bool enabled) => timelinePanel.CollapseEnabled = enabled;
