@@ -3,11 +3,7 @@
     "repository": "https://github.com/ShikkesoraSIM/torii-osu.git",
     "ref": "v2026.1026.0-torii",
     "commit": "27291c03874c611155073440b5e2539548681fe6",
-    "directory": "client",
-    "patches": [
-      "patches/client-offline.patch",
-      "patches/client-local-profiles.patch"
-    ]
+    "directory": "client"
   },
   "framework": {
     "repository": "https://github.com/ShikkesoraSIM/torii-framework.git",
