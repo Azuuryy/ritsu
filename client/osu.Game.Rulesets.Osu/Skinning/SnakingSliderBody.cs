@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Statistics;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Osu.Objects;
@@ -104,10 +105,8 @@ namespace osu.Game.Rulesets.Osu.Skinning
             if (drawableSlider.HitObject == null)
                 return;
 
-            // Generate the entire curve
-            CurrentCurve.Clear();
-            CurrentCurve.AddRange(drawableSlider.HitObject.Path.CalculatedPath);
-            SetVertices(CurrentCurve);
+            using var measurement = FrameProfileCapture.MeasureSlow("Gameplay.SliderRefresh");
+            SetVertices(drawableSlider.HitObject.Path.CalculatedPath);
 
             // Force the body to be the final path size to avoid excessive autosize computations
             Path.AutoSizeAxes = Axes.Both;
@@ -147,6 +146,7 @@ namespace osu.Game.Rulesets.Osu.Skinning
                 (p0, p1) = (p1, p0);
 
             if (SnakedStart == p0 && SnakedEnd == p1) return;
+            using var measurement = FrameProfileCapture.MeasureSlow("Gameplay.SliderSnaking");
 
             SnakedStart = p0;
             SnakedEnd = p1;

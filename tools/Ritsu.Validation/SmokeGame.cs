@@ -10,6 +10,7 @@ using osu.Game.Beatmaps;
 using osu.Game.IO;
 using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
+using osu.Game.Performance;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Osu.Objects;
@@ -31,7 +32,16 @@ internal partial class SmokeGame : OsuGame
     private readonly bool reopen;
     private readonly bool linked;
     private readonly bool? frameBenchmark;
+    private readonly bool spikesOnly;
     private FrameProfileCapture? frameCapture;
+    private RitsuFrameProfiler? spikeProfiler;
+    private Task<string>? spikeExport;
+    private List<FrameProfileFrame>? spikeBenchmarkFrames;
+    private int spikeDroppedFrames;
+    private int spikeDroppedOperations;
+    private long benchmarkLoadStart;
+    private long benchmarkGameplayStart;
+    private long benchmarkGameplayEnd;
     private BeatmapInfo? frameBeatmap;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
     private readonly List<string> checks = new();
@@ -42,7 +52,8 @@ internal partial class SmokeGame : OsuGame
     private bool complete;
     private double nextAction;
 
-    public SmokeGame(string fixtures, string evidence, NetworkAudit audit, bool reopen = false, bool linked = false, bool? frameBenchmark = null)
+    public SmokeGame(string fixtures, string evidence, NetworkAudit audit, bool reopen = false, bool linked = false,
+                     bool? frameBenchmark = null, bool spikesOnly = false)
     {
         this.fixtures = fixtures;
         this.evidence = evidence;
@@ -50,6 +61,7 @@ internal partial class SmokeGame : OsuGame
         this.reopen = reopen;
         this.linked = linked;
         this.frameBenchmark = frameBenchmark;
+        this.spikesOnly = spikesOnly;
         Directory.CreateDirectory(evidence);
     }
 
@@ -80,6 +92,7 @@ internal partial class SmokeGame : OsuGame
         if (complete) return;
         try
         {
+            spikeProfiler?.SetScreen(ScreenStack?.CurrentScreen?.GetType().Name ?? "None");
             if (elapsed.Elapsed.TotalSeconds > 150) throw new TimeoutException($"Smoke test timed out at stage {stage} ({ScreenStack?.CurrentScreen?.GetType().Name})");
             if (!pending.IsCompleted || Time.Current < nextAction) return;
             pending.GetAwaiter().GetResult();
@@ -100,7 +113,15 @@ internal partial class SmokeGame : OsuGame
                         checkVariantScore(savedScore.ScoreInfo);
                         if (frameBenchmark.HasValue)
                         {
-                            frameCapture = new FrameProfileCapture(150_000, 150_000, frameBenchmark.Value);
+                            if (spikesOnly)
+                            {
+                                spikeBenchmarkFrames = new List<FrameProfileFrame>(150_000);
+                                spikeProfiler = new RitsuFrameProfiler(Host.GetStorage(Path.Combine(evidence, "spike-benchmark")), Host);
+                                spikeExport = spikeProfiler.StartContinuous(action => Scheduler.Add(action),
+                                    spikesOnly: true, inspectSegment: collectSpikeBenchmark);
+                            }
+                            else
+                                frameCapture = new FrameProfileCapture(150_000, 150_000, frameBenchmark.Value);
                             frameBeatmap = persistedInfo.BeatmapInfo!;
                         }
                         Beatmap.Value = BeatmapManager.GetWorkingBeatmap(persistedInfo.BeatmapInfo!);
@@ -255,7 +276,17 @@ internal partial class SmokeGame : OsuGame
                     break;
                 case 30:
                     if (ScreenStack.CurrentScreen is not SoloSongSelect) return;
-                    ScreenStack.Push(new BackgroundPlayerLoader(() => new BackgroundReplayPlayer(savedScore!)));
+                    benchmarkLoadStart = Stopwatch.GetTimestamp();
+                    ScreenStack.Push(new BackgroundPlayerLoader(() =>
+                    {
+                        var replay = new BackgroundReplayPlayer(savedScore!);
+                        if (frameBenchmark.HasValue)
+                        {
+                            replay.OnGameplayStarted += () => benchmarkGameplayStart = Stopwatch.GetTimestamp();
+                            replay.OnShowingResults += () => benchmarkGameplayEnd = Stopwatch.GetTimestamp();
+                        }
+                        return replay;
+                    }));
                     stage = 31;
                     nextAction = Time.Current + 4500;
                     break;
@@ -268,6 +299,8 @@ internal partial class SmokeGame : OsuGame
                     nextAction = Time.Current + 1800;
                     break;
                 case 32:
+                    if (frameBenchmark.HasValue && benchmarkGameplayEnd == 0 && benchmarkGameplayStart > 0 && Stopwatch.GetElapsedTime(benchmarkGameplayStart).TotalSeconds < 10)
+                        return;
                     Check(audit.AttemptCount == 0, "no observed network attempt after restart");
                     Finish(null);
                     break;
@@ -279,10 +312,20 @@ internal partial class SmokeGame : OsuGame
         }
     }
 
-    private void writeFrameBenchmark(FrameProfileSnapshot snapshot)
+    private void collectSpikeBenchmark(FrameProfileSegment segment)
     {
-        double milliseconds(long ticks) => ticks * 1000.0 / snapshot.Frequency;
-        var threads = snapshot.Frames.GroupBy(f => f.Thread).Select(group =>
+        spikeBenchmarkFrames!.AddRange(segment.Frames);
+        spikeDroppedFrames += segment.DroppedFrames;
+        spikeDroppedOperations += segment.DroppedOperations;
+    }
+
+    private void writeFrameBenchmark(IReadOnlyList<FrameProfileFrame> recordedFrames, int droppedFrames, int droppedOperations)
+    {
+        double milliseconds(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        long openingEnd = benchmarkGameplayStart + 2 * Stopwatch.Frequency;
+        long playbackEnd = benchmarkGameplayEnd == 0 ? Stopwatch.GetTimestamp() : benchmarkGameplayEnd;
+
+        object[] summarise(IEnumerable<FrameProfileFrame> source) => source.GroupBy(f => f.Thread).Select(group =>
         {
             var frames = group.OrderBy(f => f.End - f.Start).ToArray();
             double percentile(double fraction)
@@ -297,14 +340,27 @@ internal partial class SmokeGame : OsuGame
                 P50 = percentile(0.50),
                 P95 = percentile(0.95),
                 P99 = percentile(0.99),
+                P999 = percentile(0.999),
+                Max = percentile(1),
+                FrameSeconds = frames.Sum(f => milliseconds(f.End - f.Start)) / 1000,
+                Above8 = frames.Count(f => milliseconds(f.End - f.Start) > 8),
+                Above167 = frames.Count(f => milliseconds(f.End - f.Start) > 16.7),
                 AboveBudget = frames.Count(f => f.BudgetMs > 0 && milliseconds(f.End - f.Start) > f.BudgetMs),
                 AllocatedBytes = frameBenchmark == true ? frames.Sum(f => f.AllocatedBytes) : (long?)null,
             };
         }).ToArray();
+        var threads = summarise(recordedFrames);
         if (threads.Length == 0)
             throw new InvalidOperationException("The benchmark captured no frame timings.");
+        if (benchmarkGameplayStart <= benchmarkLoadStart)
+            throw new InvalidOperationException("The benchmark did not observe the start of gameplay.");
 
-        string name = frameBenchmark == true ? "frame-instrumented" : "frame-baseline";
+        var phases = new[] { (Name: "Loading", Start: benchmarkLoadStart, End: benchmarkGameplayStart),
+                             (Name: "Entry", Start: benchmarkGameplayStart, End: Math.Min(openingEnd, playbackEnd)),
+                             (Name: "Gameplay", Start: openingEnd, End: playbackEnd) };
+        ulong firstGameplayPublication = recordedFrames.FirstOrDefault(f => f.Thread == "Update" && f.Start >= benchmarkGameplayStart && f.ProducedFrame != 0).ProducedFrame;
+        var firstGameplayDraw = recordedFrames.FirstOrDefault(f => firstGameplayPublication != 0 && f.Thread == "Draw" && f.ProducedFrame >= firstGameplayPublication);
+        string name = spikesOnly ? "frame-spikes" : frameBenchmark == true ? "frame-instrumented" : "frame-baseline";
         File.WriteAllText(Path.Combine(evidence, name + ".json"), JsonSerializer.Serialize(new
         {
             Build = typeof(OsuGame).Assembly.GetName().Version?.ToString(),
@@ -313,9 +369,19 @@ internal partial class SmokeGame : OsuGame
             OS = Environment.OSVersion.VersionString,
             Cpu = Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER"),
             LogicalProcessors = Environment.ProcessorCount,
-            snapshot.DroppedFrames,
-            snapshot.DroppedOperations,
+            Metadata = FrameProfileCapture.CreateMetadata(Host, typeof(OsuGame).Assembly),
+            ReplayHash = savedScore?.ScoreInfo.Hash,
+            LoadMs = milliseconds(benchmarkGameplayStart - benchmarkLoadStart),
+            FirstGameplayDrawEndMs = firstGameplayDraw.End > 0 ? milliseconds(firstGameplayDraw.End - benchmarkLoadStart) : (double?)null,
+            DroppedFrames = droppedFrames,
+            DroppedOperations = droppedOperations,
             Threads = threads,
+            Phases = phases.Select(phase => new
+            {
+                phase.Name,
+                Focused = summarise(recordedFrames.Where(f => !f.Unfocused && f.Start >= phase.Start && f.Start < phase.End)),
+                Unfocused = summarise(recordedFrames.Where(f => f.Unfocused && f.Start >= phase.Start && f.Start < phase.End)),
+            }),
         }));
     }
 
@@ -356,8 +422,18 @@ internal partial class SmokeGame : OsuGame
         if (frameBenchmark.HasValue)
         {
             frameCapture?.Dispose();
-            if (error == null && frameCapture != null)
-                writeFrameBenchmark(frameCapture.Snapshot());
+            if (spikeProfiler != null && spikeExport != null)
+            {
+                spikeProfiler.Stop();
+                spikeExport.GetAwaiter().GetResult();
+                if (error == null)
+                    writeFrameBenchmark(spikeBenchmarkFrames!, spikeDroppedFrames, spikeDroppedOperations);
+            }
+            else if (error == null && frameCapture != null)
+            {
+                var snapshot = frameCapture.Snapshot();
+                writeFrameBenchmark(snapshot.Frames, snapshot.DroppedFrames, snapshot.DroppedOperations);
+            }
             Environment.ExitCode = error == null ? 0 : 1;
             Console.WriteLine(error ?? "PASS: frame benchmark");
             Host.Exit();

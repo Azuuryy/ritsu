@@ -1,6 +1,7 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -112,9 +113,17 @@ namespace osu.Game.Graphics.Containers
         {
         }
 
+        /// <summary>
+        /// Ritsu: raised on the update thread when any overlay is shown or hidden, so frame captures can tag frames with the open overlays.
+        /// </summary>
+        internal static event Action<OsuFocusedOverlayContainer, bool>? VisibilityChanged;
+
         protected override void UpdateState(ValueChangedEvent<Visibility> state)
         {
             bool didChange = state.NewValue != state.OldValue;
+
+            if (didChange)
+                VisibilityChanged?.Invoke(this, state.NewValue == Visibility.Visible);
 
             switch (state.NewValue)
             {

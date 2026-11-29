@@ -754,6 +754,8 @@ namespace osu.Game
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default) => waitForReady(() => externalLinkOpener, _ => externalLinkOpener.OpenUrlExternally(url, warnMode));
 
+        internal void OpenBeatmapRecommendations(int beatmapId) => waitForReady(() => externalLinkOpener, opener => opener.OpenBeatmapRecommendations(beatmapId));
+
         /// <summary>
         /// Open a specific channel in chat.
         /// </summary>
@@ -1317,10 +1319,15 @@ namespace osu.Game
                 action(instance);
         }
 
+        private Action<OsuFocusedOverlayContainer, bool>? overlayVisibilityChanged;
+
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
-                ritsuFrameProfiler?.Stop();
+                ritsuFrameProfiler?.StopAndWait();
+
+            if (overlayVisibilityChanged != null)
+                OsuFocusedOverlayContainer.VisibilityChanged -= overlayVisibilityChanged;
 
             // Without this, tests may deadlock due to cancellation token not becoming cancelled before disposal.
             // To reproduce, run `TestSceneButtonSystemNavigation` ensuring `TestConstructor` runs before `TestFastShortcutKeys`.
@@ -1476,6 +1483,16 @@ namespace osu.Game
             ScreenFooter.BackReceptor backReceptor;
 
             Dependencies.CacheAs(idleTracker = new GameIdleTracker(6000));
+            Dependencies.CacheAs(ritsuFrameProfiler = new RitsuFrameProfilerController());
+            Add(ritsuFrameProfiler);
+
+            // frame captures show when the separate Max PP process was running, and at which priority.
+            performanceWarmup?.WorkerActivity.BindValueChanged(activity => ritsuFrameProfiler.SetActivity("max-pp-worker", activity.NewValue), true);
+
+            // frame captures also show which overlays were open (settings, mod select, collections, notifications…).
+            overlayVisibilityChanged = (overlay, visible) =>
+                ritsuFrameProfiler.SetActivity($"overlay-{overlay.GetHashCode()}", visible ? overlay.GetType().ReadableName() : null);
+            OsuFocusedOverlayContainer.VisibilityChanged += overlayVisibilityChanged;
 
             var sessionIdleTracker = new GameIdleTracker(300000);
             sessionIdleTracker.IsIdle.BindValueChanged(idle =>
@@ -2589,6 +2606,8 @@ namespace osu.Game
 
                 scope.SetTag(@"screen", newScreen?.GetType().ReadableName() ?? @"none");
             });
+
+            ritsuFrameProfiler?.SetScreen(newScreen?.GetType().ReadableName() ?? @"none");
 
             switch (current)
             {

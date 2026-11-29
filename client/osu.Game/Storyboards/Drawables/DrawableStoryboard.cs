@@ -56,6 +56,7 @@ namespace osu.Game.Storyboards.Drawables
         private RealmAccess realm { get; set; } = null!;
 
         private DependencyContainer dependencies = null!;
+        private TextureStore? textureStore;
 
         private BindableNumber<double> health = null!;
         private readonly BindableBool passing = new BindableBool(true);
@@ -97,10 +98,8 @@ namespace osu.Game.Storyboards.Drawables
             if (clock != null)
                 Clock = clock;
 
-            dependencies.CacheAs(typeof(TextureStore),
-                new TextureStore(host.Renderer, host.CreateTextureLoaderStore(
-                    CreateResourceLookupStore()
-                ), false, scaleAdjust: 1));
+            textureStore = new TextureStore(host.Renderer, host.CreateTextureLoaderStore(CreateResourceLookupStore()), false, scaleAdjust: 1);
+            dependencies.CacheAs(typeof(TextureStore), textureStore);
 
             foreach (var layer in Storyboard.Layers)
             {
@@ -144,6 +143,14 @@ namespace osu.Game.Storyboards.Drawables
         {
             foreach (var layer in Children)
                 layer.Enabled = passing.Value ? layer.Layer.VisibleWhenPassing : layer.Layer.VisibleWhenFailing;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (isDisposing)
+                textureStore?.Dispose();
         }
 
         public class StoryboardResourceLookupStore : IResourceStore<byte[]>
