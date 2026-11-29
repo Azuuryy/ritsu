@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Diagnostics;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -15,9 +16,12 @@ using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Database;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
 using osuTK;
 using osuTK.Graphics;
 using WebCommonStrings = osu.Game.Resources.Localisation.Web.CommonStrings;
@@ -42,6 +46,16 @@ namespace osu.Game.Screens.Select
 
         private SpriteIcon icon = null!;
         private Box progressFill = null!;
+        private OsuSpriteText buttonLabel = null!;
+        private string? catalogueStatus;
+        internal APIBeatmapSet? CatalogueRevision { get; init; }
+        private (BeatmapSetInfo Local, BeatmapModelDownloader.CatalogueUpdate Result)? availableUpdate;
+
+        [Resolved]
+        private BeatmapManager beatmapManager { get; set; } = null!;
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
         private BeatmapModelDownloader beatmapDownloader { get; set; } = null!;
@@ -107,7 +121,7 @@ namespace osu.Game.Screens.Select
                                 },
                             }
                         },
-                        new OsuSpriteText
+                        buttonLabel = new OsuSpriteText
                         {
                             Anchor = Anchor.CentreLeft,
                             Origin = Anchor.CentreLeft,
@@ -129,7 +143,18 @@ namespace osu.Game.Screens.Select
 
         private void beatmapChanged()
         {
-            Alpha = beatmapSet?.AllBeatmapsUpToDate == false ? 1 : 0;
+            if (Offline.RitsuOffline.Enabled)
+            {
+                Alpha = beatmapSet?.OnlineID > 0 ? 1 : 0;
+                buttonLabel.Text = "Check for update";
+                catalogueStatus = null;
+                availableUpdate = null;
+                Enabled.Value = true;
+                if (CatalogueRevision != null && beatmapSet is { OnlineID: > 0 })
+                    showCatalogueStatus(beatmapSet, BeatmapModelDownloader.CompareCatalogueRevision(beatmapSet, CatalogueRevision));
+            }
+            else
+                Alpha = beatmapSet?.AllBeatmapsUpToDate == false ? 1 : 0;
             icon.Spin(4000, RotationDirection.Clockwise);
         }
 
@@ -145,13 +170,22 @@ namespace osu.Game.Screens.Select
             base.OnHoverLost(e);
         }
 
-        public override LocalisableString TooltipText => Enabled.Value ? SongSelectStrings.UpdateBeatmapTooltip : string.Empty;
+        public override LocalisableString TooltipText => catalogueStatus ?? (Enabled.Value ? SongSelectStrings.UpdateBeatmapTooltip : string.Empty);
 
         private bool updateConfirmed;
 
         private void performUpdate()
         {
             Debug.Assert(beatmapSet != null);
+
+            if (Offline.RitsuOffline.Enabled)
+            {
+                if (availableUpdate is { } update)
+                    downloadCatalogueUpdate(update.Local, update.Result);
+                else
+                    _ = checkCatalogueUpdate();
+                return;
+            }
 
             if (!api.IsLoggedIn)
             {
@@ -174,6 +208,70 @@ namespace osu.Game.Screens.Select
 
             beatmapDownloader.DownloadAsUpdate(beatmapSet, preferNoVideo.Value);
             attachExistingDownload();
+        }
+
+        private async Task checkCatalogueUpdate()
+        {
+            var selected = beatmapSet;
+            if (selected == null || selected.OnlineID <= 0 || beatmapDownloader.GetExistingDownload(selected) != null)
+                return;
+
+            var id = selected.ID;
+            var original = beatmapManager.QueryBeatmapSet(set => set.ID == id && !set.DeletePending)?.PerformRead(set => set.Detach());
+            if (original == null)
+                return;
+
+            Enabled.Value = false;
+            var result = await beatmapDownloader.CheckCatalogueUpdateAsync(original, CatalogueRevision).ConfigureAwait(false);
+            Schedule(() =>
+            {
+                if (!ReferenceEquals(beatmapSet, selected))
+                    return;
+
+                Enabled.Value = true;
+                showCatalogueStatus(original, result);
+                notifications?.Post(new SimpleNotification { Text = result.Message });
+            });
+        }
+
+        private void showCatalogueStatus(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate result)
+        {
+            catalogueStatus = result.Message;
+            if (result.Revision != null)
+            {
+                availableUpdate = (original, result);
+                buttonLabel.Text = "Update beatmap";
+            }
+        }
+
+        private void downloadCatalogueUpdate(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate update)
+        {
+            if (update.Revision is not { } revision)
+                return;
+
+            void download()
+            {
+                if (beatmapSet?.ID != original.ID)
+                    return;
+
+                availableUpdate = null;
+                buttonLabel.Text = "Check for update";
+                if (beatmapDownloader.DownloadCatalogueUpdate(original, revision, preferNoVideo.Value, beatmapManager, onCompleted))
+                    attachExistingDownload();
+                else
+                    notifications?.Post(new SimpleNotification { Text = "The local beatmap changed or an update is already running. Check again for an update." });
+            }
+
+            void onCompleted() => Schedule(() =>
+            {
+                if (beatmapSet?.ID == original.ID)
+                    attachExistingDownload();
+            });
+
+            if (update.RequiresConfirmation)
+                dialogOverlay?.Push(new UpdateLocalConfirmationDialog(download));
+            else
+                download();
         }
 
         private void attachExistingDownload()

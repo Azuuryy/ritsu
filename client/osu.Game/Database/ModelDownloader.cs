@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -44,7 +45,7 @@ namespace osu.Game.Database
         /// <returns>The request object.</returns>
         protected abstract ArchiveDownloadRequest<T> CreateDownloadRequest(T model, bool minimiseDownloadSize);
 
-        protected bool Download(T model, bool minimiseDownloadSize, TModel? originalModel)
+        protected bool Download(T model, bool minimiseDownloadSize, TModel? originalModel, Func<string, bool>? validateUpdate = null, Action? onCompleted = null)
         {
             if (!canDownload(model)) return false;
 
@@ -69,10 +70,34 @@ namespace osu.Game.Database
 
                     try
                     {
+                        if (validateUpdate != null)
+                        {
+                            bool isValid = false;
+                            try
+                            {
+                                isValid = validateUpdate(filename);
+                            }
+                            finally
+                            {
+                                if (!isValid)
+                                    File.Delete(filename);
+                            }
+
+                            if (!isValid)
+                                throw new InvalidDataException("The archive or local revision changed. Check for a beatmap update again.");
+                        }
+
                         if (originalModel != null)
                             importSuccessful = (await importer.ImportAsUpdate(notification, new ImportTask(filename), originalModel).ConfigureAwait(false)) != null;
                         else
                             importSuccessful = (await importer.Import(notification, new[] { new ImportTask(filename) }).ConfigureAwait(false)).Any();
+                    }
+                    catch (Exception error)
+                    {
+                        notification.State = ProgressNotificationState.Cancelled;
+                        Logger.Error(error, $"Failed to import {importer.HumanisedModelName} download", LoggingTarget.Database);
+                        if (validateUpdate != null)
+                            PostNotification?.Invoke(new SimpleNotification { Text = "The beatmap update could not be imported. Check for an update again." });
                     }
                     finally
                     {
@@ -81,6 +106,7 @@ namespace osu.Game.Database
                             DownloadFailed?.Invoke(request);
 
                         CurrentDownloads.Remove(request);
+                        onCompleted?.Invoke();
                     }
                 }, TaskCreationOptions.LongRunning);
             };
@@ -104,6 +130,7 @@ namespace osu.Game.Database
             void triggerFailure(Exception error)
             {
                 CurrentDownloads.Remove(request);
+                onCompleted?.Invoke();
 
                 DownloadFailed?.Invoke(request);
 
