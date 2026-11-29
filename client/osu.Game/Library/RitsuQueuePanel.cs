@@ -5,7 +5,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
-using osu.Game.Beatmaps.Drawables;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
@@ -114,11 +114,15 @@ namespace osu.Game.Library
         {
             var info = map.BeatmapInfo;
             var row = new Container { RelativeSizeAxes = Axes.X, Height = 46, Masking = true };
+
+            if (select != null)
+                row.Add(new RoundedButton { RelativeSizeAxes = Axes.Both, Action = select });
+
             row.Add(new Container
             {
                 Size = new Vector2(46),
                 Masking = true,
-                Child = new BeatmapBackgroundSprite(map) { RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fill },
+                Child = new DelayedLoadWrapper(() => new BeatmapBackground(map), timeBeforeLoad: 0) { RelativeSizeAxes = Axes.Both },
             });
             var title = new FillFlowContainer
             {
@@ -132,8 +136,6 @@ namespace osu.Game.Library
                     new OsuSpriteText { Text = $"{info.Metadata.Artist} · {info.DifficultyName}" },
                 },
             };
-            if (select != null)
-                row.Add(new RoundedButton { RelativeSizeAxes = Axes.Both, Action = select });
             row.Add(title);
             return row;
         }

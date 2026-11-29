@@ -1703,9 +1703,6 @@ namespace osu.Game.Screens.Select
             {
                 if (RitsuCollectionMenu.CreateSubgroupMenu(realm, library, beatmap) is { } subgroupMenu)
                     yield return subgroupMenu;
-
-                if (game is OsuGame osuGame && Dependencies.Get<Offline.RitsuProfileManager>() is { } profiles)
-                    yield return RitsuCollectionMenu.CreateMemoAction(library, profiles, beatmap, osuGame);
             }
         }
 

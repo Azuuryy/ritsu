@@ -11,7 +11,9 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Localisation;
 using osu.Game.Online.API;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Mods;
@@ -622,6 +624,11 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddStep("click", () => this.ChildrenOfType<FooterButtonOptions>().Single().TriggerClick());
             AddUntilStep("popover displayed", () => this.ChildrenOfType<FooterButtonOptions.Popover>().Any(p => p.IsPresent));
+
+            AddAssert("compact option buttons", () => this.ChildrenOfType<FooterButtonOptions.Popover>().Single()
+                                                         .ChildrenOfType<OsuButton>().All(b => b.DrawHeight == 36));
+            AddAssert("first option manages collections", () => this.ChildrenOfType<FooterButtonOptions.Popover>().Single()
+                                                                   .ChildrenOfType<OsuButton>().First().Text == CollectionsStrings.ManageCollections);
         }
 
         [Test]

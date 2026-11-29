@@ -45,6 +45,17 @@ namespace osu.Game.Overlays.BeatmapListing
                 ?? throw new InvalidOperationException("Invalid beatmap response.");
         }
 
+        /// <summary>
+        /// Fetches the beatmap set containing the given difficulty (beatmap) ID.
+        /// </summary>
+        public async Task<APIBeatmapSet> GetBeatmapSetByBeatmapIdAsync(int beatmapId, CancellationToken cancellationToken)
+        {
+            using var response = await client.GetAsync($"https://lazer-api.shikkesora.com/api/v2/beatmapsets/lookup?beatmap_id={beatmapId}", cancellationToken).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            return JsonConvert.DeserializeObject<APIBeatmapSet>(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false))
+                ?? throw new InvalidOperationException("Invalid beatmap response.");
+        }
+
         public void Dispose() => client.Dispose();
 
     }

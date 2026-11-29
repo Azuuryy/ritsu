@@ -19,6 +19,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
+using osu.Game.Offline;
 using osu.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
@@ -48,6 +49,9 @@ namespace osu.Game.Screens.Select
                 this.beatmap = beatmap;
             }
 
+            [Resolved(CanBeNull = true)]
+            private RitsuProfileManager? ritsuProfiles { get; set; }
+
             [BackgroundDependencyLoader]
             private void load(OsuColour colours)
             {
@@ -57,16 +61,32 @@ namespace osu.Game.Screens.Select
                 {
                     AutoSizeAxes = Axes.Both,
                     Direction = FillDirection.Vertical,
-                    Spacing = new Vector2(3),
+                    Spacing = new Vector2(2),
                 };
 
                 Debug.Assert(beatmap.BeatmapSet != null);
-                addHeader(SongSelectStrings.ForAllDifficulties, beatmap.BeatmapSet.ToString());
-                addButton(CommonStrings.DeleteWithConfirmation, FontAwesome.Solid.Trash, () => SongSelect?.Delete(beatmap.BeatmapSet), colours.Red1);
+                var beatmapSet = beatmap.BeatmapSet;
 
-                addHeader(SongSelectStrings.ForSelectedDifficulty, beatmap.DifficultyName);
+                addHeader(CommonStrings.General);
+                addButton(CollectionsStrings.ManageCollections, FontAwesome.Solid.Book, () => SongSelect?.ManageCollections());
+
+                addSpacer();
+                addHeader(SongSelectStrings.ForAllDifficulties, beatmapSet.ToString());
+
+                if (ritsuProfiles != null)
+                {
+                    Guid profileId = ritsuProfiles.ActiveProfileId;
+                    bool included = ritsuProfiles.AreBeatmapSetScoresIncludedInPP(profileId, beatmapSet.ID);
+                    addButton(included ? "Exclude all difficulties from PP" : "Include all difficulties in PP", FontAwesome.Solid.Ban,
+                        () => ritsuProfiles.SetBeatmapSetScoresIncludedInPP(profileId, beatmapSet.ID, !included));
+                }
+
+                addButton(CommonStrings.DeleteWithConfirmation, FontAwesome.Solid.Trash, () => SongSelect?.Delete(beatmapSet), colours.Red1);
 
                 if (SongSelect == null) return;
+
+                addSpacer();
+                addHeader(SongSelectStrings.ForSelectedDifficulty, beatmap.DifficultyName);
 
                 foreach (OsuMenuItem item in SongSelect.GetForwardActions(beatmap))
                 {
@@ -76,17 +96,19 @@ namespace osu.Game.Screens.Select
 
                     if (item is OsuMenuItemSpacer)
                     {
-                        buttonFlow.Add(new Container
-                        {
-                            RelativeSizeAxes = Axes.X,
-                            Height = 10,
-                        });
+                        addSpacer();
                         continue;
                     }
 
                     addButton(item.Text.Value, item.Icon, item.Action.Value, item.Type == MenuItemType.Destructive ? colours.Red1 : null);
                 }
             }
+
+            private void addSpacer() => buttonFlow.Add(new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 4,
+            });
 
             protected override void LoadComplete()
             {
@@ -117,10 +139,10 @@ namespace osu.Game.Screens.Select
                 {
                     AutoSizeAxes = Axes.Y,
                     RelativeSizeAxes = Axes.X,
-                    Padding = new MarginPadding(10),
+                    Padding = new MarginPadding { Horizontal = 8, Top = 4, Bottom = 2 },
                 };
 
-                textFlow.AddText(text, t => t.Font = OsuFont.Default.With(weight: FontWeight.SemiBold));
+                textFlow.AddText(text, t => t.Font = OsuFont.Default.With(size: 14, weight: FontWeight.Bold));
 
                 if (context != null)
                 {
@@ -128,7 +150,7 @@ namespace osu.Game.Screens.Select
                     var contextPart = textFlow.AddText(context, t =>
                     {
                         t.Colour = ColourProvider.Content2;
-                        t.Font = t.Font.With(size: 13);
+                        t.Font = OsuFont.Default.With(size: 12);
                     });
 
                     foreach (var partDrawable in contextPart.Drawables)
@@ -186,21 +208,21 @@ namespace osu.Game.Screens.Select
 
                 public OptionButton()
                 {
-                    Size = new Vector2(265, 50);
+                    Size = new Vector2(265, 36);
                 }
 
                 [BackgroundDependencyLoader]
                 private void load()
                 {
                     SpriteText.Colour = TextColour ?? Color4.White;
-                    Content.CornerRadius = 10;
+                    Content.CornerRadius = 6;
 
                     Add(new SpriteIcon
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
-                        Size = new Vector2(17),
-                        X = 15,
+                        Size = new Vector2(13),
+                        X = 12,
                         Icon = Icon,
                         Colour = TextColour ?? Color4.White,
                     });
@@ -211,7 +233,8 @@ namespace osu.Game.Screens.Select
                     Depth = -1,
                     Origin = Anchor.CentreLeft,
                     Anchor = Anchor.CentreLeft,
-                    X = 40
+                    X = 34,
+                    Font = OsuFont.Default.With(size: 15),
                 };
             }
         }
