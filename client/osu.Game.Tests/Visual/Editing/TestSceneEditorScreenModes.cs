@@ -12,6 +12,7 @@ using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Screens.Edit;
+using osuTK;
 
 namespace osu.Game.Tests.Visual.Editing
 {
@@ -42,6 +43,27 @@ namespace osu.Game.Tests.Visual.Editing
             AddStep("disable preview", () => Editor.PreviewMods.Value = false);
             AddUntilStep("only the editable composer remains", () => !Editor.ChildrenOfType<DrawableOsuRuleset>().Any(r => r.Mods.OfType<OsuModHardRock>().Any()));
             AddAssert("track returns to normal speed", () => Beatmap.Value.Track.AggregateTempo.Value, () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TestPreviewPanelsRevealIndependently()
+        {
+            EditorPreviewPanel timeline() => Editor.ChildrenOfType<EditorPreviewPanel>().Single(panel => panel.Name == "Timeline" && panel.CollapseEnabled);
+            EditorPreviewPanel playback() => Editor.ChildrenOfType<EditorPreviewPanel>().Single(panel => panel.Name == "Playback controls");
+
+            AddStep("move over the playfield and enable preview", () =>
+            {
+                InputManager.MoveMouseTo(Editor.ScreenSpaceDrawQuad.Centre);
+                Editor.PreviewMods.Value = true;
+            });
+            AddUntilStep("timeline and playback collapse", () => Editor.ChildrenOfType<EditorPreviewPanel>().Any(panel => panel.Name == "Timeline" && panel.CollapseEnabled)
+                                                                          && !timeline().Child.IsPresent && !playback().Child.IsPresent);
+            AddStep("reveal timeline", () => InputManager.MoveMouseTo(timeline().ToScreenSpace(new Vector2(40, 5))));
+            AddUntilStep("only timeline is visible", () => timeline().Child.IsPresent && !playback().Child.IsPresent);
+            AddStep("reveal playback", () => InputManager.MoveMouseTo(playback().ToScreenSpace(new Vector2(40, 45))));
+            AddUntilStep("only playback is visible", () => !timeline().Child.IsPresent && playback().Child.IsPresent);
+            AddStep("disable preview", () => Editor.PreviewMods.Value = false);
+            AddUntilStep("normal layout is restored", () => playback().Child.IsPresent && Editor.ChildrenOfType<EditorPreviewPanel>().Any(panel => panel.Name == "Timeline" && panel.Child.IsPresent));
         }
 
         [Test]

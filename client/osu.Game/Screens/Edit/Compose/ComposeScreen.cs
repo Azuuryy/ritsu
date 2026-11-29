@@ -157,7 +157,11 @@ namespace osu.Game.Screens.Edit.Compose
             {
                 previewEnabled = previewEditor.PreviewMods.GetBoundCopy();
                 previewMods = previewEditor.Mods.GetBoundCopy();
-                previewEnabled.BindValueChanged(_ => Scheduler.AddOnce(schedulePreview));
+                previewEnabled.BindValueChanged(change =>
+                {
+                    SetTimelinePreview(change.NewValue);
+                    Scheduler.AddOnce(schedulePreview);
+                }, true);
                 previewMods.BindValueChanged(_ =>
                 {
                     previewSettings?.Dispose();

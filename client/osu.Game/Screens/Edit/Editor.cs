@@ -184,6 +184,8 @@ namespace osu.Game.Screens.Edit
         private EditorBeatmap editorBeatmap;
 
         private BottomBar bottomBar;
+        private Container editorScreenArea;
+        private EditorPreviewPanel bottomPreviewPanel;
 
         [CanBeNull] // Should be non-null once it can support custom rulesets.
         private EditorChangeHandler changeHandler;
@@ -379,7 +381,7 @@ namespace osu.Game.Screens.Edit
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
                 {
-                    new Container
+                    editorScreenArea = new Container
                     {
                         Name = "Screen container",
                         RelativeSizeAxes = Axes.Both,
@@ -511,7 +513,15 @@ namespace osu.Game.Screens.Edit
                             },
                         },
                     },
-                    bottomBar = new BottomBar(),
+                    bottomPreviewPanel = new EditorPreviewPanel
+                    {
+                        Name = "Playback controls",
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        RelativeSizeAxes = Axes.X,
+                        Height = 50,
+                        Child = bottomBar = new BottomBar(),
+                    },
                     MutationTracker,
                 }
             });
@@ -534,8 +544,8 @@ namespace osu.Game.Screens.Edit
 
             Mode.Value = isNewBeatmap ? EditorScreenMode.SongSetup : EditorScreenMode.Compose;
             Mode.BindValueChanged(onModeChanged, true);
-            Mode.BindValueChanged(_ => updatePreviewTempo());
-            PreviewMods.BindValueChanged(_ => updatePreviewTempo());
+            Mode.BindValueChanged(_ => updatePreviewLayout());
+            PreviewMods.BindValueChanged(_ => updatePreviewLayout(), true);
             Mods.BindValueChanged(_ =>
             {
                 previewModSettings?.Dispose();
@@ -667,6 +677,14 @@ namespace osu.Game.Screens.Edit
             // This triggers an update to the window title post-save (ie if the difficulty name changed).
             Activity.Value = getCurrentUserActivity();
             return true;
+        }
+
+        private void updatePreviewLayout()
+        {
+            bool collapse = PreviewMods.Value && Mode.Value == EditorScreenMode.Compose;
+            bottomPreviewPanel.CollapseEnabled = collapse;
+            editorScreenArea.Padding = new MarginPadding { Top = 40, Bottom = collapse ? 0 : 50 };
+            updatePreviewTempo();
         }
 
         protected override void Update()
