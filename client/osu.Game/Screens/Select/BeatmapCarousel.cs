@@ -28,6 +28,7 @@ using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Library;
 using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
@@ -120,6 +121,7 @@ namespace osu.Game.Screens.Select
                 {
                     GetCriteria = () => Criteria!,
                     GetCollections = GetAllCollections,
+                    GetCollectionFolders = () => ritsuLibrary?.Subgroups ?? Array.Empty<RitsuSubgroup>(),
                     GetLocalUserTopRanks = GetBeatmapInfoGuidToTopRankMapping,
                     GetProfileBestPerformance = GetProfileBestPerformance,
                     GetFavouriteBeatmapSets = GetFavouriteBeatmapSets,
@@ -393,8 +395,7 @@ namespace osu.Game.Screens.Select
                         // Special case – collapsing an open group.
                         if (ExpandedGroup == group)
                         {
-                            setExpansionStateOfGroup(ExpandedGroup, false);
-                            ExpandedGroup = null;
+                            setExpandedGroup(group.ParentGroup);
                             return;
                         }
 
@@ -650,14 +651,31 @@ namespace osu.Game.Screens.Select
 
         private void setExpandedGroup(GroupDefinition? group)
         {
-            if (ExpandedGroup != null)
-                setExpansionStateOfGroup(ExpandedGroup, false);
+            // a collection folder is open together with every group above it.
+            var previous = groupChain(ExpandedGroup);
+            var next = groupChain(group);
+
+            foreach (var open in previous.Where(g => !next.Contains(g)))
+                setExpansionStateOfGroup(open, false);
 
             ExpandedGroup = group;
 
-            if (ExpandedGroup != null)
-                setExpansionStateOfGroup(ExpandedGroup, true);
+            for (int i = next.Count - 1; i >= 0; i--)
+                setExpansionStateOfGroup(next[i], true);
         }
+
+        /// <summary>The group followed by its parent groups, innermost first.</summary>
+        private static List<GroupDefinition> groupChain(GroupDefinition? group)
+        {
+            var chain = new List<GroupDefinition>();
+
+            for (var current = group; current != null; current = current.ParentGroup)
+                chain.Add(current);
+
+            return chain;
+        }
+
+        private bool isGroupOpen(GroupDefinition? group) => group != null && groupChain(ExpandedGroup).Contains(group);
 
         private void setExpansionStateOfGroup(GroupDefinition group, bool expanded)
         {
@@ -669,6 +687,10 @@ namespace osu.Game.Screens.Select
                     {
                         switch (i.Model)
                         {
+                            case GroupDefinition childGroup when !childGroup.Equals(group):
+                                i.IsVisible = true;
+                                break;
+
                             case GroupDefinition:
                                 i.IsExpanded = true;
                                 break;
@@ -694,6 +716,11 @@ namespace osu.Game.Screens.Select
                     {
                         switch (i.Model)
                         {
+                            case GroupDefinition childGroup when !childGroup.Equals(group):
+                                i.IsVisible = false;
+                                setExpansionStateOfGroup(childGroup, false);
+                                break;
+
                             case GroupDefinition:
                                 i.IsExpanded = false;
                                 break;
@@ -731,7 +758,7 @@ namespace osu.Game.Screens.Select
             if (set == null)
                 return;
 
-            bool canMakeVisible = !grouping.GroupItems.Any() || ExpandedGroup == set.Group;
+            bool canMakeVisible = !grouping.GroupItems.Any() || isGroupOpen(set.Group);
 
             if (grouping.SetItems.TryGetValue(set, out var items))
             {
@@ -1097,6 +1124,9 @@ namespace osu.Game.Screens.Select
         /// because they use the sorting operation inside subscription queries for efficient drawable management,
         /// so this usage kind of has to follow suit.
         /// </remarks>
+        [Resolved(canBeNull: true)]
+        private RitsuLibrary? ritsuLibrary { get; set; }
+
         protected virtual List<BeatmapCollection> GetAllCollections() => realm.Run(r => r.All<BeatmapCollection>().OrderBy(c => c.Name).AsEnumerable().Detach());
 
         protected virtual Dictionary<Guid, ScoreRank> GetBeatmapInfoGuidToTopRankMapping(FilterCriteria criteria) => realm.Run(r =>
@@ -1197,6 +1227,10 @@ namespace osu.Game.Screens.Select
 
             if (x is RankedStatusGroupDefinition statusX && y is RankedStatusGroupDefinition statusY)
                 return statusX.Equals(statusY);
+
+            // a folder can share its name with a collection or another folder; only the folder itself is equal to it.
+            if (x is CollectionFolderGroupDefinition || y is CollectionFolderGroupDefinition)
+                return x is CollectionFolderGroupDefinition folderX && y is CollectionFolderGroupDefinition folderY && folderX.Equals(folderY);
 
             // NOTE: this branch must be AFTER all branches that compare `GroupDefinition` subtypes!
             // this is an optimisation measure. any subclass of `GroupDefinition` will pass the `is GroupDefinition` check,
@@ -1479,9 +1513,27 @@ namespace osu.Game.Screens.Select
             uncasedTitle = title.ToLower().GetLocalised(LocalisationParameters.DEFAULT);
         }
 
-        public virtual bool Equals(GroupDefinition? other) => uncasedTitle == other?.uncasedTitle;
+        /// <summary>
+        /// The group this one is shown in, for a Ritsu collection folder. Top-level groups have none.
+        /// </summary>
+        public virtual GroupDefinition? ParentGroup => null;
+
+        public virtual bool Equals(GroupDefinition? other) => other is not CollectionFolderGroupDefinition && uncasedTitle == other?.uncasedTitle;
 
         public override int GetHashCode() => HashCode.Combine(uncasedTitle);
+    }
+
+    /// <summary>
+    /// A Ritsu folder shown below its collection, or below another folder, when grouping by collections.
+    /// Folders are identified by their ID since several folders can share a name.
+    /// </summary>
+    public record CollectionFolderGroupDefinition(LocalisableString FolderName, Guid FolderId, GroupDefinition Parent, int Depth) : GroupDefinition(0, FolderName)
+    {
+        public override GroupDefinition? ParentGroup => Parent;
+
+        public virtual bool Equals(CollectionFolderGroupDefinition? other) => other != null && FolderId == other.FolderId;
+
+        public override int GetHashCode() => FolderId.GetHashCode();
     }
 
     /// <summary>

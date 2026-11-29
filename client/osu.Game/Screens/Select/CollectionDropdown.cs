@@ -112,8 +112,10 @@ namespace osu.Game.Screens.Select
                 return reverseCollections ? native.Reverse().ToArray() : native;
 
             var ids = native.Select(item => item.Collection!.ID).ToHashSet();
-            var subgroups = library.Subgroups.Where(s => ids.Contains(s.CollectionId))
-                                   .Select(s => new RitsuCollectionFilterMenuItem(s.Id, $"↳ {s.Name}"));
+            var folders = library.Subgroups;
+            var subgroups = folders.Where(s => ids.Contains(s.CollectionId))
+                                   .Select(s => new RitsuCollectionFilterMenuItem(s.Id,
+                                       $"↳ {string.Join(" › ", RitsuFolders.Path(folders, s.Id).Select(f => f.Name))}"));
             var smart = library.SmartCollections.Select(c => new RitsuCollectionFilterMenuItem(c.Id, $"⚡ {c.Name}"));
             var items = native.Concat(subgroups).Concat(smart);
             if (reverseCollections)

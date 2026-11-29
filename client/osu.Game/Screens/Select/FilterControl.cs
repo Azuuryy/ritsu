@@ -442,7 +442,8 @@ namespace osu.Game.Screens.Select
 
         private void refreshCollectionCriteria()
         {
-            if (configCollectionFilter.Value.Length > 0)
+            // folders are part of the collection filter and of grouping by collections.
+            if (configCollectionFilter.Value.Length > 0 || groupDropdown.Current.Value.Value == GroupMode.Collections)
                 updateCriteria(clearScopedSet: false);
         }
 
@@ -563,14 +564,17 @@ namespace osu.Game.Screens.Select
             if (!Guid.TryParse(scope, out var id))
                 return null;
 
-            var subgroup = library?.Subgroups.FirstOrDefault(s => s.Id == id);
+            var folders = library?.Subgroups ?? Array.Empty<RitsuSubgroup>();
+            var subgroup = folders.FirstOrDefault(s => s.Id == id);
+            // a folder shows its own difficulties and those of every folder below it.
+            var folderHashes = subgroup == null ? null : RitsuFolders.Hashes(folders, subgroup.Id, true);
             return realm.Run(r =>
             {
                 var collection = r.Find<BeatmapCollection>(subgroup?.CollectionId ?? id);
                 if (collection == null)
                     return ImmutableHashSet<string>.Empty;
-                return subgroup == null ? collection.BeatmapMD5Hashes.ToImmutableHashSet() :
-                    collection.BeatmapMD5Hashes.Intersect(subgroup.Hashes).ToImmutableHashSet();
+                return folderHashes == null ? collection.BeatmapMD5Hashes.ToImmutableHashSet() :
+                    collection.BeatmapMD5Hashes.Where(folderHashes.Contains).ToImmutableHashSet();
             });
         }
 

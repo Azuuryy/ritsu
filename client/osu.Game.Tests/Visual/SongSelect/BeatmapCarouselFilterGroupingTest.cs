@@ -528,6 +528,40 @@ namespace osu.Game.Tests.Visual.SongSelect
             assertTotal(results, total);
         }
 
+        [Test]
+        public async Task TestCollectionFoldersAreNestedBelowTheirCollection()
+        {
+            var sets = Enumerable.Range(0, 4).Select(_ => TestResources.CreateTestBeatmapSetInfo(1)).ToArray();
+            string[] hashes = sets.Select(s => s.Beatmaps[0].MD5Hash).ToArray();
+            var collection = new BeatmapCollection("Favourites", hashes.Take(3).ToList());
+            var jumps = new Library.RitsuSubgroup(Guid.NewGuid(), collection.ID, "Jumps", new[] { hashes[0] });
+            var wide = new Library.RitsuSubgroup(Guid.NewGuid(), collection.ID, "Wide", new[] { hashes[1] }, jumps.Id);
+            var empty = new Library.RitsuSubgroup(Guid.NewGuid(), collection.ID, "Empty", Array.Empty<string>());
+
+            var grouping = new BeatmapCarouselFilterGrouping
+            {
+                GetCriteria = () => new FilterCriteria { Group = GroupMode.Collections },
+                GetCollections = () => new List<BeatmapCollection> { collection },
+                GetCollectionFolders = () => new[] { jumps, wide, empty },
+                GetLocalUserTopRanks = _ => new Dictionary<Guid, ScoreRank>(),
+                GetFavouriteBeatmapSets = () => favouriteBeatmapSets,
+            };
+            var results = await grouping.Run(sets.SelectMany(s => s.Beatmaps.Select(b => new CarouselItem(b))).ToList(), CancellationToken.None);
+
+            var headers = results.Where(i => i.Model is GroupDefinition).ToArray();
+            Assert.That(headers.Select(h => ((GroupDefinition)h.Model).Title.ToString()), Is.EqualTo(new[] { "Favourites", "Jumps", "Wide", "Not in collection" }),
+                "folders follow their collection and empty folders are hidden");
+            Assert.That(headers.Select(h => h.IsVisible), Is.EqualTo(new[] { true, false, false, true }), "folders appear when their parent opens");
+            Assert.That(headers.Select(h => h.NestedItemCount), Is.EqualTo(new[] { 3, 2, 1, 1 }), "a count includes the folders below");
+
+            GroupDefinition groupOf(string hash) => results.Select(i => i.Model).OfType<GroupedBeatmap>().Single(b => b.Beatmap.MD5Hash == hash).Group!;
+            Assert.That(groupOf(hashes[0]), Is.EqualTo(new CollectionFolderGroupDefinition("Jumps", jumps.Id, new GroupDefinition(0, "Favourites"), 1)));
+            Assert.That(groupOf(hashes[1]), Is.InstanceOf<CollectionFolderGroupDefinition>().And.Property(nameof(CollectionFolderGroupDefinition.Depth)).EqualTo(2));
+            Assert.That(groupOf(hashes[2]).Title.ToString(), Is.EqualTo("Favourites"), "a difficulty outside the folders stays at the collection's top level");
+            Assert.That(grouping.GroupItems[new GroupDefinition(0, "Favourites")].Select(i => i.Model).OfType<CollectionFolderGroupDefinition>().Single().FolderId,
+                Is.EqualTo(jumps.Id), "opening the collection shows only its direct folders");
+        }
+
         private HashSet<int> favouriteBeatmapSets = [];
 
         private async Task<List<CarouselItem>> runGrouping(GroupMode group, List<BeatmapSetInfo> beatmapSets, IReadOnlyList<Mod>? mods = null)
