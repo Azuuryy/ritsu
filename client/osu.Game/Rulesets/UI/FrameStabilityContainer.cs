@@ -10,6 +10,7 @@ using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Logging;
+using osu.Framework.Statistics;
 using osu.Framework.Timing;
 using osu.Game.Input.Handlers;
 using osu.Game.Screens.Play;
@@ -106,7 +107,9 @@ namespace osu.Game.Rulesets.UI
 
         public override bool UpdateSubTree()
         {
+            using var measurement = FrameProfileCapture.MeasureSlow("Gameplay.FrameStability");
             stopwatch.Restart();
+            int updates = 0;
 
             do
             {
@@ -118,8 +121,12 @@ namespace osu.Game.Rulesets.UI
                     break;
 
                 base.UpdateSubTree();
+                updates++;
                 UpdateSubTreeMasking();
             } while (state == PlaybackState.RequiresCatchUp && stopwatch.ElapsedMilliseconds < max_catchup_milliseconds);
+
+            if (updates > 1 && stopwatch.ElapsedMilliseconds >= 1)
+                FrameProfileCapture.Count("Gameplay.CatchUpUpdates", updates);
 
             return true;
         }

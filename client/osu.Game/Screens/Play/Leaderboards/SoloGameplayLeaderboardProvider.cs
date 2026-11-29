@@ -7,6 +7,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Caching;
 using osu.Framework.Graphics;
+using osu.Framework.Statistics;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Scoring;
 
@@ -25,6 +26,20 @@ namespace osu.Game.Screens.Play.Leaderboards
 
         private readonly Cached sorting = new Cached();
         private bool isPartial;
+        private LeaderboardScores? preparedSource;
+        private GameplayLeaderboardScore[]? preparedScores;
+
+        [BackgroundDependencyLoader]
+        private void prepareScores()
+        {
+            var source = leaderboardManager?.Scores.Value;
+            if (source == null || source.UserScore?.IsManaged == true || source.TopScores.Any(s => s.IsManaged))
+                return;
+
+            using var measurement = FrameProfileCapture.MeasureSlow("Gameplay.Leaderboard.Prepare");
+            preparedSource = source;
+            preparedScores = createEntries(source).ToArray();
+        }
 
         protected override void LoadComplete()
         {
@@ -34,14 +49,15 @@ namespace osu.Game.Screens.Play.Leaderboards
 
             isPartial = globalScores == null || globalScores.IsPartial;
 
-            List<GameplayLeaderboardScore> newScores = new List<GameplayLeaderboardScore>();
-
-            if (globalScores != null)
+            List<GameplayLeaderboardScore> newScores;
+            using (FrameProfileCapture.MeasureSlow("Gameplay.Leaderboard.Entries"))
             {
-                foreach (var topScore in globalScores.AllScores.OrderByTotalScore())
-                {
-                    newScores.Add(new GameplayLeaderboardScore(topScore, false, GameplayLeaderboardScore.ComboDisplayMode.Highest));
-                }
+                var entries = ReferenceEquals(globalScores, preparedSource) && preparedScores != null
+                    ? preparedScores
+                    : createEntries(globalScores);
+                newScores = new List<GameplayLeaderboardScore>(entries);
+                preparedScores = null;
+                preparedSource = null;
             }
 
             if (gameplayState != null)
@@ -55,11 +71,17 @@ namespace osu.Game.Screens.Play.Leaderboards
                 newScores.Add(localScore);
             }
 
-            scores.AddRange(newScores);
-
-            sort();
+            using (FrameProfileCapture.MeasureSlow("Gameplay.Leaderboard.BindAndSort"))
+            {
+                scores.AddRange(newScores);
+                sort();
+            }
             Scheduler.AddDelayed(sort, 1000, true);
         }
+
+        private static IEnumerable<GameplayLeaderboardScore> createEntries(LeaderboardScores? source)
+            => source?.AllScores.OrderByTotalScore().Select(s => new GameplayLeaderboardScore(s, false, GameplayLeaderboardScore.ComboDisplayMode.Highest))
+               ?? Enumerable.Empty<GameplayLeaderboardScore>();
 
         // logic shared with PlaylistsGameplayLeaderboardProvider
         private void sort()

@@ -10,6 +10,8 @@ namespace osu.Game.Rulesets.Mods
     /// </summary>
     public interface IApplicableToPlayer : IApplicableMod
     {
+        void PrepareForPlayer(Player player) { }
+
         void ApplyToPlayer(Player player);
     }
 }

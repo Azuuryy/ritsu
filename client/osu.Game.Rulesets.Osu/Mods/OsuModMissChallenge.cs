@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Localisation;
+using osu.Framework.Statistics;
 using osu.Game.Configuration;
 using osu.Game.Offline;
 using osu.Game.Overlays.Settings;
@@ -14,6 +15,7 @@ using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Screens.Play;
+using osu.Game.Scoring;
 
 namespace osu.Game.Rulesets.Osu.Mods
 {
@@ -37,6 +39,7 @@ namespace osu.Game.Rulesets.Osu.Mods
         public BindableInt MaxMisses { get; } = new BindableInt(10) { MinValue = 1, MaxValue = 100, Default = 10 };
 
         private int missCount;
+        private int? preparedMissLimit;
 
         public override IEnumerable<(LocalisableString setting, LocalisableString value)> SettingDescription
         {
@@ -48,11 +51,25 @@ namespace osu.Game.Rulesets.Osu.Mods
             }
         }
 
-        public void ApplyToPlayer(Player player)
+        public void PrepareForPlayer(Player player)
         {
+            preparedMissLimit = null;
             if (!UseBestLocalScore.Value || player.Dependencies.Get(typeof(RitsuProfileManager)) is not RitsuProfileManager profiles)
                 return;
 
+            using var measurement = FrameProfileCapture.Measure("MissChallenge.ResolveBestLocalScore");
+            var scores = profiles.GetScores(profiles.ActiveProfileId, player.Ruleset.Value.ShortName, player.Beatmap.Value.BeatmapInfo.Hash);
+            preparedMissLimit = FindBestMissCount(scores, player.Mods.Value);
+        }
+
+        public void ApplyToPlayer(Player player)
+        {
+            if (preparedMissLimit is int limit)
+                MaxMisses.Value = Math.Clamp(limit, MaxMisses.MinValue, MaxMisses.MaxValue);
+        }
+
+        internal static int? FindBestMissCount(IEnumerable<ScoreInfo> scores, IEnumerable<Mod> mods)
+        {
             static string modKey(Mod mod)
             {
                 if (mod is ModRateAdjust rate)
@@ -69,15 +86,18 @@ namespace osu.Game.Rulesets.Osu.Mods
 
             static string[] keys(IEnumerable<Mod> mods) => mods.Where(m => m is not OsuModMissChallenge && m is not ModNoFail).Select(modKey).OrderBy(k => k).ToArray();
 
-            var activeMods = keys(player.Mods.Value);
-            var scores = profiles.GetScores(profiles.ActiveProfileId, player.Ruleset.Value.ShortName)
-                                 .Where(s => s.BeatmapHash == player.Beatmap.Value.BeatmapInfo.Hash && keys(s.Mods).SequenceEqual(activeMods))
-                                 .ToArray();
-            if (scores.Length > 0)
+            var activeMods = keys(mods);
+            int? best = null;
+            foreach (var score in scores)
             {
-                int best = scores.Min(s => s.Statistics.GetValueOrDefault(HitResult.Miss, int.MaxValue));
-                MaxMisses.Value = Math.Clamp(best, MaxMisses.MinValue, MaxMisses.MaxValue);
+                if (!keys(score.Mods).SequenceEqual(activeMods))
+                    continue;
+
+                int misses = score.Statistics.GetValueOrDefault(HitResult.Miss, int.MaxValue);
+                best = best.HasValue ? Math.Min(best.Value, misses) : misses;
             }
+
+            return best;
         }
 
         protected override bool FailCondition(HealthProcessor healthProcessor, JudgementResult result)
@@ -87,6 +107,7 @@ namespace osu.Game.Rulesets.Osu.Mods
         {
             base.ResetSettingsToDefaults();
             missCount = 0;
+            preparedMissLimit = null;
         }
     }
 

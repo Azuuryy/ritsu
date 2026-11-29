@@ -48,19 +48,20 @@ namespace osu.Game.Skinning
             });
         }
 
-        [Resolved]
-        private ISkinSource source { get; set; } = null!;
-
-        protected override void LoadComplete()
+        [BackgroundDependencyLoader]
+        private void load(ISkinSource source)
         {
-            base.LoadComplete();
-
             KeyTextColor = source.GetConfig<SkinCustomColourLookup, Color4>(new SkinCustomColourLookup(SkinConfiguration.LegacySetting.InputOverlayText))?.Value ?? Color4.Black;
 
             Texture? backgroundTexture = source.GetTexture(@"inputoverlay-background");
 
             if (backgroundTexture != null)
                 backgroundSprite.Texture = backgroundTexture;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
 
             for (int i = 0; i < KeyFlow.Count; ++i)
             {
