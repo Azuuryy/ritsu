@@ -72,9 +72,7 @@ namespace osu.Game.Beatmaps
         private Bindable<IReadOnlyList<Mod>> currentMods { get; set; } = null!;
 
         private const string performance_cache_file = "ritsu/perfect-pp-cache-v2.json";
-        private const string legacy_performance_cache_file = "ritsu/perfect-pp-cache-v1.json";
         private const int performance_algorithm_version = 1;
-        private Dictionary<string, double> legacyPerformanceCache = new Dictionary<string, double>();
         private readonly object performanceCacheLock = new object();
         private readonly Dictionary<string, PerfectPerformanceStorage.Entry> performanceCache = new Dictionary<string, PerfectPerformanceStorage.Entry>();
         private readonly Dictionary<string, PerfectPerformanceStorage.Entry> pendingPerformance = new Dictionary<string, PerfectPerformanceStorage.Entry>();
@@ -115,8 +113,9 @@ namespace osu.Game.Beatmaps
                 path = $"ritsu/pp-benchmark/{workers}-{Guid.NewGuid():N}.db";
                 Logger.Log($"Ritsu Max PP benchmark: {BenchmarkWorkers} worker(s), cold cache at {local.GetFullPath(path)}");
             }
-            else
-                legacyPerformanceCache = loadPerformanceCache(storage, legacy_performance_cache_file);
+
+            // ritsu: perfect-pp-cache-v1.json is no longer read. Its keys contained the identifier of the build which wrote them,
+            // so no later build could match them, and loading it kept about 12 MB of keys in memory. The file is left in place.
 
             try
             {
@@ -204,8 +203,7 @@ namespace osu.Game.Beatmaps
             private readonly Dictionary<string, Ruleset> rulesets = new Dictionary<string, Ruleset>();
             internal string ModKey { get; }
             internal string SessionKey { get; }
-            private readonly string gameVersion = typeof(BeatmapDifficultyCache).Assembly.ManifestModule.ModuleVersionId.ToString();
-            private readonly Dictionary<string, (int difficultyVersion, string legacyVersion)> versions = new Dictionary<string, (int, string)>();
+            private readonly Dictionary<string, int> versions = new Dictionary<string, int>();
 
             internal PerfectPerformanceLookup(BeatmapDifficultyCache owner, RulesetInfo? ruleset, IReadOnlyList<Mod>? mods)
             {
@@ -248,36 +246,27 @@ namespace osu.Game.Beatmaps
 
             private readonly Dictionary<string, Dictionary<string, PerfectPerformanceStorage.Entry>> loadedPresets = new Dictionary<string, Dictionary<string, PerfectPerformanceStorage.Entry>>();
 
-            private (string? stable, string? legacy) getKeys(BeatmapInfo beatmap, bool includeLegacy = true)
+            private string? getKey(BeatmapInfo beatmap)
             {
-                if (string.IsNullOrEmpty(beatmap.Hash)) return (null, null);
+                if (string.IsNullOrEmpty(beatmap.Hash)) return null;
                 var info = ruleset ?? beatmap.Ruleset;
-                (int difficultyVersion, string legacyVersion) version;
+                int version;
                 lock (versions)
                 {
                     if (!versions.TryGetValue(info.ShortName, out version))
-                    {
-                        var instance = info.CreateInstance();
-                        version = (instance.CreateDifficultyCalculator(owner.beatmapManager.DefaultBeatmap).Version, instance.GetType().Assembly.ManifestModule.ModuleVersionId.ToString());
-                        versions[info.ShortName] = version;
-                    }
+                        versions[info.ShortName] = version = info.CreateInstance().CreateDifficultyCalculator(owner.beatmapManager.DefaultBeatmap).Version;
                 }
-                string stable = CreateStablePerformanceKey(version.difficultyVersion, info.ShortName, beatmap.Hash, ModKey);
-                string? legacy = includeLegacy && owner.legacyPerformanceCache.Count > 0
-                    ? JsonConvert.SerializeObject(new[] { gameVersion, version.legacyVersion, info.ShortName, beatmap.Hash, ModKey })
-                    : null;
-                return (stable, legacy);
+                return CreateStablePerformanceKey(version, info.ShortName, beatmap.Hash, ModKey);
             }
 
             internal bool TryGet(BeatmapInfo beatmap, out double value)
             {
-                var (stable, legacy) = getKeys(beatmap);
-                double? cached = getCached(stable, legacy) is { } entry ? valueOf(beatmap, entry) : null;
+                double? cached = getCached(getKey(beatmap)) is { } entry ? valueOf(beatmap, entry) : null;
                 value = cached ?? 0;
                 return cached.HasValue;
             }
 
-            private PerfectPerformanceStorage.Entry? getCached(string? stable, string? legacy)
+            private PerfectPerformanceStorage.Entry? getCached(string? stable)
             {
                 using var measurement = FrameProfileCapture.Measure("PerfectPP.Lookup");
                 lock (owner.performanceCacheLock)
@@ -287,28 +276,20 @@ namespace osu.Game.Beatmaps
                         FrameProfileCapture.Count("PerfectPP.hit", 1);
                         return entry;
                     }
-
-                    if (stable != null && legacy != null && owner.legacyPerformanceCache.TryGetValue(legacy, out double value) && double.IsFinite(value) && value >= 0)
-                    {
-                        FrameProfileCapture.Count("PerfectPP.hit", 1);
-                        owner.rememberPerformance(stable, entry = new PerfectPerformanceStorage.Entry(value));
-                        FrameProfileCapture.Count("PerfectPP.size", owner.performanceCache.Count);
-                        return entry;
-                    }
                 }
                 FrameProfileCapture.Count("PerfectPP.miss", 1);
                 return null;
             }
 
             internal double? ReadPersisted(BeatmapInfo beatmap, bool loadPreset)
-                => readPersisted(getKeys(beatmap, includeLegacy: false).stable, loadPreset) is { } entry ? valueOf(beatmap, entry) : null;
+                => readPersisted(getKey(beatmap), loadPreset) is { } entry ? valueOf(beatmap, entry) : null;
 
             internal StarDifficulty? ReadPreview(BeatmapInfo beatmap, bool loadPreset)
             {
                 if (beatmap.Ruleset.ShortName != "osu")
                     return null;
 
-                string? stable = getKeys(beatmap, includeLegacy: false).stable;
+                string? stable = getKey(beatmap);
                 if (stable == null)
                     return null;
 
@@ -323,7 +304,7 @@ namespace osu.Game.Beatmaps
 
             internal void RememberPreview(BeatmapInfo beatmap, StarDifficulty difficulty)
             {
-                string? stable = getKeys(beatmap, includeLegacy: false).stable;
+                string? stable = getKey(beatmap);
                 if (stable != null)
                     rememberDifficulty(stable, difficulty);
             }
@@ -374,12 +355,12 @@ namespace osu.Game.Beatmaps
                                                             Lazy<PlayableCachedWorkingBeatmap>? sharedPlayableBeatmap = null, bool backgroundThreads = false)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var (stable, legacy) = getKeys(beatmap);
+                string? stable = getKey(beatmap);
 
                 // the background precalculation also fills the stars and the attributes of entries saved before they were stored.
                 bool complete(PerfectPerformanceStorage.Entry entry) => !background || (entry.Stars.HasValue && entry.Attributes != null);
 
-                if (getCached(stable, legacy) is { } memory && complete(memory) && valueOf(beatmap, memory) is double fromMemory)
+                if (getCached(stable) is { } memory && complete(memory) && valueOf(beatmap, memory) is double fromMemory)
                     return fromMemory;
 
                 if (readPersisted(stable, loadPreset) is { } stored && complete(stored) && valueOf(beatmap, stored) is double fromStorage)
