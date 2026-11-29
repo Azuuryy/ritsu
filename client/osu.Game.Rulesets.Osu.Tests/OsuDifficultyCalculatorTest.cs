@@ -18,22 +18,22 @@ namespace osu.Game.Rulesets.Osu.Tests
     {
         protected override string ResourceAssembly => "osu.Game.Rulesets.Osu.Tests";
 
-        [TestCase(6.5243170265483581d, 239, "diffcalc-test")]
-        [TestCase(1.3280410795791415d, 54, "zero-length-sliders")]
+        [TestCase(6.5338691352466478d, 239, "diffcalc-test")]
+        [TestCase(1.3314491437482077d, 54, "zero-length-sliders")]
         [TestCase(0.40867325147697559d, 4, "very-fast-slider")]
         [TestCase(0.87058175794353554d, 6, "nan-slider")]
-        [TestCase(6.3059767387139756d, 2359, "801165")] // real world test
+        [TestCase(6.3178706098405168d, 2359, "801165")] // real world test
         public void Test(double expectedStarRating, int expectedMaxCombo, string name)
             => base.Test(expectedStarRating, expectedMaxCombo, name);
 
-        [TestCase(9.4677607900646308d, 239, "diffcalc-test")]
-        [TestCase(1.6856612715618886d, 54, "zero-length-sliders")]
+        [TestCase(9.4745144304621292d, 239, "diffcalc-test")]
+        [TestCase(1.6886747168473892d, 54, "zero-length-sliders")]
         [TestCase(0.53588473186572561d, 4, "very-fast-slider")]
         public void TestClockRateAdjusted(double expectedStarRating, int expectedMaxCombo, string name)
             => Test(expectedStarRating, expectedMaxCombo, name, new OsuModDoubleTime());
 
-        [TestCase(6.5243170265483581d, 239, "diffcalc-test")]
-        [TestCase(1.3280410795791415d, 54, "zero-length-sliders")]
+        [TestCase(6.5338691352466478d, 239, "diffcalc-test")]
+        [TestCase(1.3314491437482077d, 54, "zero-length-sliders")]
         [TestCase(0.40867325147697559d, 4, "very-fast-slider")]
         public void TestClassicMod(double expectedStarRating, int expectedMaxCombo, string name)
             => Test(expectedStarRating, expectedMaxCombo, name, new OsuModClassic());
@@ -54,21 +54,21 @@ namespace osu.Game.Rulesets.Osu.Tests
             Assert.That(timedAttributes[1500].MaxCombo, Is.EqualTo(3));
             Assert.That(timedAttributes[1500].StarRating, Is.EqualTo(0.26606949612932967).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[2000].MaxCombo, Is.EqualTo(4));
-            Assert.That(timedAttributes[2000].StarRating, Is.EqualTo(0.35775631754708426).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[2000].StarRating, Is.EqualTo(0.3578358313779332).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[2500].MaxCombo, Is.EqualTo(5));
-            Assert.That(timedAttributes[2500].StarRating, Is.EqualTo(0.56319343599556226).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[2500].StarRating, Is.EqualTo(0.5637984448172824).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[17000].MaxCombo, Is.EqualTo(62));
-            Assert.That(timedAttributes[17000].StarRating, Is.EqualTo(5.6685465406782036).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[17000].StarRating, Is.EqualTo(5.67670480332578).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[18000].MaxCombo, Is.EqualTo(63));
-            Assert.That(timedAttributes[18000].StarRating, Is.EqualTo(5.7272669362777702).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[18000].StarRating, Is.EqualTo(5.7355386149906575).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[18125].MaxCombo, Is.EqualTo(64));
-            Assert.That(timedAttributes[18125].StarRating, Is.EqualTo(5.7347762555961532).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[18125].StarRating, Is.EqualTo(5.743057588201877).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[61500].MaxCombo, Is.EqualTo(160));
-            Assert.That(timedAttributes[61500].StarRating, Is.EqualTo(6.5240565852553738).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[61500].StarRating, Is.EqualTo(6.533608820735514).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[70000].MaxCombo, Is.EqualTo(176));
-            Assert.That(timedAttributes[70000].StarRating, Is.EqualTo(6.5240609777925842).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[70000].StarRating, Is.EqualTo(6.533613209853259).Within(CHECK_PRECISION));
             Assert.That(timedAttributes[74600].MaxCombo, Is.EqualTo(195));
-            Assert.That(timedAttributes[74600].StarRating, Is.EqualTo(6.5240617806983261).Within(CHECK_PRECISION));
+            Assert.That(timedAttributes[74600].StarRating, Is.EqualTo(6.533614010374282).Within(CHECK_PRECISION));
         }
 
         [Test]

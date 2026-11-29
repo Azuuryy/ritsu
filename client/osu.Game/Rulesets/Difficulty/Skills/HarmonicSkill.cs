@@ -57,6 +57,10 @@ namespace osu.Game.Rulesets.Difficulty.Skills
 
         public override double DifficultyValue()
         {
+            // ritsu: the sum belongs to this summation only. Without the reset, a timed calculation (which asks for the difficulty after every object)
+            // accumulated the weights of every previous call, which skewed the values normalised by it at the end of the map.
+            NoteWeightSum = 0;
+
             if (ObjectDifficulties.Count == 0)
                 return 0;
 
