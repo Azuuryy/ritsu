@@ -2,10 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -162,7 +164,59 @@ namespace osu.Game.Beatmaps
         }
 
         internal static IEnumerable<Mod> FilterPerformanceMods(IEnumerable<Mod>? mods)
-            => mods?.Where(AffectsDifficultyAttributes) ?? Enumerable.Empty<Mod>();
+            => NormaliseRateMods(mods).Where(AffectsDifficultyAttributes);
+
+        private static readonly ConcurrentDictionary<(Assembly, Type), Type?> rate_mod_equivalents = new ConcurrentDictionary<(Assembly, Type), Type?>();
+
+        /// <summary>
+        /// Ritsu: Nightcore and Daycore only differ from Double Time and Half Time by the pitch of the track, and the pitch setting of
+        /// Double Time and Half Time only changes the sound, so they have the same difficulty and performance. They are replaced by
+        /// Double Time and Half Time at the same speed, so every variant shares one cached value instead of being calculated again.
+        /// </summary>
+        internal static IEnumerable<Mod> NormaliseRateMods(IEnumerable<Mod>? mods)
+            => mods?.Select(NormaliseRateMod) ?? Enumerable.Empty<Mod>();
+
+        internal static Mod NormaliseRateMod(Mod mod)
+        {
+            switch (mod)
+            {
+                case ModNightcore nightcore:
+                    return createEquivalent<ModDoubleTime>(nightcore, nightcore.SpeedChange.Value) ?? mod;
+
+                case ModDaycore daycore:
+                    return createEquivalent<ModHalfTime>(daycore, daycore.SpeedChange.Value) ?? mod;
+
+                case ModDoubleTime { AdjustPitch.Value: true } doubleTime:
+                    return createEquivalent<ModDoubleTime>(doubleTime, doubleTime.SpeedChange.Value) ?? mod;
+
+                case ModHalfTime { AdjustPitch.Value: true } halfTime:
+                    return createEquivalent<ModHalfTime>(halfTime, halfTime.SpeedChange.Value) ?? mod;
+
+                default:
+                    return mod;
+            }
+        }
+
+        /// <summary>
+        /// Creates the ruleset's own <typeparamref name="T"/> (found in the assembly of <paramref name="source"/>) at the given speed.
+        /// </summary>
+        private static Mod? createEquivalent<T>(Mod source, double speed) where T : ModRateAdjust
+        {
+            var type = rate_mod_equivalents.GetOrAdd((source.GetType().Assembly, typeof(T)), key =>
+            {
+                var candidates = key.Item1.GetTypes()
+                                          .Where(t => !t.IsAbstract && key.Item2.IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) != null)
+                                          .Take(2).ToArray();
+                return candidates.Length == 1 ? candidates[0] : null;
+            });
+
+            if (type == null)
+                return null;
+
+            var equivalent = (ModRateAdjust)Activator.CreateInstance(type)!;
+            equivalent.SpeedChange.Value = speed;
+            return equivalent;
+        }
 
         /// <summary>
         /// Whether a mod can change the difficulty attributes, or the maximum statistics of a perfect score, of a beatmap.
@@ -182,7 +236,7 @@ namespace osu.Game.Beatmaps
         /// Identifies every mod with its settings, including mods which only change the performance formula.
         /// </summary>
         internal static string CreatePerfectPerformanceSessionKey(IEnumerable<Mod>? mods)
-            => JsonConvert.SerializeObject((mods ?? Enumerable.Empty<Mod>()).OrderBy(mod => mod.Acronym)
+            => JsonConvert.SerializeObject(NormaliseRateMods(mods).OrderBy(mod => mod.Acronym)
                 .Select(mod => new { Type = mod.GetType().FullName, Settings = new APIMod(mod) }));
 
         internal Task<StarDifficulty?> GetProfileDifficultyAsync(BeatmapInfo map, RulesetInfo ruleset, IReadOnlyList<Mod> mods, CancellationToken token)
@@ -210,7 +264,7 @@ namespace osu.Game.Beatmaps
                 this.owner = owner;
                 this.ruleset = ruleset;
                 this.mods = FilterPerformanceMods(mods).OrderBy(m => m.Acronym).Select(m => m.DeepClone()).ToArray();
-                allMods = (mods ?? Array.Empty<Mod>()).OrderBy(m => m.Acronym).Select(m => m.DeepClone()).ToArray();
+                allMods = NormaliseRateMods(mods).OrderBy(m => m.Acronym).Select(m => m.DeepClone()).ToArray();
                 hasPerformanceOnlyMods = allMods.Length != this.mods.Length;
                 ModKey = CreatePerfectPerformanceModKey(this.mods);
                 SessionKey = CreatePerfectPerformanceSessionKey(allMods);
@@ -997,9 +1051,10 @@ namespace osu.Game.Beatmaps
 
             /// <summary>
             /// Orders and copies mods into the form stored in <see cref="OrderedMods"/>.
+            /// Nightcore and Daycore become Double Time and Half Time (see <see cref="NormaliseRateMods"/>), so they share one cached difficulty.
             /// </summary>
             internal static Mod[] OrderMods(IEnumerable<Mod>? mods)
-                => mods?.OrderBy(m => m.Acronym).Select(mod => mod.DeepClone()).ToArray() ?? Array.Empty<Mod>();
+                => NormaliseRateMods(mods).OrderBy(m => m.Acronym).Select(mod => mod.DeepClone()).ToArray();
 
             public bool Equals(DifficultyCacheLookup other)
                 => BeatmapInfo.Equals(other.BeatmapInfo)

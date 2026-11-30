@@ -6,6 +6,7 @@ using NUnit.Framework;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Osu.Mods;
+using osu.Game.Rulesets.Taiko.Mods;
 using osu.Game.Rulesets.Mods;
 using System.Linq;
 
@@ -22,6 +23,29 @@ namespace osu.Game.Tests.Visual.SongSelect
             Assert.That(filtered, Does.Not.Contain(mods[0]));
             Assert.That(filtered, Does.Contain(mods[1]));
             Assert.That(filtered, Does.Contain(mods[2]));
+        }
+
+        [Test]
+        public void PitchOnlyVariantsShareTheirCacheKey()
+        {
+            string key(params Mod[] mods) => BeatmapDifficultyCache.CreatePerfectPerformanceModKey(mods);
+            string session(params Mod[] mods) => BeatmapDifficultyCache.CreatePerfectPerformanceSessionKey(mods);
+
+            // Nightcore and Daycore only change the pitch: they use the Double Time and Half Time values at the same speed.
+            Assert.That(key(new OsuModNightcore(), new OsuModHidden()), Is.EqualTo(key(new OsuModHidden(), new OsuModDoubleTime())));
+            Assert.That(key(new OsuModDaycore()), Is.EqualTo(key(new OsuModHalfTime())));
+            Assert.That(key(new OsuModNightcore { SpeedChange = { Value = 1.3 } }), Is.EqualTo(key(new OsuModDoubleTime { SpeedChange = { Value = 1.3 } })));
+            Assert.That(key(new OsuModDaycore { SpeedChange = { Value = 0.6 } }), Is.EqualTo(key(new OsuModHalfTime { SpeedChange = { Value = 0.6 } })));
+            Assert.That(key(new OsuModDoubleTime { AdjustPitch = { Value = true } }), Is.EqualTo(key(new OsuModDoubleTime())));
+            Assert.That(key(new OsuModHalfTime { AdjustPitch = { Value = true } }), Is.EqualTo(key(new OsuModHalfTime())));
+            Assert.That(session(new OsuModNightcore(), new OsuModNoFail()), Is.EqualTo(session(new OsuModDoubleTime(), new OsuModNoFail())));
+            Assert.That(BeatmapDifficultyCache.DifficultyCacheLookup.OrderMods(new Mod[] { new OsuModNightcore() }).Single(), Is.TypeOf<OsuModDoubleTime>());
+
+            // the speed still matters, and so does the ruleset.
+            Assert.That(key(new OsuModNightcore { SpeedChange = { Value = 1.3 } }), Is.Not.EqualTo(key(new OsuModDoubleTime())));
+            Assert.That(key(new OsuModDaycore()), Is.Not.EqualTo(key(new OsuModDoubleTime())));
+            Assert.That(key(new TaikoModNightcore()), Is.EqualTo(key(new TaikoModDoubleTime())));
+            Assert.That(key(new TaikoModNightcore()), Is.Not.EqualTo(key(new OsuModDoubleTime())));
         }
 
         [Test]
