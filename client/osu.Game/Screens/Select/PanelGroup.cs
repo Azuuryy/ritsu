@@ -28,6 +28,8 @@ namespace osu.Game.Screens.Select
     {
         public const float HEIGHT = CarouselItem.DEFAULT_HEIGHT * 1.2f;
 
+        private const float folder_indent = 25;
+
         private Drawable iconContainer = null!;
         private OsuSpriteText titleText = null!;
         private TrianglesV2 triangles = null!;
@@ -151,6 +153,9 @@ namespace osu.Game.Screens.Select
 
             titleText.Text = group.Title;
             countText.Text = Item.NestedItemCount.ToString("N0");
+
+            // ritsu: collection folders are indented below their collection.
+            Padding = new MarginPadding { Left = group is CollectionFolderGroupDefinition folder ? folder.Depth * folder_indent : 0 };
         }
 
         protected override void UpdateAfterChildren()

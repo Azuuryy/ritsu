@@ -43,6 +43,8 @@ namespace osu.Game.Storyboards.Drawables
         public override bool RemoveCompletedTransforms => false;
 
         private double? lastEventEndTime;
+        private readonly bool includeStoryboard;
+        private readonly bool includeVideo;
 
         [Cached(typeof(IReadOnlyList<Mod>))]
         public IReadOnlyList<Mod> Mods { get; }
@@ -54,6 +56,7 @@ namespace osu.Game.Storyboards.Drawables
         private RealmAccess realm { get; set; } = null!;
 
         private DependencyContainer dependencies = null!;
+        private TextureStore? textureStore;
 
         private BindableNumber<double> health = null!;
         private readonly BindableBool passing = new BindableBool(true);
@@ -61,14 +64,16 @@ namespace osu.Game.Storyboards.Drawables
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent) =>
             dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
-        public DrawableStoryboard(Storyboard storyboard, IReadOnlyList<Mod>? mods = null)
+        public DrawableStoryboard(Storyboard storyboard, IReadOnlyList<Mod>? mods = null, bool includeStoryboard = true, bool includeVideo = true)
         {
             Storyboard = storyboard;
+            this.includeStoryboard = includeStoryboard;
+            this.includeVideo = includeVideo;
             Mods = mods ?? Array.Empty<Mod>();
 
             Size = new Vector2(640, 480);
 
-            bool onlyHasVideoElements = Storyboard.Layers.SelectMany(l => l.Elements).All(e => e is StoryboardVideo);
+            bool onlyHasVideoElements = !includeStoryboard || Storyboard.Layers.SelectMany(l => l.Elements).All(e => e is StoryboardVideo);
 
             Width = Height * (storyboard.Beatmap.WidescreenStoryboard || onlyHasVideoElements ? 16 / 9f : 4 / 3f);
 
@@ -93,16 +98,15 @@ namespace osu.Game.Storyboards.Drawables
             if (clock != null)
                 Clock = clock;
 
-            dependencies.CacheAs(typeof(TextureStore),
-                new TextureStore(host.Renderer, host.CreateTextureLoaderStore(
-                    CreateResourceLookupStore()
-                ), false, scaleAdjust: 1));
+            textureStore = new TextureStore(host.Renderer, host.CreateTextureLoaderStore(CreateResourceLookupStore()), false, scaleAdjust: 1);
+            dependencies.CacheAs(typeof(TextureStore), textureStore);
 
             foreach (var layer in Storyboard.Layers)
             {
                 cancellationToken?.ThrowIfCancellationRequested();
 
-                Add(layer.CreateDrawable());
+                if (layer is StoryboardVideoLayer ? includeVideo : includeStoryboard)
+                    Add(layer.CreateDrawable());
             }
 
             lastEventEndTime = Storyboard.LatestEventTime;
@@ -139,6 +143,14 @@ namespace osu.Game.Storyboards.Drawables
         {
             foreach (var layer in Children)
                 layer.Enabled = passing.Value ? layer.Layer.VisibleWhenPassing : layer.Layer.VisibleWhenFailing;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+
+            if (isDisposing)
+                textureStore?.Dispose();
         }
 
         public class StoryboardResourceLookupStore : IResourceStore<byte[]>

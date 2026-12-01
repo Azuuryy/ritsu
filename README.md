@@ -60,11 +60,13 @@ See [INSTALLATION.md](INSTALLATION.md) for download, build and packaging instruc
 - [GUIDE.md](GUIDE.md) — quick start, profiles, training and offline behaviour.
 - [ROADMAP.md](ROADMAP.md) — milestones and planned work.
 - [VALIDATION.md](VALIDATION.md) — what has been validated and known limitations.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, patch rules, commits and pull requests.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, client and framework changes, commits and pull requests.
 - [CHANGELOG.md](CHANGELOG.md) — release notes.
 - [artifacts/README.md](artifacts/README.md) — release assets, publishing steps and Discord announcements.
 
 ## Origin and credits
+
+Ritsu is based on Torii `v2026.1026.0-torii`. The November 2026 review used Torii `v2026.1129.1-torii` and osu!lazer `2026.1117.0-lazer` as references. The [upstream review](ROADMAP.md#upstream-revisions-and-backports) lists the changes integrated into Ritsu, and [`dependencies.json`](dependencies.json) records the build revisions.
 
 - [**Torii**](https://github.com/ShikkesoraSIM/torii-osu), by ShikkesoraSIM and its contributors: the foundation for this client, its flow, and its interfaces.
 - [**osu!**](https://github.com/ppy/osu) / [**osu!framework**](https://github.com/ppy/osu-framework), by ppy and their contributors: the engine, gameplay, and original tools.

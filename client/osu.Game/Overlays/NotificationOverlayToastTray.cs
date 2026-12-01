@@ -69,6 +69,7 @@ namespace osu.Game.Overlays
                 {
                     PadExtent = true,
                     Sigma = new Vector2(20),
+                    CacheDrawnEffect = true,
                 }).With(postEffectDrawable =>
                 {
                     postEffectDrawable.Scale = new Vector2(1.5f, 1);

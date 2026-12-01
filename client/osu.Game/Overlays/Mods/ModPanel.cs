@@ -6,7 +6,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
@@ -37,7 +36,6 @@ namespace osu.Game.Overlays.Mods
         private static readonly Color4 modosu_gold = new Color4(217, 175, 79, 255);
         private static readonly Color4 modosu_badge_active = new Color4(72, 50, 20, 255);
         private static readonly Color4 ritsu_blue = new Color4(158, 203, 248, 255);
-        private static readonly Color4 ritsu_lavender = new Color4(209, 198, 245, 255);
         private static readonly Color4 ritsu_badge_active = new Color4(35, 48, 85, 255);
         private static readonly Color4 wip_yellow = new Color4(255, 205, 60, 255);
 
@@ -52,18 +50,7 @@ namespace osu.Game.Overlays.Mods
             Drawable? Icon,
             bool TintIcon,
             Color4 IdleColour,
-            Color4 ActiveColour,
-            Color4 BorderStart,
-            Color4 BorderEnd,
-            Color4 EdgeColour);
-
-        protected override ColourInfo BorderColourFor(Colour4 background, Colour4 foreground)
-        {
-            if (exclusiveStyle != null)
-                return ColourInfo.GradientVertical(exclusiveStyle.BorderStart, exclusiveStyle.BorderEnd);
-
-            return base.BorderColourFor(background, foreground);
-        }
+            Color4 ActiveColour);
 
         public ModPanel(ModState modState)
         {
@@ -101,15 +88,13 @@ namespace osu.Game.Overlays.Mods
                     "WIP",
                     new SpriteIcon { Icon = FontAwesome.Solid.ExclamationTriangle, Size = new Vector2(10) },
                     TintIcon: true,
-                    wip_yellow, Color4.Black,
-                    wip_yellow, wip_yellow, wip_yellow),
+                    wip_yellow, Color4.Black),
 
                 IToriiExclusiveMod => new ExclusiveStyle(
                     "from torii",
                     new SpriteIcon { Icon = FontAwesome.Solid.ToriiGate, Size = new Vector2(12) },
                     TintIcon: true,
-                    torii_red, torii_badge_active,
-                    torii_red, torii_red, torii_red),
+                    torii_red, torii_badge_active),
 
                 IModosuMod => new ExclusiveStyle(
                     "from modosu",
@@ -134,15 +119,13 @@ namespace osu.Game.Overlays.Mods
                         }
                     },
                     TintIcon: false,
-                    modosu_gold, modosu_badge_active,
-                    modosu_gold, modosu_gold, modosu_gold),
+                    modosu_gold, modosu_badge_active),
 
                 IRitsuExclusiveMod => new ExclusiveStyle(
                     "from ritsu",
                     new Sprite { Texture = textures.Get("Ritsu/logo"), Size = new Vector2(16) },
                     TintIcon: false,
-                    ritsu_blue, ritsu_badge_active,
-                    ritsu_blue, ritsu_lavender, ritsu_blue),
+                    ritsu_blue, ritsu_badge_active),
 
                 _ => null,
             };
@@ -235,18 +218,6 @@ namespace osu.Game.Overlays.Mods
                 return;
             }
 
-            if (exclusiveStyle != null)
-            {
-                Content.EdgeEffect = new EdgeEffectParameters
-                {
-                    Type = EdgeEffectType.Glow,
-                    Colour = exclusiveStyle.EdgeColour,
-                    Hollow = true,
-                    Radius = 1,
-                };
-
-                return;
-            }
 
             Content.EdgeEffect = default;
         }

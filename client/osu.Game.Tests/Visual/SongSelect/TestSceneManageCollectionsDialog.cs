@@ -64,7 +64,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         public void SetUp() => Schedule(() =>
         {
             Realm.Write(r => r.RemoveAll<BeatmapCollection>());
-            Child = dialog = new ManageCollectionsDialog();
+            Child = dialog = new ManageCollectionsDialog { UseFolderBrowser = false };
         });
 
         [SetUpSteps]

@@ -267,8 +267,13 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             Ball.UpdateProgress(completionProgress);
             SliderBody?.UpdateProgress(HeadCircle.IsHit ? completionProgress : 0);
 
-            foreach (DrawableSliderRepeat repeat in repeatContainer)
-                repeat.UpdateSnakingPosition(HitObject.Path.PositionAt(SliderBody?.SnakedStart ?? 0), HitObject.Path.PositionAt(SliderBody?.SnakedEnd ?? 0));
+            if (repeatContainer.Count > 0)
+            {
+                Vector2 snakingStart = HitObject.Path.PositionAt(SliderBody?.SnakedStart ?? 0);
+                Vector2 snakingEnd = HitObject.Path.PositionAt(SliderBody?.SnakedEnd ?? 0);
+                foreach (DrawableSliderRepeat repeat in repeatContainer)
+                    repeat.UpdateSnakingPosition(snakingStart, snakingEnd);
+            }
 
             Size = SliderBody?.Size ?? Vector2.Zero;
             OriginPosition = SliderBody?.PathOffset ?? Vector2.Zero;

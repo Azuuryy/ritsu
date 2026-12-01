@@ -38,6 +38,9 @@ namespace osu.Game.Screens.Select
         public override bool AllowLegacyFooterSkinning => true;
 
         private PlayerLoader? playerLoader;
+
+        [Resolved(canBeNull: true)]
+        private OsuGame? ritsuGame { get; set; }
         private IReadOnlyList<Mod>? modsAtGameplayStart;
 
         [Resolved]
@@ -51,6 +54,9 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private INotificationOverlay? notifications { get; set; }
+
+        [Resolved]
+        private osu.Game.LocalPriority.LocalProfileManager? localProfiles { get; set; }
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
@@ -148,6 +154,10 @@ namespace osu.Game.Screens.Select
             return string.Equals(author.Username, local.Username, StringComparison.OrdinalIgnoreCase);
         }
 
+        public const string LOOK_FOR_SIMILAR = "Look for similar";
+
+        public static string GetSimilarBeatmapsUrl(IBeatmapInfo beatmap) => $@"https://bobert-web.pages.dev/recommendations?beatmap={beatmap.OnlineID}";
+
         public override IEnumerable<OsuMenuItem> GetForwardActions(BeatmapInfo beatmap)
         {
             yield return new OsuMenuItem(ButtonSystemStrings.Play.ToSentence(), MenuItemType.Highlighted, () => SelectAndRun(beatmap, OnStart)) { Icon = FontAwesome.Solid.Check };
@@ -159,13 +169,15 @@ namespace osu.Game.Screens.Select
             {
                 yield return new OsuMenuItem(CommonStrings.Details, MenuItemType.Standard, () => beatmapOverlay?.FetchAndShowBeatmap(beatmap.OnlineID));
 
-                if (beatmap.GetOnlineURL(api, Ruleset.Value) is string url)
-                    yield return new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(url));
+                if (beatmap.OnlineID > 0)
+                    yield return new OsuMenuItem(LOOK_FOR_SIMILAR, MenuItemType.Link, () => game?.OpenBeatmapRecommendations(beatmap.OnlineID))
+                    {
+                        Icon = FontAwesome.Solid.ExternalLinkAlt,
+                    };
 
-                // torii: link al osu! oficial tambien desde la dificultad individual
-                // (ya estaba en la tarjeta del set, faltaba aca).
+                // ritsu: el link de la API offline apunta a offline.invalid; solo se copia el de osu!.
                 if (beatmap.GetOfficialOnlineURL(Ruleset.Value) is string osuUrl)
-                    yield return new OsuMenuItem("Copy osu! link", MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl));
+                    yield return new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl));
 
                 yield return new OsuMenuItemSpacer();
             }
@@ -193,6 +205,10 @@ namespace osu.Game.Screens.Select
             if (beatmaps.CanHide(beatmap))
                 yield return new OsuMenuItem(WebCommonStrings.ButtonsHide.ToSentence(), MenuItemType.Standard, () => beatmaps.Hide(beatmap));
 
+            // osu!local: never give PP on local profiles for this difficulty (e.g. a map made for skill testing).
+            if (localProfiles != null)
+                yield return osu.Game.LocalPriority.LocalPerformanceExclusions.CreateBeatmapMenuItem(localProfiles, beatmap);
+
             // torii: borrar una sola dificultad. estaba solo en el editor (File > delete
             // difficulty) y nadie lo encontraba. la ultima que queda no se puede borrar:
             // un set sin dificultades no existe, para eso esta borrar el mapa entero.
@@ -210,6 +226,11 @@ namespace osu.Game.Screens.Select
         private void start(ModAutoplay? preview)
         {
             if (playerLoader != null) return;
+
+            // osu!local: auto-switch rules are checked first, and a profile that only allows its mods with exact settings
+            // puts those settings back before every play.
+            localProfiles?.CheckAutoSwitchNow();
+            localProfiles?.ResetFixedModSettings();
 
             modsAtGameplayStart = Mods.Value.Select(m => m.DeepClone()).ToArray();
 
@@ -280,8 +301,15 @@ namespace osu.Game.Screens.Select
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            bool returningFromPlay = playerLoader != null;
+            var played = Beatmap.Value.BeatmapInfo;
+
             base.OnResuming(e);
             revertMods();
+
+            // ritsu: a running play queue selects its next difficulty after a play of the current one.
+            if (returningFromPlay && ritsuGame != null)
+                Schedule(() => ritsuGame.AdvanceRitsuQueueAfterPlay(this, played));
         }
 
         public override bool OnExiting(ScreenExitEvent e)

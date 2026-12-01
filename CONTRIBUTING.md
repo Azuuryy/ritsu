@@ -25,7 +25,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1
 ```
 
-`Bootstrap.ps1` verifies the pinned client source and restores the framework and resources. `Build.ps1` produces the Windows package in `artifacts/`; `Package.ps1` produces every supported platform. See [artifacts/README.md](artifacts/README.md).
+`Bootstrap.ps1` checks the client source and restores the framework and resources. `Build.ps1` produces the Windows package in `artifacts/`; `Package.ps1` produces every supported platform. See [artifacts/README.md](artifacts/README.md).
 
 Developer checks:
 
@@ -37,21 +37,24 @@ Optional graphical scenarios run only with `-IncludeGameScenarios`; they open a 
 
 ## Repository layout
 
-- `client/`: bundled Torii source, pinned by `dependencies.json`. It is not a submodule.
-- `patches/`: the offline adaptations applied to the pinned client and framework revisions.
+- `client/`: Ritsu's fork of the Torii client, edited directly. `dependencies.json` records the Torii revision it is based on. It is not a submodule.
+- `patches/`: the framework adaptations (`framework-offline.patch`) applied to the pinned framework revision.
 - `toriirefresh-framework/`, `toriirefresh-resources/`: framework and resources restored by `Bootstrap.ps1`.
 - `tools/`: validation tooling and the artifact packager.
 - `artifacts/`: generated release archives, ignored except for its README.
 
 ## Changing the client
 
-Every change to `client/` must also be reflected in [`patches/client-offline.patch`](patches/client-offline.patch), then checked with `Bootstrap.ps1`. The patch is applied to the pinned upstream revision, so it must stay applicable in both directions:
+Edit `client/` directly; there are no client patches to keep in sync. osu!local profiles (`osu.Game/LocalPriority`) decide who is playing (profile page, switcher, play recording, score transfer, PP exclusions, replay import and export). Ritsu's profile data (`RitsuProfileManager`) is kept underneath for commands, collections, play-history filters, playtime, the profile leaderboard scope and the local ranked status.
+
+Framework changes go in `toriirefresh-framework/` and must be saved to [`patches/framework-offline.patch`](patches/framework-offline.patch), since `Bootstrap.ps1` restores the framework from its pinned revision.
+
+To bring in a newer Torii release, apply the upstream difference between the recorded revision and the new one onto `client/`, resolve conflicts, then update the client revision in `dependencies.json`:
 
 ```powershell
-git apply --reverse --check --directory=client -- patches/client-offline.patch
+git -C <torii-osu checkout> diff <old commit> <new commit> > torii-update.diff
+git apply --3way --directory=client torii-update.diff
 ```
-
-Keep `dependencies.json` and `ritsu-source-bundle.json` consistent with the bundled revision. Do not leave a client change out of the patch.
 
 Add tests where practical. Visual tests live in `client/osu.Game.Tests`; the `Ritsu.Validation` project covers offline checks.
 

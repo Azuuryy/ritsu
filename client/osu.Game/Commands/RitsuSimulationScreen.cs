@@ -1065,9 +1065,9 @@ namespace osu.Game.Commands
         {
             this.working = working;
             this.mode = mode;
-            this.mods = mods;
 
             var ruleset = mode.CreateInstance();
+            this.mods = mods;
             if (!ModUtils.CheckValidForGameplay(mods, out _))
                 throw new ArgumentException("The selected mods are incompatible.");
 

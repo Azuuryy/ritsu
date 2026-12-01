@@ -19,10 +19,34 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         private readonly List<DifficultyHitObject> objectList = new List<DifficultyHitObject>();
 
         private readonly bool hasHiddenMod;
+        private readonly ReadingEvaluator.Visibility[]? sharedVisibility;
 
         public Reading(Mod[] mods)
+            : this(mods, null)
+        {
+        }
+
+        // ritsu: mods are fixed for a calculation, so they are checked once rather than for every object.
+        private bool? hasAutopilotCache;
+        private bool hasAutopilot => hasAutopilotCache ??= Mods.Any(m => m is OsuModAutopilot);
+
+        private bool? hasMagnetisedCache;
+        private bool hasMagnetised => hasMagnetisedCache ??= Mods.Any(m => m is OsuModMagnetised);
+
+        private bool? hasRelaxCache;
+        private bool hasRelax => hasRelaxCache ??= Mods.Any(m => m is OsuModRelax);
+
+        private bool? hasTouchDeviceCache;
+        private bool hasTouchDevice => hasTouchDeviceCache ??= Mods.Any(m => m is OsuModTouchDevice);
+
+        private float? magnetisedAttractionStrengthCache;
+        private float magnetisedAttractionStrength => magnetisedAttractionStrengthCache ??= Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+
+
+        internal Reading(Mod[] mods, ReadingEvaluator.Visibility[]? sharedVisibility)
             : base(mods)
         {
+            this.sharedVisibility = sharedVisibility;
             hasHiddenMod = mods.OfType<OsuModHidden>().Any(m => !m.OnlyFadeApproachCircles.Value);
         }
 
@@ -47,21 +71,21 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
 
         private double calculateModAdjustedDifficulty(DifficultyHitObject current)
         {
-            double difficulty = ReadingEvaluator.EvaluateDifficultyOf(current, hasHiddenMod);
+            double difficulty = ReadingEvaluator.EvaluateDifficultyOf(current, hasHiddenMod, sharedVisibility);
 
-            if (Mods.Any(m => m is OsuModTouchDevice))
+            if (hasTouchDevice)
                 difficulty = Math.Pow(difficulty, 0.89);
 
-            if (Mods.Any(m => m is OsuModMagnetised))
+            if (hasMagnetised)
             {
-                float magnetisedStrength = Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+                float magnetisedStrength = magnetisedAttractionStrength;
                 difficulty *= 1.0 - magnetisedStrength;
             }
 
-            if (Mods.Any(m => m is OsuModRelax))
+            if (hasRelax)
                 difficulty *= 0.4;
 
-            if (Mods.Any(m => m is OsuModAutopilot))
+            if (hasAutopilot)
                 difficulty *= 0.1;
 
             return difficulty;

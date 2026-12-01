@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -11,12 +12,20 @@ using osu.Framework.Statistics;
 
 namespace osu.Game.Performance
 {
-    internal sealed class RitsuFrameProfiler
+    internal sealed partial class RitsuFrameProfiler
     {
-        private const int duration_seconds = 30;
+        public const int CAPTURE_SECONDS = 30;
+        private const int duration_seconds = CAPTURE_SECONDS;
         private readonly Storage storage;
         private readonly GameHost host;
+        private readonly ConcurrentQueue<ScreenMark> screenMarks = new ConcurrentQueue<ScreenMark>();
+        private volatile string screen = "none";
+        private readonly SortedDictionary<string, string> activities = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        // what frames are tagged with: the screen, then the open overlays and background work which may affect smoothness.
+        private string label => activities.Count == 0 ? screen : $"{screen} + {string.Join(" + ", activities.Values)}";
         private FrameProfileCapture? capture;
+        private Task? running;
 
         public RitsuFrameProfiler(Storage storage, GameHost host)
         {
@@ -28,32 +37,71 @@ namespace osu.Game.Performance
 
         public bool CanStart => capture == null;
 
-        public async Task<string> Start(Action<Action> schedule, TimeSpan? duration = null)
+        /// <summary>
+        /// Whether the current or last started capture records until stopped.
+        /// </summary>
+        public bool IsContinuous { get; private set; }
+
+        /// <summary>
+        /// The <see cref="Stopwatch"/> timestamp at which the running capture started.
+        /// </summary>
+        public long? StartedAt => capture?.StartTimestamp;
+
+        /// <summary>
+        /// Records the screen shown from now on. Call from the update thread when the screen changes.
+        /// </summary>
+        public void SetScreen(string name)
+        {
+            if (name == screen)
+                return;
+
+            screen = name;
+            if (capture != null)
+                screenMarks.Enqueue(new ScreenMark(Stopwatch.GetTimestamp(), label));
+        }
+
+        /// <summary>
+        /// Records background work running from now on, such as the separate Max PP process, or null when it stops.
+        /// Frames are then tagged with both the screen and this activity. Call from the update thread.
+        /// </summary>
+        public void SetActivity(string key, string? name)
+        {
+            if (name == null ? !activities.Remove(key) : activities.TryGetValue(key, out string? current) && current == name)
+                return;
+
+            if (name != null)
+                activities[key] = name;
+
+            if (capture != null)
+                screenMarks.Enqueue(new ScreenMark(Stopwatch.GetTimestamp(), label));
+        }
+
+        public Task<string> Start(Action<Action> schedule, TimeSpan? duration = null)
         {
             if (!CanStart)
-                return "A frame capture or export is already running.";
+                return Task.FromResult("A frame capture or export is already running.");
 
+            IsContinuous = false;
+            var task = startFixed(schedule, duration);
+            running = task;
+            return task;
+        }
+
+        private async Task<string> startFixed(Action<Action> schedule, TimeSpan? duration)
+        {
             TimeSpan captureDuration = duration ?? TimeSpan.FromSeconds(duration_seconds);
             var current = capture = new FrameProfileCapture(150_000, 150_000);
             var memory = new List<MemorySample>(duration_seconds * 2);
             using var process = Process.GetCurrentProcess();
             string name = $"capture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
-            var metadata = new
-            {
-                Build = typeof(RitsuFrameProfiler).Assembly.GetName().Version?.ToString(),
-                OS = Environment.OSVersion.VersionString,
-                LogicalProcessors = Environment.ProcessorCount,
-                Renderer = host.ResolvedRenderer.ToString(),
-                UpdateLimitHz = double.IsFinite(host.MaximumUpdateHz) ? host.MaximumUpdateHz : (double?)null,
-            };
+            var metadata = createMetadata();
 
             try
             {
                 await Task.Delay(1).ConfigureAwait(false);
                 while (Stopwatch.GetElapsedTime(current.StartTimestamp) < captureDuration && current.IsActive)
                 {
-                    process.Refresh();
-                    memory.Add(new MemorySample(Stopwatch.GetTimestamp(), GC.GetTotalMemory(false), process.WorkingSet64, GC.GetTotalPauseDuration().TotalMilliseconds));
+                    memory.Add(sampleMemory(process));
                     await Task.Delay(500).ConfigureAwait(false);
                 }
 
@@ -78,7 +126,39 @@ namespace osu.Game.Performance
 
         public void Stop() => capture?.Dispose();
 
-        private sealed record MemorySample(long Timestamp, long ManagedBytes, long WorkingSetBytes, double TotalGcPauseMs);
+        /// <summary>
+        /// Stops the running capture and waits for its files to be written, for use during shutdown.
+        /// </summary>
+        public void StopAndWait(TimeSpan timeout)
+        {
+            Stop();
+
+            try
+            {
+                running?.Wait(timeout);
+            }
+            catch (AggregateException)
+            {
+                // The caller of Start() observes and reports export failures.
+            }
+        }
+
+        private object createMetadata() => FrameProfileCapture.CreateMetadata(host, typeof(RitsuFrameProfiler).Assembly);
+
+        private static MemorySample sampleMemory(Process process)
+        {
+            process.Refresh();
+            // the managed bytes include garbage not collected yet; the heap after the last collection, without fragmentation, approximates what is really kept.
+            var lastGc = GC.GetGCMemoryInfo();
+            return new MemorySample(Stopwatch.GetTimestamp(), GC.GetTotalMemory(false), process.WorkingSet64, GC.GetTotalPauseDuration().TotalMilliseconds,
+                GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), lastGc.HeapSizeBytes - lastGc.FragmentedBytes,
+                process.PrivateMemorySize64, process.TotalProcessorTime.Ticks);
+        }
+
+        private sealed record MemorySample(long Timestamp, long ManagedBytes, long WorkingSetBytes, double TotalGcPauseMs, int Gen0, int Gen1, int Gen2,
+                                           long LiveAfterGcBytes, long PrivateBytes, long ProcessCpuTicks);
+
+        private readonly record struct ScreenMark(long Timestamp, string Screen);
 
         private const string report_header = """
             <!doctype html><html lang="en"><meta charset="utf-8"><title>Ritsu frame profile</title>

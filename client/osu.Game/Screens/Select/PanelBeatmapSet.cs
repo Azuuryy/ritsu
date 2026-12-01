@@ -25,7 +25,6 @@ using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
-using osu.Game.Online.API;
 using osu.Game.Offline;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
@@ -69,7 +68,7 @@ namespace osu.Game.Screens.Select
         private OsuGame? game { get; set; }
 
         [Resolved]
-        private IAPIProvider api { get; set; } = null!;
+        private osu.Game.LocalPriority.LocalProfileManager? localProfiles { get; set; }
 
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
@@ -280,12 +279,10 @@ namespace osu.Game.Screens.Select
                     items.Add(new OsuMenuItemSpacer());
                 }
 
-                if (ritsuProfiles != null)
+                // osu!local: never give PP on local profiles for any difficulty of this set (instead of Ritsu's own item).
+                if (localProfiles != null)
                 {
-                    Guid profileId = ritsuProfiles.ActiveProfileId;
-                    bool included = ritsuProfiles.AreBeatmapSetScoresIncludedInPP(profileId, beatmapSet.ID);
-                    items.Add(new OsuMenuItem(included ? "Exclude this beatmap set's scores from profile PP" : "Include this beatmap set's scores in profile PP", MenuItemType.Standard,
-                        () => ritsuProfiles.SetBeatmapSetScoresIncludedInPP(profileId, beatmapSet.ID, !included)));
+                    items.Add(osu.Game.LocalPriority.LocalPerformanceExclusions.CreateBeatmapSetMenuItem(localProfiles, beatmapSet));
                     items.Add(new OsuMenuItemSpacer());
                 }
 
@@ -293,11 +290,9 @@ namespace osu.Game.Screens.Select
                 {
                     items.Add(new OsuMenuItem(CommonStrings.Details, MenuItemType.Standard, () => beatmapOverlay?.FetchAndShowBeatmapSet(beatmapSet.OnlineID)));
 
-                    if (beatmapSet.GetOnlineURL(api, ruleset.Value) is string url)
-                        items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(url)));
-
+                    // ritsu: el link de la API offline apunta a offline.invalid; solo se copia el de osu!.
                     if (beatmapSet.GetOfficialOnlineURL(ruleset.Value) is string osuUrl)
-                        items.Add(new OsuMenuItem("Copy osu! link", MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl)));
+                        items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl)));
 
                     items.Add(new OsuMenuItemSpacer());
                 }

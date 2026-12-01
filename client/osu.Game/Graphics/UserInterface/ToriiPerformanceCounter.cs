@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
@@ -38,6 +39,8 @@ namespace osu.Game.Graphics.UserInterface
         private readonly Bindable<FrameSync> frameSync = new Bindable<FrameSync>();
         private readonly BindableBool noLimits = new BindableBool();
         private IBindable<double> audioLatency = null!;
+        private double latestAudioLatency;
+        private int audioLatencyDirty;
 
         private SpriteIcon boltIcon = null!;
 
@@ -151,7 +154,11 @@ namespace osu.Game.Graphics.UserInterface
             frameSync.BindValueChanged(_ => updateMode());
             noLimits.BindValueChanged(_ => updateMode(), true);
 
-            audioLatency.BindValueChanged(_ => updateAudio(), true);
+            audioLatency.BindValueChanged(change =>
+            {
+                Volatile.Write(ref latestAudioLatency, change.NewValue);
+                Volatile.Write(ref audioLatencyDirty, 1);
+            }, true);
         }
 
         protected override void PopIn() => this.FadeIn(150, Easing.OutQuint);
@@ -174,7 +181,7 @@ namespace osu.Game.Graphics.UserInterface
 
         private void updateAudio()
         {
-            double latency = audioLatency.Value;
+            double latency = Volatile.Read(ref latestAudioLatency);
 
             audioStat.Value = latency > 0 ? format(latency) : @"--";
             audioStat.Colour = latency <= 0 ? (ColourInfo)colours.Gray6 : latencyColour(latency, 15, 45);
@@ -183,6 +190,9 @@ namespace osu.Game.Graphics.UserInterface
         protected override void Update()
         {
             base.Update();
+
+            if (Volatile.Read(ref audioLatencyDirty) != 0 && Interlocked.Exchange(ref audioLatencyDirty, 0) != 0)
+                updateAudio();
 
             displayedFps = Interpolation.DampContinuously(displayedFps, drawClock.FramesPerSecond, damp_time, Time.Elapsed);
             displayedDrawTime = Interpolation.DampContinuously(displayedDrawTime, drawClock.ElapsedFrameTime, damp_time, Time.Elapsed);

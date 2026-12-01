@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.IO.Network;
+using osu.Framework.Logging;
+using osu.Game.Overlays.BeatmapListing;
 using osu.Game.Beatmaps;
 using System;
 using System.IO;
@@ -33,8 +35,8 @@ namespace osu.Game.Online.API.Requests
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-                using var response = await client.GetAsync($"https://lazer-api.shikkesora.com/api/v2/beatmapsets/{Model.OnlineID}/download?noVideo={(noVideo ? "1" : "0")}", HttpCompletionOption.ResponseHeadersRead, cancellation.Token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Ritsu");
+                using var response = await openDownloadAsync(client, cancellation.Token).ConfigureAwait(false);
                 await using (var input = await response.Content.ReadAsStreamAsync(cancellation.Token).ConfigureAwait(false))
                 await using (var output = File.Create(filename))
                 {
@@ -64,6 +66,36 @@ namespace osu.Game.Online.API.Requests
                 Failure -= cancel;
                 if (!handedOff && File.Exists(filename)) File.Delete(filename);
             }
+        }
+
+        /// <summary>
+        /// Ritsu: asks each catalogue in turn (see <see cref="RitsuCatalogueSources.Order"/>) until one starts sending the archive.
+        /// </summary>
+        private async Task<HttpResponseMessage> openDownloadAsync(HttpClient client, CancellationToken cancellation)
+        {
+            Exception? last = null;
+
+            foreach (var source in RitsuCatalogueSources.Order())
+            {
+                HttpResponseMessage? response = null;
+
+                try
+                {
+                    response = await client.GetAsync(source.DownloadUrl(Model.OnlineID, noVideo), HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+                    RitsuCatalogueSources.ReportSuccess(source);
+                    return response;
+                }
+                catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !cancellation.IsCancellationRequested))
+                {
+                    response?.Dispose();
+                    last = e;
+                    RitsuCatalogueSources.ReportFailure(source, e.Message);
+                    Logger.Log($"Ritsu download of beatmap set {Model.OnlineID} from {source.Name} failed: {e.Message}");
+                }
+            }
+
+            throw last ?? new InvalidOperationException("No beatmap catalogue is available.");
         }
 
         protected override WebRequest CreateWebRequest()

@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Localisation;
+using osu.Game.LocalPriority;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Scoring;
 
@@ -19,10 +20,20 @@ namespace osu.Game.Screens.Select
         }
 
         [BackgroundDependencyLoader]
-        private void load(ScoreManager scoreManager)
+        private void load(ScoreManager scoreManager, LocalProfileManager? localProfiles)
         {
             BodyText = LocalisableString.Interpolate($"{score.User} ({score.DisplayAccuracy}, {score.Rank.GetLocalisableDescription()})");
-            DangerousAction = () => scoreManager.Delete(score);
+
+            if (localProfiles == null)
+            {
+                DangerousAction = () => scoreManager.Delete(score);
+                return;
+            }
+
+            if (!localProfiles.CanDeleteLeaderboardScore(score.ID))
+                HeaderText = @"Remove score from this profile?";
+
+            DangerousAction = () => localProfiles.DeleteScoreShowingChange(score, () => localProfiles.RemoveLeaderboardScore(score));
         }
     }
 }

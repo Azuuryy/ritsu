@@ -85,46 +85,128 @@ index b816040e1..0c3238f1e 100644
                  throw new ArgumentException("The provided URL must be one of either http://, https:// or mailto: protocols.", nameof(url));
  
 diff --git a/osu.Framework/Platform/GameHost.cs b/osu.Framework/Platform/GameHost.cs
-index 37a84f4c9..2f25cbaba 100644
+index 37a84f4c9..31d645b4a 100644
 --- a/osu.Framework/Platform/GameHost.cs
 +++ b/osu.Framework/Platform/GameHost.cs
-@@ -484,7 +484,14 @@ protected virtual void UpdateFrame()
-             Root.UpdateSubTreeMasking();
+@@ -456,6 +456,7 @@ protected virtual void OnExited()
+         }
  
-             using (var buffer = drawRoots.GetForWrite())
+         private readonly TripleBuffer<DrawNode> drawRoots = new TripleBuffer<DrawNode>();
++        private readonly FrameProfilePublication[] profilePublications = new FrameProfilePublication[TripleBuffer<DrawNode>.BUFFER_COUNT];
+ 
+         internal Container Root { get; private set; }
+ 
+@@ -480,11 +481,36 @@ protected virtual void UpdateFrame()
+ 
+             TypePerformanceMonitor.NewFrame();
+ 
+-            Root.UpdateSubTree();
+-            Root.UpdateSubTreeMasking();
++            var monitor = UpdateThread.Monitor;
++            var capture = FrameProfileCapture.Active;
++            var detailed = capture is { IncludeDetails: true } ? capture : null;
++            detailed?.BeginInputBatch();
+ 
+-            using (var buffer = drawRoots.GetForWrite())
+-                buffer.Object = Root.GenerateDrawNodeSubtree(frameCount, buffer.Index, false);
++            using (monitor.MeasureDrawPhase("Update.Scene"))
++                Root.UpdateSubTree();
++            using (monitor.MeasureDrawPhase("Update.Masking"))
++                Root.UpdateSubTreeMasking();
++
++            var buffer = drawRoots.GetForWrite();
++            try
 +            {
-                 buffer.Object = Root.GenerateDrawNodeSubtree(frameCount, buffer.Index, false);
++                using (monitor.MeasureDrawPhase("Update.DrawNodes"))
++                    buffer.Object = Root.GenerateDrawNodeSubtree(frameCount, buffer.Index, false);
++
 +                if (buffer.Object != null)
 +                    buffer.Object.ProfileProducedFrame = frameCount;
 +            }
++            finally
++            {
++                using (monitor.MeasureDrawPhase("Update.Publish"))
++                {
++                    profilePublications[buffer.Index] = detailed == null ? default : new FrameProfilePublication(detailed.StartTimestamp, Stopwatch.GetTimestamp(), detailed.InputBatch);
++                    buffer.Dispose();
++                }
++            }
 +
-+            if (FrameProfileCapture.Active != null)
-+                UpdateThread.Monitor.ProfileProducedFrame = frameCount;
++            if (capture != null)
++                monitor.ProfileProducedFrame = frameCount;
          }
  
          private bool didRenderFrame;
-@@ -526,6 +533,8 @@ protected virtual void DrawFrame()
+@@ -516,16 +542,25 @@ protected virtual void DrawFrame()
+                 // will potentially be in a bad state and take the timeout value (1 second) to recover.
+                 // Furthermore, don't wait when in VRR mode as we want to be the ones in control of pacing the monitor's refresh cycle.
+                 if (didRenderFrame && !isVrr)
+-                    Renderer.WaitUntilNextFrameReady();
++                {
++                    using (drawMonitor.MeasureDrawPhase("WaitForFrameReady"))
++                        Renderer.WaitUntilNextFrameReady();
++                }
+ 
+                 didRenderFrame = false;
+-                buffer = drawRoots.GetForRead(IsActive.Value ? TripleBuffer<DrawNode>.DEFAULT_READ_TIMEOUT : 0);
++                using (drawMonitor.MeasureDrawPhase("WaitForDrawData"))
++                    buffer = drawRoots.GetForRead(IsActive.Value ? TripleBuffer<DrawNode>.DEFAULT_READ_TIMEOUT : 0);
+             }
+ 
+             if (buffer == null)
                  return;
  
              Debug.Assert(buffer.Object != null);
 +            if (FrameProfileCapture.Active != null)
++            {
 +                drawMonitor.ProfileProducedFrame = buffer.Object.ProfileProducedFrame;
++                drawMonitor.ReadPublication(profilePublications[buffer.Index], buffer.Object.ProfileProducedFrame);
++            }
  
              try
              {
+@@ -559,9 +594,11 @@ protected virtual void DrawFrame()
+ 
+                 Renderer.PopDepthInfo();
+ 
+-                Renderer.FinishFrame();
++                using (drawMonitor.MeasureDrawPhase("FinishFrame"))
++                    Renderer.FinishFrame();
+ 
+                 using (drawMonitor.BeginCollecting(PerformanceCollectionType.SwapBuffer))
++                using (drawMonitor.MeasureDrawPhase("Swap"))
+                     Swap();
+ 
+                 Window.OnDraw();
+@@ -578,7 +615,9 @@ protected virtual void DrawFrame()
+         /// </summary>
+         protected virtual void Swap()
+         {
+-            Renderer.SwapBuffers();
++            using (drawMonitor.MeasureDrawPhase("Present"))
++                Renderer.SwapBuffers();
++            drawMonitor.MarkProfilePresented();
+ 
+             if (Window.GraphicsSurface.Type == GraphicsSurfaceType.OpenGL && Renderer.VerticalSync && RuntimeInfo.OS != RuntimeInfo.Platform.Android)
+                 // without waiting (i.e. glFinish), vsync is basically unplayable due to the extra latency introduced.
 diff --git a/osu.Framework/Statistics/FrameProfileCapture.cs b/osu.Framework/Statistics/FrameProfileCapture.cs
 new file mode 100644
-index 000000000..a76ac9c85
+index 000000000..6b5fd8cee
 --- /dev/null
 +++ b/osu.Framework/Statistics/FrameProfileCapture.cs
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,375 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +
 +#nullable enable
 +
 +using System;
 +using System.Diagnostics;
++using System.Reflection;
++using System.Runtime.CompilerServices;
++using System.Text.Json.Serialization;
 +using System.Threading;
++using osu.Framework.Input.StateChanges;
++using osu.Framework.Platform;
 +
 +namespace osu.Framework.Statistics
 +{
@@ -133,12 +215,18 @@ index 000000000..a76ac9c85
 +    /// </summary>
 +    public sealed class FrameProfileCapture : IDisposable
 +    {
++        public const int SLOW_DRAW_THRESHOLD_MS = 8;
++        public const int INPUT_SAMPLE_INTERVAL = 64;
++
 +        private static FrameProfileCapture? active;
-+        private readonly FrameProfileFrame[] frames;
-+        private readonly FrameProfileOperation[] operations;
-+        private int frameCount;
-+        private int operationCount;
-+        private int writers;
++        private readonly int frameCapacity;
++        private readonly int operationCapacity;
++        private Buffer current;
++        private Buffer? spare;
++        private long segmentStart;
++        private readonly ConditionalWeakTable<IInput, InputReceipt> inputReceipts = new ConditionalWeakTable<IInput, InputReceipt>();
++        private long inputSequence;
++        private FrameProfileInputBatch inputBatch;
 +
 +        internal static FrameProfileCapture? Active => Volatile.Read(ref active);
 +
@@ -148,16 +236,90 @@ index 000000000..a76ac9c85
 +
 +        public long StartTimestamp { get; } = Stopwatch.GetTimestamp();
 +
++        /// <summary>
++        /// The number of frames recorded since the capture started or was last drained, including frames dropped by a full buffer.
++        /// </summary>
++        public int PendingFrames => Volatile.Read(ref Volatile.Read(ref current).FrameCount);
++
++        /// <summary>
++        /// The number of operations recorded since the capture started or was last drained, including operations dropped by a full buffer.
++        /// </summary>
++        public int PendingOperations => Volatile.Read(ref Volatile.Read(ref current).OperationCount);
++
 +        public FrameProfileCapture(int frameCapacity, int operationCapacity, bool includeDetails = true)
 +        {
 +            IncludeDetails = includeDetails;
-+            frames = new FrameProfileFrame[frameCapacity];
-+            operations = new FrameProfileOperation[operationCapacity];
++            this.frameCapacity = frameCapacity;
++            this.operationCapacity = operationCapacity;
++            current = new Buffer(frameCapacity, operationCapacity);
++            segmentStart = StartTimestamp;
 +            if (Interlocked.CompareExchange(ref active, this, null) != null)
 +                throw new InvalidOperationException("A frame capture is already running.");
 +        }
 +
 +        public static Operation Measure(string name) => new Operation(Active is { IncludeDetails: true } capture ? capture : null, name);
++
++        public static Operation MeasureSlow(string name)
++            => new Operation(Active is { IncludeDetails: true } capture ? capture : null, name, Stopwatch.Frequency / 1000);
++
++        public static object CreateMetadata(GameHost host, Assembly clientAssembly) => new
++        {
++            Build = clientAssembly.GetName().Version?.ToString(),
++            ClientBuildId = clientAssembly.ManifestModule.ModuleVersionId,
++            FrameworkBuildId = typeof(FrameProfileCapture).Assembly.ManifestModule.ModuleVersionId,
++            OS = Environment.OSVersion.VersionString,
++            Cpu = Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER"),
++            LogicalProcessors = Environment.ProcessorCount,
++            Renderer = host.ResolvedRenderer.ToString(),
++            Width = host.Window?.ClientSize.Width,
++            Height = host.Window?.ClientSize.Height,
++            WindowMode = host.Window?.WindowMode.Value.ToString(),
++            RefreshRateHz = finiteRate(host.Window?.CurrentDisplayMode.Value.RefreshRate),
++            DrawLimitHz = finiteRate(host.DrawThread?.Clock.MaximumUpdateHz),
++            UpdateLimitHz = finiteRate(host.UpdateThread?.Clock.MaximumUpdateHz),
++            InputLimitHz = finiteRate(host.InputThread?.Clock.MaximumUpdateHz),
++            AudioLimitHz = finiteRate(host.AudioThread?.Clock.MaximumUpdateHz),
++            Focused = host.IsActive.Value,
++            InputSampleInterval = INPUT_SAMPLE_INTERVAL,
++        };
++
++        private static double? finiteRate(double? rate) => rate is double value && double.IsFinite(value) ? value : null;
++
++        internal void RecordInputReceipt(IInput input)
++        {
++            long sequence = Interlocked.Increment(ref inputSequence);
++            if ((sequence - 1) % INPUT_SAMPLE_INTERVAL == 0)
++                inputReceipts.AddOrUpdate(input, new InputReceipt(sequence, Stopwatch.GetTimestamp()));
++        }
++
++        internal void BeginInputBatch() => inputBatch = default;
++
++        internal FrameProfileInputBatch InputBatch => inputBatch;
++
++        internal void RecordInputConsumption(IInput input)
++        {
++            inputBatch = inputBatch with { Applied = inputBatch.Applied + 1 };
++            if (!inputReceipts.TryGetValue(input, out var receipt))
++                return;
++
++            inputReceipts.Remove(input);
++            inputBatch = inputBatch with { Sampled = inputBatch.Sampled + 1 };
++            if (receipt.Timestamp >= inputBatch.Received)
++                inputBatch = inputBatch with { SampleId = receipt.Id, Received = receipt.Timestamp, Consumed = Stopwatch.GetTimestamp() };
++        }
++
++        internal void RecordFilteredInput() => inputBatch = inputBatch with { Filtered = inputBatch.Filtered + 1 };
++
++        private sealed record InputReceipt(long Id, long Timestamp);
++
++        internal bool TryGetSlowOperationDuration(long start, out long duration)
++        {
++            duration = Stopwatch.GetTimestamp() - start;
++            return duration > Stopwatch.Frequency / 1000 && IsActive;
++        }
++
++        internal void RecordOperation(string name, long start, long duration)
++            => record(new FrameProfileOperation(name, start, duration, Environment.CurrentManagedThreadId, null));
 +
 +        public static void Count(string name, long value)
 +        {
@@ -168,37 +330,59 @@ index 000000000..a76ac9c85
 +
 +        internal void Record(FrameProfileFrame frame)
 +        {
-+            Interlocked.Increment(ref writers);
++            var buffer = enter();
++            if (buffer == null)
++                return;
++
 +            try
 +            {
-+                if (Active != this)
-+                    return;
-+
-+                int index = Interlocked.Increment(ref frameCount) - 1;
-+                if (index < frames.Length)
-+                    frames[index] = frame;
++                int index = Interlocked.Increment(ref buffer.FrameCount) - 1;
++                if (index < buffer.Frames.Length)
++                    buffer.Frames[index] = frame;
 +            }
 +            finally
 +            {
-+                Interlocked.Decrement(ref writers);
++                Interlocked.Decrement(ref buffer.Writers);
 +            }
 +        }
 +
 +        private void record(FrameProfileOperation operation)
 +        {
-+            Interlocked.Increment(ref writers);
++            var buffer = enter();
++            if (buffer == null)
++                return;
++
 +            try
 +            {
-+                if (Active != this)
-+                    return;
-+
-+                int index = Interlocked.Increment(ref operationCount) - 1;
-+                if (index < operations.Length)
-+                    operations[index] = operation;
++                int index = Interlocked.Increment(ref buffer.OperationCount) - 1;
++                if (index < buffer.Operations.Length)
++                    buffer.Operations[index] = operation;
 +            }
 +            finally
 +            {
-+                Interlocked.Decrement(ref writers);
++                Interlocked.Decrement(ref buffer.Writers);
++            }
++        }
++
++        // Registers a writer on the current buffer. A writer that loses a race with Drain() retries on the new buffer,
++        // so a drained buffer never receives writes after its writer count has reached zero.
++        private Buffer? enter()
++        {
++            while (true)
++            {
++                var buffer = Volatile.Read(ref current);
++                Interlocked.Increment(ref buffer.Writers);
++
++                if (Active != this)
++                {
++                    Interlocked.Decrement(ref buffer.Writers);
++                    return null;
++                }
++
++                if (Volatile.Read(ref current) == buffer)
++                    return buffer;
++
++                Interlocked.Decrement(ref buffer.Writers);
 +            }
 +        }
 +
@@ -208,11 +392,81 @@ index 000000000..a76ac9c85
 +        public FrameProfileSnapshot Snapshot()
 +        {
 +            Dispose();
-+            SpinWait.SpinUntil(() => Volatile.Read(ref writers) == 0);
-+            return new FrameProfileSnapshot(StartTimestamp, Stopwatch.Frequency,
-+                frames.AsSpan(0, Math.Min(frameCount, frames.Length)).ToArray(),
-+                operations.AsSpan(0, Math.Min(operationCount, operations.Length)).ToArray(),
-+                Math.Max(0, frameCount - frames.Length), Math.Max(0, operationCount - operations.Length));
++            var buffer = Volatile.Read(ref current);
++            SpinWait.SpinUntil(() => Volatile.Read(ref buffer.Writers) == 0);
++            return buffer.ToSnapshot(Volatile.Read(ref segmentStart));
++        }
++
++        /// <summary>
++        /// Returns everything recorded since the capture started or was last drained, and keeps recording into a second buffer.
++        /// Call from a single worker thread. The two buffers are reused, so draining does not allocate new frame storage.
++        /// </summary>
++        public FrameProfileSnapshot Drain()
++        {
++            var next = spare ?? new Buffer(frameCapacity, operationCapacity);
++            next.Reset();
++            long nextStart = Stopwatch.GetTimestamp();
++            var previous = Interlocked.Exchange(ref current, next);
++            long previousStart = Interlocked.Exchange(ref segmentStart, nextStart);
++            SpinWait.SpinUntil(() => Volatile.Read(ref previous.Writers) == 0);
++            var snapshot = previous.ToSnapshot(previousStart);
++            spare = previous;
++            return snapshot;
++        }
++
++        /// <summary>
++        /// Like <see cref="Drain"/>, but returns a view of the recorded frames and operations without copying them.
++        /// The view stays valid until it is disposed, which hands its storage back for a later drain; dispose it before draining again.
++        /// Call from a single worker thread.
++        /// </summary>
++        public FrameProfileSegment DrainSegment()
++        {
++            var next = spare ?? new Buffer(frameCapacity, operationCapacity);
++            spare = null;
++            next.Reset();
++            long nextStart = Stopwatch.GetTimestamp();
++            var previous = Interlocked.Exchange(ref current, next);
++            long previousStart = Interlocked.Exchange(ref segmentStart, nextStart);
++            SpinWait.SpinUntil(() => Volatile.Read(ref previous.Writers) == 0);
++
++            int frameCount = Volatile.Read(ref previous.FrameCount);
++            int operationCount = Volatile.Read(ref previous.OperationCount);
++            return new FrameProfileSegment(previousStart, Stopwatch.Frequency,
++                new ArraySegment<FrameProfileFrame>(previous.Frames, 0, Math.Min(frameCount, previous.Frames.Length)),
++                new ArraySegment<FrameProfileOperation>(previous.Operations, 0, Math.Min(operationCount, previous.Operations.Length)),
++                Math.Max(0, frameCount - previous.Frames.Length), Math.Max(0, operationCount - previous.Operations.Length),
++                () => spare = previous);
++        }
++
++        private sealed class Buffer
++        {
++            public readonly FrameProfileFrame[] Frames;
++            public readonly FrameProfileOperation[] Operations;
++            public int FrameCount;
++            public int OperationCount;
++            public int Writers;
++
++            public Buffer(int frameCapacity, int operationCapacity)
++            {
++                Frames = new FrameProfileFrame[frameCapacity];
++                Operations = new FrameProfileOperation[operationCapacity];
++            }
++
++            public void Reset()
++            {
++                Volatile.Write(ref FrameCount, 0);
++                Volatile.Write(ref OperationCount, 0);
++            }
++
++            public FrameProfileSnapshot ToSnapshot(long start)
++            {
++                int frameCount = Volatile.Read(ref FrameCount);
++                int operationCount = Volatile.Read(ref OperationCount);
++                return new FrameProfileSnapshot(start, Stopwatch.Frequency,
++                    Frames.AsSpan(0, Math.Min(frameCount, Frames.Length)).ToArray(),
++                    Operations.AsSpan(0, Math.Min(operationCount, Operations.Length)).ToArray(),
++                    Math.Max(0, frameCount - Frames.Length), Math.Max(0, operationCount - Operations.Length));
++            }
 +        }
 +
 +        public readonly struct Operation : IDisposable
@@ -220,18 +474,24 @@ index 000000000..a76ac9c85
 +            private readonly FrameProfileCapture? capture;
 +            private readonly string name;
 +            private readonly long start;
++            private readonly long minimumDuration;
 +
-+            internal Operation(FrameProfileCapture? capture, string name)
++            internal Operation(FrameProfileCapture? capture, string name, long minimumDuration = 0)
 +            {
 +                this.capture = capture;
 +                this.name = name;
++                this.minimumDuration = minimumDuration;
 +                start = capture == null ? 0 : Stopwatch.GetTimestamp();
 +            }
 +
 +            public void Dispose()
 +            {
-+                if (capture != null)
-+                    capture.record(new FrameProfileOperation(name, start, Stopwatch.GetTimestamp() - start, Environment.CurrentManagedThreadId, null));
++                if (capture == null)
++                    return;
++
++                long duration = Stopwatch.GetTimestamp() - start;
++                if (duration >= minimumDuration)
++                    capture.RecordOperation(name, start, duration);
 +            }
 +        }
 +    }
@@ -239,7 +499,71 @@ index 000000000..a76ac9c85
 +    public readonly record struct FrameProfileFrame(
 +        string Thread, int ManagedThreadId, ulong FrameIndex, ulong ProducedFrame, long Start, long End, double BudgetMs,
 +        double WorkMs, double SchedulerMs, double SleepMs, double SwapMs, double GcMs, double DrawResetMs,
-+        double WindowMessagesMs, double IpcMs, double DebugMs, long AllocatedBytes, long Invalidations, long Refreshes);
++        double WindowMessagesMs, double IpcMs, double DebugMs, long AllocatedBytes, long Invalidations, long Refreshes)
++    {
++        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
++        public FrameProfileDrawPhase[]? DrawPhases { get; init; }
++
++        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
++        public FrameProfileDrawPhase[]? UpdatePhases { get; init; }
++
++        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
++        public bool Unfocused { get; init; }
++
++        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
++        public FrameProfileDelivery? Delivery { get; init; }
++    }
++
++    public readonly record struct FrameProfileDrawPhase(string Name, long Start, long End)
++    {
++        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
++        public long AllocatedBytes { get; init; }
++    }
++
++    public readonly record struct FrameProfileInputBatch(int Applied, int Filtered, int Sampled, long SampleId, long Received, long Consumed);
++
++    internal readonly record struct FrameProfilePublication(long CaptureStart, long Timestamp, FrameProfileInputBatch Input);
++
++    public sealed record FrameProfileDelivery(long Published, long Read, long Presented, ulong TotalSkippedPublications, FrameProfileInputBatch Input);
++
++    /// <summary>
++    /// Frames and operations recorded during one segment, read in place from the capture's storage (see <see cref="FrameProfileCapture.DrainSegment"/>).
++    /// </summary>
++    public sealed class FrameProfileSegment : IDisposable
++    {
++        private Action? release;
++
++        public long StartTimestamp { get; }
++        public long Frequency { get; }
++        public ArraySegment<FrameProfileFrame> Frames { get; }
++        public ArraySegment<FrameProfileOperation> Operations { get; }
++        public int DroppedFrames { get; }
++        public int DroppedOperations { get; }
++
++        public FrameProfileSegment(long startTimestamp, long frequency, ArraySegment<FrameProfileFrame> frames, ArraySegment<FrameProfileOperation> operations,
++                                   int droppedFrames, int droppedOperations, Action? release = null)
++        {
++            StartTimestamp = startTimestamp;
++            Frequency = frequency;
++            Frames = frames;
++            Operations = operations;
++            DroppedFrames = droppedFrames;
++            DroppedOperations = droppedOperations;
++            this.release = release;
++        }
++
++        /// <summary>
++        /// Wraps a snapshot, which owns its arrays.
++        /// </summary>
++        public static FrameProfileSegment FromSnapshot(FrameProfileSnapshot snapshot)
++            => new FrameProfileSegment(snapshot.StartTimestamp, snapshot.Frequency, snapshot.Frames, snapshot.Operations, snapshot.DroppedFrames, snapshot.DroppedOperations);
++
++        public void Dispose()
++        {
++            release?.Invoke();
++            release = null;
++        }
++    }
 +
 +    public readonly record struct FrameProfileOperation(string Name, long Start, long Duration, int ManagedThreadId, long? Value);
 +
@@ -247,7 +571,7 @@ index 000000000..a76ac9c85
 +        FrameProfileOperation[] Operations, int DroppedFrames, int DroppedOperations);
 +}
 diff --git a/osu.Framework/Statistics/PerformanceMonitor.cs b/osu.Framework/Statistics/PerformanceMonitor.cs
-index 49c974edc..107ce7dd0 100644
+index 49c974edc..9ac47e373 100644
 --- a/osu.Framework/Statistics/PerformanceMonitor.cs
 +++ b/osu.Framework/Statistics/PerformanceMonitor.cs
 @@ -1,4 +1,4 @@
@@ -256,15 +580,16 @@ index 49c974edc..107ce7dd0 100644
  // See the LICENCE file in the repository root for full licence text.
  
  #nullable disable
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,8 @@
  using System;
  using System.Collections.Concurrent;
  using System.Collections.Generic;
 +using System.Diagnostics;
++using System.Diagnostics.Tracing;
  using System.Threading;
  using Microsoft.Extensions.ObjectPool;
  using osu.Framework.Allocation;
-@@ -31,6 +32,7 @@ internal class PerformanceMonitor : IDisposable
+@@ -31,6 +33,7 @@ internal class PerformanceMonitor : IDisposable
          private const int max_pending_frames = 10;
  
          private readonly string threadName;
@@ -272,7 +597,7 @@ index 49c974edc..107ce7dd0 100644
  
          internal readonly ConcurrentQueue<FrameStatistics> PendingFrames = new ConcurrentQueue<FrameStatistics>();
  
-@@ -66,6 +68,7 @@ internal PerformanceMonitor(GameThread thread, IEnumerable<StatisticsCounterType
+@@ -66,6 +69,7 @@ internal PerformanceMonitor(GameThread thread, IEnumerable<StatisticsCounterType
          {
              Clock = thread.Clock;
              threadName = thread.Name;
@@ -280,7 +605,7 @@ index 49c974edc..107ce7dd0 100644
  
              isActive = thread.IsActive.GetBoundCopy();
              isActive.BindValueChanged(_ => updateEnabledState());
-@@ -151,8 +154,17 @@ private void endCollecting(PerformanceCollectionType type)
+@@ -151,8 +155,78 @@ private void endCollecting(PerformanceCollectionType type)
          /// <summary>
          /// Resets all frame statistics. Run exactly once per frame.
          /// </summary>
@@ -288,10 +613,71 @@ index 49c974edc..107ce7dd0 100644
 +        private FrameProfileCapture frameCapture;
 +        private long frameStart;
 +        private long frameAllocated;
++        private readonly FrameProfileDrawPhase[] drawPhases = new FrameProfileDrawPhase[5];
++        private int drawPhaseCount;
 +        internal ulong ProfileProducedFrame { get; set; }
++        private FrameProfilePublication publication;
++        private long publicationRead;
++        private long profilePresentEnd;
++        private ulong previousPublication;
++        private ulong skippedPublications;
++        private long previousDrawCaptureStart;
++
++        internal DrawPhase MeasureDrawPhase(string name) => frameCapture?.IncludeDetails == true ? new DrawPhase(this, name) : default;
++
++        internal void ReadPublication(FrameProfilePublication value, ulong producedFrame)
+         {
++            if (frameCapture?.IncludeDetails != true || value.CaptureStart != frameCapture.StartTimestamp)
++                return;
++
++            if (previousDrawCaptureStart != value.CaptureStart)
++            {
++                previousDrawCaptureStart = value.CaptureStart;
++                previousPublication = 0;
++                skippedPublications = 0;
++            }
++
++            if (previousPublication > 0 && producedFrame > previousPublication)
++                skippedPublications += producedFrame - previousPublication - 1;
++
++            previousPublication = producedFrame;
++            publication = value;
++            publicationRead = Stopwatch.GetTimestamp();
++        }
++
++        internal void MarkProfilePresented()
++        {
++            if (publicationRead != 0)
++                profilePresentEnd = Stopwatch.GetTimestamp();
++        }
++
++        internal readonly struct DrawPhase : IDisposable
++        {
++            private readonly PerformanceMonitor monitor;
++            private readonly string name;
++            private readonly long start;
++            private readonly long allocated;
++
++            internal DrawPhase(PerformanceMonitor monitor, string name)
++            {
++                this.monitor = monitor;
++                this.name = name;
++                start = Stopwatch.GetTimestamp();
++                allocated = GC.GetAllocatedBytesForCurrentThread();
++            }
++
++            public void Dispose()
++            {
++                if (monitor != null && monitor.drawPhaseCount < monitor.drawPhases.Length)
++                    monitor.drawPhases[monitor.drawPhaseCount++] = new FrameProfileDrawPhase(name, start, Stopwatch.GetTimestamp())
++                    {
++                        AllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocated,
++                    };
++            }
++        }
 +
 +        public void NewFrame(ulong frameIndex)
-         {
++        {
 +            // Window messages are collected after the input GameThread returns from EndFrame.
 +            if (isInput && frameCapture != null)
 +                recordFrame(frameIndex - 1);
@@ -299,11 +685,15 @@ index 49c974edc..107ce7dd0 100644
              // Reset the counters we keep track of
              for (int i = 0; i < ActiveCounters.Length; ++i)
              {
-@@ -202,11 +214,40 @@ public void NewFrame()
+@@ -202,11 +276,78 @@ public void NewFrame()
              traceCollector?.NewFrame(Clock.ElapsedFrameTime, Math.Max(10, Math.Max(1000 / Clock.MaximumUpdateHz, averageFrameTime) * 4));
  
              consumeStopwatchElapsedTime();
 +
++            drawPhaseCount = 0;
++            publication = default;
++            publicationRead = 0;
++            profilePresentEnd = 0;
 +            frameCapture = FrameProfileCapture.Active;
 +            if (frameCapture != null)
 +            {
@@ -325,19 +715,53 @@ index 49c974edc..107ce7dd0 100644
 +        {
 +            if (!frameCapture.IncludeDetails)
 +            {
-+                frameCapture.Record(new FrameProfileFrame(threadName, Environment.CurrentManagedThreadId, frameIndex, 0,
-+                    frameStart, Stopwatch.GetTimestamp(), FrameAimTime, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
++                frameCapture.Record(new FrameProfileFrame(threadName, Environment.CurrentManagedThreadId, frameIndex, ProfileProducedFrame,
++                    frameStart, Stopwatch.GetTimestamp(), FrameAimTime, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) { Unfocused = !isActive.Value });
 +                return;
 +            }
 +
 +            double duration(PerformanceCollectionType type) => currentFrame.CollectedTimes.GetValueOrDefault(type);
 +            long counter(StatisticsCounterType type) => ActiveCounters[(int)type] ? FrameStatistics.COUNTERS[(int)type] : 0;
-+            frameCapture.Record(new FrameProfileFrame(threadName, Environment.CurrentManagedThreadId, frameIndex, ProfileProducedFrame,
-+                frameStart, Stopwatch.GetTimestamp(), FrameAimTime,
++            long end = Stopwatch.GetTimestamp();
++            var frame = new FrameProfileFrame(threadName, Environment.CurrentManagedThreadId, frameIndex, ProfileProducedFrame,
++                frameStart, end, FrameAimTime,
 +                duration(PerformanceCollectionType.Work), duration(PerformanceCollectionType.Scheduler), duration(PerformanceCollectionType.Sleep),
 +                duration(PerformanceCollectionType.SwapBuffer), duration(PerformanceCollectionType.GC), duration(PerformanceCollectionType.DrawReset),
 +                duration(PerformanceCollectionType.WndProc), duration(PerformanceCollectionType.IPC), duration(PerformanceCollectionType.Debug),
-+                GC.GetAllocatedBytesForCurrentThread() - frameAllocated, counter(StatisticsCounterType.Invalidations), counter(StatisticsCounterType.Refreshes)));
++                GC.GetAllocatedBytesForCurrentThread() - frameAllocated, counter(StatisticsCounterType.Invalidations), counter(StatisticsCounterType.Refreshes))
++            {
++                Unfocused = !isActive.Value,
++            };
++
++            double elapsedMs = (end - frameStart) * 1000.0 / Stopwatch.Frequency;
++            bool sampled = frameIndex % FrameProfileCapture.INPUT_SAMPLE_INTERVAL == 0;
++            bool drawSpike = threadName == "Draw" && elapsedMs >= FrameProfileCapture.SLOW_DRAW_THRESHOLD_MS;
++            if (drawPhaseCount > 0 && drawSpike)
++            {
++                frame = frame with { DrawPhases = drawPhases.AsSpan(0, drawPhaseCount).ToArray() };
++                FrameSpikeEvents.Log.DrawSpike((long)frameIndex, frameStart, end);
++            }
++
++            if (threadName == "Update" && drawPhaseCount > 0 && (elapsedMs >= 2 || sampled))
++                frame = frame with { UpdatePhases = drawPhases.AsSpan(0, drawPhaseCount).ToArray() };
++
++            if (publicationRead != 0 && profilePresentEnd != 0 && (drawSpike || sampled || publication.Input.Sampled != 0))
++                frame = frame with { Delivery = new FrameProfileDelivery(publication.Timestamp, publicationRead, profilePresentEnd, skippedPublications, publication.Input) };
++
++            frameCapture.Record(frame);
++        }
++
++        [EventSource(Name = "Ritsu-FrameProfiler")]
++        private sealed class FrameSpikeEvents : EventSource
++        {
++            public static readonly FrameSpikeEvents Log = new FrameSpikeEvents();
++
++            [Event(1)]
++            public void DrawSpike(long frameIndex, long startTimestamp, long endTimestamp)
++            {
++                if (IsEnabled())
++                    WriteEvent(1, frameIndex, startTimestamp, endTimestamp);
++            }
          }
  
          private void updateEnabledState()
@@ -404,3 +828,392 @@ index 1d95eca8d..fc225f633 100644
          {
              List<string> copia;
  
+diff --git a/osu.Framework/Graphics/Drawable.cs b/osu.Framework/Graphics/Drawable.cs
+index 24e354baa..e7be0144a 100644
+--- a/osu.Framework/Graphics/Drawable.cs
++++ b/osu.Framework/Graphics/Drawable.cs
+@@ -319,9 +319,13 @@ private bool loadComplete()
+             // Only layout flags are required, as non-layout flags are always propagated by the parent.
+             Invalidate(Invalidation.Layout, InvalidationSource.Parent);
+ 
++            var capture = FrameProfileCapture.Active;
++            bool profile = capture is { IncludeDetails: true } && ThreadSafety.IsUpdateThread;
++            long start = profile ? Stopwatch.GetTimestamp() : 0;
+             LoadComplete();
+-
+             OnLoadComplete?.Invoke(this);
++            if (profile && capture!.TryGetSlowOperationDuration(start, out long duration))
++                capture.RecordOperation($"LoadComplete: {GetType().FullName}", start, duration);
+             OnLoadComplete = null;
+             return true;
+         }
+diff --git a/osu.Framework/Threading/ScheduledDelegate.cs b/osu.Framework/Threading/ScheduledDelegate.cs
+index 772058b06..51039c454 100644
+--- a/osu.Framework/Threading/ScheduledDelegate.cs
++++ b/osu.Framework/Threading/ScheduledDelegate.cs
+@@ -4,6 +4,8 @@
+ using System;
+ using System.Diagnostics;
+ using System.Threading;
++using osu.Framework.Development;
++using osu.Framework.Statistics;
+ 
+ namespace osu.Framework.Threading
+ {
+@@ -90,7 +92,20 @@ internal void RunTaskInternal()
+ 
+                 State = RunState.Running;
+ 
+-                InvokeTask();
++                var capture = FrameProfileCapture.Active;
++                if (capture is { IncludeDetails: true } && ThreadSafety.IsUpdateThread)
++                {
++                    long start = Stopwatch.GetTimestamp();
++                    InvokeTask();
++                    if (capture.TryGetSlowOperationDuration(start, out long duration))
++                    {
++                        var method = ProfiledTask?.Method;
++                        string name = method == null ? GetType().Name : $"{method.DeclaringType?.FullName}.{method.Name}";
++                        capture.RecordOperation($"Scheduler: {name}", start, duration);
++                    }
++                }
++                else
++                    InvokeTask();
+ 
+                 // task may have been cancelled during execution.
+                 if (State == RunState.Cancelled)
+@@ -101,6 +116,8 @@ internal void RunTaskInternal()
+             }
+         }
+ 
++        internal virtual Delegate? ProfiledTask => Task;
++
+         protected virtual void InvokeTask()
+         {
+             Debug.Assert(Task != null);
+diff --git a/osu.Framework/Threading/ScheduledDelegateWithData.cs b/osu.Framework/Threading/ScheduledDelegateWithData.cs
+index f50c8cda5..143c6a1e9 100644
+--- a/osu.Framework/Threading/ScheduledDelegateWithData.cs
++++ b/osu.Framework/Threading/ScheduledDelegateWithData.cs
+@@ -18,6 +18,8 @@ public ScheduledDelegateWithData(Action<T> task, T data, double executionTime =
+             Data = data;
+         }
+ 
++        internal override Delegate ProfiledTask => Task;
++
+         protected override void InvokeTask() => Task(Data);
+ 
+         public override string ToString() => $"method \"{Task.Method}\" targeting \"{Task.Target}\" with data \"{Data}\" executing at {ExecutionTime:N0} with repeat {RepeatInterval}";
+diff --git a/osu.Framework/Graphics/Pooling/DrawablePool.cs b/osu.Framework/Graphics/Pooling/DrawablePool.cs
+index 0c694131f..924f32f33 100644
+--- a/osu.Framework/Graphics/Pooling/DrawablePool.cs
++++ b/osu.Framework/Graphics/Pooling/DrawablePool.cs
+@@ -116,6 +116,7 @@ public T Get(Action<T> setupAction = null)
+ 
+             if (!pool.TryPop(out var drawable))
+             {
++                using var measurement = FrameProfileCapture.MeasureSlow("DrawablePool.Expand");
+                 drawable = create();
+ 
+                 if (maximumSize == null || currentPoolSize < maximumSize)
+diff --git a/osu.Framework/Allocation/TripleBuffer.cs b/osu.Framework/Allocation/TripleBuffer.cs
+index 6c7cf49bf..b56771db8 100644
+--- a/osu.Framework/Allocation/TripleBuffer.cs
++++ b/osu.Framework/Allocation/TripleBuffer.cs
+@@ -20,9 +20,9 @@ internal class TripleBuffer<T>
+         /// </summary>
+         public const int DEFAULT_READ_TIMEOUT = 100;
+ 
+-        private const int buffer_count = 3;
++        internal const int BUFFER_COUNT = 3;
+ 
+-        private readonly Buffer[] buffers = new Buffer[buffer_count];
++        private readonly Buffer[] buffers = new Buffer[BUFFER_COUNT];
+         private readonly Stopwatch stopwatch = new Stopwatch();
+ 
+         private int writeIndex;
+@@ -31,7 +31,7 @@ internal class TripleBuffer<T>
+ 
+         public TripleBuffer()
+         {
+-            for (int i = 0; i < buffer_count; i++)
++            for (int i = 0; i < BUFFER_COUNT; i++)
+                 buffers[i] = new Buffer(i, finishUsage);
+         }
+ 
+diff --git a/osu.Framework/Input/InputManager.cs b/osu.Framework/Input/InputManager.cs
+index 652239383..4b2601b86 100644
+--- a/osu.Framework/Input/InputManager.cs
++++ b/osu.Framework/Input/InputManager.cs
+@@ -466,13 +466,18 @@ protected override void Update()
+ 
+             hoverEventsUpdated = false;
+ 
++            var inputProfile = this is UserInputManager && FrameProfileCapture.Active is { IncludeDetails: true } capture ? capture : null;
++            using var inputMeasurement = inputProfile == null ? default : Host.UpdateThread.Monitor.MeasureDrawPhase("Update.Input");
+             var pendingInputs = GetPendingInputs();
+ 
+             if (pendingInputs.Count > 0)
+                 lastMouseMove = null;
+ 
+             foreach (var result in pendingInputs)
++            {
++                inputProfile?.RecordInputConsumption(result);
+                 result.Apply(CurrentState, this);
++            }
+ 
+             if (CurrentState.Mouse.IsPositionValid)
+             {
+@@ -549,6 +554,7 @@ protected virtual List<IInput> GetPendingInputs()
+             lastPendingInputRetrievalTime = now;
+ 
+             inputs.Clear();
++            var inputProfile = this is UserInputManager && FrameProfileCapture.Active is { IncludeDetails: true } capture ? capture : null;
+ 
+             bool reachedPreviousMouseSource = false;
+ 
+@@ -579,6 +585,7 @@ protected virtual List<IInput> GetPendingInputs()
+                         else
+                         {
+                             // drop positional input if we did not meet the criteria to be the current reporting handler.
++                            inputProfile?.RecordFilteredInput();
+                             continue;
+                         }
+                     }
+diff --git a/osu.Framework/Input/Handlers/InputHandler.cs b/osu.Framework/Input/Handlers/InputHandler.cs
+index be3be630f..2ee15ab29 100644
+--- a/osu.Framework/Input/Handlers/InputHandler.cs
++++ b/osu.Framework/Input/Handlers/InputHandler.cs
+@@ -59,6 +59,13 @@ public virtual void Reset()
+ 
+         protected ConcurrentQueue<IInput> PendingInputs = new ConcurrentQueue<IInput>();
+ 
++        protected void EnqueueProfiledInput(IInput input)
++        {
++            if (FrameProfileCapture.Active is { IncludeDetails: true } capture)
++                capture.RecordInputReceipt(input);
++            PendingInputs.Enqueue(input);
++        }
++
+         private readonly Lock pendingInputsRetrievalLock = new Lock();
+ 
+         /// <summary>
+diff --git a/osu.Framework/Platform/Windows/WindowsMouseHandler.SDL2.cs b/osu.Framework/Platform/Windows/WindowsMouseHandler.SDL2.cs
+index ae9cb3c7f..07bbca2e2 100644
+--- a/osu.Framework/Platform/Windows/WindowsMouseHandler.SDL2.cs
++++ b/osu.Framework/Platform/Windows/WindowsMouseHandler.SDL2.cs
+@@ -128,12 +128,12 @@ private unsafe IntPtr onWndProcSDL2(IntPtr userData, IntPtr hWnd, uint message,
+                 position -= new Vector2(window.Position.X, window.Position.Y);
+                 position *= window.Scale;
+ 
+-                PendingInputs.Enqueue(new MousePositionAbsoluteInput { Position = position });
++                EnqueueProfiledInput(new MousePositionAbsoluteInput { Position = position });
+                 statistic_absolute_events.Value++;
+             }
+             else
+             {
+-                PendingInputs.Enqueue(new MousePositionRelativeInput { Delta = new Vector2(mouse.LastX, mouse.LastY) * sensitivity });
++                EnqueueProfiledInput(new MousePositionRelativeInput { Delta = new Vector2(mouse.LastX, mouse.LastY) * sensitivity });
+                 statistic_relative_events.Value++;
+             }
+ 
+diff --git a/osu.Framework/Input/Handlers/Touch/TouchHandler.cs b/osu.Framework/Input/Handlers/Touch/TouchHandler.cs
+index ff0377b8c..dd988f032 100644
+--- a/osu.Framework/Input/Handlers/Touch/TouchHandler.cs
++++ b/osu.Framework/Input/Handlers/Touch/TouchHandler.cs
+@@ -50,7 +50,7 @@ private void handleTouchUp(Input.Touch touch)
+ 
+         private void enqueueTouch(Input.Touch touch, bool activate)
+         {
+-            PendingInputs.Enqueue(new TouchInput(touch, activate));
++            EnqueueProfiledInput(new TouchInput(touch, activate));
+             FrameStatistics.Increment(StatisticsCounterType.TouchEvents);
+             statistic_total_events.Value++;
+         }
+diff --git a/osu.Framework/Input/Handlers/Tablet/OpenTabletDriverHandler.cs b/osu.Framework/Input/Handlers/Tablet/OpenTabletDriverHandler.cs
+index dcbe4c045..2a8176fb3 100644
+--- a/osu.Framework/Input/Handlers/Tablet/OpenTabletDriverHandler.cs
++++ b/osu.Framework/Input/Handlers/Tablet/OpenTabletDriverHandler.cs
+@@ -281,7 +281,7 @@ private void enqueueInput(IInput input)
+             if (!windowActive.Value)
+                 return;
+ 
+-            PendingInputs.Enqueue(input);
++            EnqueueProfiledInput(input);
+             FrameStatistics.Increment(StatisticsCounterType.TabletEvents);
+             statistic_total_events.Value++;
+         }
+diff --git a/osu.Framework/Input/Handlers/Pen/PenHandler.cs b/osu.Framework/Input/Handlers/Pen/PenHandler.cs
+index c9bea2dae..fbc95956a 100644
+--- a/osu.Framework/Input/Handlers/Pen/PenHandler.cs
++++ b/osu.Framework/Input/Handlers/Pen/PenHandler.cs
+@@ -86,7 +86,7 @@ private void handlePenButton(TabletPenButton button, bool pressed)
+ 
+         private void enqueueInput(IInput input)
+         {
+-            PendingInputs.Enqueue(input);
++            EnqueueProfiledInput(input);
+             FrameStatistics.Increment(StatisticsCounterType.TabletEvents);
+             statistic_total_events.Value++;
+         }
+diff --git a/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs b/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs
+index aa480152c..88e1a3b7e 100644
+--- a/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs
++++ b/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs
+@@ -219,7 +219,7 @@ protected virtual void HandleMouseMoveRelative(Vector2 delta)
+ 
+         private void enqueueInput(IInput input)
+         {
+-            PendingInputs.Enqueue(input);
++            EnqueueProfiledInput(input);
+             FrameStatistics.Increment(StatisticsCounterType.MouseEvents);
+             statistic_total_events.Value++;
+         }
+diff --git a/osu.Framework/Input/Handlers/Midi/MidiHandler.cs b/osu.Framework/Input/Handlers/Midi/MidiHandler.cs
+index bd262eb74..a852f52db 100644
+--- a/osu.Framework/Input/Handlers/Midi/MidiHandler.cs
++++ b/osu.Framework/Input/Handlers/Midi/MidiHandler.cs
+@@ -277,14 +277,14 @@ private void dispatchEvent(byte eventType, byte key, byte velocity)
+ 
+             void noteOn()
+             {
+-                PendingInputs.Enqueue(new MidiKeyInput((MidiKey)key, velocity, true));
++                EnqueueProfiledInput(new MidiKeyInput((MidiKey)key, velocity, true));
+                 FrameStatistics.Increment(StatisticsCounterType.MidiEvents);
+                 statistic_total_events.Value++;
+             }
+ 
+             void noteOff()
+             {
+-                PendingInputs.Enqueue(new MidiKeyInput((MidiKey)key, 0, false));
++                EnqueueProfiledInput(new MidiKeyInput((MidiKey)key, 0, false));
+                 FrameStatistics.Increment(StatisticsCounterType.MidiEvents);
+                 statistic_total_events.Value++;
+             }
+diff --git a/osu.Framework/Input/Handlers/Keyboard/KeyboardHandler.cs b/osu.Framework/Input/Handlers/Keyboard/KeyboardHandler.cs
+index 7b8afb4da..233f77baf 100644
+--- a/osu.Framework/Input/Handlers/Keyboard/KeyboardHandler.cs
++++ b/osu.Framework/Input/Handlers/Keyboard/KeyboardHandler.cs
+@@ -43,7 +43,7 @@ public override bool Initialize(GameHost host)
+ 
+         private void enqueueInput(IInput input)
+         {
+-            PendingInputs.Enqueue(input);
++            EnqueueProfiledInput(input);
+             FrameStatistics.Increment(StatisticsCounterType.KeyEvents);
+             statistic_total_events.Value++;
+         }
+diff --git a/osu.Framework/Input/Handlers/Joystick/JoystickHandler.cs b/osu.Framework/Input/Handlers/Joystick/JoystickHandler.cs
+index 2547ec475..34924e98f 100644
+--- a/osu.Framework/Input/Handlers/Joystick/JoystickHandler.cs
++++ b/osu.Framework/Input/Handlers/Joystick/JoystickHandler.cs
+@@ -53,7 +53,7 @@ public override bool Initialize(GameHost host)
+ 
+         private void enqueueJoystickEvent(IInput evt)
+         {
+-            PendingInputs.Enqueue(evt);
++            EnqueueProfiledInput(evt);
+             FrameStatistics.Increment(StatisticsCounterType.JoystickEvents);
+             statistic_total_events.Value++;
+         }
+diff --git a/osu.Framework/Audio/AudioManager.cs b/osu.Framework/Audio/AudioManager.cs
+index 3846f480b..ed5724caf 100644
+--- a/osu.Framework/Audio/AudioManager.cs
++++ b/osu.Framework/Audio/AudioManager.cs
+@@ -376,6 +376,12 @@ public ISampleStore GetSampleStore(IResourceStore<byte[]> store = null, AudioMix
+         /// (Re-)Initialises BASS for the current <see cref="AudioDevice"/>.
+         /// This will automatically fall back to the system default device on failure.
+         /// </summary>
++        internal void RecoverAudioOutput()
++        {
++            syncAudioDevices();
++            initCurrentDevice();
++        }
++
+         private void initCurrentDevice()
+         {
+             string deviceName = AudioDevice.Value;
+diff --git a/osu.Framework/Graphics/Cursor/ContextMenuContainer.cs b/osu.Framework/Graphics/Cursor/ContextMenuContainer.cs
+index 9ff908d69..b21a063cd 100644
+--- a/osu.Framework/Graphics/Cursor/ContextMenuContainer.cs
++++ b/osu.Framework/Graphics/Cursor/ContextMenuContainer.cs
+@@ -25,6 +25,7 @@ public abstract partial class ContextMenuContainer : CursorEffectContainer<Conte
+         private readonly Menu menu;
+ 
+         private IHasContextMenu menuTarget;
++        public Drawable OpenMenuTarget => menu.State == MenuState.Open ? menuTarget as Drawable : null;
+         private Vector2 targetRelativePosition;
+ 
+         /// <summary>
+diff --git a/osu.Framework/Threading/AudioThread.cs b/osu.Framework/Threading/AudioThread.cs
+index ce97a5fa1..45970b4cf 100644
+--- a/osu.Framework/Threading/AudioThread.cs
++++ b/osu.Framework/Threading/AudioThread.cs
+@@ -501,21 +501,18 @@ private bool initWasapi(int wasapiDevice, bool exclusive)
+         {
+             // This is intentionally initialised inline and stored to a field.
+             // If we don't do this, it gets GC'd away.
+-            wasapiProcedure = (buffer, length, _) =>
++            wasapiProcedure ??= (buffer, length, _) =>
+             {
+                 if (globalMixerHandle.Value == null)
+                     return 0;
+ 
+                 return Bass.ChannelGetData(globalMixerHandle.Value!.Value, buffer, length);
+             };
+-            wasapiNotifyProcedure = (notify, device, _) => Scheduler.Add(() =>
++            wasapiNotifyProcedure ??= (notify, _, _) =>
+             {
+-                if (notify == WasapiNotificationType.DefaultOutput)
+-                {
+-                    freeWasapi();
+-                    initWasapi(device, exclusive);
+-                }
+-            });
++                if (notify == WasapiNotificationType.DefaultOutput || notify == WasapiNotificationType.Fail)
++                    Scheduler.AddOnce(recoverWasapi);
++            };
+ 
+             bool initialised = exclusive
+                 ? initWasapiExclusive(wasapiDevice)
+@@ -532,6 +529,24 @@ private bool initWasapi(int wasapiDevice, bool exclusive)
+             return true;
+         }
+ 
++        private void recoverWasapi()
++        {
++            if (globalMixerHandle.Value == null)
++                return;
++
++            AudioManager[] currentManagers;
++            lock (managers)
++                currentManagers = managers.ToArray();
++
++            if (currentManagers.Length == 0)
++                return;
++
++            currentManagers[0].RecoverAudioOutput();
++            int currentDevice = Bass.CurrentDevice;
++            for (int i = 1; i < currentManagers.Length; i++)
++                currentManagers[i].UpdateDevice(currentDevice);
++        }
++
+         /// <summary>
+         /// The WASAPI device index matching the current BASS device, or -1.
+         /// </summary>
+diff --git a/osu.Framework/Graphics/Effects/BlurEffect.cs b/osu.Framework/Graphics/Effects/BlurEffect.cs
+index 7babbf47a..77e33f92c 100644
+--- a/osu.Framework/Graphics/Effects/BlurEffect.cs
++++ b/osu.Framework/Graphics/Effects/BlurEffect.cs
+@@ -54,8 +54,10 @@ public class BlurEffect : IEffect<BufferedContainer>
+         /// </summary>
+         public bool PadExtent;
+ 
++        public bool CacheDrawnEffect;
++
+         public BufferedContainer ApplyTo(Drawable drawable) =>
+-            new BufferedContainer
++            new BufferedContainer(cachedFrameBuffer: CacheDrawnEffect)
+             {
+                 BlurSigma = Sigma,
+                 BlurRotation = Rotation,

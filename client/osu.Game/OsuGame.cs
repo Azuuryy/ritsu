@@ -50,6 +50,7 @@ using osu.Game.Input.Bindings;
 using osu.Game.IO;
 using osu.Game.IPC;
 using osu.Game.IPC.DataSources;
+using osu.Game.LocalPriority;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API;
@@ -211,6 +212,10 @@ namespace osu.Game
 
         private Container topMostOverlayContent;
 
+        private LocalProfileSwitcher localProfileSwitcher;
+
+        private LocalProfileOverlay localProfileOverlay;
+
         private Container footerBasedOverlayContent;
 
         // Torii: watches the server points ledger and pops the "points earned"
@@ -284,6 +289,8 @@ namespace osu.Game
         public readonly IBindable<OverlayActivation> OverlayActivationMode = new Bindable<OverlayActivation>();
 
         IBindable<LocalUserPlayingState> ILocalUserPlayInfo.PlayingState => UserPlayingState;
+
+        private PerfectPerformanceWarmup? performanceWarmup;
 
         protected readonly Bindable<LocalUserPlayingState> UserPlayingState = new Bindable<LocalUserPlayingState>();
 
@@ -581,6 +588,8 @@ namespace osu.Game
                 Dependencies.CacheAs(osuLogo = new OsuLogo { Alpha = 0 });
 
             // bind config int to database RulesetInfo
+            // ritsu: the beatmap catalogue chosen in the beatmap listing, read by every catalogue request.
+            LocalConfig.BindWith(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueSources.Preference);
             configRuleset = LocalConfig.GetBindable<string>(OsuSetting.Ruleset);
             uiScale = LocalConfig.GetBindable<float>(OsuSetting.UIScale);
 
@@ -747,6 +756,8 @@ namespace osu.Game
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default) => waitForReady(() => externalLinkOpener, _ => externalLinkOpener.OpenUrlExternally(url, warnMode));
 
+        internal void OpenBeatmapRecommendations(int beatmapId) => waitForReady(() => externalLinkOpener, opener => opener.OpenBeatmapRecommendations(beatmapId));
+
         /// <summary>
         /// Open a specific channel in chat.
         /// </summary>
@@ -773,9 +784,53 @@ namespace osu.Game
         /// Show a user's profile as an overlay.
         /// </summary>
         /// <param name="user">The user to display.</param>
-        public void ShowUser(IUser user) => waitForReady(() => userProfile, _ => userProfile.ShowUser(user));
+        public void ShowUser(IUser user)
+        {
+            // osu!local: local profiles open their own profile page (if the profile still exists); guest plays have no profile at all.
+            if (user.OnlineID <= LocalPriorityPolicy.LOCAL_PROFILE_ID_CEILING)
+            {
+                showLocalProfile(user);
+                return;
+            }
 
-        public void ToggleLocalProfile() => waitForReady(() => localProfiles, overlay => overlay.ToggleVisibility());
+            // Guest / system user (offline plays without a profile); a name without an ID (e.g. a beatmap's mapper) is looked up by name.
+            if (user.OnlineID <= 1 && (string.IsNullOrEmpty(user.Username) || string.Equals(user.Username, @"Guest", StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            waitForReady(() => userProfile, _ => userProfile.ShowUser(user));
+        }
+
+        private void showLocalProfile(IUser user)
+        {
+            var profile = Dependencies.Get<LocalProfileManager>()?.Store.GetProfileByUserId(user.OnlineID);
+
+            if (profile == null)
+            {
+                Notifications.Post(new SimpleNotification
+                {
+                    Text = $@"There is no local profile called ""{user.Username}"" anymore (it was deleted). Its scores are still in the database.",
+                });
+                return;
+            }
+
+            if (localProfileOverlay == null)
+                return;
+
+            waitForReady(() => localProfileOverlay, _ => localProfileOverlay.ShowProfile(profile.Id));
+        }
+
+        /// <summary>
+        /// osu!local: Ctrl+P and the Ritsu commands open the osu!local profile page (or the switcher while no profile is active).
+        /// </summary>
+        public void ToggleLocalProfile()
+        {
+            if (Dependencies.Get<LocalProfileManager>()?.IsLocalProfileActive == true && localProfileOverlay != null)
+                waitForReady(() => localProfileOverlay, overlay => overlay.ToggleVisibility());
+            else if (localProfileSwitcher != null)
+                localProfileSwitcher.ToggleVisibility();
+            else
+                waitForReady(() => localProfiles, overlay => overlay.ToggleVisibility());
+        }
 
         public void ToggleBeatmapListing() => waitForReady(() => beatmapListing, overlay => overlay.ToggleVisibility());
 
@@ -1266,10 +1321,15 @@ namespace osu.Game
                 action(instance);
         }
 
+        private Action<OsuFocusedOverlayContainer, bool>? overlayVisibilityChanged;
+
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
-                ritsuFrameProfiler?.Stop();
+                ritsuFrameProfiler?.StopAndWait();
+
+            if (overlayVisibilityChanged != null)
+                OsuFocusedOverlayContainer.VisibilityChanged -= overlayVisibilityChanged;
 
             // Without this, tests may deadlock due to cancellation token not becoming cancelled before disposal.
             // To reproduce, run `TestSceneButtonSystemNavigation` ensuring `TestConstructor` runs before `TestFastShortcutKeys`.
@@ -1401,6 +1461,12 @@ namespace osu.Game
             SkinManager.PostNotification = n => Notifications.Post(n);
             SkinManager.PresentImport = items => PresentSkin(items.First().Value);
 
+            if (Offline.RitsuOffline.Enabled && Host is not HeadlessGameHost)
+            {
+                Dependencies.Cache(performanceWarmup = new PerfectPerformanceWarmup());
+                Add(performanceWarmup);
+            }
+
             BeatmapManager.PostNotification = n => Notifications.Post(n);
             BeatmapManager.PresentImport = items => PresentBeatmap(items.First().Value);
 
@@ -1419,6 +1485,16 @@ namespace osu.Game
             ScreenFooter.BackReceptor backReceptor;
 
             Dependencies.CacheAs(idleTracker = new GameIdleTracker(6000));
+            Dependencies.CacheAs(ritsuFrameProfiler = new RitsuFrameProfilerController());
+            Add(ritsuFrameProfiler);
+
+            // frame captures show when the separate Max PP process was running, and at which priority.
+            performanceWarmup?.WorkerActivity.BindValueChanged(activity => ritsuFrameProfiler.SetActivity("max-pp-worker", activity.NewValue), true);
+
+            // frame captures also show which overlays were open (settings, mod select, collections, notifications…).
+            overlayVisibilityChanged = (overlay, visible) =>
+                ritsuFrameProfiler.SetActivity($"overlay-{overlay.GetHashCode()}", visible ? overlay.GetType().ReadableName() : null);
+            OsuFocusedOverlayContainer.VisibilityChanged += overlayVisibilityChanged;
 
             var sessionIdleTracker = new GameIdleTracker(300000);
             sessionIdleTracker.IsIdle.BindValueChanged(idle =>
@@ -1743,6 +1819,41 @@ namespace osu.Game
                 Origin = Anchor.TopRight,
             }, rightFloatingOverlayContent.Add, true);
 
+            // osu!local: local profile page (left-click on the account button) and profile switcher (right-click).
+            bool profileUi = !LocalPriorityDiagnostics.IsDisabled(@"profile-ui");
+
+            if (profileUi)
+                loadComponentSingleFile(localProfileOverlay = new LocalProfileOverlay(), overlayContent.Add, true);
+
+            var osuLocalProfiles = Dependencies.Get<LocalProfileManager>();
+            if (osuLocalProfiles != null)
+            {
+                osuLocalProfiles.PostNotification = n => Notifications.Post(n);
+                osuLocalProfiles.PushDialog = d => dialogOverlay?.Push(d);
+            }
+
+            // The switcher's rows have right-click menus; they open in a full-screen layer so the small switcher panel doesn't cut them off.
+            if (profileUi)
+            {
+                loadComponentSingleFile(localProfileSwitcher = new LocalProfileSwitcher
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                }, d =>
+                {
+                    if (LocalPriorityDiagnostics.IsDisabled(@"switcher-menu"))
+                        rightFloatingOverlayContent.Add(d);
+                    else
+                    {
+                        rightFloatingOverlayContent.Add(new osu.Game.Graphics.Cursor.OsuContextMenuContainer
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Child = d,
+                        });
+                    }
+                }, true);
+            }
+
             loadComponentSingleFile(new AccountCreationOverlay(), topMostOverlayContent.Add, true);
             loadComponentSingleFile<IDialogOverlay>(dialogOverlay = new DialogOverlay(), topMostOverlayContent.Add, true);
             loadComponentSingleFile(localProfiles = new RitsuLocalProfileOverlay(), overlayContent.Add, true);
@@ -1762,7 +1873,7 @@ namespace osu.Game
             Add(new FriendPresenceNotifier());
 
             // side overlays which cancel each other.
-            var singleDisplaySideOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay, toriiWelcomeOverlay };
+            var singleDisplaySideOverlays = new OverlayContainer[] { Settings, Notifications, FirstRunOverlay, loginOverlay, nowPlayingOverlay, toriiWelcomeOverlay, localProfileSwitcher }.Where(o => o != null).ToArray();
 
             foreach (var overlay in singleDisplaySideOverlays)
             {
@@ -2486,6 +2597,7 @@ namespace osu.Game
 
         protected virtual void ScreenChanged([CanBeNull] IOsuScreen current, [CanBeNull] IOsuScreen newScreen)
         {
+            performanceWarmup?.SetPlaying(newScreen is Player or PlayerLoader);
             SentrySdk.ConfigureScope(scope =>
             {
                 scope.Contexts[@"screen stack"] = new
@@ -2496,6 +2608,8 @@ namespace osu.Game
 
                 scope.SetTag(@"screen", newScreen?.GetType().ReadableName() ?? @"none");
             });
+
+            ritsuFrameProfiler?.SetScreen(newScreen?.GetType().ReadableName() ?? @"none");
 
             switch (current)
             {
@@ -2521,6 +2635,8 @@ namespace osu.Game
 
                 case Player player:
                     player.PlayingState.BindTo(UserPlayingState);
+                    // Local profile page: lists expanded with "show more" go back to compact once a beatmap is entered (replays too).
+                    Dependencies.Get<LocalProfileManager>()?.NotifyBeatmapEntered();
                     break;
 
                 default:

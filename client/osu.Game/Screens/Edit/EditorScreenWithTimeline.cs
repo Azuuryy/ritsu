@@ -18,6 +18,10 @@ namespace osu.Game.Screens.Edit
 
         private LoadingSpinner spinner = null!;
         private Container timelineContent = null!;
+        private Container mainArea = null!;
+        private EditorPreviewPanel timelinePanel = null!;
+
+        private const float preview_top_bar_height = 40;
 
         protected EditorScreenWithTimeline(EditorScreenMode type)
             : base(type)
@@ -27,73 +31,54 @@ namespace osu.Game.Screens.Edit
         [BackgroundDependencyLoader(true)]
         private void load()
         {
-            // Grid with only two rows.
-            // First is the timeline area, which should be allowed to expand as required.
-            // Second is the main editor content, including the playfield and side toolbars (but not the bottom).
-            Child = new GridContainer
+            Child = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                RowDimensions = new[]
+                Children = new Drawable[]
                 {
-                    new Dimension(GridSizeMode.AutoSize),
-                    new Dimension(),
-                },
-                Content = new[]
-                {
-                    new Drawable[]
+                    mainArea = new Container
                     {
-                        new Container
-                        {
-                            Name = "Timeline",
-                            RelativeSizeAxes = Axes.X,
-                            AutoSizeAxes = Axes.Y,
-                            Children = new Drawable[]
-                            {
-                                new GridContainer
-                                {
-                                    Name = "Timeline content",
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Content = new[]
-                                    {
-                                        new Drawable[]
-                                        {
-                                            timelineContent = new Container
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                AutoSizeAxes = Axes.Y,
-                                            },
-                                        },
-                                    },
-                                    RowDimensions = new[]
-                                    {
-                                        new Dimension(GridSizeMode.AutoSize),
-                                    },
-                                    ColumnDimensions = new[]
-                                    {
-                                        new Dimension(),
-                                        new Dimension(GridSizeMode.Absolute, 90),
-                                    }
-                                }
-                            }
-                        },
-                    },
-                    new Drawable[]
-                    {
-                        MainContent = new Container
+                        RelativeSizeAxes = Axes.Both,
+                        Child = MainContent = new Container
                         {
                             Name = "Main content",
                             RelativeSizeAxes = Axes.Both,
-                            Depth = float.MaxValue,
                             Child = spinner = new LoadingSpinner(true)
                             {
                                 State = { Value = Visibility.Visible },
                             },
                         },
                     },
-                }
+                    timelinePanel = new EditorPreviewPanel
+                    {
+                        Name = "Timeline",
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Child = new GridContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Content = new[] { new Drawable[] { timelineContent = new Container { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y } } },
+                            RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
+                            ColumnDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.Absolute, 90) },
+                        },
+                    },
+                },
             };
         }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+            float inset = timelinePanel.CollapseEnabled ? 0 : timelinePanel.DrawHeight;
+            if (mainArea.Padding.Top != inset)
+                mainArea.Padding = new MarginPadding { Top = inset };
+
+            // ritsu: while previewing, the editor's top bar overlays the screen; the timeline sits right below it so both stay usable once revealed.
+            timelinePanel.Y = timelinePanel.CollapseEnabled ? preview_top_bar_height : 0;
+        }
+
+        protected void SetTimelinePreview(bool enabled) => timelinePanel.CollapseEnabled = enabled;
 
         protected override void LoadComplete()
         {

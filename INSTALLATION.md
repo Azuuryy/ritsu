@@ -16,6 +16,12 @@ Drag `.osz` maps, `.osk` skins and `.osr` replays into the window, or use **Sett
 
 Requirements: Windows x64, Git and the .NET 11 SDK (11.0.100 or newer in the 11.0 series). Downloading source and dependencies requires Internet access on the first run; the resulting client works offline.
 
+### Managed Windows update packages
+
+`Package-WindowsUpdate.ps1` builds the Windows x64 installer and the matching full Velopack package. It requires PowerShell 7, Velopack `vpk`, the release RSA key pair and a Velopack signing command. Keep the private key outside the source tree. Use the Windows signing certificate through your signing tool and pass a template containing `{{file}}`. The script writes artifacts to a new directory under `.cache` and performs no upload. An approved release attaches the feed, full package, installer and detached signature to the same `v<version>` GitHub Release.
+
+The managed install shares Ritsu's usual settings and library location. Install updates through the in-game restart prompt. For recovery, close the game, stop automatic checks, and run the previous signed installer after uninstalling the managed application if required. Keep Ritsu's data and any linked folder when reinstalling. Test version changes and recovery on a disposable profile before releasing a managed installer.
+
 Run the full pipeline without opening the game:
 
 ```powershell
@@ -29,7 +35,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1
 ```
 
-Dependency revisions are pinned in `dependencies.json`. The repository contains the pinned Torii source and its offline adaptations. `Bootstrap.ps1` verifies the bundled source and the patches, restores the framework and resources from their pinned revisions, and does not overwrite local changes. `Build.ps1` creates a self-contained Windows distribution with native libraries and a SHA-256 checksum in `artifacts/`. Caches and logs stay in `.cache/`.
+Dependency revisions are pinned in `dependencies.json`. The repository contains Ritsu's fork of the Torii client, based on the revision recorded there. `Bootstrap.ps1` checks the client source, restores the framework and resources from their pinned revisions, and does not overwrite local changes. `Build.ps1` creates a self-contained Windows distribution with native libraries and a SHA-256 checksum in `artifacts/`. Caches and logs stay in `.cache/`.
 
 Developer checks can be run on their own:
 

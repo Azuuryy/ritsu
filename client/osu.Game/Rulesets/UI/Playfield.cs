@@ -14,6 +14,7 @@ using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Pooling;
+using osu.Framework.Statistics;
 using osu.Game.Audio;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Mods;
@@ -395,6 +396,7 @@ namespace osu.Game.Rulesets.UI
 
         DrawableHitObject IPooledHitObjectProvider.GetPooledDrawableRepresentation(HitObject hitObject, DrawableHitObject parent)
         {
+            using var measurement = FrameProfileCapture.MeasureSlow("Gameplay.ActivateHitObject");
             var pool = prepareDrawableHitObjectPool(hitObject);
 
             return (DrawableHitObject)pool?.Get(d =>

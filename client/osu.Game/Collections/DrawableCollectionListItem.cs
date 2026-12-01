@@ -23,6 +23,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
 using osu.Game.Overlays;
 using osuTK;
+using osuTK.Input;
 using osuTK.Graphics;
 
 namespace osu.Game.Collections
@@ -191,7 +192,7 @@ namespace osu.Game.Collections
                 var selection = target.Value;
                 membershipActions.Alpha = selection == null ? 0 : 1;
                 float actionWidth = selection == null ? 0 : membership_actions_width;
-                nameArea.Padding = new MarginPadding { Right = button_width + actionWidth };
+                nameArea.Padding = new MarginPadding { Left = nameArea.Padding.Left, Right = button_width + actionWidth };
                 delete!.X = -actionWidth;
                 if (selection == null)
                 {

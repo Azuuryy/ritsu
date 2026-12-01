@@ -49,8 +49,9 @@ namespace osu.Game.Collections
                                        }),
                                    };
 
-                                   foreach (var subgroup in library.Subgroups.Where(s => s.CollectionId == collection.ID))
-                                       actions.Add(createSubgroupAction(realm, library, subgroup, beatmap.MD5Hash, $"Add difficulty to {subgroup.Name}"));
+                                   var folders = library.Subgroups;
+                                   foreach (var subgroup in folders.Where(s => s.CollectionId == collection.ID))
+                                       actions.Add(createSubgroupAction(realm, library, subgroup, beatmap.MD5Hash, $"Add difficulty to {FolderPath(folders, subgroup.Id)}"));
 
                                    return new OsuMenuItem(collection.Name) { Items = actions };
                                }).ToList();
@@ -66,9 +67,6 @@ namespace osu.Game.Collections
                 }));
             }
 
-            if (game != null && profiles != null)
-                items.Add(CreateMemoAction(library, profiles, beatmap, game, score));
-
             items.Add(new OsuMenuItem(CommonStrings.Manage, MenuItemType.Standard, () => manager?.Show()));
             return items.ToArray();
         }
@@ -81,7 +79,7 @@ namespace osu.Game.Collections
 
             var groupNames = realm.Run(r => r.All<BeatmapCollection>().AsEnumerable().ToDictionary(collection => collection.ID, collection => collection.Name));
             var items = subgroups.Where(subgroup => groupNames.ContainsKey(subgroup.CollectionId))
-                                 .Select(subgroup => createSubgroupAction(realm, library, subgroup, beatmap.MD5Hash, $"{groupNames[subgroup.CollectionId]} · {subgroup.Name}"))
+                                 .Select(subgroup => createSubgroupAction(realm, library, subgroup, beatmap.MD5Hash, $"{groupNames[subgroup.CollectionId]} · {FolderPath(subgroups, subgroup.Id)}"))
                                  .ToArray();
             return items.Length == 0 ? null : new OsuMenuItem("Add to subgroup") { Items = items };
         }
@@ -90,15 +88,11 @@ namespace osu.Game.Collections
             => new OsuMenuItem(label, MenuItemType.Standard, () =>
             {
                 if (Add(realm, subgroup.CollectionId, new[] { hash }))
-                    library.SaveSubgroup(subgroup with { Hashes = subgroup.Hashes.Append(hash).Distinct().ToArray() });
+                    library.AddToSubgroup(subgroup.Id, new[] { hash });
             });
 
-        internal static OsuMenuItem CreateMemoAction(RitsuLibrary library, RitsuProfileManager profiles, BeatmapInfo beatmap, OsuGame game, ScoreInfo? score = null)
-        {
-            var memo = library.GetMemo(profiles.ActiveProfileId, beatmap.MD5Hash);
-            string label = string.IsNullOrEmpty(memo?.Text) ? "Difficulty memo" : $"Memo · {memo.Text[..Math.Min(memo.Text.Length, 45)]}";
-            return new OsuMenuItem(label, MenuItemType.Standard, () => game.ShowRitsuMemo(beatmap, score));
-        }
+        internal static string FolderPath(IReadOnlyCollection<RitsuSubgroup> folders, Guid id) =>
+            string.Join(" › ", RitsuFolders.Path(folders, id).Select(f => f.Name));
 
         private static void AddSet(RealmAccess realm, Guid collection, BeatmapInfo beatmap)
         {

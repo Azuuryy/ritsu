@@ -29,6 +29,21 @@ namespace osu.Game.Overlays
     {
         public Bindable<bool> IsMuted { get; } = new Bindable<bool>();
 
+        /// <summary>
+        /// Ritsu: whether music is muted, without changing its volume.
+        /// </summary>
+        public Bindable<bool> IsMusicMuted { get; } = new Bindable<bool>();
+
+        /// <summary>
+        /// Ritsu: whether effects are muted, without changing their volume.
+        /// </summary>
+        public Bindable<bool> IsEffectMuted { get; } = new Bindable<bool>();
+
+        /// <summary>
+        /// Ritsu: whether hitsounds are muted, without changing their volume. Applied by <see cref="Rulesets.UI.DrawableRuleset{TObject}"/>.
+        /// </summary>
+        public Bindable<bool> IsHitsoundMuted { get; } = new Bindable<bool>();
+
         private const float offset = 10;
 
         private VolumeMeter volumeMeterMaster = null!;
@@ -75,9 +90,9 @@ namespace osu.Game.Overlays
                             Children = new[]
                             {
                                 volumeMeterMaster = new MasterVolumeMeter(AudioSettingsStrings.MasterVolume.ToUpper(), 140, colours.PinkDarker) { IsMuted = { BindTarget = IsMuted }, },
-                                volumeMeterMusic = new VolumeMeter(AudioSettingsStrings.MusicVolume.ToUpper(), 100, colours.BlueDarker),
-                                volumeMeterEffect = new VolumeMeter(AudioSettingsStrings.EffectVolume.ToUpper(), 100, colours.BlueDarker),
-                                volumeMeterHitsound = new VolumeMeter(AudioSettingsStrings.HitsoundVolume.ToUpper(), 100, colours.BlueDarker),
+                                volumeMeterMusic = new MutableVolumeMeter(AudioSettingsStrings.MusicVolume.ToUpper(), 100, colours.BlueDarker, a => a.Tracks) { IsMuted = { BindTarget = IsMusicMuted } },
+                                volumeMeterEffect = new MutableVolumeMeter(AudioSettingsStrings.EffectVolume.ToUpper(), 100, colours.BlueDarker, a => a.Samples) { IsMuted = { BindTarget = IsEffectMuted } },
+                                volumeMeterHitsound = new MutableVolumeMeter(AudioSettingsStrings.HitsoundVolume.ToUpper(), 100, colours.BlueDarker, null) { IsMuted = { BindTarget = IsHitsoundMuted } },
                             }
                         },
                     },

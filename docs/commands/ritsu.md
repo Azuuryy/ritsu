@@ -23,7 +23,6 @@ Ouvrir la palette avec **Ctrl+Maj+P** depuis le menu principal, le Song Select s
 | `/top` | Parcourir jusqu’à 50 meilleurs scores du profil local actif et ouvrir leur résultat |
 | `/recent` | Dernier score du profil actif dans le mode actif |
 | `/compare` | Comparer deux scores locaux sur la difficulté sélectionnée |
-| `/memo` | Mémo et repères de replay de la difficulté |
 | `/mods` | Choisir un preset de mods du mode actif |
 | `/session save` | Enregistrer le mode, les mods, le skin, les options HUD et la recherche |
 | `/session load` | Choisir un preset de session à restaurer |
@@ -35,7 +34,11 @@ Ouvrir la palette avec **Ctrl+Maj+P** depuis le menu principal, le Song Select s
 | `/queue down` | Choisir une difficulté à descendre |
 | `/bpm [cible] [--keep-ar]` | Ouvrir le dialogue BPM. La compensation DA est disponible en standard et en catch |
 | `/profiler start` | Démarrer une capture locale Windows de 30 secondes |
+| `/profiler continuous` | Enregistrer en continu jusqu’à l’arrêt, par segments, sous Windows |
+| `/profiler spikes` | Enregistrer les frames Draw de 8 ms ou plus et leur contexte |
 | `/profiler stop` | Terminer la capture et exporter le rapport |
+
+Les mêmes captures se lancent depuis **Réglages › Debug › Frame profiler**. Voir [le profilage local](../frame-profiling.md).
 
 Dans le Song Select solo, **Tab** ouvre et ferme le panneau de file à droite. Si les suggestions de recherche sont ouvertes, Tab valide d’abord la suggestion. Ouvrir le simulateur depuis un clic droit sur une difficulté, depuis le menu des mods ou depuis la palette. Il utilise les calculateurs de PP du client. Les réglages de mods sont propres à la simulation. En mode précision cible, l’écran affiche la répartition calculée et la précision obtenue.
 

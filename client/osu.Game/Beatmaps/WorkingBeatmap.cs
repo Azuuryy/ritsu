@@ -207,8 +207,15 @@ namespace osu.Game.Beatmaps
                 {
                     // TODO: This is a touch expensive and can become an issue if being accessed every Update call.
                     // Optimally we would not involve the async flow if things are already loaded.
+                    var load = loadBeatmapAsync();
+
+                    // ritsu: only an actual wait is recorded. Recording every access of a loaded beatmap flooded frame captures
+                    // (hundreds of thousands of zero-length operations per minute in Song Select).
+                    if (load.IsCompleted)
+                        return load.GetResultSafely();
+
                     using var measurement = FrameProfileCapture.Measure("Beatmap.WaitForLoad");
-                    return loadBeatmapAsync().GetResultSafely();
+                    return load.GetResultSafely();
                 }
                 catch (AggregateException ae)
                 {

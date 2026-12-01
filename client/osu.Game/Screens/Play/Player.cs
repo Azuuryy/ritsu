@@ -345,6 +345,12 @@ namespace osu.Game.Screens.Play
 
             dependencies.CacheAs(GameplayState = new GameplayState(playableBeatmap, ruleset, gameplayMods, Score, ScoreProcessor, HealthProcessor, Beatmap.Value.Storyboard, PlayingState));
 
+            foreach (var mod in gameplayMods.OfType<IApplicableToPlayer>())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                mod.PrepareForPlayer(this);
+            }
+
             var rulesetSkinProvider = new RulesetSkinProvidingContainer(ruleset, playableBeatmap, Beatmap.Value.Skin);
             config.BindWith(OsuSetting.BeatmapSkins, rulesetSkinProvider.BeatmapSkins);
             config.BindWith(OsuSetting.BeatmapColours, rulesetSkinProvider.BeatmapColours);
@@ -1478,13 +1484,16 @@ namespace osu.Game.Screens.Play
         /// <returns>The <see cref="Scoring.Score"/>.</returns>
         protected virtual Score CreateScore(IBeatmap beatmap)
         {
-            var profile = ritsuProfiles?.GetActiveProfile();
-            localProfileId = profile?.Id;
+            var localProfiles = game.Dependencies.Get<osu.Game.LocalPriority.LocalProfileManager>();
+            var localProfile = localProfiles?.ActiveProfile.Value;
+            var profile = localProfiles == null ? ritsuProfiles?.GetActiveProfile() : null;
+            localProfileId = localProfile?.Id ?? profile?.Id;
             return new Score
             {
                 ScoreInfo = new ScoreInfo
                 {
-                    User = profile == null ? api.LocalUser.Value : osu.Game.Offline.RitsuProfileManager.CreateUser(profile),
+                    User = localProfile?.ToUser()
+                           ?? (profile == null ? api.LocalUser.Value : osu.Game.Offline.RitsuProfileManager.CreateUser(profile)),
                     ClientVersion = game.Version,
                 },
             };
@@ -1552,7 +1561,11 @@ namespace osu.Game.Screens.Play
             // A reused database score may predate Ritsu; never associate it automatically.
             if (imported != null && score.ScoreInfo.ID == newScoreId && localProfileId.HasValue && ritsuProfiles != null)
             {
-                ritsuProfiles.AssociateNewScore(score.ScoreInfo.ID, localProfileId.Value, score.ScoreInfo.Ruleset.ShortName, calculatorVersion, score.ScoreInfo.ModsJson);
+                ritsuProfiles.AssociateNewScore(score.ScoreInfo.ID, localProfileId.Value, score.ScoreInfo.Ruleset.ShortName, calculatorVersion, score.ScoreInfo.ModsJson,
+                    localPlay: osu.Game.LocalPriority.LocalPriorityPolicy.IsOfflineProfileUser(score.ScoreInfo.User),
+                    ppKey: calculatorVersion > 0 && score.ScoreInfo.PP.HasValue && score.ScoreInfo.BeatmapInfo is { } map
+                        ? BeatmapDifficultyCache.CreateStablePerformanceKey(calculatorVersion, score.ScoreInfo.Ruleset.ShortName, map.Hash, score.ScoreInfo.ModsJson)
+                        : null);
                 LocalScoreWasAssociated = true;
             }
         }

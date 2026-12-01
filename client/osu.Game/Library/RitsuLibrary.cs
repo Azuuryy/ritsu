@@ -43,6 +43,7 @@ namespace osu.Game.Library
         public RitsuSmartCollection[] SmartCollections => read(d => d.SmartCollections.ToArray());
         public RitsuSubgroup[] Subgroups => read(d => d.Subgroups.ToArray());
         public RitsuSessionPreset[] Presets => read(d => d.Presets.ToArray());
+        public Guid[] ExclusiveFolders => read(d => d.ExclusiveFolders.ToArray());
 
         public void SaveSearch(Guid id, string name, RitsuSearchState state)
         {
@@ -80,7 +81,39 @@ namespace osu.Game.Library
                 d.Subgroups[index] = subgroup;
         });
 
-        public void DeleteSubgroup(Guid id) => change(d => d.Subgroups.RemoveAll(s => s.Id == id));
+        /// <summary>Deletes a folder and every folder below it. Difficulties stay in the collection.</summary>
+        public void DeleteSubgroup(Guid id) => change(d =>
+        {
+            var removed = RitsuFolders.Subtree(d.Subgroups, id).ToHashSet();
+            d.Subgroups.RemoveAll(s => removed.Contains(s.Id));
+            d.ExclusiveFolders.RemoveWhere(removed.Contains);
+        });
+
+        /// <summary>Replaces every folder of a collection at once, used by undo and tree edits.</summary>
+        public void ReplaceSubgroups(Guid collectionId, IEnumerable<RitsuSubgroup> folders) => change(d =>
+        {
+            d.Subgroups.RemoveAll(s => s.CollectionId == collectionId);
+            d.Subgroups.AddRange(folders.Where(s => s.CollectionId == collectionId));
+        });
+
+        /// <summary>
+        /// Adds difficulties to a folder. When the folder sits below an exclusive folder (or an exclusive collection),
+        /// the difficulties are removed from the other folders of that branch so the latest placement wins.
+        /// </summary>
+        public void AddToSubgroup(Guid folderId, IEnumerable<string> hashes)
+        {
+            string[] added = hashes.Where(h => !string.IsNullOrEmpty(h)).Distinct().ToArray();
+            if (added.Length > 0)
+                change(d => RitsuFolders.Add(d.Subgroups, d.ExclusiveFolders, folderId, added));
+        }
+
+        public void SetExclusive(Guid folderOrCollection, bool exclusive) => change(d =>
+        {
+            if (exclusive)
+                d.ExclusiveFolders.Add(folderOrCollection);
+            else
+                d.ExclusiveFolders.Remove(folderOrCollection);
+        });
 
         public void RemoveSubgroupMembers(Guid collectionId, IReadOnlySet<string> hashes) => change(d =>
         {
@@ -112,19 +145,6 @@ namespace osu.Game.Library
                 d.MarkedScores.Add(profileId, scores = new HashSet<Guid>());
             if (!scores.Remove(scoreId))
                 scores.Add(scoreId);
-        });
-
-        public RitsuMemo? GetMemo(Guid profileId, string hash) =>
-            read(d => d.Memos.TryGetValue(profileId, out var memos) ? memos.GetValueOrDefault(hash) : null);
-
-        public void SaveMemo(Guid profileId, string hash, RitsuMemo memo) => change(d =>
-        {
-            if (!d.Memos.TryGetValue(profileId, out var memos))
-                d.Memos.Add(profileId, memos = new Dictionary<string, RitsuMemo>());
-            if (string.IsNullOrWhiteSpace(memo.Text) && memo.ReplayId == null)
-                memos.Remove(hash);
-            else
-                memos[hash] = memo;
         });
 
         public RitsuMenuOrder MenuOrder(string menu) => read(d => d.MenuOrders.GetValueOrDefault(menu) ?? new RitsuMenuOrder());
@@ -171,8 +191,8 @@ namespace osu.Game.Library
             public List<RitsuSubgroup> Subgroups { get; set; } = new List<RitsuSubgroup>();
             public List<RitsuSessionPreset> Presets { get; set; } = new List<RitsuSessionPreset>();
             public Dictionary<Guid, HashSet<Guid>> MarkedScores { get; set; } = new Dictionary<Guid, HashSet<Guid>>();
-            public Dictionary<Guid, Dictionary<string, RitsuMemo>> Memos { get; set; } = new Dictionary<Guid, Dictionary<string, RitsuMemo>>();
             public Dictionary<string, RitsuMenuOrder> MenuOrders { get; set; } = new Dictionary<string, RitsuMenuOrder>();
+            public HashSet<Guid> ExclusiveFolders { get; set; } = new HashSet<Guid>();
 
             public LibraryData Copy() => new LibraryData
             {
@@ -181,8 +201,8 @@ namespace osu.Game.Library
                 Subgroups = new List<RitsuSubgroup>(Subgroups),
                 Presets = new List<RitsuSessionPreset>(Presets),
                 MarkedScores = MarkedScores.ToDictionary(p => p.Key, p => new HashSet<Guid>(p.Value)),
-                Memos = Memos.ToDictionary(p => p.Key, p => new Dictionary<string, RitsuMemo>(p.Value)),
                 MenuOrders = new Dictionary<string, RitsuMenuOrder>(MenuOrders),
+                ExclusiveFolders = new HashSet<Guid>(ExclusiveFolders),
             };
         }
     }
@@ -193,8 +213,12 @@ namespace osu.Game.Library
 
     internal sealed record RitsuPinnedSearch(Guid Id, string Name, RitsuSearchState State);
     internal sealed record RitsuSmartCollection(Guid Id, Guid SearchId, string Name);
-    internal sealed record RitsuSubgroup(Guid Id, Guid CollectionId, string Name, string[] Hashes);
-    internal sealed record RitsuMemo(string Text, Guid? ReplayId, double? Timestamp);
+    /// <summary>
+    /// A folder inside a collection. <see cref="ParentId"/> is null for a folder directly below the collection,
+    /// otherwise it names another folder of the same collection. Folders saved before nesting existed have no parent.
+    /// <see cref="Hashes"/> are the difficulties placed directly in this folder; they are always members of the collection.
+    /// </summary>
+    internal sealed record RitsuSubgroup(Guid Id, Guid CollectionId, string Name, string[] Hashes, Guid? ParentId = null);
     internal sealed record RitsuSessionPreset(Guid Id, string Name, string Ruleset, string Mods, string Skin, int HudVisibility, bool KeyOverlay, RitsuSearchState Search);
 
     internal enum RitsuMenuOrderMode

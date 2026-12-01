@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Diagnostics;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -15,9 +16,12 @@ using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Database;
 using osu.Game.Localisation;
 using osu.Game.Online.API;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
 using osuTK;
 using osuTK.Graphics;
 using WebCommonStrings = osu.Game.Resources.Localisation.Web.CommonStrings;
@@ -42,6 +46,15 @@ namespace osu.Game.Screens.Select
 
         private SpriteIcon icon = null!;
         private Box progressFill = null!;
+        private string? catalogueStatus;
+        internal APIBeatmapSet? CatalogueRevision { get; init; }
+        private (BeatmapSetInfo Local, BeatmapModelDownloader.CatalogueUpdate Result)? availableUpdate;
+
+        [Resolved]
+        private BeatmapManager beatmapManager { get; set; } = null!;
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
         private BeatmapModelDownloader beatmapDownloader { get; set; } = null!;
@@ -54,6 +67,9 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private IBindable<WorkingBeatmap> working { get; set; } = null!;
 
         public PanelUpdateBeatmapButton()
         {
@@ -125,12 +141,50 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
             beatmapChanged();
+            working.BindValueChanged(_ => checkSelectedSet());
         }
 
         private void beatmapChanged()
         {
-            Alpha = beatmapSet?.AllBeatmapsUpToDate == false ? 1 : 0;
+            if (Offline.RitsuOffline.Enabled)
+            {
+                catalogueStatus = null;
+                availableUpdate = null;
+                Enabled.Value = true;
+
+                // ritsu: the button only appears when there is something to update: a newer revision in the Torii catalogue,
+                // or a local edit of a published difficulty, which updating restores.
+                if (beatmapSet is { OnlineID: > 0 })
+                {
+                    var known = CatalogueRevision != null
+                        ? BeatmapModelDownloader.CompareCatalogueRevision(beatmapSet, CatalogueRevision)
+                        : beatmapDownloader.GetCheckedRevision(beatmapSet);
+                    if (known != null)
+                        showCatalogueStatus(beatmapSet, known);
+                }
+
+                updateVisibility();
+                checkSelectedSet();
+            }
+            else
+                Alpha = beatmapSet?.AllBeatmapsUpToDate == false ? 1 : 0;
             icon.Spin(4000, RotationDirection.Clockwise);
+        }
+
+        private void updateVisibility()
+            => Alpha = beatmapSet is { OnlineID: > 0 } && (availableUpdate != null || BeatmapModelDownloader.HasEditedOnlineDifficulty(beatmapSet)) ? 1 : 0;
+
+        /// <summary>
+        /// Checks the catalogue once per session for the selected set, so that a newer revision shows the button.
+        /// Sets which are only scrolled past are not checked, to avoid a request per visible panel.
+        /// </summary>
+        private void checkSelectedSet()
+        {
+            if (!Offline.RitsuOffline.Enabled || CatalogueRevision != null || beatmapSet is not { OnlineID: > 0 } set
+                || working.Value?.BeatmapSetInfo?.ID != set.ID || beatmapDownloader.GetCheckedRevision(set) != null)
+                return;
+
+            _ = checkCatalogueUpdate(userInitiated: false);
         }
 
         protected override bool OnHover(HoverEvent e)
@@ -145,13 +199,22 @@ namespace osu.Game.Screens.Select
             base.OnHoverLost(e);
         }
 
-        public override LocalisableString TooltipText => Enabled.Value ? SongSelectStrings.UpdateBeatmapTooltip : string.Empty;
+        public override LocalisableString TooltipText => catalogueStatus ?? (Enabled.Value ? SongSelectStrings.UpdateBeatmapTooltip : string.Empty);
 
         private bool updateConfirmed;
 
         private void performUpdate()
         {
             Debug.Assert(beatmapSet != null);
+
+            if (Offline.RitsuOffline.Enabled)
+            {
+                if (availableUpdate is { } update)
+                    downloadCatalogueUpdate(update.Local, update.Result);
+                else
+                    _ = checkCatalogueUpdate(userInitiated: true);
+                return;
+            }
 
             if (!api.IsLoggedIn)
             {
@@ -174,6 +237,75 @@ namespace osu.Game.Screens.Select
 
             beatmapDownloader.DownloadAsUpdate(beatmapSet, preferNoVideo.Value);
             attachExistingDownload();
+        }
+
+        private async Task checkCatalogueUpdate(bool userInitiated)
+        {
+            var selected = beatmapSet;
+            if (selected == null || selected.OnlineID <= 0 || beatmapDownloader.GetExistingDownload(selected) != null)
+                return;
+
+            var id = selected.ID;
+            var original = beatmapManager.QueryBeatmapSet(set => set.ID == id && !set.DeletePending)?.PerformRead(set => set.Detach());
+            if (original == null)
+                return;
+
+            if (userInitiated)
+                Enabled.Value = false;
+            var result = await beatmapDownloader.CheckCatalogueUpdateAsync(original, CatalogueRevision).ConfigureAwait(false);
+            Schedule(() =>
+            {
+                if (!ReferenceEquals(beatmapSet, selected))
+                    return;
+
+                Enabled.Value = true;
+                showCatalogueStatus(original, result);
+                updateVisibility();
+
+                if (!userInitiated)
+                    return;
+
+                // a click updates directly when the catalogue has something to apply; otherwise it explains why not.
+                if (availableUpdate is { } update)
+                    downloadCatalogueUpdate(update.Local, update.Result);
+                else
+                    notifications?.Post(new SimpleNotification { Text = result.Message });
+            });
+        }
+
+        private void showCatalogueStatus(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate result)
+        {
+            catalogueStatus = result.Message;
+            availableUpdate = result.Revision != null ? (original, result) : null;
+        }
+
+        private void downloadCatalogueUpdate(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate update)
+        {
+            if (update.Revision is not { } revision)
+                return;
+
+            void download()
+            {
+                if (beatmapSet?.ID != original.ID)
+                    return;
+
+                availableUpdate = null;
+                if (beatmapDownloader.DownloadCatalogueUpdate(original, revision, preferNoVideo.Value, beatmapManager, onCompleted))
+                    attachExistingDownload();
+                else
+                    notifications?.Post(new SimpleNotification { Text = "The local beatmap changed or an update is already running. Check again for an update." });
+            }
+
+            void onCompleted() => Schedule(() =>
+            {
+                if (beatmapSet?.ID == original.ID)
+                    attachExistingDownload();
+            });
+
+            if (update.RequiresConfirmation)
+                dialogOverlay?.Push(new UpdateLocalConfirmationDialog(download));
+            else
+                download();
         }
 
         private void attachExistingDownload()

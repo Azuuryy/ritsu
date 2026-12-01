@@ -96,8 +96,7 @@ namespace osu.Game.Overlays.Toolbar
                             // Apple o se lea Android.
                             CornerRadius = CHIP_CORNER_RADIUS,
                             CornerExponent = 3f,
-                            BorderThickness = OsuColour.IsGlassTheme ? 1 : 0,
-                            BorderColour = Color4.White.Opacity(0.18f),
+                            // ritsu: no light outline around the chips; it read as a whitish band over the menu background.
                             EdgeEffect = OsuColour.IsGlassTheme
                                 ? new EdgeEffectParameters
                                 {
@@ -116,9 +115,7 @@ namespace osu.Game.Overlays.Toolbar
                                 // Va OSCURO y no blanco a proposito. La barra quedo casi
                                 // transparente, asi que el contraste tiene que salir de aca:
                                 // un chip oscuro se recorta contra el fondo del juego, que
-                                // casi siempre es mas claro que el. Y cuando el fondo tambien
-                                // es oscuro, lo que define el borde del boton es el
-                                // BorderColour blanco de arriba, no el relleno.
+                                // casi siempre es mas claro que el.
                                 new Box
                                 {
                                     RelativeSizeAxes = Axes.Both,

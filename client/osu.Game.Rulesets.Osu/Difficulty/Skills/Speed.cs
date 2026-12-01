@@ -36,11 +36,19 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         {
         }
 
+        // ritsu: mods are fixed for a calculation, so they are checked once rather than for every object.
+        private bool? hasAutopilotCache;
+        private bool hasAutopilot => hasAutopilotCache ??= Mods.Any(m => m is OsuModAutopilot);
+
+        private bool? hasRelaxCache;
+        private bool hasRelax => hasRelaxCache ??= Mods.Any(m => m is OsuModRelax);
+
+
         private double strainDecay(double ms) => Math.Pow(strainDecayBase, ms / 1000);
 
         protected override double ObjectDifficultyOf(DifficultyHitObject current)
         {
-            if (Mods.Any(m => m is OsuModRelax))
+            if (hasRelax)
                 return 0;
 
             double decay = strainDecay(((OsuDifficultyHitObject)current).AdjustedDeltaTime);
@@ -62,7 +70,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         {
             double difficulty = SpeedEvaluator.EvaluateDifficultyOf(current);
 
-            if (Mods.Any(m => m is OsuModAutopilot))
+            if (hasAutopilot)
                 difficulty *= 0.5;
 
             return difficulty;

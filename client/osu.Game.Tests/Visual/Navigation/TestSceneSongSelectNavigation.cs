@@ -17,6 +17,7 @@ using osu.Game.Configuration;
 using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Offline;
@@ -44,6 +45,75 @@ namespace osu.Game.Tests.Visual.Navigation
     public partial class TestSceneSongSelectNavigation : OsuGameTestScene
     {
         [Test]
+        public void TestCollectionRemovalCanBeUndone()
+        {
+            ManageCollectionsDialog manager = null!;
+            Guid collectionId = Guid.Empty;
+            const string hash = "missing-from-test-library";
+
+            AddUntilStep("wait for collection manager", () => Game.Dependencies.Get<ManageCollectionsDialog>()?.IsLoaded == true);
+            AddStep("create and open a collection", () =>
+            {
+                manager = Game.Dependencies.Get<ManageCollectionsDialog>();
+                collectionId = Game.Realm.Write(realm => realm.Add(new BeatmapCollection("Undo collection", new[] { hash })).ID);
+                manager.Show();
+            });
+            AddUntilStep("tree and panel is shown", () => manager.ChildrenOfType<RitsuCollectionBrowser>().SingleOrDefault()?.IsPresent == true);
+            AddStep("remove and undo a collection difficulty", () =>
+            {
+                manager.RemoveMembers(collectionId, null, new[] { hash });
+                Assert.That(Game.Realm.Run(realm => realm.Find<BeatmapCollection>(collectionId)!.BeatmapMD5Hashes.Count), Is.Zero);
+                manager.UndoRemoval();
+            });
+            AddUntilStep("collection contains its difficulty again", () =>
+                Game.Realm.Run(realm => realm.Find<BeatmapCollection>(collectionId)!.BeatmapMD5Hashes.Contains(hash)));
+            AddStep("close the manager", () => manager.Hide());
+        }
+
+        [Test]
+        public void TestNestedFoldersInTreeLayout()
+        {
+            ManageCollectionsDialog manager = null!;
+            RitsuLibrary library = null!;
+            Guid collectionId = Guid.Empty;
+            RitsuSubgroup reading = null!, lowAr = null!, streams = null!;
+
+            AddUntilStep("wait for collection manager", () => Game.Dependencies.Get<ManageCollectionsDialog>()?.IsLoaded == true);
+            AddStep("open the tree layout with nested folders", () =>
+            {
+                manager = Game.Dependencies.Get<ManageCollectionsDialog>();
+                library = Game.Dependencies.Get<RitsuLibrary>();
+                collectionId = Game.Realm.Write(realm => realm.Add(new BeatmapCollection("Folder collection", new[] { "a", "b" })).ID);
+                reading = manager.CreateFolder(collectionId, null, "Reading")!;
+                lowAr = manager.CreateFolder(collectionId, reading.Id, "Low AR")!;
+                streams = manager.CreateFolder(collectionId, null, "Streams")!;
+                manager.AddToFolder(collectionId, lowAr.Id, new[] { "a" });
+                manager.Show();
+            });
+            AddUntilStep("tree layout is shown", () => browser()?.IsPresent == true);
+            AddStep("select the subfolder", () => browser()!.Selection.Value = new RitsuFolderNode(collectionId, lowAr.Id));
+            AddUntilStep("its parents are open in the tree", () => rows().Select(r => r.Node.FolderId).Contains(lowAr.Id)
+                && manager.ChildrenOfType<RitsuFolderPanel>().Single().ChildrenOfType<RoundedButton>().Any(b => b.Text.ToString().Contains("Low AR [") || b.Text.ToString().Contains("Unavailable difficulty · a")));
+
+            AddStep("drag Low AR onto Streams", () =>
+            {
+                InputManager.MoveMouseTo(row(lowAr.Id));
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("move over the target", () => InputManager.MoveMouseTo(row(streams.Id)));
+            AddStep("drop", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("Low AR moved below Streams", () => library.Subgroups.Single(f => f.Id == lowAr.Id).ParentId == streams.Id);
+
+            AddStep("undo the move", () => manager.UndoRemoval());
+            AddAssert("Low AR is back below Reading", () => library.Subgroups.Single(f => f.Id == lowAr.Id).ParentId == reading.Id);
+            AddStep("close the manager", () => manager.Hide());
+
+            RitsuCollectionBrowser? browser() => manager.ChildrenOfType<RitsuCollectionBrowser>().SingleOrDefault();
+            System.Collections.Generic.IEnumerable<RitsuFolderTree.Row> rows() => browser()?.ChildrenOfType<RitsuFolderTree>().Single().Rows ?? Enumerable.Empty<RitsuFolderTree.Row>();
+            RitsuFolderTree.Row row(Guid id) => rows().Single(r => r.Node.FolderId == id);
+        }
+
+        [Test]
         public void TestCollectionsEntryPointsShareTheSelectedBeatmap()
         {
             BeatmapInfo beatmap = null!;
@@ -59,7 +129,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("dismiss the welcome overlay", () => Game.ChildrenOfType<ToriiBriefingOverlay>().FirstOrDefault()?.Hide());
 
-            openCollections("Collections footer", () => Game.ChildrenOfType<FooterButtonCollections>().Single(b => b.IsPresent).TriggerClick());
+            openCollections("Collections footer button", () => Game.ChildrenOfType<FooterButtonCollections>().Single(b => b.IsPresent).TriggerClick());
             openCollections("Manage collections dropdown item", () =>
             {
                 var dropdown = ((SoloSongSelect)Game.ScreenStack.CurrentScreen).ChildrenOfType<CollectionDropdown>().First(d => d.IsPresent);
@@ -80,11 +150,51 @@ namespace osu.Game.Tests.Visual.Navigation
             {
                 AddStep("open from " + entryPoint, action);
                 AddUntilStep("the same manager targets the beatmap", () => Game.ChildrenOfType<ManageCollectionsDialog>().Single() is { } manager
-                    && manager.State.Value == osu.Framework.Graphics.Containers.Visibility.Visible && manager.Target.Value?.DifficultyHash == beatmap.MD5Hash);
+                    && manager.State.Value == osu.Framework.Graphics.Containers.Visibility.Visible && manager.Target.Value?.DifficultyHash == beatmap.MD5Hash
+                    && manager.ChildrenOfType<RitsuCollectionBrowser>().Single().IsPresent);
                 AddStep("close collections", () => InputManager.Key(Key.Escape));
                 AddUntilStep("manager closed", () => Game.ChildrenOfType<ManageCollectionsDialog>().Single().State.Value
                     == osu.Framework.Graphics.Containers.Visibility.Hidden);
             }
+        }
+
+        [Test]
+        public void TestDifficultyContextMenuLinks()
+        {
+            BeatmapInfo beatmap = null!;
+            AddStep("import a beatmap", () =>
+            {
+                var manager = Game.Dependencies.Get<BeatmapManager>();
+                var imported = manager.Import(new ImportTask(TestResources.GetQuickTestBeatmapForImport())).GetResultSafely();
+                beatmap = manager.GetAllUsableBeatmapSets().Single(s => s.ID == imported!.ID).Beatmaps.First();
+                Game.PresentBeatmap(beatmap.BeatmapSet!, candidate => candidate.ID == beatmap.ID);
+            });
+            AddUntilStep("wait for song select", () => Game.ScreenStack.CurrentScreen is SoloSongSelect select && select.CarouselItemsPresented);
+
+            AddAssert("online difficulty: Details, Look for similar, then one osu! Copy link", () =>
+            {
+                var online = beatmap.Clone();
+                online.OnlineID = 75;
+                online.BeatmapSet = new BeatmapSetInfo { OnlineID = 1 };
+                var texts = ((SoloSongSelect)Game.ScreenStack.CurrentScreen).GetForwardActions(online)
+                                                                             .Where(i => i is not OsuMenuItemSpacer).Select(i => i.Text.Value.ToString()).ToList();
+                int details = texts.IndexOf(CommonStrings.Details.ToString());
+                return details >= 0
+                       && texts[details + 1] == SoloSongSelect.LOOK_FOR_SIMILAR
+                       && texts.Count(t => t == CommonStrings.CopyLink.ToString()) == 1
+                       && !texts.Contains("Copy osu! link");
+            });
+            AddAssert("similar beatmaps link uses the difficulty id", () => SoloSongSelect.GetSimilarBeatmapsUrl(new BeatmapInfo { OnlineID = 75 }),
+                () => Is.EqualTo("https://bobert-web.pages.dev/recommendations?beatmap=75"));
+
+            AddAssert("local-only difficulty: no online items", () =>
+            {
+                var local = beatmap.Clone();
+                local.OnlineID = -1;
+                var texts = ((SoloSongSelect)Game.ScreenStack.CurrentScreen).GetForwardActions(local).Select(i => i.Text.Value.ToString()).ToList();
+                return !texts.Contains(CommonStrings.Details.ToString()) && !texts.Contains(SoloSongSelect.LOOK_FOR_SIMILAR)
+                       && !texts.Contains(CommonStrings.CopyLink.ToString());
+            });
         }
 
         [Test]
@@ -258,11 +368,8 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("open menu", () => InputManager.Key(Key.F3));
             AddUntilStep("wait for footer focus", () => InputManager.FocusedDrawable is FooterButtonOptions.Popover);
 
-            AddStep("trigger edit", () =>
-            {
-                // TODO: should be 5, not 4.
-                InputManager.Key(Key.Number4);
-            });
+            // Manage collections, profile PP exclusion, Delete and Play come before Edit.
+            AddStep("trigger edit", () => InputManager.Key(Key.Number5));
 
             waitForScreen<Editor>();
 

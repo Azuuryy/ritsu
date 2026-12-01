@@ -3,7 +3,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Testing;
@@ -97,7 +99,6 @@ namespace osu.Game.Tests.NonVisual
                     library.AddSmartCollection(searchId, "Current practice");
                     library.SaveSubgroup(new RitsuSubgroup(Guid.NewGuid(), collectionId, "Warm-up", new[] { "map", "another-map" }));
                     library.RemoveSubgroupMembers(collectionId, new HashSet<string> { "another-map" });
-                    library.SaveMemo(firstProfile, "map", new RitsuMemo("Check the jump", score, 43000));
                     library.ToggleMarkedScore(firstProfile, score);
                     library.SavePreset(preset);
                     library.SetMenuOrder("sort", new RitsuMenuOrder { Mode = RitsuMenuOrderMode.MostUsed, Pins = new[] { "Title" } });
@@ -109,9 +110,7 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(reloaded.Subgroups.Single().Hashes, Is.EqualTo(new[] { "map" }));
                 Assert.That(reloaded.Presets.Single(), Is.EqualTo(preset));
                 Assert.That(reloaded.MenuOrder("sort").Pins, Is.EqualTo(new[] { "Title" }));
-                Assert.That(reloaded.GetMemo(firstProfile, "map")?.ReplayId, Is.EqualTo(score));
                 Assert.That(reloaded.GetMarkedScores(firstProfile), Is.EqualTo(new[] { score }));
-                Assert.That(reloaded.GetMemo(secondProfile, "map"), Is.Null);
                 Assert.That(reloaded.GetMarkedScores(secondProfile), Is.Empty);
 
                 reloaded.SaveSearch(searchId, "Practice", state with { Query = "length<2m" });
@@ -230,6 +229,65 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestQueueReordersShufflesAndRuns()
+        {
+            var queue = new RitsuBeatmapQueue();
+            var a = map("a");
+            var b = map("b");
+            var c = map("c");
+            queue.Add(a);
+            queue.Add(b);
+            string[] order() => queue.Snapshot().Select(i => i.Hash).ToArray();
+
+            // play next puts a new or queued difficulty first.
+            Assert.That(queue.AddNext(c), Is.True);
+            Assert.That(order(), Is.EqualTo(new[] { "c", "a", "b" }));
+            Assert.That(queue.AddNext(b), Is.True);
+            Assert.That(order(), Is.EqualTo(new[] { "b", "c", "a" }));
+            Assert.That(queue.AddNext(b), Is.False);
+
+            // dragging moves an entry to an index.
+            Assert.That(queue.MoveTo("b", 2), Is.True);
+            Assert.That(order(), Is.EqualTo(new[] { "c", "a", "b" }));
+            Assert.That(queue.MoveTo("b", 3), Is.False);
+
+            // shuffling keeps every entry and changes the order.
+            Assert.That(queue.Shuffle(new Random(1)), Is.True);
+            Assert.That(order(), Is.EquivalentTo(new[] { "a", "b", "c" }));
+            Assert.That(order(), Is.Not.EqualTo(new[] { "c", "a", "b" }));
+
+            // a running queue advances only after a play of the difficulty it selected.
+            BeatmapInfo? resolve(string hash) => new[] { a, b, c }.Single(m => m.MD5Hash == hash);
+            BeatmapInfo? selected = null;
+            string first = order()[0];
+            Assert.That(queue.Start(resolve, m => selected = m), Is.True);
+            Assert.That(queue.Running, Is.True);
+            Assert.That(selected!.MD5Hash, Is.EqualTo(first));
+            Assert.That(queue.ShouldAdvanceAfterPlaying(selected), Is.True);
+            Assert.That(queue.ShouldAdvanceAfterPlaying(map("other")), Is.False);
+
+            // playing an entry now makes it the current one.
+            string second = order()[1];
+            Assert.That(queue.Take(second), Is.True);
+            Assert.That(queue.Current, Is.EqualTo(second));
+            Assert.That(queue.Count, Is.EqualTo(1));
+
+            Assert.That(queue.SelectNext(resolve, m => selected = m), Is.True);
+            Assert.That(queue.Running, Is.True, "the last difficulty is still being played");
+            Assert.That(queue.SelectNext(resolve, _ => Assert.Fail("nothing is left")), Is.False);
+            Assert.That(queue.Running, Is.False, "the queue stops once it is finished");
+            Assert.That(queue.Current, Is.Null);
+
+            queue.Add(a);
+            queue.Start(resolve, _ => { });
+            Assert.That(queue.Clear(), Is.True);
+            Assert.That(queue.Running, Is.False);
+            Assert.That(queue.Count, Is.Zero);
+
+            static BeatmapInfo map(string hash) => new BeatmapInfo { MD5Hash = hash, BeatmapSet = new BeatmapSetInfo() };
+        }
+
+        [Test]
         public void TestCommandMatchingAndAvailability()
         {
             var command = new RitsuCommand("test", "/test action", "Test action", "[argument]", () => false, _ => new RitsuCommandInvocation(() => { }));
@@ -253,9 +311,138 @@ namespace osu.Game.Tests.NonVisual
             string directory = storage.GetDirectories(string.Empty).Single();
             string json = File.ReadAllText(storage.GetFullPath(Path.Combine(directory, "trace.json")));
             string html = File.ReadAllText(storage.GetFullPath(Path.Combine(directory, "report.html")));
-            Assert.That(json, Does.Contain("\"SchemaVersion\":1").And.Contain("test-operation"));
+            Assert.That(json, Does.Contain("\"SchemaVersion\":1").And.Contain("test-operation").And.Contain("\"Gen2\":"));
+            Assert.That(json, Does.Contain("\"PrivateBytes\":").And.Contain("\"ProcessCpuTicks\":"));
             Assert.That(html, Does.Contain(json).And.Contain("Ritsu frame profile"));
             Assert.That(profiler.CanStart, Is.True);
+            Assert.That(profiler.IsContinuous, Is.False);
+        }
+
+        [Test]
+        public async Task TestContinuousFrameProfilerWritesSegments()
+        {
+            using var storage = new TemporaryNativeStorage("ritsu-frame-continuous");
+            using var host = new HeadlessGameHost("ritsu-frame-continuous");
+            var profiler = new RitsuFrameProfiler(storage, host);
+            profiler.SetScreen("FirstScreen");
+            var export = profiler.StartContinuous(action => action(), TimeSpan.FromMilliseconds(100));
+            Assert.That(profiler.IsContinuous && profiler.IsRunning, Is.True);
+            using (FrameProfileCapture.Measure("first-operation"))
+                FrameProfileCapture.Count("test.size", 1);
+            await Task.Delay(700).ConfigureAwait(false);
+            profiler.SetScreen("SecondScreen");
+            using (FrameProfileCapture.Measure("second-operation"))
+                FrameProfileCapture.Count("test.size", 2);
+            profiler.Stop();
+            string message = await export.ConfigureAwait(false);
+
+            string directory = storage.GetDirectories(string.Empty).Single();
+            string[] segments = storage.GetFiles(directory, "segment-*.json.gz").Order().ToArray();
+            Assert.That(segments, Has.Length.GreaterThanOrEqualTo(2));
+            Assert.That(message, Does.Contain($"({segments.Length} segments)").And.Not.Contain("safety cap"));
+
+            string firstSegment = readSegment(storage, segments[0]);
+            string lastSegment = readSegment(storage, segments[^1]);
+            Assert.That(firstSegment, Does.Contain("\"SchemaVersion\":2").And.Contain("first-operation").And.Contain("FirstScreen").And.Not.Contain("second-operation"));
+            Assert.That(lastSegment, Does.Contain("second-operation").And.Contain("SecondScreen"));
+
+            string summary = File.ReadAllText(storage.GetFullPath(Path.Combine(directory, "summary.json")));
+            string html = File.ReadAllText(storage.GetFullPath(Path.Combine(directory, "report.html")));
+            Assert.That(summary, Does.Contain("\"InProgress\":false").And.Contain("first-operation").And.Contain("second-operation"));
+            Assert.That(html, Does.Contain(summary).And.Contain("Ritsu continuous frame profile"));
+            string[] writes = File.ReadAllLines(storage.GetFullPath(Path.Combine(directory, "segment-writes.jsonl")));
+            Assert.That(writes, Has.Length.EqualTo(segments.Length));
+            for (int i = 0; i < writes.Length; i++)
+            {
+                using var entry = JsonDocument.Parse(writes[i]);
+                var root = entry.RootElement;
+                Assert.That(root.GetProperty("Segment").GetInt32(), Is.EqualTo(i + 1));
+                Assert.That(root.GetProperty("Final").GetBoolean(), Is.EqualTo(i == writes.Length - 1));
+                var phases = root.GetProperty("Phases").EnumerateArray().ToArray();
+                Assert.That(phases.Select(p => p.GetProperty("Name").GetString()), Is.EqualTo(new[] { "Drain", "EncodeAndWriteGzip", "CloseFile", "Summarise", "PublishReport" }));
+                Assert.That(phases.All(p => p.GetProperty("EndMs").GetDouble() >= p.GetProperty("StartMs").GetDouble()
+                                            && p.GetProperty("AllocatedBytes").GetInt64() >= 0), Is.True);
+            }
+            Assert.That(storage.GetFiles(directory, "*.tmp"), Is.Empty);
+            Assert.That(profiler.CanStart, Is.True);
+        }
+
+        [Test]
+        public void TestDrawSpikeSelectionKeepsOnlyNearbyFramesAndOperations()
+        {
+            FrameProfileFrame frame(string thread, ulong index, long start, long end) => new FrameProfileFrame(thread, 1, index, 0, start, end,
+                1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+            var slow = frame("Draw", 2, 100, 108) with { DrawPhases = new[] { new FrameProfileDrawPhase("Present", 101, 108) } };
+            using var segment = new FrameProfileSegment(0, 1_000,
+                new[] { frame("Draw", 1, 80, 87), frame("Update", 8, 91, 92), slow, frame("Draw", 3, 109, 110), frame("Update", 9, 121, 150) },
+                new[] { new FrameProfileOperation("near", 112, 1, 1, null), new FrameProfileOperation("far", 125, 1, 1, null) }, 1, 2);
+            using var selected = RitsuFrameProfiler.SelectDrawSpikes(segment, out int count);
+
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(selected!.Frames.Select(f => f.FrameIndex), Is.EqualTo(new ulong[] { 8, 2, 3 }));
+            Assert.That(selected.Frames[1].DrawPhases, Is.EqualTo(slow.DrawPhases));
+            Assert.That(selected.Operations.Select(o => o.Name), Is.EqualTo(new[] { "near" }));
+            Assert.That(selected.DroppedOperations, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task TestDrawSpikeCaptureSkipsEmptySegments()
+        {
+            using var storage = new TemporaryNativeStorage("ritsu-draw-spikes");
+            using var host = new HeadlessGameHost("ritsu-draw-spikes");
+            var profiler = new RitsuFrameProfiler(storage, host);
+            await profiler.StartContinuous(action => action(), maximumDuration: TimeSpan.FromMilliseconds(1), spikesOnly: true).ConfigureAwait(false);
+
+            string directory = storage.GetDirectories(string.Empty).Single();
+            Assert.That(storage.GetFiles(directory, "*.json.gz"), Is.Empty);
+            string summary = File.ReadAllText(storage.GetFullPath(Path.Combine(directory, "summary.json")));
+            Assert.That(summary, Does.Contain("\"DrawSpikes\":0").And.Contain("\"ThresholdMs\":8"));
+        }
+
+        [Test]
+        public async Task TestContinuousFrameProfilerStopsAtSafetyCap()
+        {
+            using var storage = new TemporaryNativeStorage("ritsu-frame-cap");
+            using var host = new HeadlessGameHost("ritsu-frame-cap");
+            var profiler = new RitsuFrameProfiler(storage, host);
+            string message = await profiler.StartContinuous(action => action(), maximumDuration: TimeSpan.FromMilliseconds(1)).ConfigureAwait(false);
+
+            string directory = storage.GetDirectories(string.Empty).Single();
+            Assert.That(message, Does.Contain("safety cap").And.Contain("(1 segments)"));
+            Assert.That(storage.GetFiles(directory, "segment-*.json.gz").Count(), Is.EqualTo(1));
+            Assert.That(File.ReadAllText(storage.GetFullPath(Path.Combine(directory, "summary.json"))), Does.Contain("safety cap"));
+            Assert.That(profiler.CanStart, Is.True);
+        }
+
+        private static string readSegment(Storage storage, string path)
+        {
+            using var stream = storage.GetStream(path);
+            using var gzip = new GZipStream(stream, CompressionMode.Decompress);
+            using var reader = new StreamReader(gzip);
+            return reader.ReadToEnd();
+        }
+
+        [Test]
+        public void TestFrameCaptureDrainKeepsRecording()
+        {
+            using var capture = new FrameProfileCapture(4, 4);
+            FrameProfileCapture.Count("before", 1);
+            Assert.That(capture.PendingOperations, Is.EqualTo(1));
+
+            var first = capture.Drain();
+            Assert.That(first.Operations.Select(o => o.Name), Is.EqualTo(new[] { "before" }));
+            Assert.That(capture.IsActive, Is.True);
+            Assert.That(capture.PendingOperations, Is.Zero);
+
+            FrameProfileCapture.Count("after", 2);
+            var second = capture.Drain();
+            Assert.That(second.Operations.Select(o => o.Name), Is.EqualTo(new[] { "after" }));
+            Assert.That(second.StartTimestamp, Is.GreaterThanOrEqualTo(first.StartTimestamp));
+
+            FrameProfileCapture.Count("last", 3);
+            Assert.That(capture.Snapshot().Operations.Select(o => o.Name), Is.EqualTo(new[] { "last" }));
+            Assert.That(capture.IsActive, Is.False);
         }
 
         [Test]
@@ -274,7 +461,7 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
-        public void TestRateAndMemoTimestamp()
+        public void TestTargetBpmRate()
         {
             Assert.That(RitsuTargetBpmDialog.TryBuildMods(new OsuRuleset(), Array.Empty<Mod>(), 180, 250, out var mods, out var achieved), Is.Null);
             Assert.That(mods!.OfType<ModRateAdjust>().Single().SpeedChange.Value, Is.EqualTo(1.39).Within(0.001));
@@ -282,9 +469,6 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(RitsuTargetBpmDialog.TryBuildMods(new OsuRuleset(), mods!, 180, 180, out var normal, out _), Is.Null);
             Assert.That(normal, Is.Empty);
             Assert.That(RitsuTargetBpmDialog.TryBuildMods(new OsuRuleset(), mods, 180, 400, out _, out _), Is.Not.Null);
-            Assert.That(RitsuMemoDialog.TryParseTimestamp("1:23.5", out double timestamp), Is.True);
-            Assert.That(timestamp, Is.EqualTo(83500));
-            Assert.That(RitsuMemoDialog.TryParseTimestamp("1:60", out _), Is.False);
         }
     }
 }

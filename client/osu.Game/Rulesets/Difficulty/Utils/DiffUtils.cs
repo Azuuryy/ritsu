@@ -69,6 +69,28 @@ namespace osu.Game.Rulesets.Difficulty.Utils
             return Pow(sum, 1.0 / p);
         }
 
+        // ritsu: overloads for two and three values, the cases difficulty skills use for every object, without allocating the params array.
+        // The additions happen in the same order, so the results are the same as the params version.
+
+        /// <inheritdoc cref="Norm(double, double[])"/>
+        public static double Norm(double p, double a, double b)
+        {
+            double sum = 0;
+            sum += Pow(a, p);
+            sum += Pow(b, p);
+            return Pow(sum, 1.0 / p);
+        }
+
+        /// <inheritdoc cref="Norm(double, double[])"/>
+        public static double Norm(double p, double a, double b, double c)
+        {
+            double sum = 0;
+            sum += Pow(a, p);
+            sum += Pow(b, p);
+            sum += Pow(c, p);
+            return Pow(sum, 1.0 / p);
+        }
+
         /// <summary>
         /// Calculates a Gaussian-based bell curve function (https://en.wikipedia.org/wiki/Gaussian_function)
         /// </summary>

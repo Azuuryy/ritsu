@@ -7,6 +7,7 @@ namespace osu.Game.Graphics.UserInterface
     {
         Standard,
         Highlighted,
+        Link,
         Destructive,
     }
 }

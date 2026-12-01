@@ -50,6 +50,9 @@ namespace osu.Game.Online.Leaderboards
         [Resolved(canBeNull: true)]
         private osu.Game.Offline.RitsuProfileManager? ritsuProfiles { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private osu.Game.LocalPriority.LocalProfileManager? localProfiles { get; set; }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -248,13 +251,15 @@ namespace osu.Game.Online.Leaderboards
             if (CurrentCriteria.Sorting == LeaderboardSortMode.PerformancePoints)
                 newScores = newScores.OrderBy(s => !s.PP.HasValue);
 
-            var newScoresArray = newScores.ToArray();
+            var newScoresArray = newScores.Detach().ToArray();
             if (ritsuProfiles != null)
             {
                 foreach (var score in newScoresArray)
-                    ritsuProfiles.ApplyProfileNameToDetachedScore(score);
+                    osu.Game.LocalPriority.RitsuProfileBridge.ApplyToDetachedScore(localProfiles, ritsuProfiles, score);
             }
-            var personalBest = ritsuProfiles == null ? null : newScoresArray.Where(s => ritsuProfiles.BelongsToActiveProfile(s.ID)).OrderByDescending(s => s.TotalScore).FirstOrDefault();
+            var personalBest = ritsuProfiles == null
+                ? null
+                : newScoresArray.Where(s => ritsuProfiles.BelongsToActiveProfile(s.ID)).OrderByDescending(s => s.TotalScore).FirstOrDefault();
             scores.Value = LeaderboardScores.Success(newScoresArray, scoresRequested: newScoresArray.Length, totalScores: newScoresArray.Length, personalBest);
         }
 

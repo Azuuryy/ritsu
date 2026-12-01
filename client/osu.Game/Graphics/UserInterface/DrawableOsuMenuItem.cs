@@ -101,6 +101,10 @@ namespace osu.Game.Graphics.UserInterface
                 case MenuItemType.Highlighted:
                     text.Colour = Color4Extensions.FromHex(@"ffcc22");
                     break;
+
+                case MenuItemType.Link:
+                    text.Colour = Color4Extensions.FromHex(@"8acaff");
+                    break;
             }
 
             hotkey.Hotkey = osuMenuItem?.Hotkey ?? default;

@@ -2,8 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Input;
 using osu.Framework.Screens;
@@ -21,6 +25,7 @@ using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Screens;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
+using osu.Game.Tests.Resources;
 using osuTK.Input;
 using FilterControl = osu.Game.Screens.Select.FilterControl;
 using NoResultsPlaceholder = osu.Game.Screens.Select.NoResultsPlaceholder;
@@ -53,6 +58,30 @@ namespace osu.Game.Tests.Visual.SongSelect
                 filter.CriteriaChanged += _ => filterOperationsCount++;
                 filter.CriteriaChanged += c => lastCriteria = c;
             });
+        }
+
+        [Test]
+        public void TestPerformanceSessionIsKeptWhenOnlySearchChanges()
+        {
+            PerfectPerformanceSession? original = null;
+            var ruleset = new OsuRuleset().RulesetInfo;
+            LoadSongSelect();
+
+            AddStep("start with a PP sort", () =>
+            {
+                Carousel.Filter(new FilterCriteria { Ruleset = ruleset, Sort = SortMode.PerformancePoints, Mods = new[] { new OsuModDoubleTime() } });
+                original = Carousel.Criteria!.PerformanceSession;
+            });
+            AddAssert("PP session exists", () => original != null);
+            AddStep("change search with the same mods", () =>
+                Carousel.Filter(new FilterCriteria { Ruleset = ruleset, Sort = SortMode.PerformancePoints, Mods = new[] { new OsuModDoubleTime() }, SearchText = "new search" }));
+            AddAssert("PP session is retained", () => Carousel.Criteria!.PerformanceSession, () => Is.SameAs(original));
+            AddStep("change the DT rate", () =>
+            {
+                var dt = new OsuModDoubleTime { SpeedChange = { Value = 1.25 } };
+                Carousel.Filter(new FilterCriteria { Ruleset = ruleset, Sort = SortMode.PerformancePoints, Mods = new[] { dt } });
+            });
+            AddAssert("PP session is replaced", () => Carousel.Criteria!.PerformanceSession, () => Is.Not.Null.And.Not.SameAs(original));
         }
 
         [Test]
@@ -637,6 +666,105 @@ namespace osu.Game.Tests.Visual.SongSelect
             GroupBy(GroupMode.Difficulty);
             WaitForFiltering();
             AddAssert("group change clears scope", () => SongSelect.ScopedBeatmapSet.Value, () => Is.Null);
+        }
+
+        [Test]
+        public void TestParallelMaxPerformanceMatchesForeground()
+        {
+            Task? measurement = null;
+            BeatmapDifficultyCache cache = null!;
+            BeatmapInfo map = null!;
+            AddStep("import a playable osu!standard difficulty", () =>
+            {
+                using var archive = TestResources.OpenResource("Archives/241526 Soleily - Renatus_virtual_quick.osz");
+                var imported = Beatmaps.Import(new ImportTask(archive, "Renatus.osz")).GetResultSafely();
+                map = Beatmaps.GetAllUsableBeatmapSets().Single(set => set.ID == imported.ID).Beatmaps
+                              .First(beatmap => beatmap.Ruleset.ShortName == "osu" && beatmap.DifficultyName == "Hard").Detach();
+            });
+            LoadSongSelect();
+
+            AddStep("load a difficulty cache for the test library", () => Add(cache = new BeatmapDifficultyCache()));
+            AddUntilStep("difficulty cache loaded", () => cache.IsLoaded);
+            AddStep("compare exact Max PP with 1, 2, 4 and 8 workers", () =>
+            {
+                var mode = map.Ruleset;
+                var variants = PerfectPerformanceWarmup.CreateVariants(mode, full: false).ToArray();
+                measurement = Task.Run(async () =>
+                {
+                    var reference = new double?[variants.Length];
+                    for (int i = 0; i < variants.Length; i++)
+                        reference[i] = (await cache.GetDifficultyAsync(map, mode, variants[i]).ConfigureAwait(false))?.PerformanceAttributes?.Total;
+
+                    Assert.That(reference.All(value => value is > 0), Is.True);
+                    foreach (int workers in new[] { 1, 2, 4, 8 })
+                    {
+                        cache.Clear();
+                        var stopwatch = Stopwatch.StartNew();
+                        var parallel = new double?[variants.Length];
+                        await Parallel.ForEachAsync(Enumerable.Range(0, variants.Length), new ParallelOptions { MaxDegreeOfParallelism = workers },
+                            async (index, token) => parallel[index] = (await cache.GetProfileDifficultyAsync(map, mode, variants[index], token).ConfigureAwait(false))?.PerformanceAttributes?.Total);
+                        stopwatch.Stop();
+                        Assert.That(parallel, Is.EqualTo(reference));
+                        TestContext.Progress.WriteLine($"Max PP · {workers} workers · {variants.Length} variants · {stopwatch.Elapsed.TotalMilliseconds:F1} ms");
+                    }
+
+                    var warm = Stopwatch.StartNew();
+                    for (int i = 0; i < variants.Length; i++)
+                        Assert.That((await cache.GetDifficultyAsync(map, mode, variants[i]).ConfigureAwait(false))?.PerformanceAttributes?.Total,
+                            Is.EqualTo(reference[i]));
+                    TestContext.Progress.WriteLine($"Max PP · cache warm · {variants.Length} variants · {warm.Elapsed.TotalMilliseconds:F1} ms");
+                });
+            });
+            AddUntilStep("calculations completed", () => measurement?.IsCompleted == true);
+            AddStep("check results", () => measurement!.GetAwaiter().GetResult());
+        }
+
+        [Test]
+        public void TestChangingModsKeepsScopedSet()
+        {
+            ImportBeatmapForRuleset(0);
+            ImportBeatmapForRuleset(0);
+            LoadSongSelect();
+            applyDifficultyCriterion(DifficultyCriterion.Sort);
+            applyDifficultyCriterion(DifficultyCriterion.Group);
+            Guid setId = Guid.Empty;
+            Guid difficultyId = Guid.Empty;
+            GroupDefinition? originalGroup = null;
+            AddStep("scope selected set", () =>
+            {
+                var set = Beatmap.Value.BeatmapInfo.BeatmapSet!;
+                setId = set.ID;
+                SongSelect.ScopeToBeatmapSet(set);
+            });
+            WaitForFiltering();
+            AddStep("select the last difficulty in the scoped view", () =>
+            {
+                var item = Carousel.GetCarouselItems()!.Last(item => item.Model is GroupedBeatmap);
+                var selected = (GroupedBeatmap)item.Model;
+                difficultyId = selected.Beatmap.ID;
+                originalGroup = selected.Group;
+                Assert.That(originalGroup, Is.Not.Null);
+                Carousel.Activate(item);
+            });
+            AddUntilStep("wait for the selected difficulty", () => Beatmap.Value.BeatmapInfo.ID == difficultyId);
+            ChangeMods(new OsuModDoubleTime { SpeedChange = { Value = 2 } });
+            AddUntilStep("Double Time moves the difficulty to another star group", () => !SongSelect.IsFiltering &&
+                Carousel.GetCarouselItems()!.Select(item => item.Model).OfType<GroupedBeatmap>()
+                        .Any(beatmap => beatmap.Beatmap.ID == difficultyId && beatmap.Group is { } group && !group.Equals(originalGroup)));
+            AddAssert("Double Time keeps the selected difficulty", () => Beatmap.Value.BeatmapInfo.ID, () => Is.EqualTo(difficultyId));
+            AddAssert("the carousel keeps the selected difficulty", () => Carousel.CurrentBeatmap?.ID, () => Is.EqualTo(difficultyId));
+            AddAssert("mod toggle keeps the set", () => SongSelect.ScopedBeatmapSet.Value?.ID, () => Is.EqualTo(setId));
+            changeModSetting("change rate", () => selectedDoubleTime.SpeedChange.Value = 1.25);
+            WaitForFiltering();
+            AddAssert("rate change keeps the selected difficulty", () => Beatmap.Value.BeatmapInfo.ID, () => Is.EqualTo(difficultyId));
+            AddAssert("rate change keeps the set", () => SongSelect.ScopedBeatmapSet.Value?.ID, () => Is.EqualTo(setId));
+            ChangeMods();
+            WaitForFiltering();
+            AddAssert("removing the mod keeps the selected difficulty", () => Beatmap.Value.BeatmapInfo.ID, () => Is.EqualTo(difficultyId));
+            AddAssert("removing the mod keeps the set", () => SongSelect.ScopedBeatmapSet.Value?.ID, () => Is.EqualTo(setId));
+            AddStep("go back", () => SongSelect.UnscopeBeatmapSet());
+            WaitForFiltering();
+            AddAssert("back clears the scope", () => SongSelect.ScopedBeatmapSet.Value, () => Is.Null);
         }
 
         [Test]

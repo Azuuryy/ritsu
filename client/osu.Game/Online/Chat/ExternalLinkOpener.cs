@@ -51,6 +51,18 @@ namespace osu.Game.Online.Chat
                 return;
             }
 
+            openUrl(url, warnMode);
+        }
+
+        internal void OpenBeatmapRecommendations(int beatmapId)
+        {
+            if (beatmapId > 0)
+                openUrl(FormattableString.Invariant($"https://bobert-web.pages.dev/recommendations?beatmap={beatmapId}"), LinkWarnMode.Default);
+        }
+
+        private void openUrl(string url, LinkWarnMode warnMode)
+        {
+
             bool isTrustedDomain;
 
             if (url.StartsWith('/'))

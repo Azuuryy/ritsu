@@ -22,6 +22,32 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         {
         }
 
+        // ritsu: mods are fixed for a calculation, so they are checked once rather than for every object.
+        private bool? hasAutopilotCache;
+        private bool hasAutopilot => hasAutopilotCache ??= Mods.Any(m => m is OsuModAutopilot);
+
+        private bool? hasDeflateCache;
+        private bool hasDeflate => hasDeflateCache ??= Mods.Any(m => m is OsuModDeflate);
+
+        private bool? hasFlashlightCache;
+        private bool hasFlashlight => hasFlashlightCache ??= Mods.Any(m => m is OsuModFlashlight);
+
+        private bool? hasMagnetisedCache;
+        private bool hasMagnetised => hasMagnetisedCache ??= Mods.Any(m => m is OsuModMagnetised);
+
+        private bool? hasRelaxCache;
+        private bool hasRelax => hasRelaxCache ??= Mods.Any(m => m is OsuModRelax);
+
+        private bool? hasTouchDeviceCache;
+        private bool hasTouchDevice => hasTouchDeviceCache ??= Mods.Any(m => m is OsuModTouchDevice);
+
+        private float? deflateStartScaleCache;
+        private float deflateStartScale => deflateStartScaleCache ??= Mods.OfType<OsuModDeflate>().First().StartScale.Value;
+
+        private float? magnetisedAttractionStrengthCache;
+        private float magnetisedAttractionStrength => magnetisedAttractionStrengthCache ??= Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+
+
         private double skillMultiplier => 0.058;
         private double strainDecayBase => 0.15;
 
@@ -33,7 +59,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
 
         protected override double StrainValueAt(DifficultyHitObject current)
         {
-            if (!Mods.Any(m => m is OsuModFlashlight))
+            if (!hasFlashlight)
                 return 0;
 
             currentStrain *= strainDecay(current.DeltaTime);
@@ -42,29 +68,33 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             return currentStrain;
         }
 
+        // ritsu: whether Hidden fades the objects, and whether it is selected; the mods do not change during a calculation.
+        private (bool fadesObjects, bool hidden)? hiddenFlags;
+
         private double calculateModAdjustedDifficulty(DifficultyHitObject current)
         {
-            double difficulty = FlashlightEvaluator.EvaluateDifficultyOf(current, Mods);
+            hiddenFlags ??= (Mods.OfType<OsuModHidden>().Any(m => !m.OnlyFadeApproachCircles.Value), Mods.OfType<OsuModHidden>().Any());
+            double difficulty = FlashlightEvaluator.EvaluateDifficultyOf(current, hiddenFlags.Value.fadesObjects, hiddenFlags.Value.hidden);
 
-            if (Mods.Any(m => m is OsuModTouchDevice))
+            if (hasTouchDevice)
                 difficulty = Math.Pow(difficulty, 0.9);
 
-            if (Mods.Any(m => m is OsuModMagnetised))
+            if (hasMagnetised)
             {
-                float magnetisedStrength = Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+                float magnetisedStrength = magnetisedAttractionStrength;
                 difficulty *= 1.0 - magnetisedStrength;
             }
 
-            if (Mods.Any(m => m is OsuModDeflate))
+            if (hasDeflate)
             {
-                float deflateInitialScale = Mods.OfType<OsuModDeflate>().First().StartScale.Value;
+                float deflateInitialScale = deflateStartScale;
                 difficulty *= Math.Clamp(DiffUtils.ReverseLerp(deflateInitialScale, 11, 1), 0.1, 1);
             }
 
-            if (Mods.Any(m => m is OsuModRelax))
+            if (hasRelax)
                 difficulty *= 0.7;
 
-            if (Mods.Any(m => m is OsuModAutopilot))
+            if (hasAutopilot)
                 difficulty *= 0.4;
 
             return difficulty;

@@ -29,14 +29,16 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Speed
 
             double rhythmComplexitySum = 0;
 
-            double deltaDifferenceEpsilon = ((OsuDifficultyHitObject)current).HitWindow(HitResult.Great) * 0.3;
+            double deltaDifferenceEpsilon = ((OsuDifficultyHitObject)current).GreatHitWindow * 0.3;
 
             var island = new Island(deltaDifferenceEpsilon);
             var previousIsland = new Island(deltaDifferenceEpsilon);
 
             // we can't use dictionary here because we need to compare island with a tolerance
             // which is impossible to pass into the hash comparer
-            var islandCounts = new List<(Island Island, int Count)>();
+            // ritsu: one list per thread, emptied for each object, instead of a new list per object.
+            var islandCounts = sharedIslandCounts ??= new List<(Island Island, int Count)>();
+            islandCounts.Clear();
 
             double startRatio = 0; // store the ratio of the current start of an island to buff for tighter rhythms
 
@@ -132,9 +134,21 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Speed
                         if (isSpeedingUp)
                             effectiveRatio *= 0.65;
 
-                        var islandCount = islandCounts.FirstOrDefault(x => x.Island.Equals(island));
+                        // same as FirstOrDefault(x => x.Island.Equals(island)), without a closure per object.
+                        (Island Island, int Count) islandCount = default;
+                        bool found = false;
 
-                        if (islandCount != default)
+                        foreach (var candidate in islandCounts)
+                        {
+                            if (candidate.Island.Equals(island))
+                            {
+                                islandCount = candidate;
+                                found = true;
+                                break;
+                            }
+                        }
+
+                        if (found)
                         {
                             int countIndex = islandCounts.IndexOf(islandCount);
 
@@ -201,6 +215,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Speed
             return Math.Sqrt(4 + rhythmComplexitySum * rhythm_overall_multiplier) / 2.0; // produces multiplier that can be applied to strain. range [1, infinity) (not really though);
         }
 
+        [ThreadStatic]
+        private static List<(Island Island, int Count)>? sharedIslandCounts;
+
         private static double getEffectiveRatio(double deltaDifference)
         {
             // Take only the fractional part of the value since we're only interested in punishing multiples
@@ -209,23 +226,27 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Speed
             return 1.0 + rhythm_ratio_multiplier * Math.Min(0.5, DiffUtils.SmoothstepBellCurve(deltaDifferenceFraction));
         }
 
-        private class Island : IEquatable<Island>
+        // ritsu: a struct rather than a class, to avoid several allocations per object. An island is never changed once it is stored
+        // in islandCounts or previousIsland (the current island is replaced right after), so copies behave as the shared references did.
+        private struct Island : IEquatable<Island>
         {
             private readonly double deltaDifferenceEpsilon;
 
             public Island(double epsilon)
             {
                 deltaDifferenceEpsilon = epsilon;
+                Delta = int.MaxValue;
+                DeltaCount = 0;
             }
 
             public Island(int delta, double epsilon)
             {
                 deltaDifferenceEpsilon = epsilon;
                 Delta = Math.Max(delta, OsuDifficultyHitObject.MIN_DELTA_TIME);
-                DeltaCount++;
+                DeltaCount = 1;
             }
 
-            public int Delta { get; private set; } = int.MaxValue;
+            public int Delta { get; private set; }
             public int DeltaCount { get; private set; }
 
             public void AddDelta(int delta)
@@ -246,14 +267,15 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Speed
                        DeltaCount % 2 == other.DeltaCount % 2;
             }
 
-            public bool Equals(Island? other)
+            public bool Equals(Island other)
             {
-                if (other == null)
-                    return false;
-
                 return Math.Abs(Delta - other.Delta) < deltaDifferenceEpsilon &&
                        DeltaCount == other.DeltaCount;
             }
+
+            public override bool Equals(object? obj) => obj is Island other && Equals(other);
+
+            public override int GetHashCode() => HashCode.Combine(Delta, DeltaCount);
 
             public override string ToString()
             {

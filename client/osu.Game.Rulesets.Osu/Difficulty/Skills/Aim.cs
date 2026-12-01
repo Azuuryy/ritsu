@@ -29,6 +29,23 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             IncludeSliders = includeSliders;
         }
 
+        // ritsu: mods are fixed for a calculation, so they are checked once rather than for every object.
+        private bool? hasAutopilotCache;
+        private bool hasAutopilot => hasAutopilotCache ??= Mods.Any(m => m is OsuModAutopilot);
+
+        private bool? hasMagnetisedCache;
+        private bool hasMagnetised => hasMagnetisedCache ??= Mods.Any(m => m is OsuModMagnetised);
+
+        private bool? hasRelaxCache;
+        private bool hasRelax => hasRelaxCache ??= Mods.Any(m => m is OsuModRelax);
+
+        private bool? hasTouchDeviceCache;
+        private bool hasTouchDevice => hasTouchDeviceCache ??= Mods.Any(m => m is OsuModTouchDevice);
+
+        private float? magnetisedAttractionStrengthCache;
+        private float magnetisedAttractionStrength => magnetisedAttractionStrengthCache ??= Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+
+
         private double currentStrain;
 
         private double skillMultiplierSnap => 70.9;
@@ -57,7 +74,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
 
         protected override double StrainValueAt(DifficultyHitObject current)
         {
-            if (Mods.Any(m => m is OsuModAutopilot))
+            if (hasAutopilot)
                 return 0;
 
             double decay = strainDecay(((OsuDifficultyHitObject)current).AdjustedDeltaTime);
@@ -74,19 +91,20 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
         private double calculateModAdjustedDifficulty(DifficultyHitObject current)
         {
             //boolean needed to identify if Relax is active to pass the context down to geometric evaluators
-            bool isRelax = Mods.Any(m => m is OsuModRelax);
+            bool isRelax = hasRelax;
 
             double snapDifficulty = SnapAimEvaluator.EvaluateDifficultyOf(current, IncludeSliders) * skillMultiplierSnap;
-            double agilityDifficulty = AgilityEvaluator.EvaluateDifficultyOf(current) * skillMultiplierAgility;
+            var osuCurrent = (OsuDifficultyHitObject)current;
+            double agilityDifficulty = (osuCurrent.AgilityDifficulty ??= AgilityEvaluator.EvaluateDifficultyOf(current)) * skillMultiplierAgility;
 
             // Pass the isRelax flag to evaluate geometry correctly when relax is on
             double flowDifficulty = FlowAimEvaluator.EvaluateDifficultyOf(current, IncludeSliders, isRelax) * skillMultiplierFlow;
 
             double totalDifficulty = calculateTotalValue(snapDifficulty, agilityDifficulty, flowDifficulty);
 
-            if (Mods.Any(m => m is OsuModMagnetised))
+            if (hasMagnetised)
             {
-                float magnetisedStrength = Mods.OfType<OsuModMagnetised>().First().AttractionStrength.Value;
+                float magnetisedStrength = magnetisedAttractionStrength;
                 totalDifficulty *= 1.0 - magnetisedStrength;
             }
 
@@ -103,14 +121,14 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             double pSnap = calculateSnapFlowProbability(flowDifficulty / combinedSnapDifficulty);
             double pFlow = 1 - pSnap;
 
-            if (Mods.Any(m => m is OsuModTouchDevice))
+            if (hasTouchDevice)
             {
                 // we don't adjust agility here since agility represents TD difficulty in a decent enough way
                 snapDifficulty = Math.Pow(snapDifficulty, 0.89);
                 combinedSnapDifficulty = DiffUtils.Norm(combinedSnapNormExponent, snapDifficulty, agilityDifficulty);
             }
 
-            if (Mods.Any(m => m is OsuModRelax))
+            if (hasRelax)
             {
                 combinedSnapDifficulty *= 0.75;
                 flowDifficulty *= 0.6;

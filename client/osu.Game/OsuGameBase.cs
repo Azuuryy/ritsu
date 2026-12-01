@@ -47,6 +47,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Input;
 using osu.Game.Input.Bindings;
 using osu.Game.IO;
+using osu.Game.LocalPriority;
 using osu.Game.Localisation;
 using osu.Game.Online;
 using osu.Game.Online.API;
@@ -210,6 +211,8 @@ namespace osu.Game
 
         private BeatmapDifficultyCache difficultyCache;
 
+        private LocalProfileManager localProfileManager;
+
         private IBeatmapUpdater beatmapUpdater;
         private OnlineAssetCachingStore onlineAssetStore;
 
@@ -335,21 +338,30 @@ namespace osu.Game
 
             CurrentLanguage.BindValueChanged(val => frameworkLocale.Value = val.NewValue.ToCultureCode());
 
-            dependencies.CacheAs(API ??= new Offline.OfflineAPIProvider(LocalConfig));
-
+            // osu!local profiles live in "ritsu/local-profiles/" next to the database. They are loaded before the API is created,
+            // so the game starts in the profile that was active when it was last closed.
             var ritsuProfiles = new Offline.RitsuProfileManager(Storage, realm);
             dependencies.Cache(ritsuProfiles);
+
+            var localProfileStore = new LocalProfileStore(Storage);
+            bool migratingProfiles = localProfileStore.MigrateRitsuProfiles(ritsuProfiles);
+            bool linkedStorage = Storage is OsuStorage profileStorage
+                                 && !string.IsNullOrEmpty(profileStorage.CustomStoragePath)
+                                 && profileStorage.Error != OsuStorageError.NotAccessible;
+            LocalPriorityPolicy.LocalProfilesUseOnlineAccount = false;
+            LocalPriorityPolicy.SetInitialLocalUser(localProfileStore.ActiveProfile?.ToUser());
+            dependencies.Cache(localProfileManager = new LocalProfileManager(localProfileStore, ritsuProfiles, linkedStorage, migratingProfiles));
+            localProfileManager.BindGameMods(SelectedMods);
+
+            dependencies.CacheAs(API ??= new Offline.OfflineAPIProvider(LocalConfig));
+
             if (Offline.RitsuOffline.Enabled)
             {
                 var libraryStorage = Storage is OsuStorage osuStorage ? Host.GetStorage(osuStorage.DefaultStoragePath) : Storage;
                 dependencies.Cache(new Library.RitsuLibrary(libraryStorage));
             }
-            if (API is Offline.OfflineAPIProvider offlineProfilesApi)
-            {
+            if (API is Offline.OfflineAPIProvider)
                 largeStore.AddTextureSource(Host.CreateTextureLoaderStore(new StorageBackedResourceStore(ritsuProfiles.AvatarStorage)));
-                offlineProfilesApi.SetLocalProfile(ritsuProfiles.GetActiveProfile());
-                ritsuProfiles.Changed += () => Schedule(() => offlineProfilesApi.SetLocalProfile(ritsuProfiles.GetActiveProfile()));
-            }
 
             var defaultBeatmap = new DummyWorkingBeatmap(Audio, Textures);
 
@@ -596,6 +608,9 @@ namespace osu.Game
                 base.Content.Add(apiAccess);
             else if (API is Offline.OfflineAPIProvider offlineApi)
                 base.Content.Add(offlineApi);
+
+            // osu!local profile switching.
+            base.Content.Add(localProfileManager);
 
             base.Content.Add(SpectatorClient);
             base.Content.Add(MultiplayerClient);

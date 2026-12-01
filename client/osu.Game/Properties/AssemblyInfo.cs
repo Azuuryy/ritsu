@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 // behavior "in the wild".
 
 [assembly: InternalsVisibleTo("osu.Game.Tests")]
+[assembly: InternalsVisibleTo("Ritsu.Validation")]
 [assembly: InternalsVisibleTo("osu.Game.Tests.Dynamic")]
 [assembly: InternalsVisibleTo("osu.Game.Tests.iOS")]
 [assembly: InternalsVisibleTo("osu.Game.Tests.Android")]

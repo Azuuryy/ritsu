@@ -8,6 +8,7 @@ using Realms;
 using osu.Framework.Statistics;
 using osu.Framework.Platform;
 using osu.Game.Database;
+using osu.Game.LocalPriority;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
@@ -28,6 +29,8 @@ namespace osu.Game.Offline
         private readonly RealmAccess realm;
         private readonly ProfileStore data;
 
+        internal bool LoadedExistingProfiles { get; }
+
         public event Action? Changed;
         public event Action<string>? ActiveProfileChanged;
 
@@ -37,15 +40,12 @@ namespace osu.Game.Offline
             avatarStorage = this.storage.GetStorageForDirectory("avatars");
             this.realm = realm;
 
-            if (this.storage.Exists(filename))
+            var stored = LocalDurableFile.Read(this.storage, filename, parseStore);
+            LoadedExistingProfiles = stored != null;
+
+            if (stored != null)
             {
-                using (var stream = this.storage.GetStream(filename, FileAccess.Read, FileMode.Open))
-                using (var reader = new StreamReader(stream))
-                data = JsonConvert.DeserializeObject<ProfileStore>(reader.ReadToEnd())
-                       ?? throw new InvalidDataException("Ritsu profile metadata is empty or invalid.");
-                if ((data.Version != 1 && data.Version != 2) || data.Profiles == null || data.Scores == null || data.Profiles.Count == 0
-                    || data.Profiles.All(p => p.Id != data.ActiveProfileId))
-                    throw new InvalidDataException("Ritsu profile metadata is invalid or has an unsupported version.");
+                data = stored;
 
                 foreach (var profile in data.Profiles)
                 {
@@ -107,8 +107,7 @@ namespace osu.Game.Offline
                     throw new InvalidDataException("Profile pictures must be 4096 × 4096 pixels or smaller.");
 
                 avatarFileName = $"{prefix}-{profileId:N}-{Guid.NewGuid():N}";
-                using var stream = avatarStorage.CreateFileSafely($"{avatarFileName}.png");
-                image.SaveAsPng(stream);
+                LocalDurableFile.Write(avatarStorage, $"{avatarFileName}.png", stream => image.SaveAsPng(stream));
             }
 
             return avatarFileName;
@@ -177,6 +176,28 @@ namespace osu.Game.Offline
             Changed?.Invoke();
         }
 
+        internal void EnsureProfile(Guid id, string name)
+        {
+            lock (sync)
+            {
+                if (data.Profiles.Any(profile => profile.Id == id))
+                    return;
+
+                data.Profiles.Add(new RitsuProfile { Id = id, Name = validateName(name) });
+                try
+                {
+                    save();
+                }
+                catch
+                {
+                    data.Profiles.RemoveAll(profile => profile.Id == id);
+                    throw;
+                }
+            }
+
+            Changed?.Invoke();
+        }
+
         public void SelectProfile(Guid id)
         {
             string name;
@@ -210,16 +231,23 @@ namespace osu.Game.Offline
 
         public void DeleteActiveProfile() => DeleteProfile(ActiveProfileId);
 
-        public void DeleteProfile(Guid id)
+        public void DeleteProfile(Guid id) => deleteProfile(id, allowLast: false);
+
+        internal void RemoveMirroredProfile(Guid id) => deleteProfile(id, allowLast: true);
+
+        private void deleteProfile(Guid id, bool allowLast)
         {
             string? newActiveName = null;
             lock (sync)
             {
-                if (data.Profiles.Count <= 1)
+                if (!allowLast && data.Profiles.Count <= 1)
                     throw new InvalidOperationException("At least one local profile must remain.");
                 if (data.Profiles.All(p => p.Id != id))
                     throw new InvalidOperationException("This local profile no longer exists.");
                 data.Profiles.RemoveAll(p => p.Id == id);
+                if (data.Profiles.Count == 0)
+                    data.Profiles.Add(new RitsuProfile { Id = Guid.NewGuid(), Name = "Guest" });
+
                 foreach (Guid score in data.Scores.Where(s => s.Value.ProfileId == id).Select(s => s.Key).ToArray())
                     data.Scores.Remove(score);
                 if (data.ActiveProfileId == id)
@@ -244,7 +272,7 @@ namespace osu.Game.Offline
             Changed?.Invoke();
         }
 
-        public void AssociateNewScore(Guid scoreId, Guid profileId, string ruleset, int calculatorVersion, string modsJson)
+        public void AssociateNewScore(Guid scoreId, Guid profileId, string ruleset, int calculatorVersion, string modsJson, bool localPlay = false, string? ppKey = null)
         {
             lock (sync)
             {
@@ -256,10 +284,111 @@ namespace osu.Game.Offline
                     Ruleset = ruleset,
                     CalculatorVersion = calculatorVersion,
                     ModsJson = modsJson,
+                    LocalPlay = localPlay,
+                    PerformanceKey = ppKey,
                 });
                 save();
             }
             Changed?.Invoke();
+        }
+
+        internal void AssociateStoredScores(Guid profileId, IReadOnlyList<ScoreInfo> scores, bool synced)
+        {
+            var added = new List<Guid>();
+            lock (sync)
+            {
+                if (data.Profiles.All(profile => profile.Id != profileId))
+                    return;
+
+                foreach (var score in scores)
+                {
+                    if (data.Scores.TryAdd(score.ID, new RitsuScoreMetadata
+                        {
+                            ProfileId = profileId,
+                            Ruleset = score.Ruleset.ShortName,
+                            ModsJson = score.ModsJson,
+                            Synced = synced,
+                        }))
+                        added.Add(score.ID);
+                }
+
+                if (added.Count == 0)
+                    return;
+
+                try
+                {
+                    save();
+                }
+                catch
+                {
+                    foreach (Guid id in added)
+                        data.Scores.Remove(id);
+
+                    throw;
+                }
+            }
+
+            Changed?.Invoke();
+        }
+
+        internal string? GetPerformanceKey(Guid scoreId)
+        {
+            lock (sync)
+                return data.Scores.GetValueOrDefault(scoreId)?.PerformanceKey;
+        }
+
+        internal bool IsLocalPlay(Guid profileId, Guid scoreId)
+        {
+            lock (sync)
+                return data.Scores.TryGetValue(scoreId, out var metadata) && metadata.ProfileId == profileId && metadata.LocalPlay;
+        }
+
+        internal int CountSyncedScores(Guid profileId)
+        {
+            lock (sync)
+                return data.Scores.Count(item => item.Value.ProfileId == profileId && item.Value.Synced);
+        }
+
+        internal Dictionary<Guid, Guid> GetLocalPlayOwners()
+        {
+            lock (sync)
+                return data.Scores.Where(item => item.Value.LocalPlay).ToDictionary(item => item.Key, item => item.Value.ProfileId);
+        }
+
+        internal Dictionary<Guid, bool> GetProfilePlayIds(Guid profileId, string? ruleset = null)
+        {
+            lock (sync)
+                return data.Scores.Where(item => item.Value.ProfileId == profileId && (ruleset == null || item.Value.Ruleset == ruleset))
+                           .ToDictionary(item => item.Key, item => item.Value.LocalPlay);
+        }
+
+        internal bool RemoveScoreAssociations(Guid profileId, Guid? scoreId = null)
+        {
+            lock (sync)
+            {
+                var removed = data.Scores.Where(item => item.Value.ProfileId == profileId
+                    && (scoreId.HasValue ? item.Key == scoreId : item.Value.Synced)).ToArray();
+                if (removed.Length == 0)
+                    return false;
+
+                foreach (var item in removed)
+                    data.Scores.Remove(item.Key);
+
+                try
+                {
+                    save();
+                }
+                catch
+                {
+                    foreach (var item in removed)
+                        data.Scores.Add(item.Key, item.Value);
+
+                    throw;
+                }
+            }
+
+            Changed?.Invoke();
+            return true;
         }
 
         internal bool CanAssignStoredScore(Guid scoreId) => readStoredScore(scoreId) != null;
@@ -341,7 +470,9 @@ namespace osu.Game.Offline
                     || !data.Scores.TryGetValue(scoreId, out var metadata) || metadata.ProfileId != sourceProfileId)
                     return false;
 
+                bool wasSynced = metadata.Synced;
                 metadata.ProfileId = targetProfileId;
+                metadata.Synced = false;
                 try
                 {
                     save();
@@ -349,6 +480,7 @@ namespace osu.Game.Offline
                 catch
                 {
                     metadata.ProfileId = sourceProfileId;
+                    metadata.Synced = wasSynced;
                     throw;
                 }
             }
@@ -583,9 +715,7 @@ namespace osu.Game.Offline
 
         public List<ScoreInfo> GetScores(Guid profileId, string ruleset, string? beatmapHash = null)
         {
-            HashSet<Guid> ids;
-            lock (sync)
-                ids = data.Scores.Where(s => s.Value.ProfileId == profileId && s.Value.Ruleset == ruleset).Select(s => s.Key).ToHashSet();
+            var ids = GetProfilePlayIds(profileId, ruleset).Keys;
 
             // Realm's LINQ provider cannot compare a linked object's ShortName. Resolve
             // scores by their primary keys, then inspect the linked ruleset in memory.
@@ -752,10 +882,24 @@ namespace osu.Game.Offline
         private void save()
         {
             using var measurement = FrameProfileCapture.Measure("Profiles.Save");
-            using var stream = storage.CreateFileSafely(filename);
-            using var writer = new StreamWriter(stream);
-            using var json = new JsonTextWriter(writer) { Formatting = Formatting.Indented };
-            JsonSerializer.CreateDefault().Serialize(json, data);
+            LocalDurableFile.WriteText(storage, filename, JsonConvert.SerializeObject(data, Formatting.Indented));
+        }
+
+        private static ProfileStore? parseStore(string json)
+        {
+            var store = JsonConvert.DeserializeObject<ProfileStore>(json);
+
+            if (store == null)
+                return null;
+
+            // A newer Ritsu's file: stop instead of replacing it with defaults.
+            if (store.Version != 1 && store.Version != 2)
+                throw new NotSupportedException($"Ritsu profile metadata has an unsupported version ({store.Version}).");
+
+            if (store.Profiles == null || store.Scores == null || store.Profiles.Count == 0 || store.Profiles.All(p => p.Id != store.ActiveProfileId))
+                throw new InvalidDataException("Ritsu profile metadata is invalid.");
+
+            return store;
         }
 
         public sealed class ProfileStore
@@ -788,8 +932,11 @@ namespace osu.Game.Offline
         public Guid ProfileId { get; set; }
         public string Ruleset { get; set; } = string.Empty;
         public int CalculatorVersion { get; set; }
+        public string? PerformanceKey { get; set; }
         public string ModsJson { get; set; } = string.Empty;
         public bool IncludeInPP { get; set; } = true;
+        public bool LocalPlay { get; set; }
+        public bool Synced { get; set; }
     }
 
     public sealed record RitsuPpPoint(DateTimeOffset Date, double PP);

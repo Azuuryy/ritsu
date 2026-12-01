@@ -11,6 +11,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input.Events;
+using osu.Game.Input.Bindings;
 using osu.Game.Beatmaps;
 using osu.Game.Library;
 using osu.Game.Database;
@@ -25,12 +27,14 @@ using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
 using osuTK;
+using osuTK.Input;
 
 namespace osu.Game.Collections
 {
     public partial class ManageCollectionsDialog : OsuFocusedOverlayContainer
     {
         private const float maximum_width = 760;
+        private const float tree_layout_width = 1080;
         private const double enter_duration = 500;
         private const double exit_duration = 200;
 
@@ -45,8 +49,11 @@ namespace osu.Game.Collections
 
         private TruncatingSpriteText targetLabel = null!;
         private BasicSearchTextBox searchTextBox = null!;
-        private DrawableCollectionList list = null!;
+        private DrawableCollectionList? list;
+        private RitsuCollectionBrowser? browser;
+
         private Action? undo;
+        internal event Action? RemovalUndone;
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
@@ -54,8 +61,21 @@ namespace osu.Game.Collections
         [Resolved(canBeNull: true)]
         private RitsuLibrary? library { get; set; }
 
-        [Resolved(canBeNull: true)]
-        private IDialogOverlay? dialogs { get; set; }
+        internal RitsuLibrary? Library => library;
+
+        /// <summary>
+        /// Whether to show Ritsu's folder tree and panel when the library is available. Tests of the plain collection list,
+        /// the layout used without a library, turn it off.
+        /// </summary>
+        internal bool UseFolderBrowser { get; init; } = true;
+
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (e.Key == Key.Tab && this.MoveFocusToNextTabStop(e.ShiftPressed, requireFocusedChild: false))
+                return true;
+
+            return base.OnKeyDown(e);
+        }
 
         public override void Show()
         {
@@ -94,20 +114,22 @@ namespace osu.Game.Collections
                 RitsuMenuOrdering.RecordUse(library, RitsuMenuOrdering.Collections, collectionId.ToString());
         }
 
-        internal void RemoveMembers(Guid collectionId, Guid? subgroupId, IEnumerable<string> hashes)
+        internal void RemoveMembers(Guid collectionId, Guid? subgroupId, IEnumerable<string> hashes, bool includeSubfolders = false)
         {
             var requested = hashes.ToHashSet();
             if (subgroupId != null)
             {
-                var subgroup = library?.Subgroups.FirstOrDefault(s => s.Id == subgroupId && s.CollectionId == collectionId);
-                if (subgroup == null)
+                if (library == null || library.Subgroups.All(s => s.Id != subgroupId || s.CollectionId != collectionId))
                     return;
 
-                var removed = subgroup.Hashes.Where(requested.Contains).ToArray();
-                if (removed.Length == 0)
+                var folders = library.Subgroups;
+                var scope = includeSubfolders ? RitsuFolders.Subtree(folders, subgroupId.Value).ToHashSet() : new HashSet<Guid> { subgroupId.Value };
+                if (!folders.Any(f => scope.Contains(f.Id) && f.Hashes.Any(requested.Contains)))
                     return;
-                library!.SaveSubgroup(subgroup with { Hashes = subgroup.Hashes.Where(h => !requested.Contains(h)).ToArray() });
-                undo = () => restoreSubgroupMembers(subgroup.Id, removed);
+
+                changeFolders(collectionId, current => current.Select(f => scope.Contains(f.Id)
+                    ? f with { Hashes = f.Hashes.Where(h => !requested.Contains(h)).ToArray() }
+                    : f));
                 return;
             }
 
@@ -161,13 +183,112 @@ namespace osu.Game.Collections
                 library!.SaveSubgroup(subgroup with { Hashes = subgroup.Hashes.Union(hashes).ToArray() });
         }
 
-        internal void DeleteSubgroup(Guid id)
+        internal void DeleteSubgroup(Guid id) => DeleteFolder(id, false);
+
+        /// <summary>
+        /// Deletes a folder. With <paramref name="keepContent"/>, its subfolders and difficulties move up to its parent;
+        /// otherwise the folder and every folder below it are deleted. Difficulties always stay in the collection.
+        /// </summary>
+        internal void DeleteFolder(Guid id, bool keepContent)
         {
-            var subgroup = library?.Subgroups.FirstOrDefault(s => s.Id == id);
-            if (subgroup == null)
+            if (library?.Subgroups.FirstOrDefault(s => s.Id == id) is not { } folder)
                 return;
-            library!.DeleteSubgroup(id);
-            undo = () => library.SaveSubgroup(subgroup);
+
+            changeFolders(folder.CollectionId, current => RitsuFolders.Delete(current.ToArray(), id, keepContent));
+        }
+
+        internal RitsuSubgroup? CreateFolder(Guid collectionId, Guid? parentId, string name)
+        {
+            if (library == null || string.IsNullOrWhiteSpace(name))
+                return null;
+
+            var folder = new RitsuSubgroup(Guid.NewGuid(), collectionId, name.Trim(), Array.Empty<string>(), parentId);
+            changeFolders(collectionId, current => current.Append(folder));
+            return folder;
+        }
+
+        internal void RenameFolder(Guid id, string name)
+        {
+            if (library?.Subgroups.FirstOrDefault(s => s.Id == id) is not { } folder || string.IsNullOrWhiteSpace(name))
+                return;
+
+            changeFolders(folder.CollectionId, current => current.Select(f => f.Id == id ? f with { Name = name.Trim() } : f));
+        }
+
+        /// <summary>Moves a folder below another folder of the same collection, or to the top of the collection when <paramref name="parentId"/> is null.</summary>
+        internal bool MoveFolder(Guid id, Guid? parentId)
+        {
+            if (library?.Subgroups.FirstOrDefault(s => s.Id == id) is not { } folder || !RitsuFolders.CanMove(library.Subgroups, id, parentId))
+                return false;
+            if (RitsuFolders.EffectiveParent(library.Subgroups, folder) == parentId)
+                return false;
+
+            changeFolders(folder.CollectionId, current => current.Select(f => f.Id == id ? f with { ParentId = parentId } : f));
+            return true;
+        }
+
+        /// <summary>Adds difficulties to the collection and, when given, to one of its folders.</summary>
+        internal void AddToFolder(Guid collectionId, Guid? folderId, IEnumerable<string> hashes)
+        {
+            string[] added = hashes.Where(h => !string.IsNullOrEmpty(h)).Distinct().ToArray();
+            if (added.Length == 0 || !RitsuCollectionMenu.Add(realm, collectionId, added) || folderId == null || library == null)
+                return;
+
+            var before = library.Subgroups.Where(f => f.CollectionId == collectionId).ToArray();
+            library.AddToSubgroup(folderId.Value, added);
+            undo = () => library.ReplaceSubgroups(collectionId, before);
+        }
+
+        /// <summary>
+        /// Moves difficulties from a folder (or the collection itself when <paramref name="fromFolder"/> is null) to another folder
+        /// (or out of every folder when <paramref name="toFolder"/> is null). They stay in the collection.
+        /// </summary>
+        internal void MoveMembers(Guid collectionId, Guid? fromFolder, Guid? toFolder, IEnumerable<string> hashes, bool includeSubfolders)
+        {
+            if (library == null || (fromFolder == toFolder && toFolder != null))
+                return;
+
+            var moved = hashes.ToHashSet();
+            var exclusive = library.ExclusiveFolders.ToHashSet();
+            changeFolders(collectionId, current =>
+            {
+                var folders = current.ToList();
+                HashSet<Guid> scope;
+                if (fromFolder == null)
+                    scope = toFolder == null ? folders.Select(f => f.Id).ToHashSet() : new HashSet<Guid>();
+                else
+                    scope = includeSubfolders ? RitsuFolders.Subtree(folders, fromFolder.Value).ToHashSet() : new HashSet<Guid> { fromFolder.Value };
+
+                for (int i = 0; i < folders.Count; i++)
+                {
+                    if (scope.Contains(folders[i].Id) && folders[i].Id != toFolder)
+                        folders[i] = folders[i] with { Hashes = folders[i].Hashes.Where(h => !moved.Contains(h)).ToArray() };
+                }
+
+                if (toFolder != null)
+                    RitsuFolders.Add(folders, exclusive, toFolder.Value, moved);
+                return folders;
+            });
+        }
+
+        internal void SetExclusive(Guid folderOrCollection, bool exclusive)
+        {
+            if (library == null || library.ExclusiveFolders.Contains(folderOrCollection) == exclusive)
+                return;
+
+            library.SetExclusive(folderOrCollection, exclusive);
+            undo = () => library.SetExclusive(folderOrCollection, !exclusive);
+        }
+
+        /// <summary>Applies a change to a collection's folders as one step that the undo button can revert.</summary>
+        private void changeFolders(Guid collectionId, Func<IEnumerable<RitsuSubgroup>, IEnumerable<RitsuSubgroup>> change)
+        {
+            if (library == null)
+                return;
+
+            var before = library.Subgroups.Where(f => f.CollectionId == collectionId).ToArray();
+            library.ReplaceSubgroups(collectionId, change(before).ToArray());
+            undo = () => library.ReplaceSubgroups(collectionId, before);
         }
 
         internal void DeleteCollection(Guid id)
@@ -202,6 +323,7 @@ namespace osu.Game.Collections
         internal void UndoRemoval()
         {
             undo?.Invoke();
+            RemovalUndone?.Invoke();
             undo = null;
         }
 
@@ -265,20 +387,6 @@ namespace osu.Game.Collections
                                             Origin = Anchor.CentreLeft,
                                             X = 10,
                                             Alpha = library == null ? 0 : 1,
-                                            Icon = FontAwesome.Solid.Edit,
-                                            TooltipText = "Edit collection contents",
-                                            Action = () =>
-                                            {
-                                                if (library != null)
-                                                    dialogs?.Push(new RitsuCollectionEditor(this, library));
-                                            },
-                                        },
-                                        new IconButton
-                                        {
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
-                                            X = 43,
-                                            Alpha = library == null ? 0 : 1,
                                             Icon = FontAwesome.Solid.Undo,
                                             TooltipText = "Undo last removal",
                                             Action = UndoRemoval,
@@ -315,11 +423,32 @@ namespace osu.Game.Collections
                                             Padding = new MarginPadding(10),
                                             Children = new Drawable[]
                                             {
-                                                list = new DrawableCollectionList(this)
-                                                {
-                                                    Padding = new MarginPadding { Vertical = 50 },
-                                                    RelativeSizeAxes = Axes.Both,
-                                                },
+                                                // Ritsu's folder tree and panel needs its library; without it, the plain collection list is shown.
+                                                library != null && UseFolderBrowser
+                                                    ? browser = new RitsuCollectionBrowser(this, library) { Depth = 1 }
+                                                    : new Container
+                                                    {
+                                                        RelativeSizeAxes = Axes.Both,
+                                                        Children = new Drawable[]
+                                                        {
+                                                            list = new DrawableCollectionList(this)
+                                                            {
+                                                                Padding = new MarginPadding { Vertical = 50 },
+                                                                RelativeSizeAxes = Axes.Both,
+                                                            },
+                                                            new Container
+                                                            {
+                                                                RelativeSizeAxes = Axes.X,
+                                                                AutoSizeAxes = Axes.Y,
+                                                                Anchor = Anchor.BottomLeft,
+                                                                Origin = Anchor.BottomLeft,
+                                                                Children = new Drawable[]
+                                                                {
+                                                                    new NewCollectionEntryItem()
+                                                                }
+                                                            },
+                                                        },
+                                                    },
                                                 searchTextBox = new BasicSearchTextBox
                                                 {
                                                     RelativeSizeAxes = Axes.X,
@@ -334,17 +463,6 @@ namespace osu.Game.Collections
                                                     Y = 45,
                                                     Padding = new MarginPadding { Horizontal = 6 },
                                                     Alpha = 0,
-                                                },
-                                                new Container
-                                                {
-                                                    RelativeSizeAxes = Axes.X,
-                                                    AutoSizeAxes = Axes.Y,
-                                                    Anchor = Anchor.BottomLeft,
-                                                    Origin = Anchor.BottomLeft,
-                                                    Children = new Drawable[]
-                                                    {
-                                                        new NewCollectionEntryItem()
-                                                    }
                                                 },
                                             }
                                         },
@@ -361,17 +479,26 @@ namespace osu.Game.Collections
         {
             base.LoadComplete();
 
-            Target.BindValueChanged(change =>
-            {
-                targetLabel.Text = change.NewValue?.Label ?? string.Empty;
-                targetLabel.Alpha = change.NewValue == null ? 0 : 1;
-                list.Padding = new MarginPadding { Top = change.NewValue == null ? 50 : 73, Bottom = 50 };
-            }, true);
-
+            Target.BindValueChanged(_ => updatePadding(), true);
             searchTextBox.Current.BindValueChanged(_ =>
             {
-                list.SearchTerm = searchTextBox.Current.Value;
+                if (list != null)
+                    list.SearchTerm = searchTextBox.Current.Value;
+                if (browser != null)
+                    browser.Filter = searchTextBox.Current.Value;
             });
+        }
+
+        private void updatePadding()
+        {
+            var selection = Target.Value;
+            targetLabel.Text = selection?.Label ?? string.Empty;
+            targetLabel.Alpha = selection == null ? 0 : 1;
+            float top = selection == null ? 50 : 73;
+            if (list != null)
+                list.Padding = new MarginPadding { Top = top, Bottom = 50 };
+            if (browser != null)
+                browser.Padding = new MarginPadding { Top = top };
         }
 
         protected override void Update()
@@ -379,7 +506,7 @@ namespace osu.Game.Collections
             base.Update();
 
             if (Parent != null)
-                Width = Math.Min(maximum_width, Parent.ChildSize.X * 0.92f);
+                Width = Math.Min(browser != null ? tree_layout_width : maximum_width, Parent.ChildSize.X * 0.92f);
         }
 
         protected override void Dispose(bool isDisposing)

@@ -10,6 +10,7 @@ using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.Graphics.Carousel;
+using osu.Game.Library;
 using osu.Game.Localisation;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
@@ -51,6 +52,11 @@ namespace osu.Game.Screens.Select
         public Func<FilterCriteria, IReadOnlyDictionary<Guid, double>> GetProfileBestPerformance { get; init; } = _ => new Dictionary<Guid, double>();
 
         /// <summary>
+        /// Ritsu's nested collection folders, shown below their collection when grouping by collections.
+        /// </summary>
+        internal Func<IReadOnlyList<RitsuSubgroup>> GetCollectionFolders { get; init; } = () => Array.Empty<RitsuSubgroup>();
+
+        /// <summary>
         /// Used to group by mod-adjusted star rating. When not set, an approximation is used for difficulty-altering mods.
         /// </summary>
         public BeatmapDifficultyCache? DifficultyCache { get; set; }
@@ -74,10 +80,16 @@ namespace osu.Game.Screens.Select
                     groups.Reverse();
                 int displayedBeatmapsCount = 0;
 
-                foreach (var (group, itemsInGroup) in groups)
+                foreach (var mapping in groups)
+                    addGroup(mapping, null);
+
+                // Adds a group header, then its child groups (collection folders), then its own items.
+                // Returns the number of nested items, including those of child groups.
+                int addGroup(GroupMapping mapping, HashSet<CarouselItem>? parentGroupItems)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
+                    var group = mapping.Group;
                     CarouselItem? groupItem = null;
                     HashSet<CarouselItem>? currentGroupItems = null;
                     HashSet<CarouselItem>? currentSetItems = null;
@@ -92,9 +104,19 @@ namespace osu.Game.Screens.Select
                             DrawHeight = PanelGroup.HEIGHT,
                             DepthLayer = -2,
                         });
+
+                        // a child group's header is shown and hidden with its parent group's content.
+                        parentGroupItems?.Add(groupItem);
                     }
 
-                    foreach (var item in itemsInGroup)
+                    foreach (var child in mapping.Children)
+                    {
+                        int nested = addGroup(child, currentGroupItems);
+                        if (groupItem != null)
+                            groupItem.NestedItemCount += nested;
+                    }
+
+                    foreach (var item in mapping.ItemsInGroup)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
 
@@ -137,6 +159,8 @@ namespace osu.Game.Screens.Select
                         displayedBeatmapsCount++;
                     }
 
+                    return groupItem?.NestedItemCount ?? 0;
+
                     void addItem(CarouselItem i)
                     {
                         newItems.Add(i);
@@ -145,7 +169,9 @@ namespace osu.Game.Screens.Select
                         currentGroupItems?.Add(i);
                         currentSetItems?.Add(i);
 
-                        i.IsVisible = i.Model is GroupDefinition || (group == null && (i.Model is GroupedBeatmapSet || !BeatmapSetsGroupedTogether));
+                        i.IsVisible = i.Model is GroupDefinition definition
+                            ? definition.ParentGroup == null
+                            : group == null && (i.Model is GroupedBeatmapSet || !BeatmapSetsGroupedTogether);
                     }
                 }
 
@@ -244,7 +270,7 @@ namespace osu.Game.Screens.Select
                 case GroupMode.Collections:
                 {
                     var collections = GetCollections();
-                    return defineGroupsByCollection(items, collections);
+                    return defineGroupsByCollection(items, collections, GetCollectionFolders());
                 }
 
                 case GroupMode.MyMaps:
@@ -443,8 +469,9 @@ namespace osu.Game.Screens.Select
             return new GroupDefinition(0, source).Yield();
         }
 
-        private List<GroupMapping> defineGroupsByCollection(List<CarouselItem> carouselItems, List<BeatmapCollection> allCollections)
+        private List<GroupMapping> defineGroupsByCollection(List<CarouselItem> carouselItems, List<BeatmapCollection> allCollections, IReadOnlyList<RitsuSubgroup> folders)
         {
+            var collectionsWithFolders = folders.Select(f => f.CollectionId).ToHashSet();
             Dictionary<GroupDefinition, GroupMapping> groupMappings = new Dictionary<GroupDefinition, GroupMapping>();
             // this is a pre-built mapping of MD5s to a list of collections in which this MD5 is found in.
             // the reason to pre-build this is that `BeatmapCollection.BeatmapMD5Hashes` is a list and therefore a naive implementation would be slow,
@@ -460,8 +487,20 @@ namespace osu.Game.Screens.Select
                 var groupDefinition = new GroupDefinition(i, collection.Name);
                 groupMappings[groupDefinition] = new GroupMapping(groupDefinition, []);
 
+                // a difficulty placed in one of the collection's folders is listed in that folder instead of at the collection's top level.
+                var inFolders = new HashSet<string>();
+
+                if (collectionsWithFolders.Contains(collection.ID))
+                {
+                    foreach (var folder in RitsuFolders.Children(folders, collection.ID, null))
+                        groupMappings[groupDefinition].Children.Add(defineFolderGroup(folder, groupDefinition, 1, inFolders));
+                }
+
                 foreach (string md5 in collection.BeatmapMD5Hashes)
                 {
+                    if (inFolders.Contains(md5))
+                        continue;
+
                     if (!md5ToCollectionsMap.TryGetValue(md5, out var collections))
                         md5ToCollectionsMap[md5] = collections = new List<GroupDefinition>();
 
@@ -491,11 +530,46 @@ namespace osu.Game.Screens.Select
             }
 
             return groupMappings.Values
+                                // folders are reached through their collection.
+                                .Where(mapping => mapping.Group is not CollectionFolderGroupDefinition)
                                 // safety against potentially empty eagerly-initialised groups
                                 // (could happen if user has a collection with MD5s of maps that aren't locally available)
-                                .Where(mapping => mapping.ItemsInGroup.Count > 0)
+                                .Where(hasItems)
+                                .Select(withoutEmptyChildren)
                                 .OrderBy(mapping => mapping.Group!.Order)
                                 .ToList();
+
+            GroupMapping defineFolderGroup(RitsuSubgroup folder, GroupDefinition parent, int depth, HashSet<string> inFolders)
+            {
+                var definition = new CollectionFolderGroupDefinition(folder.Name, folder.Id, parent, depth);
+                var mapping = groupMappings[definition] = new GroupMapping(definition, []);
+
+                foreach (string md5 in folder.Hashes)
+                {
+                    inFolders.Add(md5);
+
+                    if (!md5ToCollectionsMap.TryGetValue(md5, out var groupsOfHash))
+                        md5ToCollectionsMap[md5] = groupsOfHash = new List<GroupDefinition>();
+
+                    if (!groupsOfHash.Contains(definition))
+                        groupsOfHash.Add(definition);
+                }
+
+                foreach (var child in RitsuFolders.Children(folders, folder.CollectionId, folder.Id))
+                    mapping.Children.Add(defineFolderGroup(child, definition, depth + 1, inFolders));
+
+                return mapping;
+            }
+
+            static bool hasItems(GroupMapping mapping) => mapping.ItemsInGroup.Count > 0 || mapping.Children.Any(hasItems);
+
+            static GroupMapping withoutEmptyChildren(GroupMapping mapping)
+            {
+                var children = mapping.Children.Where(hasItems).Select(withoutEmptyChildren).ToList();
+                mapping.Children.Clear();
+                mapping.Children.AddRange(children);
+                return mapping;
+            }
         }
 
         private IEnumerable<GroupDefinition> defineGroupByOwnMaps(BeatmapInfo beatmap, int? localUserId, string? localUserUsername)
@@ -532,6 +606,10 @@ namespace osu.Game.Screens.Select
             return new GroupDefinition(variant, name).Yield();
         }
 
-        private record GroupMapping(GroupDefinition? Group, List<CarouselItem> ItemsInGroup);
+        private record GroupMapping(GroupDefinition? Group, List<CarouselItem> ItemsInGroup)
+        {
+            /// <summary>Groups shown below this one, such as the folders of a collection.</summary>
+            public List<GroupMapping> Children { get; } = new List<GroupMapping>();
+        }
     }
 }

@@ -32,11 +32,12 @@ namespace osu.Game.Updater
         /// <summary>
         /// Whether this UpdateManager should be or is capable of checking for updates.
         /// </summary>
-        public bool CanCheckForUpdate => !Offline.RitsuOffline.Enabled && game.IsDeployedBuild &&
+        public virtual bool CanCheckForUpdate => !Offline.RitsuOffline.Enabled && game.IsDeployedBuild &&
                                          // only implementations will actually check for updates.
                                          GetType() != typeof(UpdateManager);
 
         public virtual ReleaseStream? FixedReleaseStream => null;
+        public virtual bool UsesRitsuReleaseFeed => false;
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
@@ -91,10 +92,13 @@ namespace osu.Game.Updater
                 Logger.Log(NotificationsStrings.NotOfficialBuild.ToString());
             }
 
-            config.BindWith(OsuSetting.ReleaseStream, releaseStream);
-            releaseStream.BindValueChanged(_ => CheckForUpdate());
+            if (!UsesRitsuReleaseFeed)
+            {
+                config.BindWith(OsuSetting.ReleaseStream, releaseStream);
+                releaseStream.BindValueChanged(_ => CheckForUpdate());
 
-            CheckForUpdate();
+                CheckForUpdate();
+            }
         }
 
         /// <summary>

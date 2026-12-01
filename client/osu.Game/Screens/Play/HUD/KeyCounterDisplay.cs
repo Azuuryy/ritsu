@@ -1,7 +1,8 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System.Collections.Specialized;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -28,6 +29,7 @@ namespace osu.Game.Screens.Play.HUD
         protected readonly Bindable<bool> ConfigVisibility = new Bindable<bool>();
 
         private readonly IBindableList<InputTrigger> triggers = new BindableList<InputTrigger>();
+        private InputTrigger[]? preparedTriggers;
 
         protected override Container<Drawable> Content { get; } = new Container
         {
@@ -53,7 +55,11 @@ namespace osu.Game.Screens.Play.HUD
             config.BindWith(OsuSetting.KeyOverlay, ConfigVisibility);
 
             if (drawableRuleset != null)
+            {
                 AlwaysVisible.BindTo(drawableRuleset.HasReplayLoaded);
+                preparedTriggers = controller.Triggers.ToArray();
+                rebuildCounters(preparedTriggers);
+            }
         }
 
         protected override void LoadComplete()
@@ -61,7 +67,10 @@ namespace osu.Game.Screens.Play.HUD
             base.LoadComplete();
 
             triggers.BindTo(controller.Triggers);
-            triggers.BindCollectionChanged(triggersChanged, true);
+            if (preparedTriggers == null || !preparedTriggers.SequenceEqual(triggers))
+                rebuildCounters(triggers);
+            preparedTriggers = null;
+            triggers.BindCollectionChanged((_, _) => rebuildCounters(triggers));
 
             AlwaysVisible.BindValueChanged(_ => UpdateVisibility());
             ConfigVisibility.BindValueChanged(_ => UpdateVisibility(), true);
@@ -81,10 +90,10 @@ namespace osu.Game.Screens.Play.HUD
 
         protected abstract KeyCounter CreateCounter(InputTrigger trigger);
 
-        private void triggersChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        private void rebuildCounters(IEnumerable<InputTrigger> inputTriggers)
         {
             KeyFlow.Clear();
-            foreach (var trigger in controller.Triggers)
+            foreach (var trigger in inputTriggers)
                 KeyFlow.Add(CreateCounter(trigger));
         }
 

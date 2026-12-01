@@ -56,6 +56,10 @@ if (args.Contains("--audit-control"))
 
 if (args.Contains("--checks"))
 {
+    var updater = Assembly.Load("torii").GetType("osu.Desktop.Updater.RitsuWindowsUpdateManager", throwOnError: true)!;
+    if (updater.GetProperty("IsManagedInstallation")?.GetValue(null) is not false)
+        throw new InvalidOperationException("The validation build should detect a portable installation before Velopack starts.");
+    Console.WriteLine("PASS: portable installation is detected before Velopack setup");
     await OfflineChecks.Run(Path.Combine(AppContext.BaseDirectory, "offline-checks"));
     return;
 }
@@ -67,14 +71,16 @@ using DesktopGameHost host = Host.GetSuitableDesktopHost("ritsu-validation", new
     PortableInstallation = true,
     FriendlyGameName = "Torii — isolated Ritsu validation",
 });
-if (args.Length == 3 && args[0] is "--smoke" or "--reopen" or "--linked-smoke" or "--linked-reopen" or "--frame-baseline" or "--frame-instrumented" or "--linked-frame-baseline" or "--linked-frame-instrumented")
+if (args.Length == 3 && args[0] is "--smoke" or "--reopen" or "--linked-smoke" or "--linked-reopen" or "--frame-baseline" or "--frame-instrumented" or "--frame-spikes"
+                     or "--linked-frame-baseline" or "--linked-frame-instrumented" or "--linked-frame-spikes")
 {
     using var smokeAudit = new NetworkAudit();
     bool linked = args[0].StartsWith("--linked-", StringComparison.Ordinal);
-    bool? frameBenchmark = args[0].EndsWith("frame-instrumented", StringComparison.Ordinal) ? true
+    bool spikesOnly = args[0].EndsWith("frame-spikes", StringComparison.Ordinal);
+    bool? frameBenchmark = spikesOnly || args[0].EndsWith("frame-instrumented", StringComparison.Ordinal) ? true
         : args[0].EndsWith("frame-baseline", StringComparison.Ordinal) ? false : null;
     bool reopen = frameBenchmark.HasValue || args[0].EndsWith("reopen", StringComparison.Ordinal);
-    host.Run(new SmokeGame(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), smokeAudit, reopen, linked, frameBenchmark));
+    host.Run(new SmokeGame(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), smokeAudit, reopen, linked, frameBenchmark, spikesOnly));
     return;
 }
 

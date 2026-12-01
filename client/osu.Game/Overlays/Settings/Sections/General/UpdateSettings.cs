@@ -48,7 +48,15 @@ namespace osu.Game.Overlays.Settings.Sections.General
             bool isDesktop = RuntimeInfo.IsDesktop;
 
             // For simplicity, hide the concept of release streams from mobile users.
-            if (isDesktop)
+            if (updateManager?.UsesRitsuReleaseFeed == true)
+            {
+                Add(new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Automatically check for and download Ritsu updates",
+                    Current = { BindTarget = config.GetBindable<bool>(OsuSetting.RitsuAutomaticUpdates) },
+                }));
+            }
+            else if (isDesktop)
             {
                 Add(new SettingsItemV2(releaseStreamDropdown = new FormEnumDropdown<ReleaseStream>
                 {

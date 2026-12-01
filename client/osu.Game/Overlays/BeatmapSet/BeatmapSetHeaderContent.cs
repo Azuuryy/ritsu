@@ -17,6 +17,7 @@ using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
 using osu.Game.Beatmaps.Drawables.Cards;
+using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -25,6 +26,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Chat;
 using osu.Game.Overlays.BeatmapSet.Buttons;
+using osu.Game.Screens.Select;
 using osuTK;
 using osuTK.Graphics;
 
@@ -63,6 +65,9 @@ namespace osu.Game.Overlays.BeatmapSet
 
         [Resolved]
         private IAPIProvider api { get; set; }
+
+        [Resolved]
+        private BeatmapManager beatmapManager { get; set; }
 
         [Resolved]
         private BeatmapRulesetSelector rulesetSelector { get; set; }
@@ -382,6 +387,13 @@ namespace osu.Game.Overlays.BeatmapSet
                         RelativeSizeAxes = Axes.Y,
                         SelectedBeatmap = { BindTarget = Picker.Beatmap }
                     };
+                    if (Offline.RitsuOffline.Enabled && !BeatmapSet.Value.Availability.DownloadDisabled)
+                    {
+                        int onlineId = BeatmapSet.Value.OnlineID;
+                        var local = beatmapManager.QueryBeatmapSet(set => set.OnlineID == onlineId && !set.DeletePending)?.PerformRead(set => set.Detach());
+                        if (local != null)
+                            downloadButtonsContainer.Add(new PanelUpdateBeatmapButton { BeatmapSet = local, CatalogueRevision = BeatmapSet.Value });
+                    }
                     break;
 
                 case DownloadState.Downloading:

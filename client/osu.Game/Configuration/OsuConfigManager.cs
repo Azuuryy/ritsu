@@ -118,6 +118,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.Ruleset, string.Empty);
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
             SetDefault(OsuSetting.CycleSkinsThroughFavoritesOnly, false);
+            SetDefault(OsuSetting.ShowHitCircleNumbers, true);
 
             SetDefault(OsuSetting.RitsuLeaderboardScope, BeatmapLeaderboardScope.Local);
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
@@ -263,6 +264,7 @@ namespace osu.Game.Configuration
 
             // Update
             SetDefault(OsuSetting.ReleaseStream, ReleaseStream.Torii);
+            SetDefault(OsuSetting.RitsuAutomaticUpdates, false);
             // torii: ultimo stream del BUILD que vimos, sacado del suffix de la version
             // (-nova/-torii/-vanilla). se usa para alinear ReleaseStream al stream real
             // del build al arrancar, sin pisar un cambio de stream a medio aplicar.
@@ -361,6 +363,8 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.RitsuPlaytimeMode, Offline.RitsuPlaytimeMode.MapLength);
             SetDefault(OsuSetting.RitsuSkipBreakToEnd, false);
             SetDefault(OsuSetting.RitsuLiveStars, true);
+            SetDefault(OsuSetting.RitsuPerformanceWorkerPriority, Beatmaps.PerfectPerformanceWorkerPriority.Low);
+            SetDefault(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueProvider.Automatic);
 
             // Torii: hitsounds a volumen constante, ignorando los cambios de volumen del
             // mapa (algunos mapas los silencian por completo y arruinan el reading).
@@ -459,6 +463,10 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.AlwaysShowHoldForMenuButton, false);
             SetDefault(OsuSetting.AlwaysRequireHoldingForPause, false);
             SetDefault(OsuSetting.EditorShowStoryboard, true);
+            SetDefault(OsuSetting.EditorShowVideo, true);
+            SetDefault(OsuSetting.EditorBackgroundParallax, true);
+            SetDefault(OsuSetting.EditorBackgroundBlur, 0f, 0f, 1f, 0.05f);
+            SetDefault(OsuSetting.EditorLightenDuringBreaks, false);
 
             SetDefault(OsuSetting.EditorSubmissionNotifyOnDiscussionReplies, true);
             SetDefault(OsuSetting.EditorSubmissionLoadInBrowserAfterSubmission, true);
@@ -610,6 +618,7 @@ namespace osu.Game.Configuration
         BeatmapDetailModsFilter,
         Username,
         ReleaseStream,
+        RitsuAutomaticUpdates,
         LastKnownBuildStream,
         SavePassword,
         SaveUsername,
@@ -634,6 +643,7 @@ namespace osu.Game.Configuration
         ShowConvertedBeatmaps,
         Skin,
         CycleSkinsThroughFavoritesOnly,
+        ShowHitCircleNumbers,
         ScreenshotFormat,
         ScreenshotCaptureMenuCursor,
         BeatmapSkins,
@@ -702,6 +712,10 @@ namespace osu.Game.Configuration
         BeatmapListingAiFilter,
         ShowMobileDisclaimer,
         EditorShowStoryboard,
+        EditorShowVideo,
+        EditorBackgroundParallax,
+        EditorBackgroundBlur,
+        EditorLightenDuringBreaks,
         EditorSubmissionNotifyOnDiscussionReplies,
         EditorSubmissionLoadInBrowserAfterSubmission,
 
@@ -791,6 +805,8 @@ namespace osu.Game.Configuration
         ToriiSeenRealmDifficultyVersions,
         RitsuSkipBreakToEnd,
         RitsuLiveStars,
+        RitsuPerformanceWorkerPriority,
+        RitsuCatalogueProvider,
         RitsuPerformanceGroupInterval,
         RitsuCalculateMapPerformance,
         RitsuLastVersion,

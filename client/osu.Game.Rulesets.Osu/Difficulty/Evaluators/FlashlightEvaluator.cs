@@ -33,6 +33,13 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators
         /// </list>
         /// </summary>
         public static double EvaluateDifficultyOf(DifficultyHitObject current, IReadOnlyList<Mod> mods)
+            => EvaluateDifficultyOf(current, mods.OfType<OsuModHidden>().Any(m => !m.OnlyFadeApproachCircles.Value), mods.OfType<OsuModHidden>().Any());
+
+        /// <param name="current">The object to evaluate.</param>
+        /// <param name="hiddenFadesObjects">Whether Hidden is selected and fades the objects, not only the approach circles.</param>
+        /// <param name="hidden">Whether Hidden is selected.</param>
+        /// <remarks>Ritsu: the mods are checked once by the caller rather than for each of the ten previous objects.</remarks>
+        internal static double EvaluateDifficultyOf(DifficultyHitObject current, bool hiddenFadesObjects, bool hidden)
         {
             if (current.BaseObject is Spinner)
                 return 0;
@@ -70,7 +77,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators
                     double stackNerf = Math.Min(1.0, (currentObj.LazyJumpDistance / scalingFactor) / 25.0);
 
                     // Bonus based on how visible the object is.
-                    double opacityBonus = 1.0 + max_opacity_bonus * (1.0 - osuCurrent.OpacityAt(currentHitObject.StartTime, mods.OfType<OsuModHidden>().Any(m => !m.OnlyFadeApproachCircles.Value)));
+                    double opacityBonus = 1.0 + max_opacity_bonus * (1.0 - osuCurrent.OpacityAt(currentHitObject.StartTime, hiddenFadesObjects));
 
                     flashlightDifficulty += stackNerf * opacityBonus * scalingFactor * jumpDistance / cumulativeStrainTime;
 
@@ -88,7 +95,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators
             flashlightDifficulty = Math.Pow(smallDistNerf * flashlightDifficulty, 2.0);
 
             // Additional bonus for Hidden due to there being no approach circles.
-            if (mods.OfType<OsuModHidden>().Any())
+            if (hidden)
                 flashlightDifficulty *= 1.0 + hidden_bonus;
 
             // Nerf patterns with repeated angles.
