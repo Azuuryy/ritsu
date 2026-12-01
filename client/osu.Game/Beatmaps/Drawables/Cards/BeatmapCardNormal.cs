@@ -48,10 +48,15 @@ namespace osu.Game.Beatmaps.Drawables.Cards
         [Resolved]
         private OsuGame? catalogueGame { get; set; }
 
-        public BeatmapCardNormal(APIBeatmapSet beatmapSet, bool allowExpansion = true, bool readOnly = false)
+        private readonly bool keepLoaded;
+
+        /// <param name="keepLoaded">Ritsu: keeps the covers loaded while the card exists, for lists which already remove
+        /// the cards out of view, so hiding and showing the list again does not reload them.</param>
+        public BeatmapCardNormal(APIBeatmapSet beatmapSet, bool allowExpansion = true, bool readOnly = false, bool keepLoaded = false)
             : base(beatmapSet, allowExpansion)
         {
             this.readOnly = readOnly;
+            this.keepLoaded = keepLoaded;
             content = new BeatmapCardContent(HEIGHT);
 
             Action = DefaultAction;
@@ -74,7 +79,7 @@ namespace osu.Game.Beatmaps.Drawables.Cards
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        thumbnail = new BeatmapCardThumbnail(BeatmapSet, BeatmapSet, enablePreview: !readOnly && !(BeatmapSet.IsLocal && string.IsNullOrEmpty(BeatmapSet.Preview)))
+                        thumbnail = new BeatmapCardThumbnail(BeatmapSet, BeatmapSet, keepLoaded, enablePreview: !readOnly && !(BeatmapSet.IsLocal && string.IsNullOrEmpty(BeatmapSet.Preview)))
                         {
                             Name = @"Left (icon) area",
                             Size = new Vector2(HEIGHT),
@@ -87,7 +92,7 @@ namespace osu.Game.Beatmaps.Drawables.Cards
                                 Spacing = new Vector2(1)
                             }
                         },
-                        buttonContainer = new CollapsibleButtonContainer(BeatmapSet)
+                        buttonContainer = new CollapsibleButtonContainer(BeatmapSet, keepBackgroundLoaded: keepLoaded)
                         {
                             X = HEIGHT - CORNER_RADIUS,
                             Width = WIDTH - HEIGHT + CORNER_RADIUS,

@@ -49,6 +49,7 @@ namespace osu.Game.Overlays.BeatmapListing
         private string? cursor;
         private int generation;
         private int emptyPageCount;
+        private readonly Bindable<RitsuCatalogueProvider> preference = new Bindable<RitsuCatalogueProvider>();
 
         public RitsuBeatmapCatalogue(Drawable viewport)
         {
@@ -63,6 +64,8 @@ namespace osu.Game.Overlays.BeatmapListing
                 Spacing = new Vector2(0, 10),
                 Children = new Drawable[]
                 {
+                    // drawn above the filters below it, so its dropdown menu is not covered by them.
+                    new RitsuCatalogueStatusBar { Depth = -1 },
                     filters = new BeatmapListingSearchControl(),
                     new Container
                     {
@@ -108,6 +111,8 @@ namespace osu.Game.Overlays.BeatmapListing
             filters.ExplicitContent.BindValueChanged(_ => queueSearch());
             sorting.Current.BindValueChanged(_ => queueSearch());
             sorting.SortDirection.BindValueChanged(_ => queueSearch());
+            preference.BindTo(RitsuCatalogueSources.Preference);
+            preference.BindValueChanged(_ => queueSearch());
             queueSearch();
         }
 
@@ -219,6 +224,7 @@ namespace osu.Game.Overlays.BeatmapListing
             beatmapSets.Clear();
             resultIds.Clear();
             visibleCards.Clear();
+            // disposed in the background (see removeCard).
             results.Clear();
             results.Height = 0;
             firstVisibleIndex = lastVisibleIndex = -1;
@@ -255,7 +261,7 @@ namespace osu.Game.Overlays.BeatmapListing
 
             foreach (int index in visibleCards.Keys.Where(index => index < first || index >= last).ToArray())
             {
-                results.Remove(visibleCards[index], true);
+                removeCard(visibleCards[index]);
                 visibleCards.Remove(index);
             }
 
@@ -264,15 +270,41 @@ namespace osu.Game.Overlays.BeatmapListing
                 if (!visibleCards.TryGetValue(index, out var card))
                 {
                     var set = beatmapSets[index];
-                    card = new BeatmapCardNormal(set, allowExpansion: false);
+                    card = new BeatmapCardNormal(set, allowExpansion: false, keepLoaded: true);
                     card.Action = () => _ = showDetailsAsync(set.OnlineID);
                     visibleCards.Add(index, card);
-                    results.Add(card);
+
+                    // cards are built in the background, so scrolling or a new page does not hold the frame.
+                    var loading = card;
+                    LoadComponentAsync(loading, loaded =>
+                    {
+                        if (visibleCards.ContainsValue(loaded))
+                            results.Add(loaded);
+                        else
+                            loaded.Dispose();
+                    });
                 }
 
                 card.Position = new Vector2(index % columns * (BeatmapCard.WIDTH * scale + card_spacing), index / columns * rowHeight);
                 card.Scale = new Vector2(scale);
             }
+        }
+
+        /// <summary>
+        /// Removes a card from the grid. A card still loading is disposed when its load completes.
+        /// </summary>
+        /// <remarks>
+        /// A card is disposed in the background: disposing a drawable waits for its loads to finish, such as a cover
+        /// being downloaded, which froze the game for seconds while scrolling.
+        /// </remarks>
+        private static void removeCard(BeatmapCardNormal card)
+        {
+            if (card.Parent == null)
+                return;
+
+            // a child whose lifetime has ended is removed and disposed off the update thread.
+            card.Alpha = 0;
+            card.LifetimeEnd = card.Time.Current;
         }
 
         private async Task showDetailsAsync(int id)

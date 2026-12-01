@@ -364,6 +364,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.RitsuSkipBreakToEnd, false);
             SetDefault(OsuSetting.RitsuLiveStars, true);
             SetDefault(OsuSetting.RitsuPerformanceWorkerPriority, Beatmaps.PerfectPerformanceWorkerPriority.Low);
+            SetDefault(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueProvider.Automatic);
 
             // Torii: hitsounds a volumen constante, ignorando los cambios de volumen del
             // mapa (algunos mapas los silencian por completo y arruinan el reading).
@@ -805,6 +806,7 @@ namespace osu.Game.Configuration
         RitsuSkipBreakToEnd,
         RitsuLiveStars,
         RitsuPerformanceWorkerPriority,
+        RitsuCatalogueProvider,
         RitsuPerformanceGroupInterval,
         RitsuCalculateMapPerformance,
         RitsuLastVersion,

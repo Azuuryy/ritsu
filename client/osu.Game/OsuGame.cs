@@ -588,6 +588,8 @@ namespace osu.Game
                 Dependencies.CacheAs(osuLogo = new OsuLogo { Alpha = 0 });
 
             // bind config int to database RulesetInfo
+            // ritsu: the beatmap catalogue chosen in the beatmap listing, read by every catalogue request.
+            LocalConfig.BindWith(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueSources.Preference);
             configRuleset = LocalConfig.GetBindable<string>(OsuSetting.Ruleset);
             uiScale = LocalConfig.GetBindable<float>(OsuSetting.UIScale);
 
