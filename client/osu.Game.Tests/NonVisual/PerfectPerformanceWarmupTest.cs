@@ -162,6 +162,25 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestClearRemovesValuesAndMarkersButNotTheJsonImport()
+        {
+            using var storage = new TemporaryNativeStorage($"pp-{Guid.NewGuid():N}");
+            string path = storage.GetFullPath("perfect-pp.db", true);
+            string key = BeatmapDifficultyCache.CreateStablePerformanceKey(1, "osu", "first", "[]");
+            string marker = BeatmapDifficultyCache.CreateStablePerformanceKey(1, "osu", "library", "automatic-grid-v2");
+            var cache = new PerfectPerformanceStorage(path);
+            cache.ImportJson(() => new Dictionary<string, double>());
+            cache.Save(new Dictionary<string, double> { [key] = 123 });
+            cache.SaveMarker(marker);
+
+            cache.Clear();
+
+            Assert.That(cache.Read(key), Is.Null);
+            Assert.That(cache.HasMarker(marker), Is.False, "the automatic precalculation runs again");
+            Assert.That(cache.HasMarker("json-v2"), Is.True, "an old JSON cache is not imported again");
+        }
+
+        [Test]
         public void TestLegacyCacheAddsExactPreviewAndPreservesExistingPP()
         {
             using var storage = new TemporaryNativeStorage($"pp-{Guid.NewGuid():N}");

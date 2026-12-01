@@ -511,6 +511,26 @@ namespace osu.Game.Beatmaps
 
         internal bool HasPerfectPerformanceMarker(string marker) => performanceStorage?.HasMarker(marker) == true;
 
+        /// <summary>
+        /// Removes every Max PP value, in memory and in the SQLite cache, so the next precalculation calculates everything again.
+        /// Must not run while a precalculation writes to the cache (see <see cref="PerfectPerformanceWarmup.ClearCache"/>).
+        /// </summary>
+        internal void ClearPerfectPerformanceCache()
+        {
+            lock (performanceCacheWriteLock)
+            {
+                lock (performanceCacheLock)
+                {
+                    performanceCache.Clear();
+                    pendingPerformance.Clear();
+                }
+
+                performanceStorage?.Clear();
+            }
+
+            Logger.Log("Ritsu Max PP cache cleared");
+        }
+
         internal void SavePerfectPerformanceMarker(string marker)
         {
             if (performanceStorage != null && savePerformanceCache())

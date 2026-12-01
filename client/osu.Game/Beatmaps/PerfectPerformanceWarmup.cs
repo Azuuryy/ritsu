@@ -114,6 +114,38 @@ namespace osu.Game.Beatmaps
                 start(pausedRun ?? new RunRequest(true));
         }
 
+        /// <summary>
+        /// Clears the Max PP cache. Not possible while a precalculation runs; a paused one is discarded.
+        /// </summary>
+        public void ClearCache(Action<bool> completed)
+        {
+            if (state.Value is RunState.Running or RunState.Stopping)
+            {
+                completed(false);
+                return;
+            }
+
+            pausedRun = null;
+            status.Value = string.Empty;
+            state.Value = RunState.Idle;
+
+            Task.Run(() =>
+            {
+                bool cleared = true;
+                try
+                {
+                    cache.ClearPerfectPerformanceCache();
+                }
+                catch (Exception e)
+                {
+                    cleared = false;
+                    Logger.Error(e, "Could not clear the Ritsu Max PP cache");
+                }
+
+                Schedule(() => completed(cleared));
+            });
+        }
+
         private void stop()
         {
             if (state.Value != RunState.Running)

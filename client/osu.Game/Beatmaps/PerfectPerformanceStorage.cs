@@ -85,6 +85,22 @@ namespace osu.Game.Beatmaps
             command.ExecuteNonQuery();
         }
 
+        /// <summary>
+        /// Removes every stored value and completion marker, so the next precalculation starts from scratch. The marker of the JSON import
+        /// is kept, so an old JSON cache is not imported again. The file is compacted afterwards.
+        /// </summary>
+        public void Clear()
+        {
+            using (var connection = open())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "DELETE FROM performance; DELETE FROM metadata WHERE key <> 'json-v2';";
+                command.ExecuteNonQuery();
+                command.CommandText = "VACUUM;";
+                command.ExecuteNonQuery();
+            }
+        }
+
         public double? Read(string key) => ReadEntry(key)?.PP;
 
         public Entry? ReadEntry(string key)
