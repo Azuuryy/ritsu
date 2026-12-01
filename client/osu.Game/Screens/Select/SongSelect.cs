@@ -1444,11 +1444,37 @@ namespace osu.Game.Screens.Select
         {
         }
 
-        internal bool TryOpenRitsuQueue(KeyDownEvent e) =>
-            this is SoloSongSelect && this.IsCurrentScreen() && e.Key == Key.Tab && !e.Repeat
-            && !e.ShiftPressed && !e.ControlPressed && !e.AltPressed
-            && dialogOverlay?.CurrentDialog == null && modSelectOverlay.State.Value != Visibility.Visible
-            && Offline.RitsuOffline.Enabled && game is OsuGame osuGame && toggleRitsuQueue(osuGame);
+        /// <summary>
+        /// Handles the play queue keys: Tab opens or closes the queue, Ctrl+Q adds the selected difficulty and Ctrl+Shift+Q puts it next.
+        /// </summary>
+        internal bool TryOpenRitsuQueue(KeyDownEvent e)
+        {
+            if (this is not SoloSongSelect || !this.IsCurrentScreen() || e.Repeat || e.AltPressed
+                || dialogOverlay?.CurrentDialog != null || modSelectOverlay.State.Value == Visibility.Visible
+                || !Offline.RitsuOffline.Enabled || game is not OsuGame osuGame)
+                return false;
+
+            if (e.Key == Key.Tab && !e.ShiftPressed && !e.ControlPressed)
+                return toggleRitsuQueue(osuGame);
+
+            if (e.Key == Key.Q && e.ControlPressed)
+            {
+                if (!Beatmap.IsDefault)
+                    osuGame.AddSelectionToRitsuQueue(Beatmap.Value.BeatmapInfo, next: e.ShiftPressed);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Selects a difficulty taken from the play queue and starts playing it.
+        /// </summary>
+        internal void StartQueuedBeatmap(BeatmapInfo difficulty)
+        {
+            SelectQueuedBeatmap(difficulty);
+            SelectAndRun(difficulty, OnStart);
+        }
 
         private bool toggleRitsuQueue(OsuGame osuGame)
         {
@@ -1470,6 +1496,7 @@ namespace osu.Game.Screens.Select
             switch (e.Key)
             {
                 case Key.Tab when inputManager.FocusedDrawable is not osu.Framework.Graphics.UserInterface.TextBox:
+                case Key.Q when e.ControlPressed:
                     if (TryOpenRitsuQueue(e))
                         return true;
 
@@ -1676,7 +1703,8 @@ namespace osu.Game.Screens.Select
 
             if (game is OsuGame osuGame && Offline.RitsuOffline.Enabled)
             {
-                yield return new OsuMenuItem("Add to play queue", MenuItemType.Standard, () => osuGame.QueueRitsuBeatmap(beatmap));
+                yield return new OsuMenuItem("Add to play queue", MenuItemType.Standard, () => osuGame.AddSelectionToRitsuQueue(beatmap, next: false)) { Hotkey = new Hotkey(new KeyCombination(InputKey.Control, InputKey.Q)) };
+                yield return new OsuMenuItem("Play next in queue", MenuItemType.Standard, () => osuGame.AddSelectionToRitsuQueue(beatmap, next: true)) { Hotkey = new Hotkey(new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.Q)) };
                 if (!beatmap.Hidden && beatmap.BeatmapSet?.DeletePending == false)
                     yield return new OsuMenuItem("Simulate PP", MenuItemType.Standard, () => osuGame.ShowRitsuMap(true, beatmap));
                 if (beatmap.Equals(Beatmap.Value.BeatmapInfo))

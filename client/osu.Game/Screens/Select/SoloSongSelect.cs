@@ -38,6 +38,9 @@ namespace osu.Game.Screens.Select
         public override bool AllowLegacyFooterSkinning => true;
 
         private PlayerLoader? playerLoader;
+
+        [Resolved(canBeNull: true)]
+        private OsuGame? ritsuGame { get; set; }
         private IReadOnlyList<Mod>? modsAtGameplayStart;
 
         [Resolved]
@@ -298,8 +301,15 @@ namespace osu.Game.Screens.Select
 
         public override void OnResuming(ScreenTransitionEvent e)
         {
+            bool returningFromPlay = playerLoader != null;
+            var played = Beatmap.Value.BeatmapInfo;
+
             base.OnResuming(e);
             revertMods();
+
+            // ritsu: a running play queue selects its next difficulty after a play of the current one.
+            if (returningFromPlay && ritsuGame != null)
+                Schedule(() => ritsuGame.AdvanceRitsuQueueAfterPlay(this, played));
         }
 
         public override bool OnExiting(ScreenExitEvent e)

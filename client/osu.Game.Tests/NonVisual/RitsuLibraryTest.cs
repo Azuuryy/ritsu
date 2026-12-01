@@ -229,6 +229,65 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestQueueReordersShufflesAndRuns()
+        {
+            var queue = new RitsuBeatmapQueue();
+            var a = map("a");
+            var b = map("b");
+            var c = map("c");
+            queue.Add(a);
+            queue.Add(b);
+            string[] order() => queue.Snapshot().Select(i => i.Hash).ToArray();
+
+            // play next puts a new or queued difficulty first.
+            Assert.That(queue.AddNext(c), Is.True);
+            Assert.That(order(), Is.EqualTo(new[] { "c", "a", "b" }));
+            Assert.That(queue.AddNext(b), Is.True);
+            Assert.That(order(), Is.EqualTo(new[] { "b", "c", "a" }));
+            Assert.That(queue.AddNext(b), Is.False);
+
+            // dragging moves an entry to an index.
+            Assert.That(queue.MoveTo("b", 2), Is.True);
+            Assert.That(order(), Is.EqualTo(new[] { "c", "a", "b" }));
+            Assert.That(queue.MoveTo("b", 3), Is.False);
+
+            // shuffling keeps every entry and changes the order.
+            Assert.That(queue.Shuffle(new Random(1)), Is.True);
+            Assert.That(order(), Is.EquivalentTo(new[] { "a", "b", "c" }));
+            Assert.That(order(), Is.Not.EqualTo(new[] { "c", "a", "b" }));
+
+            // a running queue advances only after a play of the difficulty it selected.
+            BeatmapInfo? resolve(string hash) => new[] { a, b, c }.Single(m => m.MD5Hash == hash);
+            BeatmapInfo? selected = null;
+            string first = order()[0];
+            Assert.That(queue.Start(resolve, m => selected = m), Is.True);
+            Assert.That(queue.Running, Is.True);
+            Assert.That(selected!.MD5Hash, Is.EqualTo(first));
+            Assert.That(queue.ShouldAdvanceAfterPlaying(selected), Is.True);
+            Assert.That(queue.ShouldAdvanceAfterPlaying(map("other")), Is.False);
+
+            // playing an entry now makes it the current one.
+            string second = order()[1];
+            Assert.That(queue.Take(second), Is.True);
+            Assert.That(queue.Current, Is.EqualTo(second));
+            Assert.That(queue.Count, Is.EqualTo(1));
+
+            Assert.That(queue.SelectNext(resolve, m => selected = m), Is.True);
+            Assert.That(queue.Running, Is.True, "the last difficulty is still being played");
+            Assert.That(queue.SelectNext(resolve, _ => Assert.Fail("nothing is left")), Is.False);
+            Assert.That(queue.Running, Is.False, "the queue stops once it is finished");
+            Assert.That(queue.Current, Is.Null);
+
+            queue.Add(a);
+            queue.Start(resolve, _ => { });
+            Assert.That(queue.Clear(), Is.True);
+            Assert.That(queue.Running, Is.False);
+            Assert.That(queue.Count, Is.Zero);
+
+            static BeatmapInfo map(string hash) => new BeatmapInfo { MD5Hash = hash, BeatmapSet = new BeatmapSetInfo() };
+        }
+
+        [Test]
         public void TestCommandMatchingAndAvailability()
         {
             var command = new RitsuCommand("test", "/test action", "Test action", "[argument]", () => false, _ => new RitsuCommandInvocation(() => { }));

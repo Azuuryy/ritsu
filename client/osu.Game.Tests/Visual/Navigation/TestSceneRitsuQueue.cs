@@ -4,11 +4,13 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Graphics.Backgrounds;
 using osu.Game.Library;
+using osu.Game.Screens.Play;
 using osu.Game.Screens.Select;
 using osu.Game.Tests.Resources;
 
@@ -16,6 +18,47 @@ namespace osu.Game.Tests.Visual.Navigation
 {
     public partial class TestSceneRitsuQueue : OsuGameTestScene
     {
+        [Test]
+        public void TestStartQueueSelectsNextAfterPlay()
+        {
+            BeatmapInfo first = null!;
+            BeatmapInfo second = null!;
+
+            AddStep("import two difficulties", () =>
+            {
+                var manager = Game.BeatmapManager;
+                var imported = manager.Import(new ImportTask(TestResources.GetQuickTestBeatmapForImport())).GetResultSafely()!;
+                var ids = imported.PerformRead(set => set.Beatmaps.Select(b => b.ID).Take(2).ToArray());
+                Assert.That(ids, Has.Length.EqualTo(2));
+                first = manager.QueryBeatmap(b => b.ID == ids[0])!;
+                second = manager.QueryBeatmap(b => b.ID == ids[1])!;
+                Game.PresentBeatmap(first.BeatmapSet!, difficulty => difficulty.ID == ids[0]);
+            });
+            AddUntilStep("wait for Song Select", () => Game.ScreenStack.CurrentScreen is SoloSongSelect select && select.IsLoaded);
+            AddStep("add one, and play the other next", () =>
+            {
+                Game.AddSelectionToRitsuQueue(first, next: false);
+                Game.AddSelectionToRitsuQueue(second, next: true);
+            });
+            AddAssert("play next put the second difficulty first", () => Game.RitsuQueue.Snapshot().Select(i => i.Hash).SequenceEqual(new[] { second.MD5Hash, first.MD5Hash }));
+
+            AddStep("start the queue", () => Game.StartRitsuQueue((SoloSongSelect)Game.ScreenStack.CurrentScreen));
+            AddUntilStep("the first queued difficulty is played", () => Game.ScreenStack.CurrentScreen is PlayerLoader or Player
+                && Game.Beatmap.Value.BeatmapInfo.MD5Hash == second.MD5Hash);
+            AddAssert("queue is running", () => Game.RitsuQueue.Running && Game.RitsuQueue.Count == 1);
+
+            AddUntilStep("leave the play", () =>
+            {
+                if (Game.ScreenStack.CurrentScreen is SoloSongSelect)
+                    return true;
+
+                Game.ScreenStack.CurrentScreen.Exit();
+                return false;
+            });
+            AddUntilStep("the next difficulty is selected", () => Game.Beatmap.Value.BeatmapInfo.MD5Hash == first.MD5Hash && Game.RitsuQueue.Count == 0);
+            AddAssert("queue still runs for the last difficulty", () => Game.RitsuQueue.Running);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void TestThumbnailsWithAndWithoutLocalBackground(bool hasBackground)
