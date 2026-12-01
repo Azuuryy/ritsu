@@ -107,6 +107,12 @@ namespace osu.Game.Rulesets.UI
 
         private Bindable<double> hitsoundVolume;
 
+        [Resolved(canBeNull: true)]
+        private VolumeOverlay volumeOverlay { get; set; }
+
+        private readonly Bindable<bool> hitsoundMuted = new Bindable<bool>();
+        private readonly BindableDouble hitsoundMuteAdjustment = new BindableDouble();
+
         internal override bool FrameStablePlayback
         {
             get => frameStablePlayback;
@@ -200,6 +206,19 @@ namespace osu.Game.Rulesets.UI
 
             hitsoundVolume = config.GetBindable<double>(OsuSetting.HitsoundVolume);
             gameplayMixer.Volume.BindTo(hitsoundVolume);
+
+            // ritsu: hitsounds muted from the volume overlay, in gameplay and in the editor.
+            if (volumeOverlay != null)
+            {
+                hitsoundMuted.BindTo(volumeOverlay.IsHitsoundMuted);
+                hitsoundMuted.BindValueChanged(muted =>
+                {
+                    if (muted.NewValue)
+                        gameplayMixer.AddAdjustment(AdjustableProperty.Volume, hitsoundMuteAdjustment);
+                    else
+                        gameplayMixer.RemoveAdjustment(AdjustableProperty.Volume, hitsoundMuteAdjustment);
+                }, true);
+            }
 
             applyRulesetMods(Mods, config);
 
