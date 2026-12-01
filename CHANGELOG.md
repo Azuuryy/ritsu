@@ -4,17 +4,28 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
+- Local profiles are now osu!local profiles: the active profile decides who is playing and new scores are saved under it. Its page (the player name in the top bar, or **Ctrl+P**) shows recent plays, best performances and play statistics; failed and quit plays appear in recent plays for 24 hours, without PP, and are never saved as scores. A profile can have its own colour (**Settings › Ritsu › Profile Colors**), mod rules that select, allow only or block mods, and auto-switch rules that change the active profile when a beatmap starts. Existing Ritsu profiles, their score associations and PP settings are migrated in place.
+- **Sudden Death**, **Perfect Death** and **Speedrun** profiles. Sudden Death and Perfect Death profiles always play with their mod, and their first failed play ends them: the profile's scores stay on screen for 30 seconds (a minute with the matching setting), then the profile and the scores played with it are deleted. A Speedrun profile sets a PP or estimated rank goal and times how long the profile is active until the goal is reached.
+- **Settings › Ritsu › Rebuild play statistics from saved scores** recalculates every profile's play statistics from its associated scores. A new profile can also be offered the plays already saved under the same player name; they are only associated after confirmation.
+- **Play queue** (Tab in Song Select) can be played through: **Start queue** plays the first difficulty, and returning to Song Select after a play of a queued difficulty selects the next one, ready to play. **Play next** puts a difficulty first in the queue (also in the beatmap context menu), **Shuffle** and **Clear** act on the whole queue, and entries can be dragged to reorder them, played now or removed. **Ctrl+Q** adds the selected difficulty and **Ctrl+Shift+Q** puts it next.
+- The beatmap listing can use the **hinai** mirror of hinamizawa.ai as well as Torii, without an account. A coloured dot above the listing shows whether each catalogue answers (green available, red unavailable with the reason in its tooltip), and a menu chooses the catalogue: **Automatic** uses Torii and switches to hinai when Torii fails, for searches, beatmap details, update checks and downloads.
+- The volume overlay has a mute button on **Music**, **Effect** and **Hitsound**, like the one on **Master**. Muting silences the channel without changing its volume, so unmuting brings it back as it was; useful while mapping to hear only the hitsounds or only the music. Hitsounds are muted in gameplay and in the editor. Mutes last until the game is closed.
 - **Settings › Debug › Frame profiler** records a 30-second capture or a continuous recording until stopped, and opens the local profiles folder. Continuous recordings tag frames with the current screen, the open overlays and the Max PP precalculation, write a compressed segment at least every minute and stop by themselves after 2 hours or 2 GiB. The command palette drives the same profiler.
 - **Settings › Maintenance › Max PP › Precalculation priority** sets how much the Max PP precalculation competes with the game (Lowest, Low by default, Normal, High). A change applies at once, and frame recordings show which priority was active.
+- **Settings › Debug › Max PP › Clear Max PP cache** removes every calculated Max PP value after a confirmation, so a precalculation can be measured from scratch. Scores and their PP are not affected, and the cache can't be cleared while a precalculation runs.
+- **Settings › Debug › Interface inspector › Open interface inspector** opens the framework's draw visualiser (also **Ctrl+F1**): every element of the interface as a tree, hidden ones included, with an outline on screen for the hovered entry and its properties.
 - For contributors: `tools/Analyze-FrameCapture.py` summarises a frame recording per screen with average FPS, 1% and 0.1% lows, p50/p95/p99 frame times, memory and GC pauses.
 
 ### Changed
 
 - **Preview mods in Compose** shows the map as in gameplay, with or without mods: the playfield has the size it has in play (the editor's own playfield is about 25% larger) and follows the gameplay scaling setting. The whole editor interface (top bar, sidebars, timeline and playback controls) is hidden; moving the cursor into the area of the top bar, timeline or playback controls brings it back, and it hides again once the cursor returns to the playfield. Objects cannot be edited while the preview is on.
+- The play queue panel was redesigned: a header with the number of maps and their total length, a card for the selected difficulty with **Add to queue** and **Play next**, numbered entries with cover, star rating, difficulty and length, and a guide when the queue is empty. Selecting an entry no longer removes it from the queue.
 - Mod cards indicate their origin with a badge. The selection and keyboard highlight still show which mods you are using or selecting.
-- PP precalculation is much faster. About 40x faster. On a library of about 8,500 osu!standard difficulties (measured on an i7-14700KF), the automatic precalculation went from about 14 minutes to about 20 seconds, and the full grid (307,296 variants) completes in about 53 seconds. It runs in a separate process without a window, stops while a map is played and resumes afterwards. The calculated values are unchanged.
+- PP precalculation is about 40 times faster. On a library of about 8,500 osu!standard difficulties (measured on an i7-14700KF), the automatic precalculation went from about 14 minutes to about 20 seconds, and the full grid (307,296 variants) completes in about 53 seconds. It runs in a separate process without a window, stops while a map is played and resumes afterwards. The calculated values are unchanged.
 - **Precalculate full Max PP grid** covers the base mods with their default settings: No mod, HR or EZ, with or without HD, HT, 1.0× or DT, with or without FL (36 variants per difficulty). Other speeds are still calculated when selected.
 - Nightcore and Daycore share the Max PP and star rating of Double Time and Half Time at the same speed, since they only change the pitch; the **Adjust pitch** setting of Double Time and Half Time is ignored for the same reason. A value calculated for one is used for the other without a new calculation. Max PP entries saved earlier for Nightcore, Daycore, or Double Time and Half Time with **Adjust pitch** are calculated again once.
 - Max PP for mods outside the precalculation is calculated on two background threads instead of the thread shared with Song Select previews.
@@ -29,11 +40,15 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ### Fixed
 
+- Right-click menus on Song Select scores, and their submenus such as **Collections**, are no longer cut off at the edge of the scores area; they can extend over the carousel and the footer.
+- Holding the mouse button on an empty part of the scores area, below the last score for example, reveals the background like the rest of Song Select. Holding on a score still does not.
+- The catalogue menu above the beatmap listing is no longer hidden behind the search filters.
+- Reopening the beatmap listing no longer reloads the covers of the maps already shown, and its cards are built in the background, so scrolling or loading more results no longer freezes the frame for a moment.
 - **Look for similar** opens recommendations for the selected difficulty in your browser.
-- **Update** in Song Select and map details only appears when there is something to update: a newer revision in the Torii catalogue, or a local edit of a published difficulty, which updating restores. A copy of a difficulty made in the editor does not count. Song Select checks the catalogue for the selected map, once per session; map details check when opened. Ritsu asks before replacing a modified local map or a set containing local copies.
+- **Update** in Song Select and map details only appears when there is something to update: a newer revision in the beatmap catalogue, or a local edit of a published difficulty, which updating restores. A copy of a difficulty made in the editor does not count. Song Select checks the catalogue for the selected map, once per session; map details check when opened. Ritsu asks before replacing a modified local map or a set containing local copies.
 - **Max PP** now accounts for mods which only change the performance formula, such as Spun Out and Blinds, which were ignored before. They apply instantly once the difficulty is known. Max PP entries saved before this change are completed by the next automatic precalculation.
 - The live star rating during a map drifted towards the end of long maps, because part of the calculation accumulated between steps. Max PP and full calculations were not affected.
-- **Details** in the beatmap context menus now loads the set’s information from the Torii catalogue without signing in, and reports a notification if the request fails. Beatmap links handled by the game use the same lookup.
+- **Details** in the beatmap context menus now loads the set’s information from the beatmap catalogue without signing in, and reports a notification if the request fails. Beatmap links handled by the game use the same lookup.
 
 ### Removed
 
