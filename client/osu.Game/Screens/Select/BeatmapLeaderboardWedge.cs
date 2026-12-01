@@ -96,7 +96,41 @@ namespace osu.Game.Screens.Select
         // it complicated to handle this at a higher level.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => scoresScroll.ReceivePositionalInputAt(screenSpacePos);
 
-        protected override bool OnMouseDown(MouseDownEvent e) => true;
+        // Ritsu: only the rows holding a score (and the personal best) block the reveal. Holding on the empty part of
+        // the leaderboard, below the last score for example, reveals the background like the rest of song select.
+        // The press is handled here, since the components behind the leaderboard would otherwise take it.
+        protected override bool OnMouseDown(MouseDownEvent e)
+        {
+            if (!isOverScore(e.ScreenSpaceMousePosition))
+                this.FindClosestParent<SongSelect>()?.RequestBackgroundReveal(e);
+
+            return true;
+        }
+
+        // the release goes to the component which handled the press, so the reveal is ended from here too.
+        protected override void OnMouseUp(MouseUpEvent e)
+        {
+            this.FindClosestParent<SongSelect>()?.ReleaseBackgroundReveal();
+            base.OnMouseUp(e);
+        }
+
+        private bool isOverScore(Vector2 position)
+        {
+            if (personalBestDisplay.Alpha > 0 && personalBestDisplay.ReceivePositionalInputAt(position))
+                return true;
+
+            foreach (var score in scoresContainer)
+            {
+                if (!score.IsPresent)
+                    continue;
+
+                var bounds = score.ScreenSpaceDrawQuad.AABBFloat;
+                if (position.Y >= bounds.Top && position.Y <= bounds.Bottom)
+                    return true;
+            }
+
+            return false;
+        }
 
         private Sample? swishSample;
 

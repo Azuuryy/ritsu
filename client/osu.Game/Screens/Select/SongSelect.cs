@@ -303,9 +303,11 @@ namespace osu.Game.Screens.Select
                                             // esquina que mostrar) y de paso no dibuja nada arriba del
                                             // recorte. Va POR AFUERA del Shear a proposito: adentro, el
                                             // recorte saldria cizallado en diagonal.
-                                            new Container
+                                            // Ritsu: the clip only needs the top and left edges. It reaches past the right and
+                                            // bottom edges so the context menus of the scores (and their submenus, such as
+                                            // Collections) can extend over the carousel and the footer instead of being cut.
+                                            new OverflowingMask(left_menu_overflow)
                                             {
-                                                RelativeSizeAxes = Axes.Both,
                                                 Masking = true,
                                                 Depth = float.MinValue,
                                                 Child = new Container
@@ -1216,6 +1218,11 @@ namespace osu.Game.Screens.Select
         private const double filter_delay = 250;
         public const double REVEAL_BACKGROUND_DELAY = 200;
 
+        /// <summary>
+        /// How far past the right and bottom of the left column its context menus may be drawn.
+        /// </summary>
+        private const float left_menu_overflow = 600;
+
         private ScheduledDelegate? filterDebounce;
 
         private void criteriaChanged(FilterCriteria criteria)
@@ -1311,11 +1318,35 @@ namespace osu.Game.Screens.Select
             // Maybe there's a better way of doing this, but I couldn't immediately find a good setup.
             bool mouseDownPriority = containingInputManager!.HoveredDrawables.Contains(this);
 
+            if (mouseDownPriority)
+                beginBackgroundReveal(e);
+
+            return base.OnMouseDown(e);
+        }
+
+        /// <summary>
+        /// Ritsu: starts revealing the background for a press on an empty part of a component which handles the press
+        /// itself, such as the empty part of the leaderboard.
+        /// </summary>
+        public void RequestBackgroundReveal(MouseDownEvent e) => beginBackgroundReveal(e);
+
+        /// <summary>
+        /// Ritsu: ends a reveal started with <see cref="RequestBackgroundReveal"/>, when the button is released.
+        /// </summary>
+        public void ReleaseBackgroundReveal() => restoreBackground();
+
+        private void beginBackgroundReveal(MouseDownEvent e)
+        {
+            var containingInputManager = GetContainingInputManager();
+
+            if (containingInputManager == null)
+                return;
+
             // Touch input synthesises right clicks, which allow absolute scroll of the carousel.
             // For simplicity, disable this functionality on mobile.
             bool isTouchInput = e.CurrentState.Mouse.LastSource is ISourcedFromTouch;
 
-            if (!carousel.AbsoluteScrolling && !isTouchInput && mouseDownPriority && revealBackgroundDelegate == null)
+            if (!carousel.AbsoluteScrolling && !isTouchInput && revealBackgroundDelegate == null)
             {
                 revealBackgroundDelegate = Scheduler.AddDelayed(() =>
                 {
@@ -1338,8 +1369,6 @@ namespace osu.Game.Screens.Select
                     Footer?.Hide();
                 }, REVEAL_BACKGROUND_DELAY);
             }
-
-            return base.OnMouseDown(e);
         }
 
         protected override void OnMouseUp(MouseUpEvent e)
@@ -1787,6 +1816,29 @@ namespace osu.Game.Screens.Select
             customUiHueBinding?.Dispose();
             base.Dispose(isDisposing);
             modSelectOverlayRegistration?.Dispose();
+        }
+
+        /// <summary>
+        /// Ritsu: a container as large as its parent plus <c>overflow</c> to the right and bottom, whose content keeps the
+        /// parent's size. Its masking therefore only clips the top and left edges of the content.
+        /// </summary>
+        private partial class OverflowingMask : Container
+        {
+            private readonly float overflow;
+
+            public OverflowingMask(float overflow)
+            {
+                this.overflow = overflow;
+                Padding = new MarginPadding { Right = overflow, Bottom = overflow };
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                if (Parent != null)
+                    Size = Parent.ChildSize + new Vector2(overflow);
+            }
         }
     }
 }

@@ -204,6 +204,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             AddUntilStep("background preview triggered", () => this.ChildrenOfType<ScreenFooter>().Single().State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddStep("release mouse button", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("background preview ended", () => this.ChildrenOfType<ScreenFooter>().Single().State.Value, () => Is.EqualTo(Visibility.Visible));
         }
 
         [Test]
