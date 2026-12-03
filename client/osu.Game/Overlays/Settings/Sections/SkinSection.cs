@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
+using osu.Framework.Screens;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Graphics;
@@ -25,6 +26,8 @@ using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
+using osu.Game.Screens;
+using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
 using osuTK;
 using Realms;
@@ -56,7 +59,7 @@ namespace osu.Game.Overlays.Settings.Sections
         private IDisposable realmSubscription;
 
         [BackgroundDependencyLoader(permitNulls: true)]
-        private void load(OsuConfigManager config, [CanBeNull] SkinEditorOverlay skinEditor)
+        private void load(OsuConfigManager config, [CanBeNull] SkinEditorOverlay skinEditor, [CanBeNull] IPerformFromScreenRunner performer)
         {
             Children = new Drawable[]
             {
@@ -94,6 +97,12 @@ namespace osu.Game.Overlays.Settings.Sections
                 {
                     Text = SkinSettingsStrings.SkinLayoutEditor,
                     Action = () => skinEditor?.ToggleVisibility(),
+                },
+                // Ritsu: retouch colours, cursor and elements of any installed skin without changing its files.
+                new SettingsButtonV2
+                {
+                    Text = "Skin Workshop",
+                    Action = () => performer?.PerformFromScreen(screen => screen.Push(new SkinWorkshopScreen())),
                 },
                 new SettingsItemV2(new FormCheckBox
                 {

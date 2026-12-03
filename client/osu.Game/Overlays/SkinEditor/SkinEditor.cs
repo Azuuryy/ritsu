@@ -19,6 +19,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using Web = osu.Game.Resources.Localisation.Web;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Database;
 using osu.Game.Graphics;
@@ -33,6 +34,8 @@ using osu.Game.Screens.Edit;
 using osu.Game.Screens.Edit.Components;
 using osu.Game.Screens.Edit.Components.Menus;
 using osu.Game.Skinning;
+using osu.Game.Screens;
+using osu.Game.Screens.SkinWorkshop;
 using osu.Framework.Graphics.Cursor;
 using osu.Game.Input.Bindings;
 using osu.Game.Utils;
@@ -73,6 +76,10 @@ namespace osu.Game.Overlays.SkinEditor
 
         [Resolved]
         private SkinEditorOverlay? skinEditorOverlay { get; set; }
+
+        // Ritsu: opens the Skin Workshop from the File menu.
+        [Resolved]
+        private IPerformFromScreenRunner? performer { get; set; }
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
@@ -167,6 +174,8 @@ namespace osu.Game.Overlays.SkinEditor
                                                         new EditorMenuItem(Web.CommonStrings.ButtonsSave, MenuItemType.Standard, () => Save()) { Hotkey = new Hotkey(PlatformAction.Save) },
                                                         new EditorMenuItem(CommonStrings.Export, MenuItemType.Standard, () => skins.ExportCurrentSkin()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
                                                         new EditorMenuItem(EditorStrings.EditExternally, MenuItemType.Standard, () => _ = editExternally()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
+                                                        // Ritsu: retouch the current skin without changing its files.
+                                                        new EditorMenuItem("Open Skin Workshop", MenuItemType.Standard, openSkinWorkshop),
                                                         new OsuMenuItemSpacer(),
                                                         new EditorMenuItem(CommonStrings.RevertToDefault, MenuItemType.Destructive, () => dialogOverlay?.Push(new RevertConfirmDialog(revert))),
                                                         new OsuMenuItemSpacer(),
@@ -652,6 +661,13 @@ namespace osu.Game.Overlays.SkinEditor
         protected override bool OnHover(HoverEvent e) => true;
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
+
+        // Ritsu: the skin editor is hidden first so the workshop is not covered by it.
+        private void openSkinWorkshop()
+        {
+            skinEditorOverlay?.Hide();
+            performer?.PerformFromScreen(screen => screen.Push(new SkinWorkshopScreen()));
+        }
 
         public override void Hide()
         {

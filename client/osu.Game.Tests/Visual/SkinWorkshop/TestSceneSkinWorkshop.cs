@@ -1,0 +1,264 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osu.Game.Database;
+using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Settings;
+using osu.Game.Screens.Footer;
+using osu.Game.Screens.SkinWorkshop;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
+using osuTK.Input;
+
+namespace osu.Game.Tests.Visual.SkinWorkshop
+{
+    public partial class TestSceneSkinWorkshop : ScreenTestScene
+    {
+        private static readonly string[] cursor_settings =
+        {
+            nameof(SkinRetouches.CursorTint),
+            nameof(SkinRetouches.CursorPressedColour),
+            nameof(SkinRetouches.CursorScale),
+            nameof(SkinRetouches.CursorTrailEnabled),
+            nameof(SkinRetouches.CursorTrailLength),
+            nameof(SkinRetouches.CursorTrailColour),
+        };
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        private SkinWorkshopScreen screen = null!;
+
+        private Live<SkinInfo> skin(Guid id) => realm.Run(r => r.Find<SkinInfo>(id)!.ToLive(realm));
+
+        private Live<SkinInfo> classic => skin(SkinInfo.CLASSIC_SKIN);
+        private Live<SkinInfo> argon => skin(SkinInfo.ARGON_SKIN);
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("clear retouches", () =>
+            {
+                foreach (var id in new[] { SkinInfo.CLASSIC_SKIN, SkinInfo.ARGON_SKIN, SkinInfo.ARGON_PRO_SKIN, SkinInfo.TRIANGLES_SKIN })
+                    skins.RetouchStore.Save(id, new SkinRetouches());
+            });
+        }
+
+        public override void TearDownSteps()
+        {
+            // Unsaved changes would hold the screen open while the base class exits every screen.
+            AddStep("drop unsaved changes", () =>
+            {
+                if (screen?.IsCurrentScreen() == true)
+                    screen.Draft.Value = skins.RetouchStore.Load(screen.EditedSkin.Value.ID);
+                DialogOverlay.CurrentDialog?.Hide();
+            });
+
+            base.TearDownSteps();
+        }
+
+        [Test]
+        public void OpensWithCurrentSkinAndNoChanges()
+        {
+            loadWorkshop(() => classic);
+
+            AddAssert("edits the current skin", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
+            AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddAssert("cursor settings shown", () => screen.SettingsPanel.Rows.Select(r => r.SettingName), () => Is.EqualTo(cursor_settings));
+            AddAssert("nothing marked", () => screen.SettingsPanel.Rows.All(r => !r.IsSet && r.Marker.Alpha == 0));
+        }
+
+        [Test]
+        public void EditingMarksAndSaves()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+
+            setTint(Colour4.Red);
+
+            AddUntilStep("tint marked", () => row(nameof(SkinRetouches.CursorTint)).Marker.Alpha, () => Is.EqualTo(1));
+            AddAssert("unsaved changes", () => screen.HasUnsavedChanges.Value);
+            AddAssert("store untouched", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.Null);
+
+            pressFooter("Save");
+
+            AddAssert("store has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
+            AddAssert("marker stays", () => row(nameof(SkinRetouches.CursorTint)).IsSet && row(nameof(SkinRetouches.CursorTint)).Marker.Alpha > 0);
+        }
+
+        [Test]
+        public void ResetClearsCategory()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+
+            setTint(Colour4.Red);
+            AddStep("set scale", () => row(nameof(SkinRetouches.CursorScale)).ChildrenOfType<FormSliderBar<float>>().Single().Current.Value = 1.5f);
+            AddStep("set the other cursor values", () =>
+            {
+                var draft = withComboColours(screen.Draft.Value);
+                draft.CursorPressedColour = Colour4.Blue.ToHex();
+                draft.CursorTrailEnabled = false;
+                draft.CursorTrailLength = 2;
+                draft.CursorTrailColour = Colour4.Green.ToHex();
+                screen.Draft.Value = draft;
+            });
+            AddAssert("all cursor values set", () => screen.SettingsPanel.Rows.Count(r => r.IsSet), () => Is.EqualTo(cursor_settings.Length));
+
+            // F2 goes through the footer's Reset button.
+            AddStep("press F2", () => InputManager.Key(Key.F2));
+
+            AddAssert("cursor values unset", () => cursor_settings.All(name => typeof(SkinRetouches).GetProperty(name)!.GetValue(screen.Draft.Value) == null));
+            AddUntilStep("markers gone", () => screen.SettingsPanel.Rows.All(r => !r.IsSet && r.Marker.Alpha == 0));
+            AddAssert("other categories kept", () => screen.Draft.Value.ComboColours, () => Is.Not.Null);
+        }
+
+        [Test]
+        public void ArgonHidesLegacyOnlyControls()
+        {
+            loadWorkshop(() => argon);
+
+            AddAssert("argon style", () => screen.Style.Value, () => Is.EqualTo(WorkshopSkinStyle.Argon));
+            AddAssert("only circles and cursor listed", () => screen.CategoryList.VisibleCategories,
+                () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Cursor }));
+            AddAssert("no slider, spinner or element controls", () => new[] { WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Elements }
+                                                                       .All(c => !WorkshopSettingsPanel.CreateRows(c, WorkshopSkinStyle.Argon, _ => { }).Any()));
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddAssert("cursor settings shown", () => screen.SettingsPanel.Rows.Select(r => r.SettingName), () => Is.EqualTo(cursor_settings));
+        }
+
+        [Test]
+        public void LeavingWithUnsavedPrompts()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            setTint(Colour4.Red);
+
+            AddStep("press escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("prompt shown", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog);
+            AddAssert("screen still current", () => screen.IsCurrentScreen());
+
+            AddStep("hold discard", () =>
+            {
+                InputManager.MoveMouseTo(DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogDangerousButton>().Single());
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddUntilStep("screen exited", () => !screen.IsCurrentScreen());
+            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddAssert("store unchanged", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).IsEmpty);
+        }
+
+        [Test]
+        public void SwitchingSkinWithUnsavedPrompts()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            setTint(Colour4.Red);
+
+            AddStep("select argon in the selector", () => selector().Current.Value = argon);
+            AddUntilStep("prompt shown", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog);
+            AddStep("cancel", () => DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogCancelButton>().Single().TriggerClick());
+            AddUntilStep("prompt closed", () => DialogOverlay.CurrentDialog == null);
+
+            AddAssert("still edits classic", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
+            AddAssert("selector shows classic", () => selector().Current.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
+            AddAssert("draft kept", () => screen.Draft.Value.CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("still unsaved", () => screen.HasUnsavedChanges.Value);
+            AddAssert("store unchanged", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).IsEmpty);
+        }
+
+        [Test]
+        public void CtrlSSaves()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            setTint(Colour4.Red);
+            AddUntilStep("save enabled", () => footerButton("Save")?.Enabled.Value == true);
+
+            AddStep("press ctrl+s", () =>
+            {
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(Key.S);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddAssert("store has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
+        }
+
+        [Test]
+        public void TwoSwitchesBeforePromptSaveUnderEditedSkin()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            setTint(Colour4.Red);
+
+            AddStep("switch to argon then triangles in one frame", () =>
+            {
+                screen.EditedSkin.Value = argon;
+                screen.EditedSkin.Value = skin(SkinInfo.TRIANGLES_SKIN);
+            });
+            AddUntilStep("prompt shown", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog);
+            AddAssert("back on classic", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
+
+            AddStep("save", () => DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogOkButton>().Single().TriggerClick());
+            AddUntilStep("edits triangles", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.TRIANGLES_SKIN));
+            AddAssert("classic has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("argon untouched", () => skins.RetouchStore.Load(SkinInfo.ARGON_SKIN).IsEmpty);
+            AddAssert("triangles untouched", () => skins.RetouchStore.Load(SkinInfo.TRIANGLES_SKIN).IsEmpty);
+        }
+
+        [Test]
+        public void SelectorDoesNotChangeCurrentSkin()
+        {
+            loadWorkshop(() => classic);
+
+            AddStep("select argon in the selector", () => selector().Current.Value = argon);
+            AddAssert("edits argon", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.ARGON_SKIN));
+            AddAssert("argon style", () => screen.Style.Value, () => Is.EqualTo(WorkshopSkinStyle.Argon));
+            AddAssert("current skin unchanged", () => skins.CurrentSkinInfo.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
+        }
+
+        private void loadWorkshop(Func<Live<SkinInfo>> current)
+        {
+            AddStep("set current skin", () => skins.CurrentSkinInfo.Value = current());
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("wait for workshop", () => screen.IsCurrentScreen() && screen.IsLoaded);
+        }
+
+        private WorkshopSettingRow row(string name) => screen.SettingsPanel.Rows.Single(r => r.SettingName == name);
+
+        private ShearedDropdown<Live<SkinInfo>> selector() => screen.ChildrenOfType<ShearedDropdown<Live<SkinInfo>>>().Single();
+
+        private void setTint(Colour4 colour) =>
+            AddStep("set cursor tint", () => row(nameof(SkinRetouches.CursorTint)).ChildrenOfType<SettingsColour.ColourControl>().Single().Current.Value = colour);
+
+        private void pressFooter(string text)
+        {
+            AddUntilStep($"{text} enabled", () => footerButton(text)?.Enabled.Value == true);
+            AddStep($"press {text}", () => footerButton(text)!.TriggerClick());
+        }
+
+        private ScreenFooterButton? footerButton(string text)
+            => ScreenFooter.ChildrenOfType<ScreenFooterButton>().FirstOrDefault(b => b.Text.ToString() == text);
+
+        private static SkinRetouches withComboColours(SkinRetouches draft)
+        {
+            var copy = draft.Clone();
+            copy.ComboColours = new[] { "#ff0000" }.ToList();
+            return copy;
+        }
+    }
+}
