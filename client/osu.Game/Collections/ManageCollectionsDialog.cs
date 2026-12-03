@@ -240,8 +240,8 @@ namespace osu.Game.Collections
         }
 
         /// <summary>
-        /// Moves difficulties from a folder (or the collection itself when <paramref name="fromFolder"/> is null) to another folder
-        /// (or out of every folder when <paramref name="toFolder"/> is null). They stay in the collection.
+        /// Moves difficulties from a folder (or from every folder when <paramref name="fromFolder"/> is null) to another folder
+        /// (or out of the folders when <paramref name="toFolder"/> is null). They stay in the collection.
         /// </summary>
         internal void MoveMembers(Guid collectionId, Guid? fromFolder, Guid? toFolder, IEnumerable<string> hashes, bool includeSubfolders)
         {
@@ -255,7 +255,7 @@ namespace osu.Game.Collections
                 var folders = current.ToList();
                 HashSet<Guid> scope;
                 if (fromFolder == null)
-                    scope = toFolder == null ? folders.Select(f => f.Id).ToHashSet() : new HashSet<Guid>();
+                    scope = folders.Select(f => f.Id).ToHashSet();
                 else
                     scope = includeSubfolders ? RitsuFolders.Subtree(folders, fromFolder.Value).ToHashSet() : new HashSet<Guid> { fromFolder.Value };
 
@@ -270,6 +270,62 @@ namespace osu.Game.Collections
                 return folders;
             });
         }
+
+        /// <summary>
+        /// Adds difficulties to another collection (and one of its folders when given), as one step that the undo button reverts.
+        /// With <paramref name="moveFromCollection"/>, they are also removed from that collection, so they move instead of being copied.
+        /// </summary>
+        internal void CopyMembers(Guid toCollection, Guid? toFolder, IReadOnlyCollection<string> hashes, Guid? moveFromCollection)
+        {
+            var before = realm.Run(r => r.Find<BeatmapCollection>(toCollection)?.BeatmapMD5Hashes.ToHashSet());
+            if (before == null)
+                return;
+
+            var foldersBefore = library?.Subgroups.Where(f => f.CollectionId == toCollection).ToArray();
+            string[] added = hashes.Where(h => !string.IsNullOrEmpty(h) && !before.Contains(h)).Distinct().ToArray();
+            AddToFolder(toCollection, toFolder, hashes);
+
+            Action? undoRemoval = null;
+            if (moveFromCollection is { } source && source != toCollection)
+            {
+                var previous = undo;
+                RemoveMembers(source, null, hashes);
+                if (undo != previous)
+                    undoRemoval = undo;
+            }
+
+            undo = () =>
+            {
+                undoRemoval?.Invoke();
+                realm.Write(r =>
+                {
+                    if (r.Find<BeatmapCollection>(toCollection) is not { } collection)
+                        return;
+
+                    foreach (string hash in added)
+                        collection.BeatmapMD5Hashes.Remove(hash);
+                    if (added.Length > 0)
+                        collection.LastModified = DateTimeOffset.UtcNow;
+                });
+                if (foldersBefore != null)
+                    library!.ReplaceSubgroups(toCollection, foldersBefore);
+            };
+        }
+
+        internal void RenameCollection(Guid id, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            realm.Write(r =>
+            {
+                if (r.Find<BeatmapCollection>(id) is { } collection && collection.Name != name.Trim())
+                    collection.Name = name.Trim();
+            });
+        }
+
+        /// <summary>Whether <see cref="UndoRemoval"/> has something to revert.</summary>
+        internal bool CanUndo => undo != null;
 
         internal void SetExclusive(Guid folderOrCollection, bool exclusive)
         {
@@ -386,7 +442,8 @@ namespace osu.Game.Collections
                                             Anchor = Anchor.CentreLeft,
                                             Origin = Anchor.CentreLeft,
                                             X = 10,
-                                            Alpha = library == null ? 0 : 1,
+                                            // the folder browser has its own Undo next to the collection's actions.
+                                            Alpha = library != null && !UseFolderBrowser ? 1 : 0,
                                             Icon = FontAwesome.Solid.Undo,
                                             TooltipText = "Undo last removal",
                                             Action = UndoRemoval,
@@ -415,7 +472,8 @@ namespace osu.Game.Collections
                                         new Box
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Colour = colours.GreySeaFoamDarker,
+                                            // the folder browser uses the play queue's colours.
+                                            Colour = library != null && UseFolderBrowser ? RitsuCollectionStyle.Surface : colours.GreySeaFoamDarker,
                                         },
                                         new Container
                                         {
@@ -492,7 +550,7 @@ namespace osu.Game.Collections
         private void updatePadding()
         {
             var selection = Target.Value;
-            targetLabel.Text = selection?.Label ?? string.Empty;
+            targetLabel.Text = selection == null ? string.Empty : $"For {selection.Label}";
             targetLabel.Alpha = selection == null ? 0 : 1;
             float top = selection == null ? 50 : 73;
             if (list != null)

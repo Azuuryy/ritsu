@@ -93,7 +93,7 @@ namespace osu.Game.Tests.Visual.Navigation
             AddUntilStep("tree layout is shown", () => browser()?.IsPresent == true);
             AddStep("select the subfolder", () => browser()!.Selection.Value = new RitsuFolderNode(collectionId, lowAr.Id));
             AddUntilStep("its parents are open in the tree", () => rows().Select(r => r.Node.FolderId).Contains(lowAr.Id)
-                && manager.ChildrenOfType<RitsuFolderPanel>().Single().ChildrenOfType<RoundedButton>().Any(b => b.Text.ToString().Contains("Low AR [") || b.Text.ToString().Contains("Unavailable difficulty · a")));
+                && manager.ChildrenOfType<RitsuFolderPanel>().Single().MapRows.Any(r => r.Entry.Hash == "a"));
 
             AddStep("drag Low AR onto Streams", () =>
             {
@@ -111,6 +111,75 @@ namespace osu.Game.Tests.Visual.Navigation
             RitsuCollectionBrowser? browser() => manager.ChildrenOfType<RitsuCollectionBrowser>().SingleOrDefault();
             System.Collections.Generic.IEnumerable<RitsuFolderTree.Row> rows() => browser()?.ChildrenOfType<RitsuFolderTree>().Single().Rows ?? Enumerable.Empty<RitsuFolderTree.Row>();
             RitsuFolderTree.Row row(Guid id) => rows().Single(r => r.Node.FolderId == id);
+        }
+
+        [Test]
+        public void TestDifficultiesAreDraggedOntoTheTree()
+        {
+            ManageCollectionsDialog manager = null!;
+            RitsuLibrary library = null!;
+            Guid source = Guid.Empty, copyTarget = Guid.Empty, moveTarget = Guid.Empty;
+            RitsuSubgroup streams = null!;
+
+            AddUntilStep("wait for collection manager", () => Game.Dependencies.Get<ManageCollectionsDialog>()?.IsLoaded == true);
+            AddStep("open a collection with two difficulties", () =>
+            {
+                manager = Game.Dependencies.Get<ManageCollectionsDialog>();
+                library = Game.Dependencies.Get<RitsuLibrary>();
+                source = Game.Realm.Write(realm => realm.Add(new BeatmapCollection("Drag source", new[] { "a", "b" })).ID);
+                copyTarget = Game.Realm.Write(realm => realm.Add(new BeatmapCollection("Drag copy target")).ID);
+                moveTarget = Game.Realm.Write(realm => realm.Add(new BeatmapCollection("Drag move target")).ID);
+                streams = manager.CreateFolder(source, null, "Streams")!;
+                manager.Show();
+            });
+            AddUntilStep("tree layout is shown", () => browser()?.IsPresent == true);
+            AddStep("select the collection", () => browser()!.Selection.Value = new RitsuFolderNode(source, null));
+            AddUntilStep("both difficulties are listed", () => mapRows().Count() == 2 && treeRows().Any(r => r.Node.FolderId == streams.Id));
+
+            drag("a", () => treeRows().Single(r => r.Node.FolderId == streams.Id), false);
+            AddUntilStep("a is placed in Streams", () => library.Subgroups.Single(f => f.Id == streams.Id).Hashes.Contains("a"));
+
+            drag("b", () => treeRows().Single(r => r.Node.CollectionId == copyTarget && r.Node.FolderId == null), false);
+            AddUntilStep("b is copied to the other collection", () => hashes(copyTarget).Contains("b") && hashes(source).Contains("b"));
+
+            drag("b", () => treeRows().Single(r => r.Node.CollectionId == moveTarget && r.Node.FolderId == null), true);
+            AddUntilStep("Ctrl moves b to the third collection", () => hashes(moveTarget).Contains("b") && !hashes(source).Contains("b"));
+
+            AddStep("undo the move", () => manager.UndoRemoval());
+            AddUntilStep("b is back in the collection", () => hashes(source).Contains("b") && !hashes(moveTarget).Contains("b"));
+
+            AddStep("open Streams", () => browser()!.Selection.Value = new RitsuFolderNode(source, streams.Id));
+            AddUntilStep("only a is listed", () => mapRows().Select(r => r.Entry.Hash).SequenceEqual(new[] { "a" }));
+            AddStep("remove a from the right-click menu", () => mapRows().Single().ContextMenuItems.Last().Action.Value!.Invoke());
+            AddUntilStep("a left the collection and its folder", () => !hashes(source).Contains("a") && !library.Subgroups.Single(f => f.Id == streams.Id).Hashes.Contains("a"));
+            AddStep("undo the removal", () => manager.UndoRemoval());
+            AddUntilStep("a is back in Streams", () => hashes(source).Contains("a") && library.Subgroups.Single(f => f.Id == streams.Id).Hashes.Contains("a"));
+            AddAssert("collections have a right-click menu", () => treeRows().First().ContextMenuItems.Any(i => i.Text.Value.ToString() == "Rename"));
+            AddStep("close the manager", () => manager.Hide());
+
+            void drag(string hash, Func<RitsuFolderTree.Row> target, bool control)
+            {
+                AddUntilStep($"wait for {hash} in the list", () => mapRows().Any(r => r.Entry.Hash == hash));
+                AddStep($"press on {hash}", () =>
+                {
+                    InputManager.MoveMouseTo(mapRows().Single(r => r.Entry.Hash == hash));
+                    InputManager.PressButton(MouseButton.Left);
+                });
+                AddStep("move over the target", () => InputManager.MoveMouseTo(target()));
+                AddStep("drop", () =>
+                {
+                    if (control)
+                        InputManager.PressKey(Key.ControlLeft);
+                    InputManager.ReleaseButton(MouseButton.Left);
+                    if (control)
+                        InputManager.ReleaseKey(Key.ControlLeft);
+                });
+            }
+
+            string[] hashes(Guid collection) => Game.Realm.Run(realm => realm.Find<BeatmapCollection>(collection)!.BeatmapMD5Hashes.ToArray());
+            RitsuCollectionBrowser? browser() => manager.ChildrenOfType<RitsuCollectionBrowser>().SingleOrDefault();
+            System.Collections.Generic.IEnumerable<RitsuFolderPanel.MapRow> mapRows() => browser()?.Panel.MapRows ?? Enumerable.Empty<RitsuFolderPanel.MapRow>();
+            System.Collections.Generic.IEnumerable<RitsuFolderTree.Row> treeRows() => browser()?.Tree.Rows ?? Enumerable.Empty<RitsuFolderTree.Row>();
         }
 
         [Test]

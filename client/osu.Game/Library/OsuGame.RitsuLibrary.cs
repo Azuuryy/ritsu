@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Library;
 using osu.Game.Offline;
@@ -18,6 +19,33 @@ namespace osu.Game
         internal void QueueRitsuBeatmap(BeatmapInfo beatmap) => ritsuQueue.Add(beatmap);
 
         internal RitsuBeatmapQueue RitsuQueue => ritsuQueue;
+
+        /// <summary>
+        /// Adds installed difficulties to the end of the play queue, in order, and says how many were added.
+        /// </summary>
+        internal void AddToRitsuQueue(System.Collections.Generic.IEnumerable<string> hashes)
+        {
+            int added = hashes.Select(ResolveRitsuQueueBeatmap).Count(map => map != null && ritsuQueue.Add(map));
+            postRitsuNotice(added == 0
+                ? "These difficulties are already in the play queue or not in this library."
+                : $"Added {added} {(added == 1 ? "difficulty" : "difficulties")} to the play queue.");
+        }
+
+        /// <summary>
+        /// Shows a difficulty in Song Select, from any screen.
+        /// </summary>
+        internal void GoToRitsuBeatmap(BeatmapInfo map) => PresentBeatmap(map.BeatmapSet!, candidate => candidate.ID == map.ID);
+
+        /// <summary>
+        /// Starts playing a difficulty from Song Select. From another screen, the difficulty is only shown in Song Select.
+        /// </summary>
+        internal void PlayRitsuBeatmapNow(BeatmapInfo map)
+        {
+            if (ScreenStack.CurrentScreen is SongSelect select && select.IsCurrentScreen())
+                select.StartQueuedBeatmap(map);
+            else
+                GoToRitsuBeatmap(map);
+        }
 
         internal BeatmapInfo? ResolveRitsuQueueBeatmap(string hash)
         {

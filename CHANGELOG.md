@@ -4,6 +4,11 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+### Changed
+
+- **Manage collections** was redesigned in the style of the play queue. On the left, each collection and folder has buttons to add or remove the difficulty (**+**/**−**) or its whole beatmap set, and turns green when it contains the difficulty. On the right, difficulties are listed with their cover, star rating, difficulty name, length and folder; hovering one shows **Go to map** and **Remove**, and right-clicking it offers **Go to map**, **Play now**, **Add to play queue** and **Remove**. **Remove**, like the **−** buttons on the left, takes the difficulty out of the collection and all its folders, even from a folder; **Undo** brings it back. The header has **New folder**, **Add to queue** (the whole collection or folder), **Undo** when there is something to undo, and **Delete**; the same actions and **Rename** are in the right-click menu of a collection or folder, in the tree or the header. Double-click a name to rename it.
+- Difficulties are moved by drag and drop: select them (Ctrl and Shift add to the selection) and drop them on a folder or a collection on the left. Within the same collection they are moved; dropped on another collection they are copied, or moved while **Ctrl** is held. Dropping a difficulty on its collection in the tree takes it out of its folders only. The **Move to** list and the **Move folder** and **Move selected** buttons were removed; folders are still moved by dragging them in the tree. The difficulty list stays sorted by title and cannot be reordered.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
