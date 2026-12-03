@@ -10,3 +10,5 @@ toriirefresh-framework/
 toriirefresh-resources/
 
 /.local-dotnet11/
+
+.superpowers/
