@@ -1,0 +1,327 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.IO.Stores;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osu.Game.Audio;
+using osuTK.Graphics;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace osu.Game.Skinning.Retouches
+{
+    /// <summary>
+    /// Answers colour, texture and sample lookups from a <see cref="SkinRetouches"/> document.
+    /// Only reads the skin's retouch folder; never the skin's own files.
+    /// </summary>
+    public class SkinRetouchResolver : IDisposable
+    {
+        private const string gameplay_prefix = "Gameplay/";
+
+        public SkinRetouches Retouches { get; }
+
+        private readonly Storage skinStorage;
+        private readonly IRenderer renderer;
+
+        private readonly TextureStore textures;
+        private readonly ISampleStore? hitSamples;
+        private readonly ISampleStore? samples;
+
+        private readonly IReadOnlyList<Color4>? comboColours;
+
+        private readonly HashSet<string> loggedPaths = new HashSet<string>();
+
+        private readonly object transparentLock = new object();
+        private Texture? transparentTexture;
+
+        private bool isDisposed;
+
+        public SkinRetouchResolver(SkinRetouches retouches, Storage skinStorage, IRenderer renderer, AudioManager? audio)
+        {
+            Retouches = retouches;
+            this.skinStorage = skinStorage;
+            this.renderer = renderer;
+
+            textures = new TextureStore(renderer, new MaxDimensionLimitedTextureLoaderStore(new TextureLoaderStore(new StorageBackedResourceStore(skinStorage))), scaleAdjust: 1);
+
+            if (audio != null)
+            {
+                // Mirror Skin.RecycleSamples(): hitsounds skip global adjustments, other samples apply them.
+                hitSamples = audio.GetSampleStore(new StorageBackedResourceStore(skinStorage), applyGlobalAdjustments: false);
+                hitSamples.PlaybackConcurrency = OsuGameBase.SAMPLE_CONCURRENCY;
+
+                samples = audio.GetSampleStore(new StorageBackedResourceStore(skinStorage), applyGlobalAdjustments: true);
+                samples.PlaybackConcurrency = OsuGameBase.SAMPLE_CONCURRENCY;
+            }
+
+            var parsedComboColours = retouches.ComboColours?
+                                              .Select(c => tryParseColour(c, out var colour) ? colour : (Color4?)null)
+                                              .Where(c => c != null)
+                                              .Select(c => c!.Value)
+                                              .ToList();
+
+            if (parsedComboColours?.Count > 0)
+                comboColours = parsedComboColours;
+        }
+
+        public bool TryGetConfig<TLookup, TValue>(TLookup lookup, out IBindable<TValue>? value)
+            where TLookup : notnull
+            where TValue : notnull
+        {
+            value = null;
+
+            switch (lookup)
+            {
+                case GlobalSkinColours global when global == GlobalSkinColours.ComboColours:
+                    return comboColours != null && answer(new Bindable<IReadOnlyList<Color4>>(comboColours), out value);
+
+                case SkinComboColourLookup comboLookup:
+                    if (comboColours == null)
+                        return false;
+
+                    int index = comboLookup.ColourIndex % comboColours.Count;
+                    if (index < 0)
+                        index += comboColours.Count;
+
+                    return answer(new Bindable<Color4>(comboColours[index]), out value);
+
+                case SkinCustomColourLookup customLookup:
+                    string? colourString = customLookup.Lookup.ToString() switch
+                    {
+                        "SliderTrackOverride" => Retouches.SliderTrack,
+                        "SliderBorder" => Retouches.SliderBorder,
+                        "SliderBall" => Retouches.SliderBall,
+                        "SpinnerBackground" => Retouches.SpinnerBackground,
+                        _ => null,
+                    };
+
+                    return answerColour(colourString, out value);
+
+                case RitsuSkinSetting setting:
+                    switch (setting)
+                    {
+                        case RitsuSkinSetting.CursorTint:
+                            return answerColour(Retouches.CursorTint, out value);
+
+                        case RitsuSkinSetting.CursorPressedColour:
+                            return answerColour(Retouches.CursorPressedColour, out value);
+
+                        case RitsuSkinSetting.CursorTrailColour:
+                            return answerColour(Retouches.CursorTrailColour, out value);
+
+                        case RitsuSkinSetting.CursorScale:
+                            return Retouches.CursorScale is float scale && answer(new Bindable<float>(scale), out value);
+
+                        case RitsuSkinSetting.CursorTrailLength:
+                            return Retouches.CursorTrailLength is float length && answer(new Bindable<float>(length), out value);
+
+                        case RitsuSkinSetting.CursorTrailEnabled:
+                            return Retouches.CursorTrailEnabled is bool trail && answer(new Bindable<bool>(trail), out value);
+
+                        case RitsuSkinSetting.ShowHitCircleNumbers:
+                            return Retouches.ShowHitCircleNumbers is bool numbers && answer(new Bindable<bool>(numbers), out value);
+
+                        case RitsuSkinSetting.ShowKiaiFlash:
+                            return Retouches.ShowKiaiFlash is bool kiai && answer(new Bindable<bool>(kiai), out value);
+                    }
+
+                    break;
+            }
+
+            return false;
+        }
+
+        public bool TryGetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT, out Texture? texture)
+        {
+            texture = null;
+
+            if (isDisposed)
+                return false;
+
+            string name = componentName.Replace(@"@2x", string.Empty);
+
+            // A hidden element wins over an imported image for the same element.
+            if (isHidden(name))
+            {
+                texture = getTransparentTexture();
+                return true;
+            }
+
+            if (!Retouches.Images.TryGetValue(name, out string? path) || string.IsNullOrEmpty(path))
+                return false;
+
+            Texture? loaded = null;
+
+            try
+            {
+                if (skinStorage.Exists(path))
+                    loaded = textures.Get(path, wrapModeS, wrapModeT);
+            }
+            catch (Exception e)
+            {
+                logOnce(path, $"Ritsu: could not load retouched image \"{path}\" ({e.Message}); using the skin's own element.");
+                return false;
+            }
+
+            if (loaded == null)
+            {
+                logOnce(path, $"Ritsu: retouched image \"{path}\" is missing or unreadable; using the skin's own element.");
+                return false;
+            }
+
+            loaded.ScaleAdjust = Path.GetFileNameWithoutExtension(path).EndsWith(@"@2x", StringComparison.Ordinal) ? 2 : 1;
+            texture = loaded;
+            return true;
+        }
+
+        public bool TryGetSample(ISampleInfo sampleInfo, out ISample? sample)
+        {
+            sample = null;
+
+            var store = sampleInfo.IsHitsound ? hitSamples : samples;
+
+            if (store == null || isDisposed || Retouches.Samples.Count == 0)
+                return false;
+
+            foreach (string key in getSampleKeys(sampleInfo))
+            {
+                if (!Retouches.Samples.TryGetValue(key, out string? path) || string.IsNullOrEmpty(path))
+                    continue;
+
+                try
+                {
+                    if (skinStorage.Exists(path))
+                        sample = store.Get(path);
+                }
+                catch (Exception e)
+                {
+                    logOnce(path, $"Ritsu: could not load retouched sample \"{path}\" ({e.Message}); using the skin's own sample.");
+                    continue;
+                }
+
+                if (sample != null)
+                    return true;
+
+                logOnce(path, $"Ritsu: retouched sample \"{path}\" is missing or unreadable; using the skin's own sample.");
+            }
+
+            return false;
+        }
+
+        private static IEnumerable<string> getSampleKeys(ISampleInfo sampleInfo)
+        {
+            if (sampleInfo is HitSampleInfo hitSample)
+            {
+                // The suffix is ignored on purpose: numbered variants fall back to the base retouch.
+                yield return $"{hitSample.Bank}-{hitSample.Name}";
+                yield return hitSample.Name;
+                yield break;
+            }
+
+            foreach (string name in sampleInfo.LookupNames)
+                yield return name.StartsWith(gameplay_prefix, StringComparison.Ordinal) ? name.Substring(gameplay_prefix.Length) : name;
+        }
+
+        private bool isHidden(string name)
+        {
+            switch (name)
+            {
+                case "approachcircle":
+                    return Retouches.ShowApproachCircles == false;
+
+                case "lighting":
+                    return Retouches.ShowHitLighting == false;
+            }
+
+            if (Retouches.ShowFollowPoints == false)
+            {
+                if (name == "followpoint")
+                    return true;
+
+                const string prefix = "followpoint-";
+
+                if (name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.Ordinal))
+                    return name.Skip(prefix.Length).All(char.IsAsciiDigit);
+            }
+
+            return false;
+        }
+
+        private Texture getTransparentTexture()
+        {
+            lock (transparentLock)
+            {
+                if (transparentTexture != null)
+                    return transparentTexture;
+
+                var created = renderer.CreateTexture(1, 1, initialisationColour: Color4.Transparent);
+                created.SetData(new TextureUpload(new Image<Rgba32>(1, 1, new Rgba32(0, 0, 0, 0))));
+                return transparentTexture = created;
+            }
+        }
+
+        private void logOnce(string path, string message)
+        {
+            lock (loggedPaths)
+            {
+                if (!loggedPaths.Add(path))
+                    return;
+            }
+
+            Logger.Log(message, level: LogLevel.Important);
+        }
+
+        private static bool answerColour<TValue>(string? colourString, out IBindable<TValue>? value)
+        {
+            value = null;
+            return tryParseColour(colourString, out var colour) && answer(new Bindable<Color4>(colour), out value);
+        }
+
+        private static bool tryParseColour(string? colourString, out Color4 colour)
+        {
+            colour = default;
+
+            if (string.IsNullOrWhiteSpace(colourString) || !Colour4.TryParseHex(colourString.Trim(), out var parsed))
+                return false;
+
+            colour = parsed;
+            return true;
+        }
+
+        /// <summary>
+        /// Same shape as the skins' <see cref="SkinUtils.As{TValue}"/>, but a mismatched <typeparamref name="TValue"/> is "not answered" instead of throwing.
+        /// </summary>
+        private static bool answer<TValue>(object bindable, out IBindable<TValue>? value)
+        {
+            value = bindable as Bindable<TValue>;
+            return value != null;
+        }
+
+        public void Dispose()
+        {
+            if (isDisposed)
+                return;
+
+            isDisposed = true;
+
+            textures.Dispose();
+            hitSamples?.Dispose();
+            samples?.Dispose();
+
+            lock (transparentLock)
+            {
+                transparentTexture?.Dispose();
+                transparentTexture = null;
+            }
+        }
+    }
+}
