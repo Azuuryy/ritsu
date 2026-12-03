@@ -24,6 +24,7 @@ using osu.Game.Database;
 using osu.Game.IO;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Play.HUD;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Skinning
@@ -55,6 +56,9 @@ namespace osu.Game.Skinning
         public readonly Live<SkinInfo> SkinInfo;
 
         public SkinConfiguration Configuration { get; set; }
+
+        // Ritsu: retouches belong to this skin instance.
+        public SkinRetouchResolver? Retouches { get; set; }
 
         public IDictionary<GlobalSkinnableContainers, SkinLayoutInfo> LayoutInfos => layoutInfos;
 
@@ -376,6 +380,9 @@ namespace osu.Game.Skinning
                 return;
 
             isDisposed = true;
+
+            // Ritsu: release retouch resources with the skin.
+            Retouches?.Dispose();
 
             Textures?.Dispose();
             samples?.Dispose();

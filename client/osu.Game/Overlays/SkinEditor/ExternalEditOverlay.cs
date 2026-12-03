@@ -225,7 +225,8 @@ namespace osu.Game.Overlays.SkinEditor
                 // Create a new skin instance to ensure the skin is reloaded
                 // If there's a better way to reload the skin, this should be replaced with it.
                 setGlobalSkinDisabled(false);
-                skinManager.CurrentSkin.Value = newSkinInfo.CreateInstance(skinManager);
+                // Ritsu: go through GetSkin so the skin's saved retouches are attached again.
+                skinManager.CurrentSkin.Value = skinManager.GetSkin(newSkinInfo);
 
                 oldSkin.Dispose();
 

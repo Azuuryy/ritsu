@@ -22,6 +22,10 @@ namespace osu.Game.Skinning
 
         public override ISample? GetSample(ISampleInfo sampleInfo)
         {
+            // Ritsu: prefer the skin's retouched sample.
+            if (Retouches?.TryGetSample(sampleInfo, out var retouched) == true)
+                return retouched;
+
             foreach (string lookup in sampleInfo.LookupNames)
             {
                 var sample = GetSampleFromSkinFiles(lookup, sampleInfo.IsHitsound)

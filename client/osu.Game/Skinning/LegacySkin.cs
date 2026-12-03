@@ -91,6 +91,10 @@ namespace osu.Game.Skinning
 
             try
             {
+                // Ritsu: prefer the skin's retouched configuration.
+                if (Retouches?.TryGetConfig<TLookup, TValue>(lookup, out var retouched) == true)
+                    return retouched;
+
                 switch (lookup)
                 {
                     case GlobalSkinColours colour:
@@ -550,6 +554,10 @@ namespace osu.Game.Skinning
 
         public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT)
         {
+            // Ritsu: retain the scale of the imported texture.
+            if (Retouches?.TryGetTexture(componentName, wrapModeS, wrapModeT, out var retouched) == true)
+                return retouched;
+
             switch (componentName)
             {
                 case "Menu/fountain-star":
@@ -588,6 +596,10 @@ namespace osu.Game.Skinning
 
         public override ISample? GetSample(ISampleInfo sampleInfo)
         {
+            // Ritsu: prefer the skin's retouched sample.
+            if (Retouches?.TryGetSample(sampleInfo, out var retouched) == true)
+                return retouched;
+
             IEnumerable<string> lookupNames;
 
             if (sampleInfo is HitSampleInfo hitSample)

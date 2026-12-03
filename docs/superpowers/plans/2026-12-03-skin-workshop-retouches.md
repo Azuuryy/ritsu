@@ -265,7 +265,7 @@
 
 **Files:**
 - Modify: `ROADMAP.md` (new "Skin Workshop" section: the five steps as planned; step 1 described as shipped only after this task's checks pass)
-- Modify: `GUIDE.md` (how to open the workshop, what retouches do, where they are stored, that lazer and stable keep seeing the original skin)
+- Modify: `GUIDE.md` (how to open the workshop, what retouches do, where they are stored, that lazer and stable keep seeing the original skin; that a `.bak` copy sits next to `retouches.json`; that retouches belong to a skin ID, so the "(modified)" copy the skin editor makes of a built-in skin does not inherit them)
 - Modify: `CHANGELOG.md` (through `skills/changelog-versioning/SKILL.md`)
 - Modify: `VALIDATION.md` (dated entry describing exactly what was run and seen)
 

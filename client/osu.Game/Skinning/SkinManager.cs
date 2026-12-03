@@ -25,6 +25,7 @@ using osu.Game.Audio;
 using osu.Game.Database;
 using osu.Game.IO;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Utils;
 
 namespace osu.Game.Skinning
@@ -57,6 +58,11 @@ namespace osu.Game.Skinning
 
         /// <summary>torii: skins pinneadas (favoritos). estado en un sidecar JSON, no en el realm.</summary>
         public readonly PinnedSkinsStore PinnedSkins;
+
+        // Ritsu: store per-skin retouches in game storage.
+        public readonly SkinRetouchStore RetouchStore;
+
+        private readonly Storage gameStorage;
 
         private readonly SkinImporter skinImporter;
 
@@ -97,6 +103,10 @@ namespace osu.Game.Skinning
 
             PinnedSkins = new PinnedSkinsStore(storage);
 
+            // Ritsu: keep the game storage available for transient previews.
+            gameStorage = storage;
+            RetouchStore = new SkinRetouchStore(storage);
+
             skinImporter = new SkinImporter(storage, realm, this)
             {
                 PostNotification = obj => PostNotification?.Invoke(obj),
@@ -125,13 +135,37 @@ namespace osu.Game.Skinning
                 CurrentSkin.Value = skin.NewValue.PerformRead(GetSkin);
             };
 
-            CurrentSkin.Value = argonSkin;
             CurrentSkin.ValueChanged += skin =>
             {
                 if (!skin.NewValue.SkinInfo.Equals(CurrentSkinInfo.Value))
                     throw new InvalidOperationException($"Setting {nameof(CurrentSkin)}'s value directly is not supported. Use {nameof(CurrentSkinInfo)} instead.");
 
                 SourceChanged?.Invoke();
+            };
+
+            // Ritsu: keep the shared Argon instance free of retouches.
+            CurrentSkin.Value = CurrentSkinInfo.Value.PerformRead(info =>
+            {
+                var retouches = RetouchStore.Load(info.ID);
+                return retouches.IsEmpty ? argonSkin : GetSkin(info, retouches);
+            });
+
+            // Ritsu: reload the selected skin on the update thread after a save.
+            RetouchStore.Saved += id =>
+            {
+                if (CurrentSkinInfo.Value.ID != id)
+                    return;
+
+                scheduler.Add(() =>
+                {
+                    // While an external edit holds the skin, the overlay reloads it through GetSkin when it finishes,
+                    // which picks up the saved retouches; triggering now would set a disabled bindable and throw.
+                    if (CurrentSkinInfo.Disabled)
+                        return;
+
+                    if (CurrentSkinInfo.Value.ID == id)
+                        CurrentSkinInfo.TriggerChange();
+                });
             };
 
             skinExporter = new LegacySkinExporter(storage)
@@ -260,7 +294,28 @@ namespace osu.Game.Skinning
         /// </summary>
         /// <param name="skinInfo">The skin to lookup.</param>
         /// <returns>A <see cref="Skin"/> instance correlating to the provided <see cref="SkinInfo"/>.</returns>
-        public Skin GetSkin(SkinInfo skinInfo) => skinInfo.CreateInstance(this);
+        public Skin GetSkin(SkinInfo skinInfo)
+        {
+            // Ritsu: only open per-skin storage when saved retouches exist.
+            var retouches = RetouchStore.Load(skinInfo.ID);
+            var skin = skinInfo.CreateInstance(this);
+
+            if (!retouches.IsEmpty)
+                skin.Retouches = new SkinRetouchResolver(retouches, RetouchStore.GetSkinStorage(skinInfo.ID), host.Renderer, audio);
+
+            return skin;
+        }
+
+        // Ritsu: preview a draft without reading or writing the retouch store.
+        public Skin GetSkin(SkinInfo skinInfo, SkinRetouches draft)
+        {
+            var skin = skinInfo.CreateInstance(this);
+
+            if (!draft.IsEmpty)
+                skin.Retouches = new SkinRetouchResolver(draft, new WrappedStorage(gameStorage, $"ritsu/skins/{skinInfo.ID}"), host.Renderer, audio);
+
+            return skin;
+        }
 
         /// <summary>
         /// Ensure that the current skin is in a state it can accept user modifications.

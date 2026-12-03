@@ -323,6 +323,8 @@ namespace osu.Game
             Audio.Samples.PlaybackConcurrency = SAMPLE_CONCURRENCY;
 
             dependencies.Cache(SkinManager = new SkinManager(Storage, realm, Host, Resources, Audio, Scheduler));
+            // Ritsu: share the per-skin retouch store with the workshop.
+            dependencies.Cache(SkinManager.RetouchStore);
             dependencies.CacheAs<ISkinSource>(SkinManager);
 
             EndpointConfiguration endpoints = CreateEndpoints();
