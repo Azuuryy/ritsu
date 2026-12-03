@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -8,6 +9,8 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Rulesets.Osu.UI.Cursor;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -75,6 +78,14 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
                     },
                 },
             };
+        }
+
+        // Ritsu: retouched cursor colours (Skin Workshop). The component is recreated on skin change.
+        [BackgroundDependencyLoader]
+        private void load(ISkinSource skin)
+        {
+            TintColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTint)?.Value;
+            PressedColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorPressedColour)?.Value;
         }
     }
 }

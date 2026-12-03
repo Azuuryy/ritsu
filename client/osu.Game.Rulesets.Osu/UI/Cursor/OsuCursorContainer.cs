@@ -15,6 +15,7 @@ using osu.Game.Cosmetics;
 using osu.Game.Rulesets.Osu.Configuration;
 using osu.Game.Rulesets.UI;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 
 namespace osu.Game.Rulesets.Osu.UI.Cursor
@@ -40,6 +41,10 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         private ToriiCosmeticsManager cosmetics { get; set; }
 
         private Drawable cosmeticTrail;
+
+        // Ritsu: source of the retouched trail toggle.
+        [Resolved(canBeNull: true)]
+        private ISkinSource skin { get; set; }
 
         public OsuCursorContainer()
         {
@@ -83,6 +88,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 updateTrailScale();
             }, true);
             cursorTrail.OnSkinChanged += updateTrailScale;
+
+            // Ritsu: the retouched trail toggle is re-read when the skin changes.
+            cursorTrail.OnSkinChanged += updateSkinTrailVisibility;
         }
 
         private void updateTrailScale()
@@ -123,7 +131,11 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             // When a cosmetic trail is equipped, hide the skin trail entirely
             // (same effect as the cursor-trail setting being off).
             bool cosmeticActive = cosmeticTrail != null;
-            cursorTrail.FadeTo(!cosmeticActive && showTrail.Value ? 1 : 0, 200);
+
+            // Ritsu: a skin retouch can turn the skin trail off (Skin Workshop).
+            bool retouchEnabled = skin?.GetConfig<RitsuSkinSetting, bool>(RitsuSkinSetting.CursorTrailEnabled)?.Value ?? true;
+
+            cursorTrail.FadeTo(!cosmeticActive && showTrail.Value && retouchEnabled ? 1 : 0, 200);
         }
 
         private int downCount;

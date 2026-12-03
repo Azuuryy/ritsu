@@ -18,6 +18,8 @@ using osu.Framework.Graphics.Visualisation;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Timing;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Graphics.ES30;
@@ -128,6 +130,30 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// </summary>
         protected virtual double FadeDuration => 300;
 
+        /// <summary>
+        /// Ritsu: multiplier applied to <see cref="FadeDuration"/>, from the retouched trail length (Skin Workshop).
+        /// </summary>
+        protected float FadeDurationMultiplier { get; set; } = 1;
+
+        /// <summary>
+        /// Ritsu: the fade duration actually used, <see cref="FadeDuration"/> times <see cref="FadeDurationMultiplier"/>.
+        /// </summary>
+        public double EffectiveFadeDuration => FadeDuration * FadeDurationMultiplier;
+
+        /// <summary>
+        /// Ritsu: reads the retouched trail length and colour from <paramref name="skin"/>. Without retouches, nothing changes.
+        /// </summary>
+        protected void ApplyRetouches(ISkin skin)
+        {
+            // Clamped here too: a draft from the workshop preview never goes through SkinRetouches.Clamp, and 0 would divide by zero.
+            FadeDurationMultiplier = System.Math.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailLength)?.Value ?? 1, 0.25f, 3f);
+
+            var trailColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTrailColour)?.Value;
+
+            if (trailColour != null)
+                Colour = trailColour.Value;
+        }
+
         public override bool IsPresent => true;
 
         protected override void Update()
@@ -138,7 +164,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             const int fade_clock_reset_threshold = 1000000;
 
-            time = (float)((Time.Current - timeOffset) / FadeDuration);
+            // Ritsu: the retouched trail length scales the fade.
+            time = (float)((Time.Current - timeOffset) / EffectiveFadeDuration);
             if (time > fade_clock_reset_threshold)
                 resetTime();
         }
