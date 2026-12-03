@@ -21,7 +21,7 @@ namespace osu.Game.Online
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https") return false;
             return (uri.Host == "assets.ppy.sh" && uri.AbsolutePath.StartsWith("/beatmaps/", StringComparison.Ordinal))
                 || (uri.Host == "b.ppy.sh" && uri.AbsolutePath.StartsWith("/preview/", StringComparison.Ordinal))
-                || (uri.Host == "lazer-api.shikkesora.com" && (uri.AbsolutePath.StartsWith("/file/beatmapsets/", StringComparison.Ordinal)
+                || (uri.Host == "api.toriinova.com" && (uri.AbsolutePath.StartsWith("/file/beatmapsets/", StringComparison.Ordinal)
                     || (uri.IsDefaultPort && Regex.IsMatch(uri.AbsolutePath, @"\A/api/v2/beatmapsets/[0-9]+/covers/(?:cover|card|list|slimcover)(?:@2x)?\.jpg\z"))));
         }
 

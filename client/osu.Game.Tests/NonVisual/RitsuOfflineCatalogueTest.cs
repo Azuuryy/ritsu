@@ -84,7 +84,7 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public async Task AutomaticCatalogueFallsBackToHinaiWhenToriiFails()
         {
-            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "lazer-api.shikkesora.com"
+            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "api.toriinova.com"
                 ? new HttpResponseMessage(HttpStatusCode.BadGateway)
                 : ok(hinaiPage(HinaiCatalogueSource.PAGE_SIZE)));
             using var catalogue = new RitsuCatalogueClient(handler, RitsuCatalogueProvider.Automatic);
@@ -127,13 +127,13 @@ namespace osu.Game.Tests.NonVisual
             using var handler = new RoutingHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway));
             using var catalogue = new RitsuCatalogueClient(handler, RitsuCatalogueProvider.Torii);
             Assert.ThrowsAsync<HttpRequestException>(() => catalogue.SearchAsync("test", null, CancellationToken.None));
-            Assert.That(handler.Requests.Select(uri => uri.Host).Distinct(), Is.EqualTo(new[] { "lazer-api.shikkesora.com" }));
+            Assert.That(handler.Requests.Select(uri => uri.Host).Distinct(), Is.EqualTo(new[] { "api.toriinova.com" }));
         }
 
         [Test]
         public async Task MissingSetIsLookedUpInTheNextCatalogue()
         {
-            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "lazer-api.shikkesora.com"
+            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "api.toriinova.com"
                 ? new HttpResponseMessage(HttpStatusCode.NotFound)
                 : ok("{\"id\":10,\"title\":\"From Hinai\"}"));
             using var catalogue = new RitsuCatalogueClient(handler, RitsuCatalogueProvider.Automatic);
@@ -190,12 +190,12 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [TestCase("https://assets.ppy.sh/beatmaps/1/covers/card.jpg", true)]
-        [TestCase("https://lazer-api.shikkesora.com/file/beatmapsets/468904/card.jpg", true)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/list@2x.jpg?1650644166", true)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/cover.jpg?1650644166", true)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904", false)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/other.jpg", false)]
-        [TestCase("http://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/cover.jpg", false)]
+        [TestCase("https://api.toriinova.com/file/beatmapsets/468904/card.jpg", true)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/list@2x.jpg?1650644166", true)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/cover.jpg?1650644166", true)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904", false)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/other.jpg", false)]
+        [TestCase("http://api.toriinova.com/api/v2/beatmapsets/468904/covers/cover.jpg", false)]
         [TestCase("https://example.com/api/v2/beatmapsets/468904/covers/cover.jpg", false)]
         public async Task OnlyTrustedCatalogueMediaReachesTransport(string url, bool allowed)
         {
