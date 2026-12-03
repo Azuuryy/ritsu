@@ -16,6 +16,7 @@ using osu.Game.Rulesets.Osu.Configuration;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 using System.Collections.Generic;
@@ -32,6 +33,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         private readonly string? priorityLookupPrefix;
 
         private readonly bool hasNumber;
+        private bool showNumber;
 
         protected LegacyKiaiFlashingDrawable CircleSprite = null!;
         protected Sprite OverlaySprite = null!;
@@ -195,7 +197,11 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 CircleSprite.FlashingDrawable.CreateProxy(),
             };
 
-            if (hasNumber)
+            // Ritsu: retouches override Legacy number visibility while preserving the constructor opt-out.
+            showNumber = hasNumber && skin.GetConfig<RitsuSkinSetting, bool>(RitsuSkinSetting.ShowHitCircleNumbers)?.Value != false;
+            CircleSprite.FlashEnabled = skin.GetConfig<RitsuSkinSetting, bool>(RitsuSkinSetting.ShowKiaiFlash)?.Value != false;
+
+            if (showNumber)
             {
                 OverlayLayer.Add(new HitCircleNumberContainer(hitCircleText = new SkinnableSpriteText(new OsuSkinComponentLookup(OsuSkinComponents.HitCircleText), _ => new OsuSpriteText
                 {
@@ -417,7 +423,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 CircleSprite.KiaiGlowColour = LegacyColourCompatibility.DisallowZeroAlpha(kiaiTintColour);
             }, true);
 
-            if (hasNumber)
+            if (showNumber)
             {
                 if (drawableObject is DrawableDecoyCircle decoy)
                     decoy.NumberText.BindValueChanged(value => hitCircleText.Text = value.NewValue, true);
@@ -453,7 +459,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                         OverlaySprite.FadeOut(legacy_fade_duration);
                         OverlaySprite.ScaleTo(1.4f, legacy_fade_duration, Easing.Out);
 
-                        if (hasNumber)
+                        if (showNumber)
                         {
                             decimal? legacyVersion = skin.GetConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version)?.Value;
 

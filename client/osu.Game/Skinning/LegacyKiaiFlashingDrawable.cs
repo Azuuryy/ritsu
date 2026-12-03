@@ -25,6 +25,9 @@ namespace osu.Game.Skinning
 
         private const float flash_opacity = 0.3f;
 
+        // Ritsu: allow per-skin retouches to disable the beat-driven overlay.
+        public bool FlashEnabled { get; set; } = true;
+
         public LegacyKiaiFlashingDrawable(Func<Drawable?> creationFunc)
         {
             AutoSizeAxes = Axes.Both;
@@ -66,7 +69,7 @@ namespace osu.Game.Skinning
 
         protected override void OnNewBeat(int beatIndex, TimingControlPoint timingPoint, EffectControlPoint effectPoint, ChannelAmplitudes amplitudes)
         {
-            if (!effectPoint.KiaiMode)
+            if (!FlashEnabled || !effectPoint.KiaiMode)
                 return;
 
             FlashingDrawable
