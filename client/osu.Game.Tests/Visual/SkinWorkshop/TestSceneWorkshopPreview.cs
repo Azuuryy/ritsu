@@ -431,31 +431,54 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void SimulationPlaysTheOpenCategoryWithoutAMap()
+        public void SimulationShowsEveryElementWithoutAMap()
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
             assertEmptyPreview();
 
-            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
-            AddUntilStep("simulation plays circles", () => simulationObjects().OfType<DrawableHitCircle>().Any());
-            AddAssert("combo colours cycle: every circle starts a combo", () => simulationObjects().OfType<DrawableHitCircle>().All(c => c.HitObject.NewCombo));
+            AddUntilStep("circle cell shows one circle", () => cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().Count(), () => Is.EqualTo(1));
+            AddUntilStep("slider cell shows a slider", () => cellObjects(WorkshopCategory.Sliders).OfType<DrawableSlider>().Any());
+            AddUntilStep("spinner cell shows a spinner", () => cellObjects(WorkshopCategory.Spinners).OfType<DrawableSpinner>().Any());
+            AddUntilStep("cursor cell waits for the mouse", () => cellRuleset(WorkshopCategory.Cursor)?.HasReplayLoaded.Value == false);
+            AddAssert("autoplay cursor hidden in the element cells", () => cellRuleset(WorkshopCategory.Sliders)!.Cursor.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("map preview not affected", () => !preview.ChildrenOfType<Player>().Any());
-            AddAssert("circles are silent", () => simulationVolume(), () => Is.Zero);
-
-            AddStep("select sliders", () => workshop.SelectedCategory.Value = WorkshopCategory.Sliders);
-            AddUntilStep("simulation plays sliders", () => simulationObjects().OfType<DrawableSlider>().Any());
-
-            AddStep("select spinners", () => workshop.SelectedCategory.Value = WorkshopCategory.Spinners);
-            AddUntilStep("simulation plays a spinner", () => simulationObjects().OfType<DrawableSpinner>().Any());
-
-            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddUntilStep("simulation waits for the mouse", () => simulationRuleset()?.HasReplayLoaded.Value == false);
+            AddAssert("cells are silent", () => volume(workshop.Simulation.Cells[WorkshopCategory.Circles]), () => Is.Zero);
+            AddAssert("no sounds loop", () => soundsRuleset() == null);
 
             AddStep("select sounds", () => workshop.SelectedCategory.Value = WorkshopCategory.Sounds);
-            AddUntilStep("simulation map has circles and a slider", () => simulationRuleset()?.Objects.OfType<Slider>().Count() == 1
-                                                                          && simulationRuleset()!.Objects.OfType<HitCircle>().Count() == 6);
-            AddAssert("sounds loop is heard", () => simulationVolume(), () => Is.EqualTo(1));
+            AddUntilStep("sounds loop has circles and a slider", () => soundsRuleset()?.Objects.OfType<Slider>().Count() == 1
+                                                                       && soundsRuleset()!.Objects.OfType<HitCircle>().Count() == 6);
+            AddAssert("cells hidden", () => workshop.Simulation.Cells.Values.All(c => c.FindClosestParent<GridContainer>()?.IsPresent == false));
+            AddAssert("sounds loop is heard", () => volume(workshop.Simulation), () => Is.EqualTo(1));
+
+            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("sounds loop gone", () => soundsRuleset() == null);
+            AddAssert("cells shown again", () => workshop.Simulation.Cells.Values.All(c => c.FindClosestParent<GridContainer>()?.IsPresent == true));
         }
+
+        [Test]
+        public void ElementsFillTheirCells()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("circle held", () => timeHeld(WorkshopCategory.Circles, 940));
+            AddUntilStep("slider held", () => timeHeld(WorkshopCategory.Sliders, 1390));
+            AddUntilStep("spinner held", () => timeHeld(WorkshopCategory.Spinners, 2600));
+
+            // Shares of the cell's height (width for the slider), as sketched: elements fill their cell, the cursor stays small.
+            AddAssert("circle fills its cell", () => circleCell(), () => Is.InRange(0.6f, 0.8f));
+            AddAssert("approach circle stays inside", () => share(WorkshopCategory.Circles, cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().First().ApproachCircle),
+                () => Is.LessThan(0.95f));
+            AddAssert("slider spans its cell", () => cellObjects(WorkshopCategory.Sliders).OfType<DrawableSlider>().First().Body.ScreenSpaceDrawQuad.Width
+                                                     / workshop.Simulation.Cells[WorkshopCategory.Sliders].ScreenSpaceDrawQuad.Width, () => Is.InRange(0.65f, 0.9f));
+            AddAssert("spinner fills its cell", () => share(WorkshopCategory.Spinners, cellObjects(WorkshopCategory.Spinners).OfType<DrawableSpinner>().First().Body),
+                () => Is.InRange(0.6f, 0.85f));
+            AddAssert("cursor stays small", () => share(WorkshopCategory.Cursor, ((OsuCursorContainer)cellRuleset(WorkshopCategory.Cursor)!.Cursor).ActiveCursor),
+                () => Is.InRange(0.12f, 0.3f));
+        }
+
+        private float circleCell() => share(WorkshopCategory.Circles, cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().First().CirclePiece);
+
+        private float share(WorkshopCategory cell, Drawable drawable) => drawable.ScreenSpaceDrawQuad.Height / workshop.Simulation.Cells[cell].ScreenSpaceDrawQuad.Height;
 
         [Test]
         public void SimulationHoldsAStillFrame()
@@ -463,17 +486,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             double heldTime = 0;
 
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
-            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
-            AddUntilStep("still frame reached", () => timeHeld(900));
-            AddAssert("held just before the first hit", () => simulationRuleset()!.FrameStableClock.CurrentTime, () => Is.EqualTo(900).Within(30));
-            AddAssert("three circles approach", () => simulationObjects().OfType<DrawableHitCircle>().Count(c => c.IsPresent && c.Judged == false), () => Is.EqualTo(3));
-            AddStep("note the time", () => heldTime = simulationRuleset()!.FrameStableClock.CurrentTime);
+            AddUntilStep("still frame reached", () => timeHeld(WorkshopCategory.Circles, 940));
+            AddAssert("held just before the hit", () => cellRuleset(WorkshopCategory.Circles)!.FrameStableClock.CurrentTime, () => Is.EqualTo(940).Within(30));
+            AddAssert("circle still approaching", () => cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().Single().Judged, () => Is.False);
+            AddStep("note the time", () => heldTime = cellRuleset(WorkshopCategory.Circles)!.FrameStableClock.CurrentTime);
             AddWaitStep("let time pass", 10);
-            AddAssert("frame held", () => simulationRuleset()!.FrameStableClock.CurrentTime, () => Is.EqualTo(heldTime));
+            AddAssert("frame held", () => cellRuleset(WorkshopCategory.Circles)!.FrameStableClock.CurrentTime, () => Is.EqualTo(heldTime));
 
-            AddStep("select sliders", () => workshop.SelectedCategory.Value = WorkshopCategory.Sliders);
-            AddUntilStep("held during the slide", () => timeHeld(1400));
-            AddAssert("held at the middle of the first slide", () => simulationRuleset()!.FrameStableClock.CurrentTime, () => Is.EqualTo(1400).Within(30));
+            AddUntilStep("slider held", () => timeHeld(WorkshopCategory.Sliders, 1390));
+            AddAssert("held at the middle of the first slide", () => cellRuleset(WorkshopCategory.Sliders)!.FrameStableClock.CurrentTime, () => Is.EqualTo(1390).Within(30));
             AddAssert("slider ball shown", () => firstSlider()?.Ball.IsPresent == true);
         }
 
@@ -485,44 +506,36 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
             AddStep("select sounds", () => workshop.SelectedCategory.Value = WorkshopCategory.Sounds);
-            AddUntilStep("simulation running", () => simulationRuleset()?.FrameStableClock.CurrentTime > 0);
+            AddUntilStep("simulation running", () => soundsRuleset()?.FrameStableClock.CurrentTime > 0);
             AddUntilStep("time goes back to the start of the loop", () =>
             {
-                double now = simulationRuleset()!.FrameStableClock.CurrentTime;
+                double now = soundsRuleset()!.FrameStableClock.CurrentTime;
                 wrapped |= now < lastTime - 1000;
                 lastTime = now;
                 return wrapped;
             });
-            AddAssert("loop stays within its length", () => simulationRuleset()!.FrameStableClock.CurrentTime, () => Is.LessThan(5100));
+            AddAssert("loop stays within its length", () => soundsRuleset()!.FrameStableClock.CurrentTime, () => Is.LessThan(5100));
         }
 
         [Test]
         public void CursorFollowsTheMouse()
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
-            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddUntilStep("simulation cursor loaded", () => simulationCursor() != null);
-            AddStep("hover the simulation", () => InputManager.MoveMouseTo(workshop.Simulation.ScreenSpaceDrawQuad.Centre + new osuTK.Vector2(20, 10)));
+            AddStep("hover the cursor cell", () => InputManager.MoveMouseTo(workshop.Simulation.Cells[WorkshopCategory.Cursor].ScreenSpaceDrawQuad.Centre + new osuTK.Vector2(10, 5)));
             AddUntilStep("skin cursor shown", () => simulationCursorContainer()!.State.Value, () => Is.EqualTo(Visibility.Visible));
             AddUntilStep("skin cursor under the mouse", () => (simulationCursorContainer()!.ActiveCursor.ScreenSpaceDrawQuad.Centre
                                                                 - InputManager.CurrentState.Mouse.Position).Length, () => Is.LessThan(2));
-
-            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
-            AddUntilStep("autoplay plays circles", () => simulationRuleset()?.HasReplayLoaded.Value == true);
+            AddStep("hover the circle cell", () => InputManager.MoveMouseTo(workshop.Simulation.Cells[WorkshopCategory.Circles].ScreenSpaceDrawQuad.Centre));
+            AddUntilStep("skin cursor hidden", () => simulationCursorContainer()!.State.Value, () => Is.EqualTo(Visibility.Hidden));
         }
 
         [Test]
         public void SimulationUsesTheDraft()
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
-            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddUntilStep("simulation cursor loaded", () => simulationCursor() != null);
-            AddStep("tint the cursor red", () =>
-            {
-                var draft = workshop.Draft.Value.Clone();
-                draft.CursorTint = Colour4.Red.ToHex();
-                workshop.Draft.Value = draft;
-            });
+            AddStep("tint the cursor red", () => setDraft(d => d.CursorTint = Colour4.Red.ToHex()));
             AddUntilStep("simulation cursor is red", () => simulationCursorColour(), () => Is.EqualTo(Colour4.Red));
         }
 
@@ -532,7 +545,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             float circleRatio = 0, hitArea = 0, bodyRadius = 0, ballScale = 0;
 
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
-            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
             AddUntilStep("circle shown", () => firstCircle() != null);
             AddStep("measure the circle", () =>
             {
@@ -544,7 +556,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 () => Is.EqualTo(circleRatio * 2).Within(0.01f));
             AddAssert("hit area unchanged", () => firstCircle()!.HitArea.ScreenSpaceDrawQuad.Width, () => Is.EqualTo(hitArea).Within(0.5f));
 
-            AddStep("select sliders", () => workshop.SelectedCategory.Value = WorkshopCategory.Sliders);
             AddUntilStep("slider shown", () => firstSlider()?.Body.Drawable is SliderBody);
             AddStep("measure the slider", () =>
             {
@@ -559,26 +570,25 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("ball drawn twice as large", () => firstSlider()?.Ball.Scale.X, () => Is.EqualTo(ballScale * 2).Within(0.001f));
             AddAssert("body radius kept (2 × 0.5)", () => ((SliderBody)firstSlider()!.Body.Drawable).PathRadius, () => Is.EqualTo(bodyRadius).Within(0.01f));
 
-            AddStep("select spinners", () => workshop.SelectedCategory.Value = WorkshopCategory.Spinners);
-            AddUntilStep("spinner shown", () => simulationObjects().OfType<DrawableSpinner>().Any());
+            AddUntilStep("spinner shown", () => cellObjects(WorkshopCategory.Spinners).OfType<DrawableSpinner>().Any());
             AddStep("halve the spinner", () => setDraft(d => d.SpinnerScale = 0.5f));
-            AddUntilStep("spinner body halved", () => simulationObjects().OfType<DrawableSpinner>().First().Body.Scale.X, () => Is.EqualTo(0.5f));
+            AddUntilStep("spinner body halved", () => cellObjects(WorkshopCategory.Spinners).OfType<DrawableSpinner>().First().Body.Scale.X, () => Is.EqualTo(0.5f));
         }
 
         private double lastSimulationTime = double.NaN;
 
-        /// <summary>Whether the simulation reached <paramref name="target"/> and its time stopped changing since the last call.</summary>
-        private bool timeHeld(double target)
+        /// <summary>Whether the cell reached <paramref name="target"/> and its time stopped changing since the last call.</summary>
+        private bool timeHeld(WorkshopCategory cell, double target)
         {
-            double? now = simulationRuleset()?.FrameStableClock.CurrentTime;
+            double? now = cellRuleset(cell)?.FrameStableClock.CurrentTime;
             bool held = now >= target && now == lastSimulationTime;
             lastSimulationTime = now ?? double.NaN;
             return held;
         }
 
-        private DrawableHitCircle? firstCircle() => simulationObjects().OfType<DrawableHitCircle>().FirstOrDefault(c => c is not DrawableSliderHead);
+        private DrawableHitCircle? firstCircle() => cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().FirstOrDefault();
 
-        private DrawableSlider? firstSlider() => simulationObjects().OfType<DrawableSlider>().FirstOrDefault();
+        private DrawableSlider? firstSlider() => cellObjects(WorkshopCategory.Sliders).OfType<DrawableSlider>().FirstOrDefault();
 
         private void setDraft(Action<SkinRetouches> change)
         {
@@ -587,16 +597,23 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             workshop.Draft.Value = draft;
         }
 
-        private DrawableOsuRuleset? simulationRuleset() => workshop.Simulation.ChildrenOfType<DrawableOsuRuleset>().SingleOrDefault();
+        private DrawableOsuRuleset? cellRuleset(WorkshopCategory cell) => workshop.Simulation.Cells[cell].ChildrenOfType<DrawableOsuRuleset>().SingleOrDefault();
 
-        private IEnumerable<DrawableHitObject> simulationObjects()
-            => simulationRuleset()?.Playfield.AllHitObjects ?? Enumerable.Empty<DrawableHitObject>();
+        private IEnumerable<DrawableHitObject> cellObjects(WorkshopCategory cell)
+            => cellRuleset(cell)?.Playfield.AllHitObjects ?? Enumerable.Empty<DrawableHitObject>();
 
-        private double simulationVolume() => workshop.Simulation.ChildrenOfType<osu.Framework.Graphics.Containers.AudioContainer>().First(a => a.ChildrenOfType<Player>().Any()).Volume.Value;
+        /// <summary>The Sounds loop, played by the simulation itself rather than by a cell.</summary>
+        private DrawableOsuRuleset? soundsRuleset() => ownedBy<DrawableOsuRuleset>(workshop.Simulation).SingleOrDefault();
+
+        private static IEnumerable<T> ownedBy<T>(WorkshopPreview preview) where T : Drawable
+            => preview.ChildrenOfType<T>().Where(d => d.FindClosestParent<WorkshopPreview>() == preview);
+
+        private static double volume(WorkshopPreview preview)
+            => ownedBy<osu.Framework.Graphics.Containers.AudioContainer>(preview).First(a => a.ChildrenOfType<Player>().Any()).Volume.Value;
 
         private Colour4? simulationCursorColour() => simulationCursor()?.ExpandTarget?.Colour;
 
-        private OsuCursorContainer? simulationCursorContainer() => simulationRuleset()?.Cursor as OsuCursorContainer;
+        private OsuCursorContainer? simulationCursorContainer() => cellRuleset(WorkshopCategory.Cursor)?.Cursor as OsuCursorContainer;
 
         private LegacyCursor? simulationCursor() => simulationCursorContainer()?.ActiveCursor.ChildrenOfType<LegacyCursor>().SingleOrDefault();
 

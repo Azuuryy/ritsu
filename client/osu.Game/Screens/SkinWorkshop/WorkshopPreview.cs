@@ -51,7 +51,7 @@ namespace osu.Game.Screens.SkinWorkshop
         public readonly Bindable<SkinRetouches> Draft = new Bindable<SkinRetouches>(new SkinRetouches());
         public readonly BindableBool ComparingOriginal = new BindableBool();
 
-        protected override bool AllowFallingBackToParent => false;
+        protected override bool AllowFallingBackToParent => !BuildsOwnSkin;
         public override bool PropagatePositionalInputSubTree => FollowsMouse;
         public override bool PropagateNonPositionalInputSubTree => false;
 
@@ -67,6 +67,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
         [Resolved]
         private IRenderer renderer { get; set; } = null!;
+
+        /// <summary>Behind the gameplay.</summary>
+        protected virtual Colour4 BackgroundColour => RitsuCollectionStyle.Background;
 
         /// <summary>Shown when there is nothing to play.</summary>
         protected virtual string EmptyText => "Select an osu! map to preview";
@@ -88,7 +91,7 @@ namespace osu.Game.Screens.SkinWorkshop
             CornerRadius = 8;
             Children = new Drawable[]
             {
-                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Background },
+                new Box { RelativeSizeAxes = Axes.Both, Colour = BackgroundColour },
                 gameplay = new Container { RelativeSizeAxes = Axes.Both },
                 emptyState = new OsuSpriteText
                 {
@@ -120,6 +123,10 @@ namespace osu.Game.Screens.SkinWorkshop
             });
             ComparingOriginal.BindValueChanged(_ => scheduleSkinRebuild(0));
 
+            // A preview holding others draws nothing itself, so the skin is applied now rather than with a first playback.
+            if (NeedsSkin)
+                scheduleSkinRebuild(0);
+
             beatmapSelection.BindValueChanged(_ => UpdateSource(), true);
         }
 
@@ -134,10 +141,10 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void rebuildSkin()
         {
-            if (EditedSkin.Value == null || playback == null)
+            if (EditedSkin.Value == null || !NeedsSkin)
                 return;
 
-            if (previewSkin != null && !playback.Player.IsLoaded)
+            if (previewSkin != null && PlaybackLoading)
             {
                 scheduleSkinRebuild(draft_debounce);
                 return;
@@ -175,6 +182,18 @@ namespace osu.Game.Screens.SkinWorkshop
 
             retiredSkins.Clear();
         }
+
+        /// <summary>Whether this preview builds the edited skin. Without it, the skin comes from the preview it sits in.</summary>
+        protected virtual bool BuildsOwnSkin => true;
+
+        /// <summary>Whether the skin is needed now. By default, while something plays; a preview holding others always needs it.</summary>
+        protected virtual bool NeedsSkin => playback != null;
+
+        /// <summary>Whether a player is still loading. The skin is not swapped under it until it is ready.</summary>
+        internal virtual bool PlaybackLoading => playback != null && !playback.Player.IsLoaded;
+
+        /// <summary>Whether autoplay's cursor is drawn.</summary>
+        protected virtual bool ShowsAutoplayCursor => true;
 
         /// <summary>Asks for the played beatmap to be chosen again, once per frame at most.</summary>
         protected void UpdateSource() => Scheduler.AddOnce(updateBeatmap);
@@ -230,10 +249,11 @@ namespace osu.Game.Screens.SkinWorkshop
 
             showEmptyState();
             rebuild?.Cancel();
-            applySkin();
+            if (BuildsOwnSkin)
+                applySkin();
             // Ritsu: retain the private beatmap while following the active music.
             var next = new PreviewPlayback(beatmap, CreatePlaybackBeatmap(beatmap), ruleset, UsesAutoplay(beatmap) ? auto.CreateScoreFromReplayData : null,
-                CreateClock(beatmap), GetZoom(beatmap));
+                CreateClock(beatmap), GetZoom(beatmap), ShowsAutoplayCursor);
             if (!IsAudible(beatmap))
                 next.Mute();
             playback = next;
@@ -262,7 +282,7 @@ namespace osu.Game.Screens.SkinWorkshop
             emptyState.Show();
         }
 
-        internal void Stop()
+        internal virtual void Stop()
         {
             stopped = true;
             rebuild?.Cancel();
@@ -325,14 +345,14 @@ namespace osu.Game.Screens.SkinWorkshop
 
             // Ritsu: give the player a read-only clock separate from its private track.
             public PreviewPlayback(WorkingBeatmap source, WorkingBeatmap previewBeatmap, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore,
-                                   IPreviewClock clock, float zoom)
+                                   IPreviewClock clock, float zoom, bool showsAutoplayCursor)
             {
                 Source = source;
                 this.ruleset = new Bindable<RulesetInfo>(ruleset);
                 track = previewBeatmap.LoadTrack();
                 beatmap = new Bindable<WorkingBeatmap>(previewBeatmap);
 
-                Player = new EndlessPlayer(createScore, clock);
+                Player = new EndlessPlayer(createScore, clock, showsAutoplayCursor);
                 RelativeSizeAxes = Axes.Both;
                 Child = audioContainer = new AudioContainer
                 {
@@ -344,13 +364,12 @@ namespace osu.Game.Screens.SkinWorkshop
                         Strategy = DrawSizePreservationStrategy.Minimum,
                         Child = new SkinProvidingContainer(new PreviewHudSkin())
                         {
-                            // Ritsu: enlarged around the playfield centre; the preview's mask crops the rest.
+                            // Ritsu: laid out at full size, then enlarged around the playfield centre; the preview's mask crops the rest.
                             Child = new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Size = new Vector2(1 / zoom),
                                 Scale = new Vector2(zoom),
                                 Child = stack = new OsuScreenStack { Name = nameof(WorkshopPreview) },
                             },
@@ -458,7 +477,9 @@ namespace osu.Game.Screens.SkinWorkshop
             protected override bool ManagesGlobalMusic => false;
 
             /// <param name="createScore">The autoplay score, or null for the mouse to play.</param>
-            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore, IPreviewClock musicClock)
+            private readonly bool showsAutoplayCursor;
+
+            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore, IPreviewClock musicClock, bool showsAutoplayCursor)
                 : base(new PlayerConfiguration
                 {
                     AllowPause = false,
@@ -470,6 +491,7 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 this.createScore = createScore;
                 this.musicClock = musicClock;
+                this.showsAutoplayCursor = showsAutoplayCursor;
             }
 
             // Ritsu: a mouse-played preview keeps an empty score: nothing is recorded, imported or tied to a profile.
@@ -481,8 +503,13 @@ namespace osu.Game.Screens.SkinWorkshop
                 ((FrameStabilityContainer)DrawableRuleset.FrameStableClock).FollowReferenceClock = true;
 
                 // Ritsu: without autoplay the mouse plays, and nothing is recorded.
-                if (createScore != null)
-                    DrawableRuleset.SetReplayScore(Score);
+                if (createScore == null)
+                    return;
+
+                DrawableRuleset.SetReplayScore(Score);
+
+                if (!showsAutoplayCursor)
+                    DrawableRuleset.Cursor?.Hide();
             }
 
             protected override void StartGameplay()

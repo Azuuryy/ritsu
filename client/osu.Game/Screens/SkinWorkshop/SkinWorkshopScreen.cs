@@ -41,7 +41,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private const float category_width = 220;
         private const float settings_width = 320;
         private const float gap = 10;
-        private const float simulation_height = 180;
+        private const float simulation_height = 230;
 
         /// <summary>The skin being retouched. Changing it with unsaved changes asks first, and is undone if the player cancels.</summary>
         public readonly Bindable<Live<SkinInfo>> EditedSkin = new Bindable<Live<SkinInfo>>();

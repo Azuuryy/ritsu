@@ -48,19 +48,19 @@ namespace osu.Game.Screens.SkinWorkshop
             switch (category)
             {
                 case WorkshopCategory.Sliders:
-                    // Held during the first slide: the ball, the follow circle, the reverse arrow and the ticks ahead.
-                    objects.AppendLine(sliderLine(156, 172, first_hit, 200, 2, 0, 0));
-                    return map(objects, WorkshopSimulationMode.Still, first_hit + 400, 1.8f);
+                    // Centred, held during the first slide: the ball, the follow circle, the reverse arrow and the ticks ahead.
+                    objects.AppendLine(sliderLine(146, 192, first_hit, 220, 2, 0, 0));
+                    return map(objects, WorkshopSimulationMode.Still, first_hit + 390, 2.2f);
 
                 case WorkshopCategory.Spinners:
                     // Held well into the spin, with its progress shown.
                     objects.AppendLine(FormattableString.Invariant($"256,192,{first_hit},{spinner | new_combo},0,4400,0:0:0:0:"));
-                    return map(objects, WorkshopSimulationMode.Still, 2600, 1);
+                    return map(objects, WorkshopSimulationMode.Still, 2600, 0.9f);
 
                 case WorkshopCategory.Cursor:
                     // Nothing to hit while the mouse tries the cursor; a player needs one object, far beyond any session.
                     objects.AppendLine(circleLine(256, 192, 1e9, true, 0, 0));
-                    return map(objects, WorkshopSimulationMode.Mouse, 0, 1.6f);
+                    return map(objects, WorkshopSimulationMode.Mouse, 0, 4);
 
                 case WorkshopCategory.Sounds:
                     // Each addition, then the soft and drum banks, then a slider with its slide and ticks.
@@ -74,11 +74,9 @@ namespace osu.Game.Screens.SkinWorkshop
                     return map(objects, WorkshopSimulationMode.Loop, 5000, 1.6f);
 
                 default:
-                    // Three circles close in time, each starting a new combo: held while all three approach in their combo colours.
-                    objects.AppendLine(circleLine(186, 192, first_hit, true, 0, 0));
-                    objects.AppendLine(circleLine(256, 192, first_hit + 125, true, 0, 0));
-                    objects.AppendLine(circleLine(326, 192, first_hit + 250, true, 0, 0));
-                    return map(objects, WorkshopSimulationMode.Still, first_hit - 100, 2);
+                    // One circle, held just before it is hit, with its approach circle close around it.
+                    objects.AppendLine(circleLine(256, 192, first_hit, true, 0, 0));
+                    return map(objects, WorkshopSimulationMode.Still, first_hit - 60, 4.6f);
             }
         }
 
