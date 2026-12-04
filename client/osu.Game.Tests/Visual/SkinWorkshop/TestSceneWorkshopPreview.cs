@@ -448,12 +448,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("select sounds", () => workshop.SelectedCategory.Value = WorkshopCategory.Sounds);
             AddUntilStep("sounds loop has circles and a slider", () => soundsRuleset()?.Objects.OfType<Slider>().Count() == 1
                                                                        && soundsRuleset()!.Objects.OfType<HitCircle>().Count() == 6);
-            AddAssert("cells hidden", () => workshop.Simulation.Cells.Values.All(c => c.FindClosestParent<GridContainer>()?.IsPresent == false));
+            AddAssert("elements hidden", () => workshop.Simulation.Cells.Values.All(c => c.Alpha == 0));
             AddAssert("sounds loop is heard", () => volume(workshop.Simulation), () => Is.EqualTo(1));
 
             AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddUntilStep("sounds loop gone", () => soundsRuleset() == null);
-            AddAssert("cells shown again", () => workshop.Simulation.Cells.Values.All(c => c.FindClosestParent<GridContainer>()?.IsPresent == true));
+            AddUntilStep("only the cursor shown", () => workshop.Simulation.Cells.All(c => c.Value.Alpha == (c.Key == WorkshopCategory.Cursor ? 1 : 0)));
+
+            AddStep("select elements", () => workshop.SelectedCategory.Value = WorkshopCategory.Elements);
+            AddUntilStep("the circle stands in", () => workshop.Simulation.Cells.All(c => c.Value.Alpha == (c.Key == WorkshopCategory.Circles ? 1 : 0)));
         }
 
         [Test]
@@ -521,12 +524,13 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void CursorFollowsTheMouse()
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddUntilStep("simulation cursor loaded", () => simulationCursor() != null);
             AddStep("hover the cursor cell", () => InputManager.MoveMouseTo(workshop.Simulation.Cells[WorkshopCategory.Cursor].ScreenSpaceDrawQuad.Centre + new osuTK.Vector2(10, 5)));
             AddUntilStep("skin cursor shown", () => simulationCursorContainer()!.State.Value, () => Is.EqualTo(Visibility.Visible));
             AddUntilStep("skin cursor under the mouse", () => (simulationCursorContainer()!.ActiveCursor.ScreenSpaceDrawQuad.Centre
                                                                 - InputManager.CurrentState.Mouse.Position).Length, () => Is.LessThan(2));
-            AddStep("hover the circle cell", () => InputManager.MoveMouseTo(workshop.Simulation.Cells[WorkshopCategory.Circles].ScreenSpaceDrawQuad.Centre));
+            AddStep("select sliders", () => workshop.SelectedCategory.Value = WorkshopCategory.Sliders);
             AddUntilStep("skin cursor hidden", () => simulationCursorContainer()!.State.Value, () => Is.EqualTo(Visibility.Hidden));
         }
 

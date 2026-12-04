@@ -9,15 +9,10 @@ using osu.Framework.Audio.Track;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
-using osu.Game.Collections;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
-using osu.Game.Graphics;
-using osu.Game.Graphics.Sprites;
 using osu.Game.IO;
 using osu.Game.Rulesets;
 using osu.Game.Skinning;
@@ -25,21 +20,19 @@ using osu.Game.Skinning;
 namespace osu.Game.Screens.SkinWorkshop
 {
     /// <summary>
-    /// Ritsu: the gameplay elements drawn with the draft skin, since maps do not always contain what is being retouched. A circle, a
-    /// slider and a spinner each hold a still frame reached by autoplay in their own cell, and the skin's cursor follows the mouse in a
-    /// fourth. The Sounds category plays a loop across the whole simulation instead, so its sounds can be heard.
-    /// This preview builds the skin once; its cells draw with it.
+    /// Ritsu: the element of the open category drawn with the draft skin, since maps do not always contain what is being retouched.
+    /// A circle, a slider and a spinner are each a permanent still object, reached once by autoplay out of sight; the skin's cursor
+    /// follows the mouse. All four stay loaded so switching categories shows them at once. The Sounds category plays an audible loop
+    /// instead. This preview builds the skin once; the views draw with it.
     /// </summary>
     public partial class WorkshopSimulation : WorkshopPreview
     {
-        private const float cell_gap = 6;
-
         public readonly Bindable<WorkshopCategory> Category = new Bindable<WorkshopCategory>();
 
-        /// <summary>The cells, by the element each shows.</summary>
+        /// <summary>The views, by the element each shows.</summary>
         internal readonly IReadOnlyDictionary<WorkshopCategory, WorkshopPreview> Cells;
 
-        private readonly GridContainer grid;
+        private readonly Dictionary<WorkshopCategory, SimulationCell> cells = new Dictionary<WorkshopCategory, SimulationCell>();
         private SimulationBeatmap? sounds;
 
         [Resolved]
@@ -47,59 +40,33 @@ namespace osu.Game.Screens.SkinWorkshop
 
         protected override string EmptyText => string.Empty;
         protected override bool NeedsSkin => true;
-        protected override bool FollowsMouse => Category.Value != WorkshopCategory.Sounds;
-        internal override bool PlaybackLoading => base.PlaybackLoading || Cells.Values.Any(cell => cell.PlaybackLoading);
+        protected override bool FollowsMouse => Category.Value == WorkshopCategory.Cursor;
+        internal override bool PlaybackLoading => base.PlaybackLoading || cells.Values.Any(cell => cell.PlaybackLoading);
 
         public WorkshopSimulation()
         {
-            var cells = new Dictionary<WorkshopCategory, WorkshopPreview>();
+            foreach (var category in new[] { WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor })
+                Add(cells[category] = new SimulationCell(category) { RelativeSizeAxes = Axes.Both });
 
-            Drawable cell(WorkshopCategory category, string label)
+            Cells = cells.ToDictionary(pair => pair.Key, pair => (WorkshopPreview)pair.Value);
+        }
+
+        /// <summary>The element shown for <paramref name="category"/>: its own, or the circle for categories without one.</summary>
+        private static WorkshopCategory? shownElement(WorkshopCategory category)
+        {
+            switch (category)
             {
-                var preview = cells[category] = new SimulationCell(category) { RelativeSizeAxes = Axes.Both };
+                case WorkshopCategory.Sounds:
+                    return null;
 
-                return new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Masking = true,
-                    CornerRadius = 6,
-                    Children = new Drawable[]
-                    {
-                        new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface },
-                        new Container
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Padding = new MarginPadding { Bottom = 18 },
-                            Child = preview,
-                        },
-                        new OsuSpriteText
-                        {
-                            Anchor = Anchor.BottomCentre,
-                            Origin = Anchor.BottomCentre,
-                            Y = -3,
-                            Text = label,
-                            Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                            Colour = RitsuCollectionStyle.SecondaryText,
-                        },
-                    },
-                };
+                case WorkshopCategory.Sliders:
+                case WorkshopCategory.Spinners:
+                case WorkshopCategory.Cursor:
+                    return category;
+
+                default:
+                    return WorkshopCategory.Circles;
             }
-
-            Add(grid = new GridContainer
-            {
-                RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding(cell_gap),
-                RowDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.Absolute, cell_gap), new Dimension() },
-                ColumnDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.Absolute, cell_gap), new Dimension() },
-                Content = new[]
-                {
-                    new[] { cell(WorkshopCategory.Circles, "Circle"), Empty(), cell(WorkshopCategory.Sliders, "Slider") },
-                    new[] { Empty(), Empty(), Empty() },
-                    new[] { cell(WorkshopCategory.Spinners, "Spinner"), Empty(), cell(WorkshopCategory.Cursor, "Cursor") },
-                },
-            });
-
-            Cells = cells;
         }
 
         protected override void LoadComplete()
@@ -107,7 +74,11 @@ namespace osu.Game.Screens.SkinWorkshop
             base.LoadComplete();
             Category.BindValueChanged(category =>
             {
-                grid.Alpha = category.NewValue == WorkshopCategory.Sounds ? 0 : 1;
+                var shown = shownElement(category.NewValue);
+
+                foreach (var (element, cell) in cells)
+                    cell.Shown = element == shown;
+
                 UpdateSource();
             }, true);
         }
@@ -124,42 +95,54 @@ namespace osu.Game.Screens.SkinWorkshop
 
         internal override void Stop()
         {
-            foreach (var cell in Cells.Values)
+            foreach (var cell in cells.Values)
                 cell.Stop();
 
             base.Stop();
         }
 
-        /// <summary>One element, framed in its own cell with the skin of the simulation around it.</summary>
+        /// <summary>One element, with the skin of the simulation around it. Hidden ones keep updating, so they are ready when shown.</summary>
         private partial class SimulationCell : WorkshopPreview
         {
             private readonly WorkshopCategory category;
             private SimulationBeatmap? beatmap;
+            private SimulationClock? clock;
 
             [Resolved]
             private AudioManager audio { get; set; } = null!;
 
+            /// <summary>Whether this element is the one on display.</summary>
+            public bool Shown;
+
             public SimulationCell(WorkshopCategory category)
             {
                 this.category = category;
+                AlwaysPresent = true;
             }
 
             protected override string EmptyText => string.Empty;
-            protected override Colour4 BackgroundColour => RitsuCollectionStyle.Surface;
             protected override bool BuildsOwnSkin => false;
 
-            // The cursor has its own cell; elsewhere it would cover the element.
+            // The cursor has its own view; elsewhere it would cover the element.
             protected override bool ShowsAutoplayCursor => false;
-            protected override bool FollowsMouse => category == WorkshopCategory.Cursor;
+            protected override bool FollowsMouse => Shown && category == WorkshopCategory.Cursor;
 
             protected override WorkingBeatmap SelectSource(RulesetInfo osu) => beatmap ??= new SimulationBeatmap(WorkshopSimulationMaps.For(category), osu, audio);
             protected override WorkingBeatmap CreatePlaybackBeatmap(WorkingBeatmap source) => ((SimulationBeatmap)source).Copy(audio);
-            protected override IPreviewClock CreateClock(WorkingBeatmap source) => new SimulationClock(((SimulationBeatmap)source).Map);
+            protected override IPreviewClock CreateClock(WorkingBeatmap source) => clock = new SimulationClock(((SimulationBeatmap)source).Map);
             protected override float GetZoom(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Zoom;
             protected override bool UsesAutoplay(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Mode != WorkshopSimulationMode.Mouse;
 
             // Hit sounds would cover the map preview; only the Sounds loop is heard.
             protected override bool IsAudible(WorkingBeatmap source) => false;
+
+            protected override void Update()
+            {
+                base.Update();
+
+                // The way to the still frame stays out of sight: only the held object is shown.
+                Alpha = Shown && clock?.Held == true ? 1 : 0;
+            }
         }
 
         private class SimulationBeatmap : WorkingBeatmap
@@ -231,6 +214,9 @@ namespace osu.Game.Screens.SkinWorkshop
                     }
                 }
             }
+
+            /// <summary>Whether the still frame is reached; a loop or the mouse never has one to wait for.</summary>
+            public bool Held => detached || map.Mode != WorkshopSimulationMode.Still || stopwatch.CurrentTime >= map.Time;
 
             public double Rate => 1;
             public bool IsRunning => !detached && (map.Mode != WorkshopSimulationMode.Still || stopwatch.CurrentTime < map.Time);
