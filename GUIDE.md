@@ -59,7 +59,7 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 
 ## Skin Workshop
 
-Open **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, a gameplay preview of the current map in the centre, and the selected category's settings on the right.
+Open **skin workshop** from the main menu (**W**), **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, a gameplay preview of the current map in the centre, and the selected category's settings on the right.
 
 - **Circles**, **Sliders** and **Spinners** change combo colours, sizes (0.25× to 3×) and, for slider bodies, thickness (0.1× to 1.5×). Sizes change only the drawing: hit areas keep the beatmap's size. Slider and spinner colours are offered for Legacy skins only.
 - **Cursor** changes the tint, the colour while pressed, the size (0.1× to 10×, on top of the game's cursor size) and the trail: on or off, length (up to 20×) and colour.

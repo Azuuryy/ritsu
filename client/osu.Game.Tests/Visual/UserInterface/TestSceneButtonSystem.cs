@@ -71,9 +71,9 @@ namespace osu.Game.Tests.Visual.UserInterface
         [TestCase(Key.M, Key.M, Key.L)]
         [TestCase(Key.M, Key.M, Key.M)]
         [TestCase(Key.L, Key.L)]
-        [TestCase(Key.B, Key.E, Key.B)]
-        [TestCase(Key.S, Key.E, Key.S)]
-        [TestCase(Key.D)]
+        [TestCase(Key.E)]
+        [TestCase(Key.B)]
+        [TestCase(Key.W)]
         [TestCase(Key.Q)]
         [TestCase(Key.O)]
         public void TestShortcutKeys(params Key[] keys)
@@ -98,16 +98,13 @@ namespace osu.Game.Tests.Visual.UserInterface
                         buttons.OnPlaylists = action;
                         break;
 
+                    case Key.E:
                     case Key.B:
                         buttons.OnEditBeatmap = action;
                         break;
 
-                    case Key.S:
-                        buttons.OnEditSkin = action;
-                        break;
-
-                    case Key.D:
-                        buttons.OnBeatmapListing = action;
+                    case Key.W:
+                        buttons.OnSkinWorkshop = action;
                         break;
 
                     case Key.Q:

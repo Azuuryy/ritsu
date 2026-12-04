@@ -46,6 +46,9 @@ namespace osu.Game.Screens.Menu
         public Action? OnMapperatorinatorPresets;
         public Action<UIEvent>? OnExit;
         public Action? OnBeatmapListing;
+
+        // Ritsu: the Skin Workshop takes the place of the beatmap listing button.
+        public Action? OnSkinWorkshop;
         public Action? OnSolo;
         public Action? OnSettings;
         public Action? OnMultiplayer;
@@ -195,9 +198,20 @@ namespace osu.Game.Screens.Menu
             {
                 Padding = new MarginPadding { Left = WEDGE_WIDTH },
             });
-            buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Edit, @"button-play-select", OsuIcon.EditCircle, new Color4(238, 170, 0, 255), (_, _) => State = ButtonSystemState.Edit, Key.E));
-            buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, new Color4(165, 204, 0, 255), (_, _) => OnBeatmapListing?.Invoke(), Key.B,
-                Key.D));
+            // Ritsu: offline, the edit menu only held the beatmap and skin editors. "edit beatmap" opens the beatmap editor directly;
+            // skins are edited from the Skin Workshop, which replaces "browse" (the beatmap listing stays in the toolbar).
+            if (Offline.RitsuOffline.Enabled)
+            {
+                buttonsTopLevel.Add(new MainMenuButton(@"edit beatmap", @"button-play-select", OsuIcon.EditCircle, new Color4(238, 170, 0, 255), (_, _) => OnEditBeatmap?.Invoke(), Key.E,
+                    Key.B));
+                buttonsTopLevel.Add(new MainMenuButton(@"skin workshop", @"button-default-select", OsuIcon.SkinB, new Color4(165, 204, 0, 255), (_, _) => OnSkinWorkshop?.Invoke(), Key.W));
+            }
+            else
+            {
+                buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Edit, @"button-play-select", OsuIcon.EditCircle, new Color4(238, 170, 0, 255), (_, _) => State = ButtonSystemState.Edit, Key.E));
+                buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, new Color4(165, 204, 0, 255), (_, _) => OnBeatmapListing?.Invoke(), Key.B,
+                    Key.D));
+            }
 
             if (host.CanExit)
                 buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Exit, string.Empty, OsuIcon.CrossCircle, new Color4(238, 51, 153, 255), (_, e) => OnExit?.Invoke(e), Key.Q));
