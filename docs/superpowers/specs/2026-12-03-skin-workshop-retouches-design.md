@@ -14,7 +14,7 @@ The Skin Workshop is planned in five steps, in this order. Only step 1 is design
 
 1. **Foundation and gameplay retouches** (this document).
 2. **Component library**, in the spirit of Geometry Dash collections: a global store (`ritsu/library/`) of elements copied from any skin or imported (images, sounds), reusable in retouches.
-3. **Skin creation**: new Legacy skins (skin.ini, images, sounds, `.osk` export, playable everywhere), then "pure code" skins whose hit circles, sliders and spinners are described by a recipe of layered operations (fill, border, ring, glow, number...) edited on a live preview, rendered by one generic renderer, and exportable to a Legacy skin by baking the recipe into images.
+3. **Skin creation**: new Legacy skins (skin.ini, images, sounds, `.osk` export, playable everywhere), then "pure code" skins whose hit circles, sliders and spinners are described by a recipe of layered operations (fill, border, ring, glow, number...) edited on a live preview, rendered by one generic renderer, and exportable to a Legacy skin by baking the recipe into images. Editing a skin's own information (name, author) also waits for this step, since it writes the skin itself; retouches never do (decided 2026-12-04).
 4. **Customisable interfaces**, screen by screen, with layers and several saved versions per interface, chosen apart from the skin. A setting under User Interface → General, "Skin interfaces override the current interface when they exist", lets stable skins that already restyle screens take over.
 5. **Added elements**: icons, effects and HUD elements placed in the step 4 layers.
 
