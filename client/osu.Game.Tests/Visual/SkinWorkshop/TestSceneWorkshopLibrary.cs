@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
@@ -40,7 +41,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         private Live<SkinInfo> skin(Guid id) => realm.Run(r => r.Find<SkinInfo>(id)!.ToLive(realm));
 
-        private WorkshopLibraryGrid grid => screen.SettingsPanel.LibraryGrid!;
+        private WorkshopLibraryPanel grid => screen.LibraryPanel;
 
         public override void SetUpSteps()
         {
@@ -158,15 +159,43 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void SectionHiddenForArgonExceptSounds()
+        public void ArgonTakesOnlySoundSets()
         {
             loadWorkshop(SkinInfo.ARGON_SKIN);
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddAssert("no library for the Argon cursor", () => screen.SettingsPanel.LibraryGrid, () => Is.Null);
-            AddStep("select sounds", () => screen.SelectedCategory.Value = WorkshopCategory.Sounds);
-            AddAssert("library for Argon sounds", () => screen.SettingsPanel.LibraryGrid, () => Is.Not.Null);
-            AddAssert("category types", () => WorkshopLibraryGrid.TypesFor(WorkshopCategory.Circles),
+            AddAssert("no type for the Argon cursor", () => grid.ShownTypes, () => Is.Empty);
+            AddStep("show all", () => grid.ShowAll.Value = true);
+            AddAssert("only sound sets for Argon", () => grid.ShownTypes, () => Is.EqualTo(new[] { LibraryComponentType.SoundSet }));
+            AddAssert("category types", () => WorkshopLibraryPanel.TypesFor(WorkshopCategory.Circles),
                 () => Is.EqualTo(new[] { LibraryComponentType.HitCircle, LibraryComponentType.ApproachCircle, LibraryComponentType.HitCircleNumbers }));
+        }
+
+        [Test]
+        public void FilterShowsTheCategoryOrEverything()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select HUD", () => screen.SelectedCategory.Value = WorkshopCategory.Hud);
+            AddStep("copy the health bar", () => grid.CopyToLibrary(LibraryComponentType.HealthBar));
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("copy the cursor", () => grid.CopyToLibrary(LibraryComponentType.Cursor));
+            AddUntilStep("only the cursor in this category", () => grid.Thumbnails.Select(t => t.Component.Type), () => Is.EqualTo(new[] { LibraryComponentType.Cursor }));
+
+            AddStep("show all", () => grid.ShowAll.Value = true);
+            AddUntilStep("both, in category order", () => grid.Thumbnails.Select(t => t.Component.Type),
+                () => Is.EqualTo(new[] { LibraryComponentType.Cursor, LibraryComponentType.HealthBar }));
+        }
+
+        [Test]
+        public void F1AndEscapeToggleThePanel()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("closed, workshop still open", () => grid.State.Value == Visibility.Hidden && screen.IsCurrentScreen());
+            AddStep("press F1", () => InputManager.Key(Key.F1));
+            AddUntilStep("open", () => grid.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddStep("press F1", () => InputManager.Key(Key.F1));
+            AddUntilStep("closed", () => grid.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("settings no longer hold the library", () => screen.SettingsPanel.ChildrenOfType<WorkshopLibraryPanel>(), () => Is.Empty);
         }
 
         private void loadWorkshop(Guid skinId)
@@ -174,6 +203,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("set current skin", () => skins.CurrentSkinInfo.Value = skin(skinId));
             AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
             AddUntilStep("wait for workshop", () => screen.IsCurrentScreen() && screen.IsLoaded);
+            AddStep("open the library", () => screen.LibraryPanel.Show());
         }
 
         private string image(string name)
