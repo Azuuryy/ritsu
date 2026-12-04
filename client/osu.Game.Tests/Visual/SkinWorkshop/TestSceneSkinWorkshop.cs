@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Database;
@@ -218,6 +219,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("classic has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
             AddAssert("argon untouched", () => skins.RetouchStore.Load(SkinInfo.ARGON_SKIN).IsEmpty);
             AddAssert("triangles untouched", () => skins.RetouchStore.Load(SkinInfo.TRIANGLES_SKIN).IsEmpty);
+        }
+
+        [Test]
+        public void ScreenProvidesItsOwnPopoverContainer()
+        {
+            loadWorkshop(() => classic);
+
+            // The test harness supplies a PopoverContainer of its own; in game only the screen's own one makes
+            // colour pickers and the import file chooser appear.
+            AddAssert("popover container inside the screen", () => screen.ChildrenOfType<PopoverContainer>().Any());
         }
 
         [Test]

@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
@@ -18,6 +19,7 @@ using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Toolbar;
@@ -154,7 +156,11 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 RelativeSizeAxes = Axes.Both,
                 Padding = new MarginPadding { Top = Toolbar.HEIGHT, Bottom = ScreenFooter.HEIGHT },
-                Child = new DrawSizePreservingFillContainer
+                // Ritsu: colour pickers and the import file chooser open as popovers, which need a container on the screen.
+                Child = new PopoverContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Child = new DrawSizePreservingFillContainer
                 {
                     TargetDrawSize = new Vector2(1280, 620),
                     Strategy = DrawSizePreservationStrategy.Minimum,
@@ -240,6 +246,7 @@ namespace osu.Game.Screens.SkinWorkshop
                             },
                         },
                     },
+                },
                 },
             });
 
@@ -486,6 +493,13 @@ namespace osu.Game.Screens.SkinWorkshop
             public void CloseMenu() => Menu.Close();
 
             protected override LocalisableString GenerateItemText(Live<SkinInfo> item) => item.PerformRead(s => s.ToString());
+
+            // Ritsu: a straight, scrollable list; a sheared menu drifts sideways over a long skin list.
+            protected override DropdownMenu CreateMenu() => new OsuDropdown<Live<SkinInfo>>.OsuDropdownMenu
+            {
+                Margin = new MarginPadding { Top = 5f },
+                MaxHeight = 420,
+            };
         }
     }
 }
