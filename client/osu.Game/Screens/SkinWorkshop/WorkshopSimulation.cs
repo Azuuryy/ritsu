@@ -18,8 +18,9 @@ using osu.Game.Skinning;
 namespace osu.Game.Screens.SkinWorkshop
 {
     /// <summary>
-    /// Ritsu: a short loop of the gameplay elements of the open category (a hit circle, a slider, a spinner, the cursor),
-    /// played with autoplay and the draft skin. Maps do not always contain what is being retouched; this always does.
+    /// Ritsu: the gameplay elements of the open category drawn with the draft skin, since maps do not always contain what is being
+    /// retouched. Circles, sliders and spinners hold a still frame reached by autoplay; the cursor follows the mouse over the simulation;
+    /// sounds loop so they can be heard.
     /// </summary>
     public partial class WorkshopSimulation : WorkshopPreview
     {
@@ -53,7 +54,11 @@ namespace osu.Game.Screens.SkinWorkshop
             return new SimulationBeatmap(simulation.Map, simulation.BeatmapInfo.Ruleset, audio);
         }
 
-        protected override IPreviewClock CreateClock(WorkingBeatmap source) => new LoopClock(((SimulationBeatmap)source).Map.Length);
+        protected override IPreviewClock CreateClock(WorkingBeatmap source) => new SimulationClock(((SimulationBeatmap)source).Map);
+
+        protected override bool UsesAutoplay(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Mode != WorkshopSimulationMode.Mouse;
+
+        protected override bool FollowsMouse => Category.Value == WorkshopCategory.Cursor;
 
         protected override float GetZoom(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Zoom;
 
@@ -92,21 +97,44 @@ namespace osu.Game.Screens.SkinWorkshop
             public override Stream? GetStream(string storagePath) => null;
         }
 
-        /// <summary>Runs from zero to the loop length, then starts over; gameplay rewinds with it like a seek.</summary>
-        private sealed class LoopClock : IPreviewClock
+        /// <summary>
+        /// Runs from zero: up to the still frame and stops there, back to zero at the end of each loop (gameplay rewinds with it like a seek),
+        /// or on and on while the mouse plays.
+        /// </summary>
+        private sealed class SimulationClock : IPreviewClock
         {
             private readonly StopwatchClock stopwatch = new StopwatchClock(true);
-            private readonly double length;
+            private readonly WorkshopSimulationMap map;
             private bool detached;
 
-            public LoopClock(double length)
+            public SimulationClock(WorkshopSimulationMap map)
             {
-                this.length = length;
+                this.map = map;
             }
 
-            public double CurrentTime => detached ? 0 : stopwatch.CurrentTime % length;
+            public double CurrentTime
+            {
+                get
+                {
+                    if (detached)
+                        return 0;
+
+                    switch (map.Mode)
+                    {
+                        case WorkshopSimulationMode.Still:
+                            return System.Math.Min(stopwatch.CurrentTime, map.Time);
+
+                        case WorkshopSimulationMode.Loop:
+                            return stopwatch.CurrentTime % map.Time;
+
+                        default:
+                            return stopwatch.CurrentTime;
+                    }
+                }
+            }
+
             public double Rate => 1;
-            public bool IsRunning => !detached;
+            public bool IsRunning => !detached && (map.Mode != WorkshopSimulationMode.Still || stopwatch.CurrentTime < map.Time);
             public ChannelAmplitudes CurrentAmplitudes => default;
 
             public void Detach() => detached = true;

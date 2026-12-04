@@ -7,8 +7,21 @@ using System.Text;
 
 namespace osu.Game.Screens.SkinWorkshop
 {
-    /// <summary>A looping simulation map: its .osu content, how long one loop lasts and how much the playfield is enlarged.</summary>
-    public sealed record WorkshopSimulationMap(string Content, double Length, float Zoom);
+    /// <summary>How a simulation map is played.</summary>
+    public enum WorkshopSimulationMode
+    {
+        /// <summary>Autoplay runs once up to <see cref="WorkshopSimulationMap.Time"/>, then the frame holds.</summary>
+        Still,
+
+        /// <summary>Autoplay restarts every <see cref="WorkshopSimulationMap.Time"/> milliseconds.</summary>
+        Loop,
+
+        /// <summary>No autoplay: the skin's cursor follows the mouse over the simulation.</summary>
+        Mouse,
+    }
+
+    /// <summary>A simulation map: its .osu content, how it is played and how much the playfield is enlarged.</summary>
+    public sealed record WorkshopSimulationMap(string Content, WorkshopSimulationMode Mode, double Time, float Zoom);
 
     /// <summary>
     /// Ritsu: the maps played by <see cref="WorkshopSimulation"/>, written as .osu content so they go through the usual decoder and
@@ -16,7 +29,7 @@ namespace osu.Game.Screens.SkinWorkshop
     /// </summary>
     public static class WorkshopSimulationMaps
     {
-        // Approach rate 8: objects appear 750 ms before they are hit.
+        // Approach rate 8: objects appear 750 ms before they are hit and are fully faded in 400 ms later.
         private const double first_hit = 1000;
 
         private const int circle = 1;
@@ -35,26 +48,19 @@ namespace osu.Game.Screens.SkinWorkshop
             switch (category)
             {
                 case WorkshopCategory.Sliders:
-                    // One slider and back, then a shorter one: the ball, the follow circle, the reverse arrow and the ticks.
+                    // Held during the first slide: the ball, the follow circle, the reverse arrow and the ticks ahead.
                     objects.AppendLine(sliderLine(156, 172, first_hit, 200, 2, 0, 0));
-                    objects.AppendLine(sliderLine(206, 232, 2700, 100, 1, whistle, 0));
-                    return map(objects, 3800, 1.8f);
+                    return map(objects, WorkshopSimulationMode.Still, first_hit + 400, 1.8f);
 
                 case WorkshopCategory.Spinners:
-                    objects.AppendLine(FormattableString.Invariant($"256,192,{first_hit},{spinner | new_combo},0,3400,0:0:0:0:"));
-                    return map(objects, 4200, 1);
+                    // Held well into the spin, with its progress shown.
+                    objects.AppendLine(FormattableString.Invariant($"256,192,{first_hit},{spinner | new_combo},0,4400,0:0:0:0:"));
+                    return map(objects, WorkshopSimulationMode.Still, 2600, 1);
 
                 case WorkshopCategory.Cursor:
-                    // Eight circles around the centre, close together, so the cursor and its trail keep moving.
-                    for (int i = 0; i < 8; i++)
-                    {
-                        double angle = i * Math.PI / 4;
-                        int x = 256 + (int)Math.Round(Math.Cos(angle) * 90);
-                        int y = 192 + (int)Math.Round(Math.Sin(angle) * 70);
-                        objects.AppendLine(circleLine(x, y, 800 + i * 200, i == 0, 0, 0));
-                    }
-
-                    return map(objects, 2600, 1.6f);
+                    // Nothing to hit while the mouse tries the cursor; a player needs one object, far beyond any session.
+                    objects.AppendLine(circleLine(256, 192, 1e9, true, 0, 0));
+                    return map(objects, WorkshopSimulationMode.Mouse, 0, 1.6f);
 
                 case WorkshopCategory.Sounds:
                     // Each addition, then the soft and drum banks, then a slider with its slide and ticks.
@@ -65,14 +71,14 @@ namespace osu.Game.Screens.SkinWorkshop
                     objects.AppendLine(circleLine(206, 232, 2600, true, clap, 2));
                     objects.AppendLine(circleLine(306, 232, 3000, false, clap, 3));
                     objects.AppendLine(sliderLine(156, 152, 3400, 200, 1, 0, 2));
-                    return map(objects, 5000, 1.6f);
+                    return map(objects, WorkshopSimulationMode.Loop, 5000, 1.6f);
 
                 default:
-                    // Three circles, each starting a new combo, so the combo colours cycle.
+                    // Three circles close in time, each starting a new combo: held while all three approach in their combo colours.
                     objects.AppendLine(circleLine(186, 192, first_hit, true, 0, 0));
-                    objects.AppendLine(circleLine(256, 192, 1600, true, 0, 0));
-                    objects.AppendLine(circleLine(326, 192, 2200, true, 0, 0));
-                    return map(objects, 3200, 2);
+                    objects.AppendLine(circleLine(256, 192, first_hit + 125, true, 0, 0));
+                    objects.AppendLine(circleLine(326, 192, first_hit + 250, true, 0, 0));
+                    return map(objects, WorkshopSimulationMode.Still, first_hit - 100, 2);
             }
         }
 
@@ -87,7 +93,7 @@ namespace osu.Game.Screens.SkinWorkshop
             return FormattableString.Invariant($"{x},{y},{time},{slider | new_combo},{hitSound},L|{x + length}:{y},{slides},{length},{edgeSounds},{edgeSets},{sampleSet}:0:0:0:");
         }
 
-        private static WorkshopSimulationMap map(StringBuilder objects, double length, float zoom)
+        private static WorkshopSimulationMap map(StringBuilder objects, WorkshopSimulationMode mode, double time, float zoom)
         {
             string content = string.Join('\n',
                 "osu file format v14",
@@ -110,7 +116,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 "[HitObjects]",
                 objects.ToString());
 
-            return new WorkshopSimulationMap(content, length, zoom);
+            return new WorkshopSimulationMap(content, mode, time, zoom);
         }
     }
 }

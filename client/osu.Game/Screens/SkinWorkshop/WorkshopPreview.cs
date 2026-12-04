@@ -52,7 +52,7 @@ namespace osu.Game.Screens.SkinWorkshop
         public readonly BindableBool ComparingOriginal = new BindableBool();
 
         protected override bool AllowFallingBackToParent => false;
-        public override bool PropagatePositionalInputSubTree => false;
+        public override bool PropagatePositionalInputSubTree => FollowsMouse;
         public override bool PropagateNonPositionalInputSubTree => false;
 
         [Resolved]
@@ -200,6 +200,12 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>How much the playfield is enlarged around its centre.</summary>
         protected virtual float GetZoom(WorkingBeatmap source) => 1;
 
+        /// <summary>Whether autoplay plays the beatmap. Without it, nothing is hit and the skin's cursor follows the mouse over the preview.</summary>
+        protected virtual bool UsesAutoplay(WorkingBeatmap source) => true;
+
+        /// <summary>Whether the mouse reaches the playback, for the skin's cursor to follow it.</summary>
+        protected virtual bool FollowsMouse => false;
+
         /// <summary>Whether the playback's hit sounds are heard.</summary>
         protected virtual bool IsAudible(WorkingBeatmap source) => true;
 
@@ -226,7 +232,8 @@ namespace osu.Game.Screens.SkinWorkshop
             rebuild?.Cancel();
             applySkin();
             // Ritsu: retain the private beatmap while following the active music.
-            var next = new PreviewPlayback(beatmap, CreatePlaybackBeatmap(beatmap), ruleset, auto.CreateScoreFromReplayData, CreateClock(beatmap), GetZoom(beatmap));
+            var next = new PreviewPlayback(beatmap, CreatePlaybackBeatmap(beatmap), ruleset, UsesAutoplay(beatmap) ? auto.CreateScoreFromReplayData : null,
+                CreateClock(beatmap), GetZoom(beatmap));
             if (!IsAudible(beatmap))
                 next.Mute();
             playback = next;
@@ -317,7 +324,7 @@ namespace osu.Game.Screens.SkinWorkshop
             private readonly Track track;
 
             // Ritsu: give the player a read-only clock separate from its private track.
-            public PreviewPlayback(WorkingBeatmap source, WorkingBeatmap previewBeatmap, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore,
+            public PreviewPlayback(WorkingBeatmap source, WorkingBeatmap previewBeatmap, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore,
                                    IPreviewClock clock, float zoom)
             {
                 Source = source;
@@ -439,7 +446,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private partial class EndlessPlayer : Player
         {
-            private readonly Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore;
+            private readonly Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore;
 
             // Ritsu: detach the follower when the preview leaves the hierarchy.
             private readonly IPreviewClock musicClock;
@@ -450,7 +457,8 @@ namespace osu.Game.Screens.SkinWorkshop
             // Ritsu: the embedded player never owns music transport or adjustments.
             protected override bool ManagesGlobalMusic => false;
 
-            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, IPreviewClock musicClock)
+            /// <param name="createScore">The autoplay score, or null for the mouse to play.</param>
+            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore, IPreviewClock musicClock)
                 : base(new PlayerConfiguration
                 {
                     AllowPause = false,
@@ -464,13 +472,17 @@ namespace osu.Game.Screens.SkinWorkshop
                 this.musicClock = musicClock;
             }
 
-            protected override Score CreateScore(IBeatmap beatmap) => createScore(beatmap, Mods.Value);
+            // Ritsu: a mouse-played preview keeps an empty score: nothing is recorded, imported or tied to a profile.
+            protected override Score CreateScore(IBeatmap beatmap) => createScore?.Invoke(beatmap, Mods.Value) ?? new Score();
 
             // Ritsu: evaluate the autoplay replay at the sampled music position, including on seeks.
             protected override void PrepareReplay()
             {
                 ((FrameStabilityContainer)DrawableRuleset.FrameStableClock).FollowReferenceClock = true;
-                DrawableRuleset.SetReplayScore(Score);
+
+                // Ritsu: without autoplay the mouse plays, and nothing is recorded.
+                if (createScore != null)
+                    DrawableRuleset.SetReplayScore(Score);
             }
 
             protected override void StartGameplay()
