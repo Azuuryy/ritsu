@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
+using osu.Framework.IO.Stores;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game.LocalPriority;
@@ -124,6 +125,12 @@ namespace osu.Game.Skinning.Library
             string? path = relativePath(component, layer);
             return path == null ? null : storage.GetFullPath(path);
         }
+
+        /// <summary>A read-only store of the library's files, by <see cref="GetRelativePath"/>, for drawing thumbnails.</summary>
+        public IResourceStore<byte[]> CreateResourceStore() => new StorageBackedResourceStore(storage);
+
+        /// <summary>A layer's file relative to the library folder, or null if the component has no such layer or the file is gone.</summary>
+        public string? GetRelativePath(LibraryComponent component, string layer) => relativePath(component, layer);
 
         private string? relativePath(LibraryComponent component, string layer)
         {

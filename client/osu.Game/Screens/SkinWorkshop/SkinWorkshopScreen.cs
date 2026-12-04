@@ -501,6 +501,14 @@ namespace osu.Game.Screens.SkinWorkshop
             if (!this.IsCurrentScreen() || paths.Length == 0)
                 return;
 
+            // Ritsu: files dropped on the Library section become a library component instead of retouches.
+            var mouse = GetContainingInputManager()?.CurrentState.Mouse;
+            if (SettingsPanel.LibraryGrid is WorkshopLibraryGrid grid && mouse?.IsPositionValid == true && grid.ScreenSpaceDrawQuad.Contains(mouse.Position))
+            {
+                grid.Import(paths);
+                return;
+            }
+
             DropDialog.AddFiles(paths, Style.Value);
             if (DropDialog.Rows.Any())
                 DropDialog.Show();

@@ -65,6 +65,7 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Library;
 using osu.Game.Utils;
 using RuntimeInfo = osu.Framework.RuntimeInfo;
 
@@ -325,6 +326,8 @@ namespace osu.Game
             dependencies.Cache(SkinManager = new SkinManager(Storage, realm, Host, Resources, Audio, Scheduler));
             // Ritsu: share the per-skin retouch store with the workshop.
             dependencies.Cache(SkinManager.RetouchStore);
+            // Ritsu: the Skin Workshop's personal component library, shared by every skin and profile.
+            dependencies.Cache(new ComponentLibraryStore(Storage));
             dependencies.CacheAs<ISkinSource>(SkinManager);
 
             EndpointConfiguration endpoints = CreateEndpoints();

@@ -53,6 +53,9 @@ namespace osu.Game.Screens.SkinWorkshop
         public IEnumerable<WorkshopSettingRow> Rows => rows.OfType<WorkshopSettingRow>();
         public IEnumerable<WorkshopFileRow> FileRows => rows.OfType<WorkshopFileRow>();
 
+        /// <summary>The Library section of the category, or null where the library does not apply.</summary>
+        public WorkshopLibraryGrid? LibraryGrid { get; private set; }
+
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
         {
@@ -179,6 +182,12 @@ namespace osu.Game.Screens.SkinWorkshop
             titleIcon.Icon = WorkshopCategoryList.IconFor(Category.Value);
             title.Text = Category.Value.GetLocalisableDescription();
             rows.Clear();
+
+            // Ritsu: the library sits first, so a ready-made piece is one click away.
+            LibraryGrid = WorkshopLibraryGrid.IsShown(Category.Value, Style.Value) ? new WorkshopLibraryGrid(Category.Value, edit) : null;
+            if (LibraryGrid != null)
+                rows.Add(LibraryGrid);
+
             rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
             rows.AddRange(CreateFileRows(Category.Value, Style.Value, edit));
             refresh();
