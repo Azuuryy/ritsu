@@ -68,6 +68,9 @@ namespace osu.Game.Screens.SkinWorkshop
         [Resolved]
         private IRenderer renderer { get; set; } = null!;
 
+        /// <summary>Shown when there is nothing to play.</summary>
+        protected virtual string EmptyText => "Select an osu! map to preview";
+
         private readonly Container gameplay;
         private readonly OsuSpriteText emptyState;
         private IBindable<WorkingBeatmap> beatmapSelection = null!;
@@ -91,7 +94,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Text = "Select an osu! map to preview",
+                    Text = EmptyText,
                     Font = OsuFont.GetFont(size: 18),
                     Colour = RitsuCollectionStyle.SecondaryText,
                 },
@@ -117,7 +120,7 @@ namespace osu.Game.Screens.SkinWorkshop
             });
             ComparingOriginal.BindValueChanged(_ => scheduleSkinRebuild(0));
 
-            beatmapSelection.BindValueChanged(_ => Scheduler.AddOnce(updateBeatmap), true);
+            beatmapSelection.BindValueChanged(_ => UpdateSource(), true);
         }
 
         private void scheduleSkinRebuild(double delay)
@@ -173,27 +176,48 @@ namespace osu.Game.Screens.SkinWorkshop
             retiredSkins.Clear();
         }
 
+        /// <summary>Asks for the played beatmap to be chosen again, once per frame at most.</summary>
+        protected void UpdateSource() => Scheduler.AddOnce(updateBeatmap);
+
+        /// <summary>The beatmap to play, or null to show <see cref="EmptyText"/>. By default, the osu! difficulty selected by Now Playing.</summary>
+        protected virtual WorkingBeatmap? SelectSource(RulesetInfo osu)
+        {
+            var beatmap = beatmapSelection.Value;
+
+            if (beatmap is DummyWorkingBeatmap || beatmap.BeatmapSetInfo.Protected)
+                return null;
+
+            // Ritsu: only preview the difficulty selected by Now Playing.
+            return beatmap.BeatmapInfo.Ruleset.OnlineID == osu.OnlineID ? beatmap : null;
+        }
+
+        /// <summary>A private copy of <paramref name="source"/> for one playback, with a silent virtual track.</summary>
+        protected virtual WorkingBeatmap CreatePlaybackBeatmap(WorkingBeatmap source) => new PreviewBeatmap(source, audio);
+
+        /// <summary>The clock gameplay follows. By default, the Now Playing track.</summary>
+        protected virtual IPreviewClock CreateClock(WorkingBeatmap source) => new MusicClock(musicController);
+
+        /// <summary>How much the playfield is enlarged around its centre.</summary>
+        protected virtual float GetZoom(WorkingBeatmap source) => 1;
+
+        /// <summary>Whether the playback's hit sounds are heard.</summary>
+        protected virtual bool IsAudible(WorkingBeatmap source) => true;
+
         private void updateBeatmap()
         {
             if (stopped)
                 return;
 
-            var beatmap = beatmapSelection.Value;
             var auto = osuRuleset?.GetAutoplayMod();
+            var beatmap = osuRuleset == null ? null : SelectSource(osuRuleset.RulesetInfo);
 
-            if (auto == null || beatmap is DummyWorkingBeatmap || beatmap.BeatmapSetInfo.Protected)
+            if (auto == null || beatmap == null)
             {
                 showEmptyState();
                 return;
             }
 
             var ruleset = osuRuleset!.RulesetInfo;
-            // Ritsu: only preview the difficulty selected by Now Playing.
-            if (beatmap.BeatmapInfo.Ruleset.OnlineID != ruleset.OnlineID)
-            {
-                showEmptyState();
-                return;
-            }
 
             if (ReferenceEquals(playback?.Source, beatmap))
                 return;
@@ -202,7 +226,9 @@ namespace osu.Game.Screens.SkinWorkshop
             rebuild?.Cancel();
             applySkin();
             // Ritsu: retain the private beatmap while following the active music.
-            var next = new PreviewPlayback(beatmap, ruleset, auto.CreateScoreFromReplayData, audio, musicController);
+            var next = new PreviewPlayback(beatmap, CreatePlaybackBeatmap(beatmap), ruleset, auto.CreateScoreFromReplayData, CreateClock(beatmap), GetZoom(beatmap));
+            if (!IsAudible(beatmap))
+                next.Mute();
             playback = next;
             next.Player.OnLoadComplete += _ =>
             {
@@ -291,16 +317,15 @@ namespace osu.Game.Screens.SkinWorkshop
             private readonly Track track;
 
             // Ritsu: give the player a read-only clock separate from its private track.
-            public PreviewPlayback(WorkingBeatmap source, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, AudioManager audio,
-                                   MusicController musicController)
+            public PreviewPlayback(WorkingBeatmap source, WorkingBeatmap previewBeatmap, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore,
+                                   IPreviewClock clock, float zoom)
             {
                 Source = source;
                 this.ruleset = new Bindable<RulesetInfo>(ruleset);
-                var previewBeatmap = new PreviewBeatmap(source, audio);
                 track = previewBeatmap.LoadTrack();
                 beatmap = new Bindable<WorkingBeatmap>(previewBeatmap);
 
-                Player = new EndlessPlayer(createScore, new MusicClock(musicController));
+                Player = new EndlessPlayer(createScore, clock);
                 RelativeSizeAxes = Axes.Both;
                 Child = audioContainer = new AudioContainer
                 {
@@ -312,7 +337,16 @@ namespace osu.Game.Screens.SkinWorkshop
                         Strategy = DrawSizePreservationStrategy.Minimum,
                         Child = new SkinProvidingContainer(new PreviewHudSkin())
                         {
-                            Child = stack = new OsuScreenStack { Name = nameof(WorkshopPreview) },
+                            // Ritsu: enlarged around the playfield centre; the preview's mask crops the rest.
+                            Child = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Size = new Vector2(1 / zoom),
+                                Scale = new Vector2(zoom),
+                                Child = stack = new OsuScreenStack { Name = nameof(WorkshopPreview) },
+                            },
                         },
                     },
                 };
@@ -332,6 +366,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 base.LoadComplete();
                 stack.Push(Player);
             }
+
+            public void Mute() => audioContainer.Volume.Value = 0;
 
             public void Stop()
             {
@@ -406,7 +442,7 @@ namespace osu.Game.Screens.SkinWorkshop
             private readonly Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore;
 
             // Ritsu: detach the follower when the preview leaves the hierarchy.
-            private readonly MusicClock musicClock;
+            private readonly IPreviewClock musicClock;
 
             protected override UserActivity? InitialActivity => null;
             protected override bool PauseOnFocusLost => false;
@@ -414,7 +450,7 @@ namespace osu.Game.Screens.SkinWorkshop
             // Ritsu: the embedded player never owns music transport or adjustments.
             protected override bool ManagesGlobalMusic => false;
 
-            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, MusicClock musicClock)
+            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, IPreviewClock musicClock)
                 : base(new PlayerConfiguration
                 {
                     AllowPause = false,
@@ -476,10 +512,10 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             private readonly WorkingBeatmap beatmap;
 
-            private readonly MusicClock musicClock;
+            private readonly IPreviewClock musicClock;
 
             // Ritsu: apply the same offset pipeline as normal gameplay.
-            public PreviewGameplayClock(WorkingBeatmap beatmap, double gameplayStart, MusicClock musicClock)
+            public PreviewGameplayClock(WorkingBeatmap beatmap, double gameplayStart, IPreviewClock musicClock)
                 : base(musicClock, applyOffsets: true, requireDecoupling: false, followSource: true)
             {
                 this.beatmap = beatmap;
@@ -492,8 +528,16 @@ namespace osu.Game.Screens.SkinWorkshop
             ChannelAmplitudes IHasAmplitudes.CurrentAmplitudes => musicClock.CurrentAmplitudes;
         }
 
+        /// <summary>A read-only clock gameplay follows, which can be detached when the playback stops.</summary>
+        protected interface IPreviewClock : IClock
+        {
+            ChannelAmplitudes CurrentAmplitudes { get; }
+
+            void Detach();
+        }
+
         // Ritsu: resolve the active track on each read and expose no playback controls.
-        private sealed class MusicClock : IClock
+        private sealed class MusicClock : IPreviewClock
         {
             private MusicController? controller;
 

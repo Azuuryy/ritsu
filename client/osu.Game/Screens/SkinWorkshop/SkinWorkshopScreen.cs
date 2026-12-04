@@ -41,6 +41,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private const float category_width = 220;
         private const float settings_width = 320;
         private const float gap = 10;
+        private const float simulation_height = 180;
 
         /// <summary>The skin being retouched. Changing it with unsaved changes asks first, and is undone if the player cancels.</summary>
         public readonly Bindable<Live<SkinInfo>> EditedSkin = new Bindable<Live<SkinInfo>>();
@@ -61,6 +62,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
         // Ritsu: the centre region renders the selected skin in gameplay.
         public WorkshopPreview PreviewArea { get; private set; } = null!;
+
+        public WorkshopSimulation Simulation { get; private set; } = null!;
 
         public WorkshopCategoryList CategoryList { get; private set; } = null!;
 
@@ -205,12 +208,31 @@ namespace osu.Game.Screens.SkinWorkshop
                                         // Ritsu: host isolated autoplay between the workshop panels.
                                         PreviewArea = new WorkshopPreview(),
                                         Empty(),
-                                        new Container
+                                        // Ritsu: the simulation sits above the settings it shows.
+                                        new GridContainer
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Masking = true,
-                                            CornerRadius = 8,
-                                            Child = SettingsPanel = new WorkshopSettingsPanel { RelativeSizeAxes = Axes.Both },
+                                            RowDimensions = new[]
+                                            {
+                                                new Dimension(GridSizeMode.Absolute, simulation_height),
+                                                new Dimension(GridSizeMode.Absolute, gap),
+                                                new Dimension(),
+                                            },
+                                            Content = new[]
+                                            {
+                                                new Drawable[] { Simulation = new WorkshopSimulation { RelativeSizeAxes = Axes.Both } },
+                                                new[] { Empty() },
+                                                new Drawable[]
+                                                {
+                                                    new Container
+                                                    {
+                                                        RelativeSizeAxes = Axes.Both,
+                                                        Masking = true,
+                                                        CornerRadius = 8,
+                                                        Child = SettingsPanel = new WorkshopSettingsPanel { RelativeSizeAxes = Axes.Both },
+                                                    },
+                                                },
+                                            },
                                         },
                                     },
                                 },
@@ -305,6 +327,10 @@ namespace osu.Game.Screens.SkinWorkshop
             PreviewArea.EditedSkin.BindTo(EditedSkin);
             PreviewArea.Draft.BindTo(Draft);
             PreviewArea.ComparingOriginal.BindTo(ComparingOriginal);
+            Simulation.EditedSkin.BindTo(EditedSkin);
+            Simulation.Draft.BindTo(Draft);
+            Simulation.ComparingOriginal.BindTo(ComparingOriginal);
+            Simulation.Category.BindTo(SelectedCategory);
         }
 
         private void onEditedSkinChanged(ValueChangedEvent<Live<SkinInfo>> change)
@@ -553,6 +579,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 return true;
 
             PreviewArea.Stop();
+            Simulation.Stop();
             return false;
         }
 

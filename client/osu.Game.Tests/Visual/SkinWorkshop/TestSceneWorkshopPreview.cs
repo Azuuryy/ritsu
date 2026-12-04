@@ -28,7 +28,10 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Mania.Mods;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Osu.UI.Cursor;
@@ -424,6 +427,78 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("open workshop with classic skin", () => LoadScreen(workshop = new SkinWorkshopScreen(DefaultLegacySkin.CreateInfo())));
             AddUntilStep("workshop preview loaded", () => workshop.IsCurrentScreen() && preview.IsLoaded);
         }
+
+        [Test]
+        public void SimulationPlaysTheOpenCategoryWithoutAMap()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            assertEmptyPreview();
+
+            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("simulation plays circles", () => simulationObjects().OfType<DrawableHitCircle>().Any());
+            AddAssert("combo colours cycle: every circle starts a combo", () => simulationObjects().OfType<DrawableHitCircle>().All(c => c.HitObject.NewCombo));
+            AddAssert("map preview not affected", () => !preview.ChildrenOfType<Player>().Any());
+            AddAssert("circles loop is silent", () => simulationVolume(), () => Is.Zero);
+
+            AddStep("select sliders", () => workshop.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddUntilStep("simulation plays sliders", () => simulationObjects().OfType<DrawableSlider>().Any());
+
+            AddStep("select spinners", () => workshop.SelectedCategory.Value = WorkshopCategory.Spinners);
+            AddUntilStep("simulation plays a spinner", () => simulationObjects().OfType<DrawableSpinner>().Any());
+
+            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("simulation plays the cursor loop", () => simulationObjects().OfType<DrawableHitCircle>().Count(), () => Is.EqualTo(8));
+
+            AddStep("select sounds", () => workshop.SelectedCategory.Value = WorkshopCategory.Sounds);
+            AddUntilStep("simulation map has circles and a slider", () => simulationRuleset()?.Objects.OfType<Slider>().Count() == 1
+                                                                          && simulationRuleset()!.Objects.OfType<HitCircle>().Count() == 6);
+            AddAssert("sounds loop is heard", () => simulationVolume(), () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SimulationLoops()
+        {
+            double lastTime = 0;
+            bool wrapped = false;
+
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("simulation running", () => simulationRuleset()?.FrameStableClock.CurrentTime > 0);
+            AddUntilStep("time goes back to the start of the loop", () =>
+            {
+                double now = simulationRuleset()!.FrameStableClock.CurrentTime;
+                wrapped |= now < lastTime - 1000;
+                lastTime = now;
+                return wrapped;
+            });
+            AddAssert("loop stays within its length", () => simulationRuleset()!.FrameStableClock.CurrentTime, () => Is.LessThan(3300));
+        }
+
+        [Test]
+        public void SimulationUsesTheDraft()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("simulation cursor loaded", () => simulationCursor() != null);
+            AddStep("tint the cursor red", () =>
+            {
+                var draft = workshop.Draft.Value.Clone();
+                draft.CursorTint = Colour4.Red.ToHex();
+                workshop.Draft.Value = draft;
+            });
+            AddUntilStep("simulation cursor is red", () => simulationCursorColour(), () => Is.EqualTo(Colour4.Red));
+        }
+
+        private DrawableOsuRuleset? simulationRuleset() => workshop.Simulation.ChildrenOfType<DrawableOsuRuleset>().SingleOrDefault();
+
+        private IEnumerable<DrawableHitObject> simulationObjects()
+            => simulationRuleset()?.Playfield.AllHitObjects ?? Enumerable.Empty<DrawableHitObject>();
+
+        private double simulationVolume() => workshop.Simulation.ChildrenOfType<osu.Framework.Graphics.Containers.AudioContainer>().First(a => a.ChildrenOfType<Player>().Any()).Volume.Value;
+
+        private Colour4? simulationCursorColour() => simulationCursor()?.ExpandTarget?.Colour;
+
+        private LegacyCursor? simulationCursor() => (simulationRuleset()?.Cursor as OsuCursorContainer)?.ActiveCursor.ChildrenOfType<LegacyCursor>().SingleOrDefault();
 
         private void assertEmptyPreview()
         {
