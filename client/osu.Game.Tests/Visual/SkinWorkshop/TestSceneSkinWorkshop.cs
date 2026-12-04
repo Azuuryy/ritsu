@@ -6,6 +6,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Database;
@@ -274,6 +275,22 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
         }
 
+        [Test]
+        public void OpeningSkinListKeepsHeaderInPlace()
+        {
+            float headerY = 0;
+
+            loadWorkshop(() => classic);
+            AddStep("note header position", () => headerY = selectorHeader().ScreenSpaceDrawQuad.TopLeft.Y);
+            AddStep("open the skin list", () =>
+            {
+                InputManager.MoveMouseTo(selectorHeader());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("menu open", () => selector().ChildrenOfType<Menu>().Any(m => m.State == MenuState.Open));
+            AddAssert("header did not move", () => selectorHeader().ScreenSpaceDrawQuad.TopLeft.Y, () => Is.EqualTo(headerY).Within(0.5f));
+        }
+
         private void loadWorkshop(Func<Live<SkinInfo>> current)
         {
             AddStep("set current skin", () => skins.CurrentSkinInfo.Value = current());
@@ -286,6 +303,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         private WorkshopComboColoursRow comboRow() => (WorkshopComboColoursRow)row(nameof(SkinRetouches.ComboColours));
 
         private SettingsColour.ColourControl colourControl(string name) => row(name).ChildrenOfType<SettingsColour.ColourControl>().Single();
+
+        private DropdownHeader selectorHeader() => selector().ChildrenOfType<DropdownHeader>().Single();
 
         private ShearedDropdown<Live<SkinInfo>> selector() => screen.ChildrenOfType<ShearedDropdown<Live<SkinInfo>>>().Single();
 

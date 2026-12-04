@@ -80,6 +80,10 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         private Anchor trailOrigin = Anchor.Centre;
         private int currentIndex;
         private IShader shader;
+
+        // Ritsu: used instead of shader while a retouched trail colour applies, so the colour replaces the texture's hue.
+        private IShader recolourShader;
+        private bool recolour;
         private double timeOffset;
         private float time;
 
@@ -102,6 +106,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             texture ??= renderer.WhitePixel;
             shader = shaders.Load(@"CursorTrail", FragmentShaderDescriptor.TEXTURE);
+            recolourShader = shaders.Load(@"CursorTrail", @"RitsuRecolourTexture");
         }
 
         protected override void LoadComplete()
@@ -149,6 +154,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             FadeDurationMultiplier = System.Math.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailLength)?.Value ?? 1, 0.25f, 3f);
 
             var trailColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTrailColour)?.Value;
+
+            recolour = trailColour != null;
 
             if (trailColour != null)
                 Colour = trailColour.Value;
@@ -288,7 +295,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             {
                 base.ApplyState();
 
-                shader = Source.shader;
+                shader = Source.recolour ? Source.recolourShader : Source.shader;
                 texture = Source.texture;
                 time = Source.time;
                 fadeExponent = Source.FadeExponent;

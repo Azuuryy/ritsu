@@ -83,6 +83,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly Guid? initialSkinId;
 
         private SkinSelector selector = null!;
+        private Container selectorRow = null!;
         private OsuSpriteText saveState = null!;
 
         private ScreenFooterButton? resetButton;
@@ -226,12 +227,10 @@ namespace osu.Game.Screens.SkinWorkshop
                                     {
                                         WorkshopCategoryList.CreateHeader(out _, out var headerTitle, out _, colours, FontAwesome.Solid.PaintBrush),
                                         Empty(),
-                                        new Container
+                                        // Ritsu: the row keeps a fixed height, so the selector stays in place and its menu only grows downwards.
+                                        selectorRow = new Container
                                         {
-                                            RelativeSizeAxes = Axes.X,
-                                            AutoSizeAxes = Axes.Y,
-                                            Anchor = Anchor.CentreLeft,
-                                            Origin = Anchor.CentreLeft,
+                                            RelativeSizeAxes = Axes.Both,
                                             Child = selector,
                                         },
                                         Empty(),
@@ -251,6 +250,14 @@ namespace osu.Game.Screens.SkinWorkshop
             });
 
             headerTitle.Text = "Skin Workshop";
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Centre the header in its row; the open menu hangs below it and never moves it.
+            selector.Y = (selectorRow.DrawHeight - selector.HeaderHeight) / 2;
         }
 
         protected override void LoadComplete()
@@ -495,6 +502,8 @@ namespace osu.Game.Screens.SkinWorkshop
             }
 
             public bool MenuOpen => Menu.State == MenuState.Open;
+
+            public float HeaderHeight => Header.DrawHeight;
 
             public void CloseMenu() => Menu.Close();
 
