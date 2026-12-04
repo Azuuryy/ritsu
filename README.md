@@ -1,68 +1,77 @@
+<div align="center">
+
+<img src="design/logo-ritsu/ritsu-round-dark.png" alt="Ritsu logo" width="160">
+
 # Ritsu
 
-[![Discord](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/QESZQbgzBv)
+**A standalone osu!lazer client for local play, training mods and personal progress — no account needed.**
 
-Ritsu is a standalone osu!lazer client for local play, built on Torii. It keeps osu!'s gameplay and interface, adds local profiles and the Modosu training mods, and runs without an account or an Internet connection.
+[![Discord](https://img.shields.io/discord/1224780036385673316?label=Join%20the%20Discord&logo=discord&logoColor=white&style=for-the-badge&color=5865F2)](https://discord.gg/QESZQbgzBv)
+[![Latest release](https://img.shields.io/github/v/release/Azuuryy/ritsu?style=for-the-badge&label=Download&color=e0359b)](https://github.com/Azuuryy/ritsu/releases/latest)
 
-> **Current milestone: local play with optional Torii beatmap search.** Browse the catalogue and download maps without signing in. Scores and profiles are local. Authentication, online leaderboards, updates, chat, presence and telemetry are disabled. See [ROADMAP.md](ROADMAP.md) for later milestones.
+</div>
 
-<!-- Banner and screenshots can be added here. -->
+Ritsu keeps osu!'s gameplay and interface, adds local profiles with their own PP, and brings the Modosu/MOsu training mods into the regular mod list. Everything runs on your machine: scores, replays and profiles stay local, and the game works offline.
+
+> [!NOTE]
+> **Ritsu is in transition from Torii.** It started as a fork of the [Torii](https://github.com/ShikkesoraSIM/torii-osu) client and is growing into its own client. Torii is still the upstream base for now: its beatmap catalogue is used without signing in, and its changes are reviewed and brought over selectively. Some screens, names and assets still come from Torii while this happens.
+
+## Join the community
+
+Questions, bug reports, feature ideas, previews of what's coming next and release announcements all happen on the **[Ritsu Discord server](https://discord.gg/QESZQbgzBv)**. It is the best place to follow development and to help shape the client.
+
+<!-- MEDIA: a short trailer or gameplay video (YouTube thumbnail link) goes here. -->
 
 ## Features
 
-### Local play
+### Local profiles and PP
 
-- All four osu! rulesets, played and scored locally.
-- Local scores and replays, with `.osz`, `.osk` and `.osr` imports by drag and drop or from **Settings → Maintenance → Import files**.
-- Link an existing osu!lazer folder and use its maps, scores, skins and collections directly, without copying; or keep local storage in `%APPDATA%\Ritsu`.
-- osu!stable detection and local import.
-- Local play and the editors work without a connection.
+Several local profiles, each with its own scores, PP and statistics, switchable from the top bar. Sudden Death, Perfect Death and Speedrun profiles always play with their rule. Scores can be excluded from a profile's PP without deleting them, and every result shows its rank among your best plays and the PP gained.
 
-### Profiles and progress
+<!-- MEDIA: profile overlay + results screen with PP gained (480x270). -->
 
-- Multiple local profiles with stable IDs, switchable from the top bar.
-- Local PP estimates per profile, with an option to include Relax and Autopilot.
-- Exclude individual scores from a profile's PP in the profile or beatmap ranking, or exclude all existing scores for a beatmap or beatmap set from song select, while retaining their scores and replays.
-- Profile pictures, country flags and custom flag images.
-- Local result rankings after a score: position among the profile's best plays, rank on the map, and PP gained.
-- Release notes readable offline from the update notification and the settings footer.
+### Training mods in the regular mod list
 
-### Beatmap browsing
+The Modosu/MOsu training mods are part of the shared osu! mod list, with presets you can share as JSON:
 
-- Sort beatmaps by perfect-play PP or farmability, group them by perfect-play or profile-earned PP, and filter by PP range.
-- Perfect-play PP values use a persistent cache and can be disabled to reuse cached values only.
-- Local leaderboards sortable by PP
-- You can reversed the listing of any Sort, Group or Collections using the middle mouse button.
-- Search history and favourites in the song select search box.
-- Modded star rating shown on score rows when difficulty-changing mods are used.
+- **RandomV2**: turn any map into aim or stream practice by widening the spacing, with optional patterns and progressive spacing.
+- **Circle Generation**: build a long stream practice map from any map.
+- **Spacing Adjust** and **Fun Spacing**: scale the spacing, or let it grow from the first object to the last.
+- **No Sliding**, **Metronome** and **Miss Challenge** (fail past a miss limit, optionally taken from your best score).
 
-### Mods
+<!-- MEDIA: RandomV2 and Circle Generation in action (480x270 each). -->
 
-- Modosu training mods integrated into the shared osu! mod list: Metronome, Spacing Adjust, Fun Spacing, Circle Generation, No Sliding, RandomV2 and Miss Challenge.
-- JSON mod presets, a live star counter for the skin editor, and replay settings for RandomV2 and Spacing Adjust.
+### Find the right map
 
-### Data and safety
+Sort and group beatmaps by perfect-play PP or farmability, filter by PP range, and precalculate Max PP in the background. Local leaderboards sort by PP, and a play queue lets you chain maps, shuffle them and play through them.
 
-- A linked osu!lazer folder is used in place; Ritsu does not copy, migrate or delete it automatically.
-- Packages ship the client, framework, resources and Modosu licences and notices.
+<!-- MEDIA: song select sorted by PP + play queue (480x270). -->
+
+### Your existing osu! library, untouched
+
+Link an existing osu!lazer folder and play its maps, scores, skins and collections in place, without copying anything; or keep a separate library in `%APPDATA%\Ritsu`. osu!stable installations are detected and can be imported. `.osz`, `.osk` and `.osr` files can be dropped onto the window.
+
+### Beatmap catalogue without an account
+
+Search and download maps from the Torii catalogue, or from the hinai mirror when Torii is unavailable, without signing in. Collections can be organised in folders.
+
+## Get Ritsu
+
+Download the latest build from the [releases page](https://github.com/Azuuryy/ritsu/releases/latest) (Windows, macOS and Linux). Installation, building from source and packaging are covered in [INSTALLATION.md](INSTALLATION.md), and the first steps in the client in [GUIDE.md](GUIDE.md).
 
 ## Status
 
-The current version is in [`VERSION`](VERSION) and release history in [`CHANGELOG.md`](CHANGELOG.md). What has actually been verified, and what still needs in-game checks, is documented in [VALIDATION.md](VALIDATION.md). Compatibility of new mods, scores and replays with other clients has not been verified.
-
-## Getting started
-
-See [INSTALLATION.md](INSTALLATION.md) for download, build and packaging instructions, and [GUIDE.md](GUIDE.md) for first steps in the client.
+The current version is in [`VERSION`](VERSION) and the release history in [`CHANGELOG.md`](CHANGELOG.md). Authentication, online leaderboards, chat, presence and telemetry are disabled. What has been verified, and what still needs in-game checks, is listed in [VALIDATION.md](VALIDATION.md). Compatibility of the new mods, scores and replays with other clients has not been verified yet. Planned work is in [ROADMAP.md](ROADMAP.md).
 
 ## Documentation
 
-- [INSTALLATION.md](INSTALLATION.md) — install, build, verify and package.
-- [GUIDE.md](GUIDE.md) — quick start, profiles, training and offline behaviour.
-- [ROADMAP.md](ROADMAP.md) — milestones and planned work.
-- [VALIDATION.md](VALIDATION.md) — what has been validated and known limitations.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, client and framework changes, commits and pull requests.
-- [CHANGELOG.md](CHANGELOG.md) — release notes.
-- [artifacts/README.md](artifacts/README.md) — release assets, publishing steps and Discord announcements.
+- [INSTALLATION.md](INSTALLATION.md): install, build, verify and package.
+- [GUIDE.md](GUIDE.md): quick start, profiles, training and offline behaviour.
+- [ROADMAP.md](ROADMAP.md): milestones and planned work.
+- [VALIDATION.md](VALIDATION.md): what has been validated, and known limitations.
+- [CONTRIBUTING.md](CONTRIBUTING.md): setup, client and framework changes, commits and pull requests.
+- [CHANGELOG.md](CHANGELOG.md): release notes.
+- [artifacts/README.md](artifacts/README.md): release assets, publishing steps and Discord announcements.
 
 ## Origin and credits
 
@@ -70,7 +79,7 @@ Ritsu is based on Torii `v2026.1026.0-torii`. The November 2026 review used Tori
 
 - [**Torii**](https://github.com/ShikkesoraSIM/torii-osu), by ShikkesoraSIM and its contributors: the foundation for this client, its flow, and its interfaces.
 - [**osu!**](https://github.com/ppy/osu) / [**osu!framework**](https://github.com/ppy/osu-framework), by ppy and their contributors: the engine, gameplay, and original tools.
-- [**Modosu**](https://github.com/Azuuryy/Modosu), maintained by the user.
-- [**MOsu**](https://github.com/p-720/mosu), by p-720 and its contributors: the origin of the Modosu work.
+- [**Modosu**](https://github.com/Azuuryy/Modosu), maintained by Azury.
+- [**MOsu**](https://github.com/p-720/mosu), by p-720 and its contributors: the origin of the Modosu work. MOsu has since been discontinued and points its players to Ritsu.
 
-Contributions from these projects remain credited to their original authors. Client, framework, and resource notices are preserved. The Metronome, Spacing Adjust, Fun Spacing, Circle Generation, No Sliding, RandomV2, and Miss Challenge mods are adapted from Modosu/MOsu; their GPL-3.0 license is kept in [`LICENCE-Modosu.txt`](LICENCE-Modosu.txt) and in the package. New features still need in-game validation.
+Contributions from these projects remain credited to their original authors. Client, framework, and resource notices are preserved. The Metronome, Spacing Adjust, Fun Spacing, Circle Generation, No Sliding, RandomV2, and Miss Challenge mods are adapted from Modosu/MOsu; their GPL-3.0 license is kept in [`LICENCE-Modosu.txt`](LICENCE-Modosu.txt) and in the package.
