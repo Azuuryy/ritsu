@@ -8,7 +8,9 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Text;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Skinning.Retouches;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Skinning
 {
@@ -21,6 +23,11 @@ namespace osu.Game.Skinning
 
         public Vector2? MaxSizePerGlyph { get; init; }
         public bool FixedWidth { get; init; }
+
+        /// <summary>
+        /// Ritsu: the Skin Workshop colour that tints this text when the skin's retouches answer it.
+        /// </summary>
+        public RitsuSkinSetting? RetouchColour { get; init; }
 
         private readonly LegacyFont font;
 
@@ -53,6 +60,9 @@ namespace osu.Game.Skinning
             string fontPrefix = skin.GetFontPrefix(font);
             base.Font = new FontUsage(fontPrefix, 1, fixedWidth: FixedWidth);
             Spacing = new Vector2(-skin.GetFontOverlap(font), 0);
+
+            if (RetouchColour is RitsuSkinSetting setting && skin.GetConfig<RitsuSkinSetting, Color4>(setting)?.Value is Color4 retouchColour)
+                Colour = retouchColour;
 
             glyphStore = new LegacyGlyphStore(fontPrefix, skin, MaxSizePerGlyph);
 

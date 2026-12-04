@@ -135,6 +135,15 @@ namespace osu.Game.Skinning.Retouches
                         case RitsuSkinSetting.CursorTrailColour:
                             return answerColour(Retouches.CursorTrailColour, out value);
 
+                        case RitsuSkinSetting.HealthBarColour:
+                            return answerColour(Retouches.HealthBarColour, out value);
+
+                        case RitsuSkinSetting.ScoreFontColour:
+                            return answerColour(Retouches.ScoreFontColour, out value);
+
+                        case RitsuSkinSetting.ComboFontColour:
+                            return answerColour(Retouches.ComboFontColour, out value);
+
                         case RitsuSkinSetting.CursorScale:
                             return Retouches.CursorScale is float scale && answer(new Bindable<float>(scale), out value);
 

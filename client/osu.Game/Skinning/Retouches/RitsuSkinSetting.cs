@@ -42,5 +42,14 @@ namespace osu.Game.Skinning.Retouches
 
         /// <summary>Value type: <see cref="float"/>. Visual size of spinners.</summary>
         SpinnerScale,
+
+        /// <summary>Value type: <see cref="osuTK.Graphics.Color4"/>. Multiplies the legacy health bar fill.</summary>
+        HealthBarColour,
+
+        /// <summary>Value type: <see cref="osuTK.Graphics.Color4"/>. Multiplies the legacy score counter's font.</summary>
+        ScoreFontColour,
+
+        /// <summary>Value type: <see cref="osuTK.Graphics.Color4"/>. Multiplies the legacy combo counter's font.</summary>
+        ComboFontColour,
     }
 }

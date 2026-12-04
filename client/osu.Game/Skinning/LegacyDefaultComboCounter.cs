@@ -7,6 +7,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 
 namespace osu.Game.Skinning
@@ -65,6 +66,7 @@ namespace osu.Game.Skinning
                     {
                         popOutCount = new LegacySpriteText(LegacyFont.Combo)
                         {
+                            RetouchColour = RitsuSkinSetting.ComboFontColour,
                             Alpha = 0,
                             Blending = BlendingParameters.Additive,
                             Anchor = Anchor.BottomLeft,
@@ -72,6 +74,7 @@ namespace osu.Game.Skinning
                         },
                         displayedCountSpriteText = new LegacySpriteText(LegacyFont.Combo)
                         {
+                            RetouchColour = RitsuSkinSetting.ComboFontColour,
                             Alpha = 0,
                             AlwaysPresent = true,
                             Anchor = Anchor.BottomLeft,

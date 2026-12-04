@@ -4,6 +4,7 @@
 using osu.Framework.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Screens.Play.HUD;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 
 namespace osu.Game.Skinning
@@ -29,6 +30,7 @@ namespace osu.Game.Skinning
             Anchor = Anchor.TopRight,
             Origin = Anchor.TopRight,
             FixedWidth = true,
+            RetouchColour = RitsuSkinSetting.ScoreFontColour,
         };
     }
 }

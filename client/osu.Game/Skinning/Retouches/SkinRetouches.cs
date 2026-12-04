@@ -18,6 +18,9 @@ namespace osu.Game.Skinning.Retouches
         public string? CursorTint { get; set; }
         public string? CursorPressedColour { get; set; }
         public string? CursorTrailColour { get; set; }
+        public string? HealthBarColour { get; set; }
+        public string? ScoreFontColour { get; set; }
+        public string? ComboFontColour { get; set; }
         public float? CursorScale { get; set; }
         public float? CursorTrailLength { get; set; }
         public bool? CursorTrailEnabled { get; set; }
@@ -42,7 +45,8 @@ namespace osu.Game.Skinning.Retouches
         [JsonIgnore]
         public bool IsEmpty => ComboColours == null && SliderTrack == null && SliderBorder == null && SliderBall == null
                                && SpinnerBackground == null && CursorTint == null && CursorPressedColour == null
-                               && CursorTrailColour == null && CursorScale == null && CursorTrailLength == null
+                               && CursorTrailColour == null && HealthBarColour == null && ScoreFontColour == null
+                               && ComboFontColour == null && CursorScale == null && CursorTrailLength == null
                                && CursorTrailEnabled == null && ShowHitCircleNumbers == null && ShowApproachCircles == null
                                && ShowHitLighting == null && ShowFollowPoints == null && ShowKiaiFlash == null
                                && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null

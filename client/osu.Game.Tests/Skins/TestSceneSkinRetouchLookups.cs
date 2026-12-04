@@ -6,7 +6,10 @@ using Moq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Testing;
 using osu.Game.Audio;
@@ -14,6 +17,7 @@ using osu.Game.Database;
 using osu.Game.IO;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 using osu.Game.Tests.Beatmaps;
@@ -214,6 +218,99 @@ namespace osu.Game.Tests.Skins
             AddStep("save retouches for the imported skin", () => skins.RetouchStore.Save(imported.ID, redRetouches()));
             AddAssert("realm filenames and hashes are unchanged", () => snapshotFiles(imported), () => Is.EqualTo(files));
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void HealthBarFillTakesTheRetouchColour(bool newStyle)
+        {
+            LegacyHealthDisplay display = null!;
+
+            AddStep("load a legacy health bar", () => display = loadHud(new SkinRetouches
+            {
+                Images = healthBarImages(newStyle),
+                HealthBarColour = "#FF0000",
+            }, new LegacyHealthDisplay()));
+
+            AddUntilStep("health bar is loaded", () => display.IsLoaded);
+            AddAssert("fill is red", () => fillSprite(display).Colour, () => Is.EqualTo((ColourInfo)Color4.Red));
+
+            AddStep("load it without the retouch", () => display = loadHud(new SkinRetouches { Images = healthBarImages(newStyle) }, new LegacyHealthDisplay()));
+            AddUntilStep("health bar is loaded", () => display.IsLoaded);
+            AddAssert("fill keeps its colour", () => fillSprite(display).Colour, () => Is.EqualTo((ColourInfo)Color4.White));
+        }
+
+        [Test]
+        public void ScoreAndComboFontsTakeTheirRetouchColours()
+        {
+            Container hud = null!;
+
+            AddStep("load legacy score and combo counters", () => hud = loadHud(new SkinRetouches
+            {
+                ScoreFontColour = "#FF0000",
+                ComboFontColour = "#0000FF",
+            }, new Container { Children = new Drawable[] { new LegacyScoreCounter(), new LegacyDefaultComboCounter() } }));
+
+            AddUntilStep("counters are loaded", () => hud.IsLoaded);
+            AddAssert("score text is red", () => hud.ChildrenOfType<LegacyScoreCounter>().Single().ChildrenOfType<LegacySpriteText>().Select(t => t.Colour),
+                () => Is.All.EqualTo((ColourInfo)Color4.Red));
+            AddAssert("combo text is blue", () => hud.ChildrenOfType<LegacyDefaultComboCounter>().Single().ChildrenOfType<LegacySpriteText>().Select(t => t.Colour),
+                () => Is.All.EqualTo((ColourInfo)Color4.Blue));
+
+            AddStep("load them without the retouch", () => hud = loadHud(new SkinRetouches(),
+                new Container { Children = new Drawable[] { new LegacyScoreCounter(), new LegacyDefaultComboCounter() } }));
+            AddUntilStep("counters are loaded", () => hud.IsLoaded);
+            AddAssert("texts keep their colour", () => hud.ChildrenOfType<LegacySpriteText>().Select(t => t.Colour), () => Is.All.EqualTo((ColourInfo)Color4.White));
+        }
+
+        private T loadHud<T>(SkinRetouches retouches, T content)
+            where T : Drawable
+        {
+            Clear();
+            skin?.Dispose();
+            skin = new TestSceneSkinConfigurationLookup.UserSkinSource { Retouches = createResolver(retouches) };
+
+            var ruleset = new OsuRuleset();
+            var scoreProcessor = new ScoreProcessor(ruleset);
+            scoreProcessor.ApplyBeatmap(new TestBeatmap(ruleset.RulesetInfo));
+
+            Child = new DependencyProvidingContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                CachedDependencies = new (Type, object)[]
+                {
+                    (typeof(ScoreProcessor), scoreProcessor),
+                    (typeof(HealthProcessor), new DrainingHealthProcessor(0)),
+                },
+                Child = new SkinProvidingContainer(skin) { RelativeSizeAxes = Axes.Both, Child = content },
+            };
+
+            return content;
+        }
+
+        private Dictionary<string, string> healthBarImages(bool newStyle)
+        {
+            var images = new Dictionary<string, string>
+            {
+                ["scorebar-bg"] = writeImage("images/scorebar-bg.png", 64, 16),
+                ["scorebar-colour"] = writeImage("images/scorebar-colour.png", 60, 8),
+            };
+
+            if (newStyle)
+                images["scorebar-marker"] = writeImage("images/scorebar-marker.png", 8, 8);
+
+            return images;
+        }
+
+        private string writeImage(string path, int width, int height)
+        {
+            using var image = new Image<Rgba32>(width, height);
+            using (var stream = storage!.CreateFileSafely(path))
+                image.SaveAsPng(stream);
+            return path;
+        }
+
+        private static Sprite fillSprite(LegacyHealthDisplay display) =>
+            display.ChildrenOfType<LegacyHealthDisplay.LegacyFill>().Single().ChildrenOfType<Sprite>().Single();
 
         private SkinRetouchResolver createResolver(SkinRetouches retouches) => new SkinRetouchResolver(retouches, storage!, renderer, Audio);
 
