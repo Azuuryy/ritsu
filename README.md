@@ -19,6 +19,7 @@ Ritsu keeps osu!'s gameplay and interface, adds local profiles with their own PP
 ## Join the community
 
 Questions, bug reports, feature ideas, previews of what's coming next and release announcements all happen on the **[Ritsu Discord server](https://discord.gg/QESZQbgzBv)**. It is the best place to follow development and to help shape the client.
+
 On GitHub, you can [open an issue](https://github.com/Azuuryy/ritsu/issues) to report a reproducible bug or suggest a feature, and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and propose changes.
 
 <!-- MEDIA: a short trailer or gameplay video (YouTube thumbnail link) goes here. -->
