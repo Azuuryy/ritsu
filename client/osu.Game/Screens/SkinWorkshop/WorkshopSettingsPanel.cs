@@ -181,7 +181,14 @@ namespace osu.Game.Screens.SkinWorkshop
             rows.Clear();
 
             rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
-            rows.AddRange(CreateFileRows(Category.Value, Style.Value, edit));
+
+            var fileRows = CreateFileRows(Category.Value, Style.Value, edit).ToList();
+
+            // Files are a section of their own, apart from the values above.
+            if (fileRows.Count > 0)
+                rows.Add(new WorkshopSectionTitle("Files"));
+
+            rows.AddRange(fileRows);
             refresh();
         }
 
@@ -251,6 +258,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Circles:
                     draft.ComboColours = null;
                     draft.CircleScale = null;
+                    draft.ApproachCircleColour = null;
+                    draft.ApproachCircleScale = null;
                     // Ritsu: category reset clears image paths from the draft but leaves copied files on disk.
                     foreach (string key in new[] { "hitcircle", "hitcircleoverlay", "approachcircle" }) draft.Images.Remove(key);
                     break;
@@ -261,6 +270,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     draft.SliderBall = null;
                     draft.SliderScale = null;
                     draft.SliderThickness = null;
+                    draft.SliderBorderWidth = null;
                     foreach (string key in new[] { "sliderb", "sliderfollowcircle", "reversearrow" }) draft.Images.Remove(key);
                     break;
 
@@ -305,12 +315,17 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Circles:
                     yield return new WorkshopComboColoursRow(edit);
                     yield return slider(nameof(SkinRetouches.CircleScale), "Size", SkinRetouches.OBJECT_SCALE, d => d.CircleScale, (d, v) => d.CircleScale = v, edit);
+                    yield return colour(nameof(SkinRetouches.ApproachCircleColour), "Approach circle", d => d.ApproachCircleColour, (d, v) => d.ApproachCircleColour = v, edit);
+                    yield return slider(nameof(SkinRetouches.ApproachCircleScale), "Approach circle size", SkinRetouches.OBJECT_SCALE, d => d.ApproachCircleScale,
+                        (d, v) => d.ApproachCircleScale = v, edit);
 
                     break;
 
                 case WorkshopCategory.Sliders:
                     yield return slider(nameof(SkinRetouches.SliderScale), "Size", SkinRetouches.OBJECT_SCALE, d => d.SliderScale, (d, v) => d.SliderScale = v, edit);
-                    yield return slider(nameof(SkinRetouches.SliderThickness), "Body thickness", SkinRetouches.SLIDER_THICKNESS, d => d.SliderThickness, (d, v) => d.SliderThickness = v, edit);
+                    yield return slider(nameof(SkinRetouches.SliderThickness), "Body width", SkinRetouches.SLIDER_THICKNESS, d => d.SliderThickness, (d, v) => d.SliderThickness = v, edit);
+                    yield return slider(nameof(SkinRetouches.SliderBorderWidth), "Border width", SkinRetouches.SLIDER_BORDER_WIDTH, d => d.SliderBorderWidth,
+                        (d, v) => d.SliderBorderWidth = v, edit);
 
                     if (style != WorkshopSkinStyle.Legacy)
                         break;

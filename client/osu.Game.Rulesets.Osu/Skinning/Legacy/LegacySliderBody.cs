@@ -37,10 +37,13 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 if (position <= shadow_portion)
                     return LegacyUtils.InterpolateNonLinear(position, Color4.Black.Opacity(0f), shadow, 0, shadow_portion);
 
-                if (position <= border_portion)
+                // Ritsu: the Skin Workshop border width widens or narrows the border band (BorderSize is 1 unless retouched).
+                float border = Math.Min(shadow_portion + (border_portion - shadow_portion) * BorderSize, 0.95f);
+
+                if (position <= border)
                     return BorderColour;
 
-                return LegacyUtils.InterpolateNonLinear(position, outerColour, innerColour, border_portion, 1);
+                return LegacyUtils.InterpolateNonLinear(position, outerColour, innerColour, border, 1);
             }
 
             /// <summary>

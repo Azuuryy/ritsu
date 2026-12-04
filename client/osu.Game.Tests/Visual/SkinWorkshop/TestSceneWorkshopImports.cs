@@ -9,6 +9,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Graphics.Containers;
 using osu.Game.Audio;
 using osu.Game.Database;
 using osu.Game.Graphics.Sprites;
@@ -80,6 +81,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("workshop loaded", () => screen.IsCurrentScreen() && screen.IsLoaded);
             AddStep("select Legacy skin", () => screen.EditedSkin.Value = skin(SkinInfo.CLASSIC_SKIN));
             AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            // A row scrolled out of the panel is masked away and does not animate: bring it into view, as the player would.
+            AddStep("scroll to the hit circle row", () => screen.SettingsPanel.ChildrenOfType<OsuScrollContainer>().First().ScrollIntoView(row("hitcircle")));
             string? importedPath = null;
             AddStep("open the hit circle file picker", () => row("hitcircle").ImportButton.TriggerClick());
             OsuFileSelector? picker = null;

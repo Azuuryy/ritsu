@@ -163,6 +163,15 @@ namespace osu.Game.Skinning.Retouches
                         case RitsuSkinSetting.SliderThickness:
                             return Retouches.SliderThickness is float thickness && answer(new Bindable<float>(thickness), out value);
 
+                        case RitsuSkinSetting.SliderBorderWidth:
+                            return Retouches.SliderBorderWidth is float border && answer(new Bindable<float>(border), out value);
+
+                        case RitsuSkinSetting.ApproachCircleScale:
+                            return Retouches.ApproachCircleScale is float approach && answer(new Bindable<float>(approach), out value);
+
+                        case RitsuSkinSetting.ApproachCircleColour:
+                            return answerColour(Retouches.ApproachCircleColour, out value);
+
                         case RitsuSkinSetting.SpinnerScale:
                             return Retouches.SpinnerScale is float spinner && answer(new Bindable<float>(spinner), out value);
 

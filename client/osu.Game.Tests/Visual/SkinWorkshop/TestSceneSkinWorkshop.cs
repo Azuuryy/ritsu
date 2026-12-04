@@ -143,6 +143,23 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void FilesHaveTheirOwnTitledSection()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("file rows shown", () => screen.SettingsPanel.FileRows.Any());
+            AddAssert("a files title right before the first file row", () =>
+            {
+                var flow = screen.SettingsPanel.FileRows.First().Parent!.ChildrenOfType<Drawable>().Where(d => d.Parent == screen.SettingsPanel.FileRows.First().Parent).ToList();
+                int first = flow.IndexOf(screen.SettingsPanel.FileRows.First());
+                return first > 0 && flow[first - 1] is WorkshopSectionTitle title && title.Text == "Files";
+            });
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddUntilStep("body width and border width named", () => screen.SettingsPanel.ChildrenOfType<FormSliderBar<float>>().Select(r => r.Caption.ToString()),
+                () => Is.EqualTo(new[] { "Size", "Body width", "Border width" }));
+        }
+
+        [Test]
         public void ArgonHidesLegacyOnlyControls()
         {
             loadWorkshop(() => argon);
@@ -151,7 +168,12 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("elements hidden", () => screen.CategoryList.VisibleCategories,
                 () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor, WorkshopCategory.Sounds }));
             AddAssert("sliders offer sizes only", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Sliders, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
-                () => Is.EqualTo(new[] { nameof(SkinRetouches.SliderScale), nameof(SkinRetouches.SliderThickness) }));
+                () => Is.EqualTo(new[] { nameof(SkinRetouches.SliderScale), nameof(SkinRetouches.SliderThickness), nameof(SkinRetouches.SliderBorderWidth) }));
+            AddAssert("circles offer the approach circle", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Circles, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
+                () => Is.EqualTo(new[] { nameof(SkinRetouches.ComboColours), nameof(SkinRetouches.CircleScale), nameof(SkinRetouches.ApproachCircleColour),
+                    nameof(SkinRetouches.ApproachCircleScale) }));
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("no files: no files title", () => screen.SettingsPanel.ChildrenOfType<WorkshopSectionTitle>(), () => Is.Empty);
             AddAssert("spinners offer size only", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Spinners, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
                 () => Is.EqualTo(new[] { nameof(SkinRetouches.SpinnerScale) }));
             AddAssert("no element controls", () => !WorkshopSettingsPanel.CreateRows(WorkshopCategory.Elements, WorkshopSkinStyle.Argon, _ => { }).Any());

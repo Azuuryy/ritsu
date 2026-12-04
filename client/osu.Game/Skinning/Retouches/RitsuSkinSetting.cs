@@ -40,6 +40,15 @@ namespace osu.Game.Skinning.Retouches
         /// <summary>Value type: <see cref="float"/>. Thickness of the slider body, on top of <see cref="SliderScale"/>.</summary>
         SliderThickness,
 
+        /// <summary>Value type: <see cref="float"/>. Width of the slider body's border, as a multiplier of the skin's; 0 draws none.</summary>
+        SliderBorderWidth,
+
+        /// <summary>Value type: <see cref="osuTK.Graphics.Color4"/>. Replaces the combo colour of approach circles.</summary>
+        ApproachCircleColour,
+
+        /// <summary>Value type: <see cref="float"/>. Visual size of approach circles, on top of the circle size.</summary>
+        ApproachCircleScale,
+
         /// <summary>Value type: <see cref="float"/>. Visual size of spinners.</summary>
         SpinnerScale,
 

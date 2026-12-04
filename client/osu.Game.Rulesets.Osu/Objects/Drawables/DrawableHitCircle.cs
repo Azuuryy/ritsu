@@ -149,6 +149,8 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
         {
             base.ApplySkin(skin, allowFallback);
             shakeContainer.Scale = new Vector2(GetVisualScale(skin));
+            // Ritsu: the approach circle's own size, inside the circle's (its Scale is the approach animation).
+            ApproachCircle.Size = new Vector2(RitsuObjectScale.ApproachCircle(skin));
         }
 
         [Resolved(canBeNull: true)]

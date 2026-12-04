@@ -25,7 +25,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
             // This border size thing is kind of weird, hey.
             const float intended_thickness = ArgonMainCirclePiece.GRADIENT_THICKNESS / path_radius;
 
-            BorderSize = intended_thickness / Default.DrawableSliderPath.BORDER_PORTION;
+            BorderSize = intended_thickness / Default.DrawableSliderPath.BORDER_PORTION * RetouchBorderScale;
         }
 
         protected override Default.DrawableSliderPath CreateSliderPath() => new DrawableSliderPath();

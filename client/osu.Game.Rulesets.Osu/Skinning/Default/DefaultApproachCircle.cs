@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -20,9 +21,14 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
         private IBindable<Color4> accentColour = null!;
 
+        /// <summary>Ritsu: the Skin Workshop approach circle colour, replacing the combo colour when set.</summary>
+        private Color4? retouchColour;
+
         [BackgroundDependencyLoader]
-        private void load(TextureStore textures)
+        private void load(TextureStore textures, ISkinSource skin)
         {
+            retouchColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.ApproachCircleColour)?.Value;
+
             Texture = textures.Get(@"Gameplay/osu/approachcircle").WithMaximumSize(OsuHitObject.OBJECT_DIMENSIONS * 2);
 
             // In triangles and argon skins, we expanded hitcircles to take up the full 128 px which are clickable,
@@ -36,7 +42,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
             base.LoadComplete();
 
             accentColour = drawableObject.AccentColour.GetBoundCopy();
-            accentColour.BindValueChanged(colour => Colour = LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
+            accentColour.BindValueChanged(colour => Colour = retouchColour ?? LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
         }
     }
 }

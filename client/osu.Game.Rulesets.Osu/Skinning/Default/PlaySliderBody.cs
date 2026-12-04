@@ -19,6 +19,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         /// <summary>Ritsu: multiplies the body radius, from the Skin Workshop retouches.</summary>
         protected float RetouchRadiusScale { get; private set; } = 1;
 
+        /// <summary>Ritsu: the Skin Workshop border width, a multiplier of the style's own border.</summary>
+        protected float RetouchBorderScale { get; private set; } = 1;
+
         protected IBindable<Color4> AccentColourBindable { get; private set; } = null!;
 
         private IBindable<int> pathVersion = null!;
@@ -35,6 +38,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             // Ritsu: the Skin Workshop slider size and body thickness widen or narrow the drawn body only.
             RetouchRadiusScale = RitsuObjectScale.SliderBody(skin);
+            RetouchBorderScale = RitsuObjectScale.SliderBorder(skin);
+            BorderSize = RetouchBorderScale;
 
             ScaleBindable = drawableSlider.ScaleBindable.GetBoundCopy();
             ScaleBindable.BindValueChanged(scale => PathRadius = OsuHitObject.OBJECT_RADIUS * scale.NewValue * RetouchRadiusScale, true);

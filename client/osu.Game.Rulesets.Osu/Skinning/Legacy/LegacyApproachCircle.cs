@@ -8,6 +8,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 using System;
 using System.Collections.Generic;
@@ -22,6 +23,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         private DrawableHitObject drawableObject { get; set; } = null!;
 
         private IBindable<Color4> accentColour = null!;
+
+        /// <summary>Ritsu: the Skin Workshop approach circle colour, replacing the combo colour when set.</summary>
+        private Color4? retouchColour;
 
         /// <summary>Torii: see LegacyMainCirclePiece doc-block — same per-combo variant model, applied to approachcircle.</summary>
         private const int max_combo_variant_slots = 8;
@@ -81,6 +85,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // settles. We assign here so the sprite isn't briefly null between
             // load() and the first BindValueChanged tick.
             Texture = baseApproachTexture;
+
+            retouchColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.ApproachCircleColour)?.Value;
         }
 
         protected override void LoadComplete()
@@ -88,7 +94,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             base.LoadComplete();
 
             accentColour = drawableObject.AccentColour.GetBoundCopy();
-            accentColour.BindValueChanged(colour => Colour = LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
+            accentColour.BindValueChanged(colour => Colour = retouchColour ?? LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
 
             // Torii: bind to the same ComboIndexWithOffsetsBindable LegacyMainCirclePiece
             // uses. When it fires (load-time-initial via BindValueChanged(initial:true),

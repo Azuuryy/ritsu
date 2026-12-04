@@ -27,6 +27,9 @@ namespace osu.Game.Skinning.Retouches
         public float? CircleScale { get; set; }
         public float? SliderScale { get; set; }
         public float? SliderThickness { get; set; }
+        public float? SliderBorderWidth { get; set; }
+        public string? ApproachCircleColour { get; set; }
+        public float? ApproachCircleScale { get; set; }
         public float? SpinnerScale { get; set; }
         public bool? ShowHitCircleNumbers { get; set; }
         public bool? ShowApproachCircles { get; set; }
@@ -50,6 +53,7 @@ namespace osu.Game.Skinning.Retouches
                                && CursorTrailEnabled == null && ShowHitCircleNumbers == null && ShowApproachCircles == null
                                && ShowHitLighting == null && ShowFollowPoints == null && ShowKiaiFlash == null
                                && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null
+                               && SliderBorderWidth == null && ApproachCircleColour == null && ApproachCircleScale == null
                                && Images.Count == 0 && Samples.Count == 0 && Config.Count == 0;
 
         public SkinRetouches Clone()
@@ -74,6 +78,8 @@ namespace osu.Game.Skinning.Retouches
             CircleScale = clamp(CircleScale, OBJECT_SCALE);
             SliderScale = clamp(SliderScale, OBJECT_SCALE);
             SliderThickness = clamp(SliderThickness, SLIDER_THICKNESS);
+            SliderBorderWidth = clamp(SliderBorderWidth, SLIDER_BORDER_WIDTH);
+            ApproachCircleScale = clamp(ApproachCircleScale, OBJECT_SCALE);
             SpinnerScale = clamp(SpinnerScale, OBJECT_SCALE);
         }
 
@@ -85,6 +91,9 @@ namespace osu.Game.Skinning.Retouches
 
         public static readonly (float Min, float Max) OBJECT_SCALE = (0.25f, 3f);
         public static readonly (float Min, float Max) SLIDER_THICKNESS = (0.1f, 1.5f);
+
+        /// <summary>A multiplier of the slider body's border; 0 draws none.</summary>
+        public static readonly (float Min, float Max) SLIDER_BORDER_WIDTH = (0f, 3f);
 
         public static float Clamp(float value, (float Min, float Max) range) => float.IsNaN(value) ? 1 : System.Math.Clamp(value, range.Min, range.Max);
 

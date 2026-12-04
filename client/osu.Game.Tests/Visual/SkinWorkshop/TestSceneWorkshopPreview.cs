@@ -565,6 +565,27 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void BorderAndApproachRetouches()
+        {
+            float border = 0;
+
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("slider shown", () => firstSlider()?.Body.Drawable is SliderBody);
+            AddStep("measure the border", () => border = ((SliderBody)firstSlider()!.Body.Drawable).BorderSize);
+            AddStep("double the border", () => setDraft(d => d.SliderBorderWidth = 2));
+            AddUntilStep("border twice as wide", () => ((SliderBody)firstSlider()!.Body.Drawable).BorderSize, () => Is.EqualTo(border * 2).Within(0.001f));
+
+            AddUntilStep("circle shown", () => firstCircle() != null);
+            AddStep("enlarge and colour the approach circle", () => setDraft(d =>
+            {
+                d.ApproachCircleScale = 1.5f;
+                d.ApproachCircleColour = Colour4.Red.ToHex();
+            }));
+            AddUntilStep("approach circle enlarged", () => firstCircle()!.ApproachCircle.Size.X, () => Is.EqualTo(1.5f).Within(0.001f));
+            AddUntilStep("approach circle red", () => (Colour4)firstCircle()!.ApproachCircle.Drawable.Colour, () => Is.EqualTo(Colour4.Red));
+        }
+
+        [Test]
         public void SizeRetouchesScaleDrawingOnly()
         {
             float circleRatio = 0, hitArea = 0, bodyRadius = 0, ballScale = 0;
