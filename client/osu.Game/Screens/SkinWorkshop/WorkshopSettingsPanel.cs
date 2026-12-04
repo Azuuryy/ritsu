@@ -220,6 +220,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     return true;
 
                 case WorkshopCategory.Elements:
+                case WorkshopCategory.Hud:
                     return style == WorkshopSkinStyle.Legacy;
 
                 case WorkshopCategory.Cursor:
@@ -277,6 +278,14 @@ namespace osu.Game.Screens.SkinWorkshop
                     draft.CursorTrailLength = null;
                     draft.CursorTrailColour = null;
                     foreach (string key in new[] { "cursor", "cursormiddle", "cursortrail" }) draft.Images.Remove(key);
+                    break;
+
+                case WorkshopCategory.Hud:
+                    draft.HealthBarColour = null;
+                    draft.ScoreFontColour = null;
+                    draft.ComboFontColour = null;
+                    // Ritsu: the health bar's images and their animation frames.
+                    foreach (string key in draft.Images.Keys.Where(k => k.StartsWith("scorebar-", StringComparison.Ordinal)).ToList()) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Sounds:
@@ -337,6 +346,13 @@ namespace osu.Game.Screens.SkinWorkshop
                     yield return toggle(nameof(SkinRetouches.CursorTrailEnabled), "Trail", d => d.CursorTrailEnabled, (d, v) => d.CursorTrailEnabled = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorTrailLength), "Trail length", SkinRetouches.CURSOR_TRAIL_LENGTH, d => d.CursorTrailLength, (d, v) => d.CursorTrailLength = v, edit);
                     yield return colour(nameof(SkinRetouches.CursorTrailColour), "Trail colour", d => d.CursorTrailColour, (d, v) => d.CursorTrailColour = v, edit);
+
+                    break;
+
+                case WorkshopCategory.Hud:
+                    yield return colour(nameof(SkinRetouches.HealthBarColour), "Health bar colour", d => d.HealthBarColour, (d, v) => d.HealthBarColour = v, edit);
+                    yield return colour(nameof(SkinRetouches.ScoreFontColour), "Score colour", d => d.ScoreFontColour, (d, v) => d.ScoreFontColour = v, edit);
+                    yield return colour(nameof(SkinRetouches.ComboFontColour), "Combo colour", d => d.ComboFontColour, (d, v) => d.ComboFontColour = v, edit);
 
                     break;
 

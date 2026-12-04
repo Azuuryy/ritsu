@@ -108,6 +108,9 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Cursor:
                     return FontAwesome.Solid.MousePointer;
 
+                case WorkshopCategory.Hud:
+                    return FontAwesome.Solid.Heartbeat;
+
                 case WorkshopCategory.Sounds:
                     return FontAwesome.Solid.VolumeUp;
 

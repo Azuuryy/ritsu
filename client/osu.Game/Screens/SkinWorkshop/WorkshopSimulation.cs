@@ -23,7 +23,7 @@ namespace osu.Game.Screens.SkinWorkshop
     /// Ritsu: the element of the open category drawn with the draft skin, since maps do not always contain what is being retouched.
     /// A circle, a slider and a spinner are each a permanent still object, reached once by autoplay out of sight, which plays while the
     /// mouse is over the simulation; the skin's cursor follows the mouse. All four stay loaded so switching categories shows them at once.
-    /// Sounds and Elements have nothing to show, and the screen hides the simulation for them. This preview builds the skin once; the views
+    /// The HUD has its own view with fixed values. Sounds and Elements have nothing to show, and the screen hides the simulation for them. This preview builds the skin once; the views
     /// draw with it.
     /// </summary>
     public partial class WorkshopSimulation : WorkshopPreview
@@ -34,6 +34,7 @@ namespace osu.Game.Screens.SkinWorkshop
         internal readonly IReadOnlyDictionary<WorkshopCategory, WorkshopPreview> Cells;
 
         private readonly Dictionary<WorkshopCategory, SimulationCell> cells = new Dictionary<WorkshopCategory, SimulationCell>();
+        private readonly WorkshopHudView hud;
 
         protected override string EmptyText => string.Empty;
         protected override bool NeedsSkin => true;
@@ -45,12 +46,16 @@ namespace osu.Game.Screens.SkinWorkshop
             foreach (var category in new[] { WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor })
                 Add(cells[category] = new SimulationCell(category) { RelativeSizeAxes = Axes.Both });
 
+            Add(hud = new WorkshopHudView { RelativeSizeAxes = Axes.Both, Alpha = 0 });
+
             Cells = cells.ToDictionary(pair => pair.Key, pair => (WorkshopPreview)pair.Value);
+            ((Dictionary<WorkshopCategory, WorkshopPreview>)Cells).Add(WorkshopCategory.Hud, hud);
         }
 
         /// <summary>Whether <paramref name="category"/> has an element to show.</summary>
         public static bool Shows(WorkshopCategory category) => category is WorkshopCategory.Circles or WorkshopCategory.Sliders
-                                                                              or WorkshopCategory.Spinners or WorkshopCategory.Cursor;
+                                                                              or WorkshopCategory.Spinners or WorkshopCategory.Cursor
+                                                                              or WorkshopCategory.Hud;
 
         protected override void LoadComplete()
         {
@@ -59,6 +64,8 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 foreach (var (element, cell) in cells)
                     cell.Shown = element == category.NewValue;
+
+                hud.Alpha = category.NewValue == WorkshopCategory.Hud ? 1 : 0;
             }, true);
         }
 
@@ -69,6 +76,8 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             foreach (var cell in cells.Values)
                 cell.Stop();
+
+            hud.Stop();
 
             base.Stop();
         }

@@ -15,6 +15,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Audio;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
@@ -562,6 +563,40 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("tint the cursor red", () => setDraft(d => d.CursorTint = Colour4.Red.ToHex()));
             AddUntilStep("simulation cursor is red", () => simulationCursorColour(), () => Is.EqualTo(Colour4.Red));
         }
+
+        [Test]
+        public void HudViewShowsTheHealthBarAndFonts()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select HUD", () => workshop.SelectedCategory.Value = WorkshopCategory.Hud);
+
+            AddUntilStep("simulation shown", () => workshop.Simulation.DrawHeight, () => Is.GreaterThan(0));
+            AddUntilStep("HUD view shown", () => workshop.Simulation.Cells[WorkshopCategory.Hud].Alpha, () => Is.EqualTo(1));
+            AddUntilStep("health bar and counters loaded", () => hudPart<LegacyHealthDisplay>()?.IsLoaded == true
+                                                                 && hudPart<LegacyScoreCounter>()?.IsLoaded == true
+                                                                 && hudPart<LegacyDefaultComboCounter>()?.IsLoaded == true);
+            AddUntilStep("all inside the view", () => new Drawable[] { hudPart<LegacyHealthDisplay>()!, hudPart<LegacyScoreCounter>()!, hudPart<LegacyDefaultComboCounter>()! }
+                .All(d => workshop.Simulation.Cells[WorkshopCategory.Hud].ScreenSpaceDrawQuad.AABBFloat.Inflate(1).Contains(d.ScreenSpaceDrawQuad.AABBFloat)));
+            AddAssert("health bar fills most of the width", () => hudPart<LegacyHealthDisplay>()!.ScreenSpaceDrawQuad.Width
+                                                                 / workshop.Simulation.Cells[WorkshopCategory.Hud].ScreenSpaceDrawQuad.Width, () => Is.GreaterThan(0.6f));
+
+            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("HUD view hidden", () => workshop.Simulation.Cells[WorkshopCategory.Hud].Alpha, () => Is.EqualTo(0));
+        }
+
+        [Test]
+        public void HudColourRetouchReachesTheView()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select HUD", () => workshop.SelectedCategory.Value = WorkshopCategory.Hud);
+            AddUntilStep("score counter loaded", () => hudPart<LegacyScoreCounter>()?.IsLoaded == true);
+
+            AddStep("colour the score red", () => setDraft(d => d.ScoreFontColour = Colour4.Red.ToHex()));
+            AddUntilStep("score text is red", () => hudPart<LegacyScoreCounter>()?.ChildrenOfType<LegacySpriteText>().FirstOrDefault()?.Colour,
+                () => Is.EqualTo((ColourInfo)Colour4.Red));
+        }
+
+        private T? hudPart<T>() where T : Drawable => workshop.Simulation.Cells[WorkshopCategory.Hud].ChildrenOfType<T>().SingleOrDefault();
 
         [Test]
         public void SizeRetouchesScaleDrawingOnly()

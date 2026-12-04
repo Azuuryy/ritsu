@@ -84,6 +84,15 @@ namespace osu.Game.Screens.SkinWorkshop
                     yield return image("cursormiddle", "Cursor middle");
                     yield return image("cursortrail", "Cursor trail");
                     break;
+
+                case WorkshopCategory.Hud:
+                    yield return image("scorebar-bg", "Health bar background");
+                    yield return image("scorebar-colour", "Health bar fill");
+                    yield return image("scorebar-ki", "Health marker");
+                    yield return image("scorebar-kidanger", "Health marker (danger)");
+                    yield return image("scorebar-kidanger2", "Health marker (critical)");
+                    yield return image("scorebar-marker", "Health marker (new style)");
+                    break;
             }
 
             WorkshopFileTarget image(string key, string name) => new WorkshopFileTarget(category, key, name, true);
