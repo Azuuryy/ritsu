@@ -125,7 +125,6 @@ namespace osu.Game.Screens.SkinWorkshop
             WorkshopCategory.Sliders => new[] { LibraryComponentType.SliderBall },
             WorkshopCategory.Spinners => new[] { LibraryComponentType.Spinner },
             WorkshopCategory.Cursor => new[] { LibraryComponentType.Cursor },
-            WorkshopCategory.Hud => new[] { LibraryComponentType.HealthBar, LibraryComponentType.ScoreFont, LibraryComponentType.ComboFont },
             WorkshopCategory.Elements => new[] { LibraryComponentType.HitJudgements, LibraryComponentType.FollowPoint },
             WorkshopCategory.Sounds => new[] { LibraryComponentType.SoundSet },
             _ => Array.Empty<LibraryComponentType>(),

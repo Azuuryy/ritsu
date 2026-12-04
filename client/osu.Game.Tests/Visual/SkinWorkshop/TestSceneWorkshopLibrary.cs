@@ -80,15 +80,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             (string, string)[] otherFiles = null!;
 
             loadWorkshop(SkinInfo.CLASSIC_SKIN);
-            AddStep("select HUD", () => screen.SelectedCategory.Value = WorkshopCategory.Hud);
-            AddStep("copy the health bar", () => grid.CopyToLibrary(LibraryComponentType.HealthBar));
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("copy the cursor", () => grid.CopyToLibrary(LibraryComponentType.Cursor));
             AddUntilStep("thumbnail shown", () => grid.Thumbnails.Count(), () => Is.EqualTo(1));
-            AddAssert("named after the skin and type", () => library.All().Single().Name, () => Does.EndWith("Health bar"));
+            AddAssert("named after the skin and type", () => library.All().Single().Name, () => Does.EndWith("Cursor"));
 
             AddStep("record the other skin's files", () => otherFiles = snapshot(other));
             AddStep("switch to the other skin", () => screen.EditedSkin.Value = other);
             AddUntilStep("other skin loaded", () => screen.Style.Value == WorkshopSkinStyle.Legacy && screen.EditedSkin.Value.ID == other.ID);
-            AddStep("select HUD", () => screen.SelectedCategory.Value = WorkshopCategory.Hud);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddUntilStep("thumbnail shown", () => grid.Thumbnails.Count(), () => Is.EqualTo(1));
 
             AddStep("click the thumbnail", () =>
@@ -96,7 +96,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 InputManager.MoveMouseTo(grid.Thumbnails.Single());
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("health bar placed on the draft", () => screen.Draft.Value.Images.Keys, () => Does.Contain("scorebar-bg").And.Contain("scorebar-colour"));
+            AddUntilStep("cursor placed on the draft", () => screen.Draft.Value.Images.Keys, () => Does.Contain("cursor"));
             AddAssert("placed files are in the other skin's retouches",
                 () => screen.Draft.Value.Images.Values.All(path => skins.RetouchStore.GetSkinStorage(other.ID).Exists(path)));
             AddAssert("other skin's files unchanged", () => snapshot(other), () => Is.EqualTo(otherFiles));
@@ -106,11 +106,11 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void RenameAndDeleteFromTheGrid()
         {
             loadWorkshop(SkinInfo.CLASSIC_SKIN);
-            AddStep("select HUD", () => screen.SelectedCategory.Value = WorkshopCategory.Hud);
-            AddStep("copy the health bar", () => grid.CopyToLibrary(LibraryComponentType.HealthBar));
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("copy the cursor", () => grid.CopyToLibrary(LibraryComponentType.Cursor));
             AddUntilStep("thumbnail shown", () => grid.Thumbnails.Count(), () => Is.EqualTo(1));
             AddStep("place it", () => grid.Thumbnails.Single().TriggerClick());
-            AddUntilStep("placed", () => screen.Draft.Value.Images.Keys, () => Does.Contain("scorebar-bg"));
+            AddUntilStep("placed", () => screen.Draft.Value.Images.Keys, () => Does.Contain("cursor"));
 
             AddStep("double-click the name", () =>
             {
@@ -138,7 +138,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("confirm", () => DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogDangerousButton>().Single().TriggerClick());
             AddUntilStep("thumbnail gone", () => grid.Thumbnails.Count(), () => Is.Zero);
             AddAssert("library empty", () => library.All(), () => Is.Empty);
-            AddAssert("the draft keeps the placed copy", () => screen.Draft.Value.Images.Keys, () => Does.Contain("scorebar-bg"));
+            AddAssert("the draft keeps the placed copy", () => screen.Draft.Value.Images.Keys, () => Does.Contain("cursor"));
         }
 
         [Test]
@@ -174,15 +174,14 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void FilterShowsTheCategoryOrEverything()
         {
             loadWorkshop(SkinInfo.CLASSIC_SKIN);
-            AddStep("select HUD", () => screen.SelectedCategory.Value = WorkshopCategory.Hud);
-            AddStep("copy the health bar", () => grid.CopyToLibrary(LibraryComponentType.HealthBar));
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddStep("copy the cursor", () => grid.CopyToLibrary(LibraryComponentType.Cursor));
-            AddUntilStep("only the cursor in this category", () => grid.Thumbnails.Select(t => t.Component.Type), () => Is.EqualTo(new[] { LibraryComponentType.Cursor }));
+            AddUntilStep("the cursor in its category", () => grid.Thumbnails.Select(t => t.Component.Type), () => Is.EqualTo(new[] { LibraryComponentType.Cursor }));
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("nothing in circles", () => grid.Thumbnails, () => Is.Empty);
 
             AddStep("show all", () => grid.ShowAll.Value = true);
-            AddUntilStep("both, in category order", () => grid.Thumbnails.Select(t => t.Component.Type),
-                () => Is.EqualTo(new[] { LibraryComponentType.Cursor, LibraryComponentType.HealthBar }));
+            AddUntilStep("the cursor under All", () => grid.Thumbnails.Select(t => t.Component.Type), () => Is.EqualTo(new[] { LibraryComponentType.Cursor }));
         }
 
         [Test]

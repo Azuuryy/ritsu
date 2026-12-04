@@ -11,9 +11,6 @@ namespace osu.Game.Screens.SkinWorkshop
         Sliders,
         Spinners,
         Cursor,
-
-        [System.ComponentModel.Description("HUD")]
-        Hud,
         Sounds,
         Elements,
     }

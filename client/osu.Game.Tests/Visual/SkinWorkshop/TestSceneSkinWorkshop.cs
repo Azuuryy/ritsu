@@ -129,21 +129,17 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void LegacyShowsTheHudCategory()
+        public void WorkshopHasNoHudCategory()
         {
             loadWorkshop(() => classic);
 
-            AddAssert("every category shown", () => screen.CategoryList.VisibleCategories,
+            AddAssert("no HUD category", () => Enum.GetNames<WorkshopCategory>(), () => Does.Not.Contain("Hud"));
+            AddAssert("every gameplay category shown", () => screen.CategoryList.VisibleCategories,
                 () => Is.EqualTo(new[]
                 {
-                    WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor, WorkshopCategory.Hud,
+                    WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor,
                     WorkshopCategory.Sounds, WorkshopCategory.Elements,
                 }));
-            AddAssert("HUD colours come first", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Hud, WorkshopSkinStyle.Legacy, _ => { }).Select(r => r.SettingName),
-                () => Is.EqualTo(new[] { nameof(SkinRetouches.HealthBarColour), nameof(SkinRetouches.ScoreFontColour), nameof(SkinRetouches.ComboFontColour) }));
-            AddAssert("health bar files offered", () => WorkshopSettingsPanel.CreateFileRows(WorkshopCategory.Hud, WorkshopSkinStyle.Legacy, _ => { }).Select(r => r.SettingName),
-                () => Does.Contain("scorebar-colour").And.Contain("scorebar-marker"));
-            AddAssert("no HUD for Argon", () => WorkshopSettingsPanel.HasContent(WorkshopCategory.Hud, WorkshopSkinStyle.Argon), () => Is.False);
         }
 
         [Test]
