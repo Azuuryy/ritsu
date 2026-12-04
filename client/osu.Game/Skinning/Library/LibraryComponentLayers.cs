@@ -64,5 +64,23 @@ namespace osu.Game.Skinning.Library
             LibraryComponentType.HitJudgements or LibraryComponentType.FollowPoint or LibraryComponentType.HealthBar => new[] { "AnimationFramerate" },
             _ => Array.Empty<string>(),
         };
+    
+        /// <summary>The element's name in the workshop library.</summary>
+        public static string TitleOf(LibraryComponentType type) => type switch
+        {
+            LibraryComponentType.HitCircle => "Hit circle",
+            LibraryComponentType.ApproachCircle => "Approach circle",
+            LibraryComponentType.HitCircleNumbers => "Numbers",
+            LibraryComponentType.SliderBall => "Slider ball",
+            LibraryComponentType.Spinner => "Spinner",
+            LibraryComponentType.Cursor => "Cursor",
+            LibraryComponentType.HitJudgements => "Judgements",
+            LibraryComponentType.FollowPoint => "Follow points",
+            LibraryComponentType.HealthBar => "Health bar",
+            LibraryComponentType.ScoreFont => "Score font",
+            LibraryComponentType.ComboFont => "Combo font",
+            LibraryComponentType.SoundSet => "Sound set",
+            _ => type.ToString(),
+        };
     }
 }

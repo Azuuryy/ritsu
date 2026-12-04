@@ -37,7 +37,7 @@ namespace osu.Game.Skinning.Library
         }
 
         /// <summary>
-        /// The component's files (<c>&lt;layer&gt;[@2x].&lt;extension&gt;</c> → content, ready for <see cref="ComponentLibraryStore.Add"/>)
+        /// The component's files (<c>&lt;layer&gt;[@2x].&lt;extension&gt;</c> → content, ready for <see cref="LibraryPlacement.Place"/>)
         /// and the skin.ini values of <see cref="LibraryComponentLayers.ConfigKeys"/> that the skin or its retouches set.
         /// </summary>
         public (IReadOnlyDictionary<string, byte[]> Files, IReadOnlyDictionary<string, string> Config) Read(LibraryComponentType type)

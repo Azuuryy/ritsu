@@ -17,7 +17,6 @@ namespace osu.Game.Tests.NonVisual
         private static readonly Guid target_skin = Guid.NewGuid();
 
         private TemporaryNativeStorage storage = null!;
-        private ComponentLibraryStore library = null!;
         private SkinRetouchStore retouchStore = null!;
         private TestSceneSkinConfigurationLookup.UserSkinSource targetSkin = null!;
 
@@ -25,7 +24,6 @@ namespace osu.Game.Tests.NonVisual
         public void SetUp()
         {
             storage = new TemporaryNativeStorage($"library-placement-{Guid.NewGuid():N}");
-            library = new ComponentLibraryStore(storage);
             retouchStore = new SkinRetouchStore(storage);
             targetSkin = new TestSceneSkinConfigurationLookup.UserSkinSource();
         }
@@ -40,15 +38,12 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public void PlacedFilesAreCopiesNotLinks()
         {
-            var component = add(LibraryComponentType.HitCircle, "hitcircle.png", "hitcircleoverlay@2x.png");
             var draft = new SkinRetouches();
 
-            place(component, draft);
+            place(LibraryComponentType.HitCircle, files("hitcircle.png", "hitcircleoverlay@2x.png"), draft);
             var placed = new Dictionary<string, string>(draft.Images);
-            library.Delete(component.ID);
 
             Assert.That(placed.Keys, Is.EquivalentTo(new[] { "hitcircle", "hitcircleoverlay" }));
-            Assert.That(draft.Images, Is.EqualTo(placed));
 
             var skinStorage = retouchStore.GetSkinStorage(target_skin);
 
@@ -63,7 +58,7 @@ namespace osu.Game.Tests.NonVisual
         public void HighResolutionFileIsPreferred()
         {
             var draft = new SkinRetouches();
-            place(add(LibraryComponentType.HitCircle, "hitcircle.png", "hitcircle@2x.png"), draft);
+            place(LibraryComponentType.HitCircle, files("hitcircle.png", "hitcircle@2x.png"), draft);
 
             Assert.That(read(retouchStore.GetSkinStorage(target_skin), draft.Images["hitcircle"]), Is.EqualTo(content("hitcircle@2x.png")));
         }
@@ -74,7 +69,7 @@ namespace osu.Game.Tests.NonVisual
             targetSkin.Configuration.ConfigDictionary["ScorePrefix"] = "fonts/score";
             var draft = new SkinRetouches();
 
-            place(add(LibraryComponentType.ScoreFont, Enumerable.Range(0, 10).Select(i => $"{i}.png").Append("comma.png").ToArray()), draft);
+            place(LibraryComponentType.ScoreFont, files(Enumerable.Range(0, 10).Select(i => $"{i}.png").Append("comma.png").ToArray()), draft);
 
             Assert.That(draft.Images.Keys, Is.EquivalentTo(Enumerable.Range(0, 10).Select(i => $"fonts/score-{i}").Append("fonts/score-comma")));
         }
@@ -85,17 +80,30 @@ namespace osu.Game.Tests.NonVisual
             targetSkin.Configuration.ConfigDictionary["HitCirclePrefix"] = @"fonts\circle";
             var draft = new SkinRetouches();
 
-            place(add(LibraryComponentType.HitCircleNumbers, "1.png"), draft);
+            place(LibraryComponentType.HitCircleNumbers, files("1.png"), draft);
 
             Assert.That(draft.Images.Keys, Is.EqualTo(new[] { @"fonts\circle-1" }));
             Assert.That(retouchStore.GetSkinStorage(target_skin).Exists(draft.Images[@"fonts\circle-1"]), Is.True);
         }
 
         [Test]
+        public void FontFromAnotherPrefixLandsUnderTheTargetPrefix()
+        {
+            targetSkin.Configuration.ConfigDictionary["ScorePrefix"] = "nums";
+            var draft = new SkinRetouches();
+
+            // Keys as SkinComponentReader gives them: glyph layers, whatever prefix the source skin used.
+            place(LibraryComponentType.ScoreFont, files("0.png", "1@2x.png"), draft);
+
+            Assert.That(draft.Images.Keys, Is.EquivalentTo(new[] { "nums-0", "nums-1" }));
+            Assert.That(draft.Images["nums-1"], Does.EndWith("@2x.png"));
+        }
+
+        [Test]
         public void RetouchedPrefixWins()
         {
             var draft = new SkinRetouches { Config = { ["ComboPrefix"] = "mine" } };
-            place(add(LibraryComponentType.ComboFont, "x.png"), draft);
+            place(LibraryComponentType.ComboFont, files("x.png"), draft);
 
             Assert.That(draft.Images.Keys, Is.EqualTo(new[] { "mine-x" }));
         }
@@ -112,7 +120,7 @@ namespace osu.Game.Tests.NonVisual
                 },
             };
 
-            place(add(LibraryComponentType.HitJudgements, "hit300-0.png", "hit300-1.png"), draft);
+            place(LibraryComponentType.HitJudgements, files("hit300-0.png", "hit300-1.png"), draft);
 
             Assert.That(draft.Images.Keys, Is.EquivalentTo(new[] { "hit300-0", "hit300-1", "hit100-0" }));
             Assert.That(draft.Images["hit100-0"], Is.EqualTo("images/f.png"));
@@ -122,7 +130,7 @@ namespace osu.Game.Tests.NonVisual
         public void MissingLayerKeepsTargetFile()
         {
             var draft = new SkinRetouches();
-            place(add(LibraryComponentType.HitCircle, "hitcircle.png"), draft);
+            place(LibraryComponentType.HitCircle, files("hitcircle.png"), draft);
 
             Assert.That(draft.Images, Does.Not.ContainKey("hitcircleoverlay"));
         }
@@ -131,10 +139,7 @@ namespace osu.Game.Tests.NonVisual
         public void ConfigIsPlaced()
         {
             var draft = new SkinRetouches();
-            var component = library.Add("Cursor", LibraryComponentType.Cursor, null, files("cursor.png"),
-                new Dictionary<string, string> { ["CursorExpand"] = "0", ["CursorRotate"] = "1" });
-
-            place(component, draft);
+            place(LibraryComponentType.Cursor, files("cursor.png"), new Dictionary<string, string> { ["CursorExpand"] = "0", ["CursorRotate"] = "1" }, draft);
 
             Assert.That(draft.Config, Is.EqualTo(new Dictionary<string, string> { ["CursorExpand"] = "0", ["CursorRotate"] = "1" }));
         }
@@ -143,17 +148,17 @@ namespace osu.Game.Tests.NonVisual
         public void SoundsBecomeSampleRetouches()
         {
             var draft = new SkinRetouches();
-            place(add(LibraryComponentType.SoundSet, "soft-hitclap.ogg", "combobreak.wav"), draft);
+            place(LibraryComponentType.SoundSet, files("soft-hitclap.ogg", "combobreak.wav"), draft);
 
             Assert.That(draft.Samples.Keys, Is.EquivalentTo(new[] { "soft-hitclap", "combobreak" }));
             Assert.That(draft.Images, Is.Empty);
         }
 
-        private void place(LibraryComponent component, SkinRetouches draft) =>
-            LibraryPlacement.Place(component, library, retouchStore, target_skin, targetSkin, draft);
+        private void place(LibraryComponentType type, IReadOnlyDictionary<string, byte[]> files, SkinRetouches draft) =>
+            place(type, files, new Dictionary<string, string>(), draft);
 
-        private LibraryComponent add(LibraryComponentType type, params string[] fileNames) =>
-            library.Add(type.ToString(), type, null, files(fileNames), new Dictionary<string, string>());
+        private void place(LibraryComponentType type, IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config, SkinRetouches draft) =>
+            LibraryPlacement.Place(type, files, config, retouchStore, target_skin, targetSkin, draft);
 
         private static Dictionary<string, byte[]> files(params string[] fileNames) => fileNames.ToDictionary(name => name, content);
 

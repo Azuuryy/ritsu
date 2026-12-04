@@ -1,54 +1,54 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using osu.Game.Skinning.Retouches;
 
 namespace osu.Game.Skinning.Library
 {
     /// <summary>
-    /// Puts a library component on a skin's retouch draft. Its files are copied into the skin's retouch folder, so the placed
-    /// component never depends on the library afterwards; nothing is written into the skin itself.
+    /// Puts an element read from a source skin (<see cref="SkinComponentReader"/>) on another skin's retouch draft. Its files are
+    /// copied into the target skin's retouch folder, so the result never depends on the source skin; nothing is written into either skin.
     /// </summary>
     public static class LibraryPlacement
     {
         private const string high_resolution = "@2x";
 
-        /// <param name="component">The library component to place.</param>
-        /// <param name="library">The library holding its files.</param>
+        /// <param name="type">The element.</param>
+        /// <param name="files">Its files, <c>&lt;layer&gt;[@2x].&lt;extension&gt;</c> → content, as <see cref="SkinComponentReader.Read"/> gives them.</param>
+        /// <param name="config">Its skin.ini values.</param>
         /// <param name="retouchStore">Where the copies go.</param>
         /// <param name="targetSkin">The ID of the skin being retouched.</param>
         /// <param name="targetSkinSource">The skin being retouched, for its font prefixes.</param>
-        /// <param name="draft">The retouch draft to change. Layers the component lacks are left to the skin's own files.</param>
-        public static void Place(LibraryComponent component, ComponentLibraryStore library, SkinRetouchStore retouchStore, Guid targetSkin, ISkin targetSkinSource,
-                                 SkinRetouches draft)
+        /// <param name="draft">The retouch draft to change. Layers the element lacks are left to the skin's own files.</param>
+        public static void Place(LibraryComponentType type, IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config,
+                                 SkinRetouchStore retouchStore, Guid targetSkin, ISkin targetSkinSource, SkinRetouches draft)
         {
-            bool sounds = component.Type == LibraryComponentType.SoundSet;
+            bool sounds = type == LibraryComponentType.SoundSet;
             var retouchFiles = sounds ? draft.Samples : draft.Images;
-            string? glyphPrefix = glyphPrefixOf(component.Type, targetSkinSource, draft);
+            string? glyphPrefix = glyphPrefixOf(type, targetSkinSource, draft);
 
             // One retouch file per lookup: when both resolutions exist, the high resolution one is drawn at its own scale.
-            var layers = component.Files.Keys
-                                  .GroupBy(stripResolution)
-                                  .Select(g => (Name: g.Key, Layer: g.OrderByDescending(l => l.EndsWith(high_resolution, StringComparison.Ordinal)).First()))
-                                  .ToList();
+            var layers = files.Keys
+                              .Select(file => (File: file, Layer: Path.GetFileNameWithoutExtension(file)))
+                              .GroupBy(f => stripResolution(f.Layer))
+                              .Select(g => (Name: g.Key, Chosen: g.OrderByDescending(f => f.Layer.EndsWith(high_resolution, StringComparison.Ordinal)).First()))
+                              .ToList();
 
-            clearReplacedAnimations(component.Type, layers.Select(l => l.Name).ToHashSet(), retouchFiles);
+            clearReplacedAnimations(type, layers.Select(l => l.Name).ToHashSet(), retouchFiles);
 
-            foreach (var (name, layer) in layers)
+            foreach (var (name, (file, layer)) in layers)
             {
-                string? sourcePath = library.GetFilePath(component, layer);
-                if (sourcePath == null)
-                    continue;
-
                 string key = glyphPrefix != null ? $"{glyphPrefix}-{name}" : name;
                 string importName = layer.EndsWith(high_resolution, StringComparison.Ordinal) ? key + high_resolution : key;
 
                 // Retouch import names are plain file names; a font prefix's folder is kept in the key only.
-                retouchFiles[key] = retouchStore.ImportFile(targetSkin, sourcePath, sounds ? "samples" : "images", importName.Replace('/', '_').Replace('\\', '_'));
+                retouchFiles[key] = retouchStore.ImportContent(targetSkin, files[file], Path.GetExtension(file), sounds ? "samples" : "images",
+                    importName.Replace('/', '_').Replace('\\', '_'));
             }
 
-            foreach (var (setting, value) in component.Config)
+            foreach (var (setting, value) in config)
                 draft.Config[setting] = value;
         }
 

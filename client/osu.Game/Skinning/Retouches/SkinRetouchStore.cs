@@ -52,6 +52,17 @@ namespace osu.Game.Skinning.Retouches
 
         public string ImportFile(Guid skinId, string sourcePath, string kind, string name)
         {
+            // Ritsu: a retina source keeps its suffix even when the name has none.
+            bool retinaSource = Path.GetFileNameWithoutExtension(sourcePath).EndsWith("@2x", StringComparison.OrdinalIgnoreCase);
+            return import(skinId, Path.GetExtension(sourcePath), kind, name, retinaSource, targetPath => File.Copy(sourcePath, targetPath));
+        }
+
+        /// <summary>Writes <paramref name="content"/> as a new retouch file, named and checked like <see cref="ImportFile"/>.</summary>
+        public string ImportContent(Guid skinId, byte[] content, string extension, string kind, string name) =>
+            import(skinId, extension, kind, name, false, targetPath => File.WriteAllBytes(targetPath, content));
+
+        private string import(Guid skinId, string extension, string kind, string name, bool retinaSource, Action<string> write)
+        {
             if (kind != "images" && kind != "samples")
                 throw new ArgumentException("Kind must be 'images' or 'samples'.", nameof(kind));
 
@@ -61,10 +72,10 @@ namespace osu.Game.Skinning.Retouches
                 || name.EndsWith('.') || name.EndsWith(' '))
                 throw new ArgumentException("Name must be a plain file name.", nameof(name));
 
-            string extension = Path.GetExtension(sourcePath).ToLowerInvariant();
+            extension = extension.ToLowerInvariant();
             // Ritsu: imported files are immutable references from drafts and saved retouches, so every import gets its own name.
             bool nameHasRetinaSuffix = name.EndsWith("@2x", StringComparison.OrdinalIgnoreCase);
-            bool retina = nameHasRetinaSuffix || Path.GetFileNameWithoutExtension(sourcePath).EndsWith("@2x", StringComparison.OrdinalIgnoreCase);
+            bool retina = nameHasRetinaSuffix || retinaSource;
             string baseName = nameHasRetinaSuffix ? name[..^3] : name;
             string uniqueSuffix = Guid.NewGuid().ToString("N")[..8];
             string relativePath = $"{kind}/{baseName}-{uniqueSuffix}{(retina ? "@2x" : string.Empty)}{extension}";
@@ -76,7 +87,7 @@ namespace osu.Game.Skinning.Retouches
                 throw new ArgumentException("The import must stay inside its kind folder.", nameof(name));
 
             Directory.CreateDirectory(kindPath);
-            File.Copy(sourcePath, targetPath);
+            write(targetPath);
             return relativePath.Replace('\\', '/');
         }
 

@@ -163,6 +163,19 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void ImportContentWritesTheBytes()
+        {
+            Guid id = Guid.NewGuid();
+            var store = new SkinRetouchStore(storage);
+
+            string path = store.ImportContent(id, new byte[] { 1, 2, 3 }, ".PNG", "images", "hitcircle@2x");
+
+            Assert.That(path, Does.StartWith("images/hitcircle-").And.EndWith("@2x.png"));
+            Assert.That(File.ReadAllBytes(store.GetSkinStorage(id).GetFullPath(path)), Is.EqualTo(new byte[] { 1, 2, 3 }));
+            Assert.Throws<ArgumentException>(() => store.ImportContent(id, new byte[] { 1 }, ".png", "images", "../escape"));
+        }
+
+        [Test]
         public void ImportFileRejectsUnknownKind()
         {
             Assert.Throws<ArgumentException>(() => new SkinRetouchStore(storage).ImportFile(Guid.NewGuid(), "file.png", "other", "name"));

@@ -71,9 +71,6 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public WorkshopSettingsPanel SettingsPanel { get; private set; } = null!;
 
-        /// <summary>The component library, opened over the right of the preview (F1).</summary>
-        public WorkshopLibraryPanel LibraryPanel { get; private set; } = null!;
-
         public override string Title => "Skin Workshop";
 
         [Cached]
@@ -104,7 +101,6 @@ namespace osu.Game.Screens.SkinWorkshop
         private ScreenFooterButton? resetButton;
         private ScreenFooterButton? compareButton;
         private ScreenFooterButton? saveButton;
-        private ScreenFooterButton? libraryButton;
 
         private SkinRetouches lastSaved = new SkinRetouches();
 
@@ -151,17 +147,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 Action = Save,
             };
 
-            libraryButton = new ScreenFooterButton
-            {
-                Text = "Library",
-                Icon = FontAwesome.Solid.Book,
-                AccentColour = colours.Lime1,
-                TooltipText = "Your component library: place, copy and import elements (F1)",
-                Action = toggleLibrary,
-            };
-
             updateFooterState();
-            return new[] { resetButton, compareButton, saveButton, libraryButton };
+            return new[] { resetButton, compareButton, saveButton };
         }
 
         [BackgroundDependencyLoader]
@@ -220,16 +207,8 @@ namespace osu.Game.Screens.SkinWorkshop
                                             Child = CategoryList = new WorkshopCategoryList { RelativeSizeAxes = Axes.Both },
                                         },
                                         Empty(),
-                                        // Ritsu: host isolated autoplay between the workshop panels; the library opens over its right side.
-                                        new Container
-                                        {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Children = new Drawable[]
-                                            {
-                                                PreviewArea = new WorkshopPreview(),
-                                                LibraryPanel = new WorkshopLibraryPanel(),
-                                            },
-                                        },
+                                        // Ritsu: host isolated autoplay between the workshop panels.
+                                        PreviewArea = new WorkshopPreview(),
                                         Empty(),
                                         // Ritsu: the simulation sits above the settings it shows.
                                         simulationColumn = new GridContainer
@@ -331,9 +310,6 @@ namespace osu.Game.Screens.SkinWorkshop
             SettingsPanel.Style.BindTo(Style);
             SettingsPanel.Draft.BindTo(Draft);
             selector.Current.BindTo(EditedSkin);
-            LibraryPanel.Category.BindTo(SelectedCategory);
-            LibraryPanel.Style.BindTo(Style);
-            LibraryPanel.State.BindValueChanged(_ => updateFooterState());
 
             Draft.BindValueChanged(_ => updateUnsaved());
             HasUnsavedChanges.BindValueChanged(_ => updateFooterState());
@@ -487,8 +463,6 @@ namespace osu.Game.Screens.SkinWorkshop
                 saveButton.Enabled.Value = HasUnsavedChanges.Value;
             if (compareButton != null)
                 compareButton.OverlayState.Value = ComparingOriginal.Value ? Visibility.Visible : Visibility.Hidden;
-            if (libraryButton != null && LibraryPanel != null)
-                libraryButton.OverlayState.Value = LibraryPanel.State.Value;
         }
 
         /// <summary>
@@ -527,14 +501,6 @@ namespace osu.Game.Screens.SkinWorkshop
             if (!this.IsCurrentScreen() || paths.Length == 0)
                 return;
 
-            // Ritsu: files dropped on the open library become a library component instead of retouches.
-            var mouse = GetContainingInputManager()?.CurrentState.Mouse;
-            if (LibraryPanel.State.Value == Visibility.Visible && mouse?.IsPositionValid == true && LibraryPanel.ScreenSpaceDrawQuad.Contains(mouse.Position))
-            {
-                LibraryPanel.Import(paths);
-                return;
-            }
-
             DropDialog.AddFiles(paths, Style.Value);
             if (DropDialog.Rows.Any())
                 DropDialog.Show();
@@ -545,8 +511,6 @@ namespace osu.Game.Screens.SkinWorkshop
             foreach (var (path, target) in files)
                 SettingsPanel.ImportFile(target, path);
         }
-
-        private void toggleLibrary() => LibraryPanel.ToggleVisibility();
 
         private static string skinName(Live<SkinInfo> skin) => skin.PerformRead(s => s.ToString());
 
@@ -563,12 +527,6 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (!e.ControlPressed && e.Key == Key.F3)
                 {
                     press(compareButton, ComparingOriginal.Toggle);
-                    return true;
-                }
-
-                if (!e.ControlPressed && e.Key == Key.F1)
-                {
-                    press(libraryButton, toggleLibrary);
                     return true;
                 }
 
