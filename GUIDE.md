@@ -85,6 +85,6 @@ To update, close the game and extract the new package into a different folder. A
 
 ## Online and offline behaviour
 
-Everything except the beatmap catalogue works without a connection. With a connection, the catalogue (Torii or the hinai mirror) searches and downloads maps without an account, and **Look for similar** opens BoBERT recommendations in your browser when you choose it. Sign-in, the store, online leaderboards, chat, presence, telemetry and report submission are unavailable. Discord, WebSocket server, and legacy local TCP integrations are disabled. The map generator that installs external tools is not offered; the classic map editor remains available.
+Everything except the beatmap catalogue works without a connection. With a connection, the catalogue (Torii or the hinai mirror) searches and downloads maps without an account, and **Look for similar** opens BoBERT recommendations in your browser when you choose it. These requests identify themselves as `Ritsu/<version> (+https://github.com/Azuuryy/ritsu)`, naming the client and the project but not you. Sign-in, the store, online leaderboards, chat, presence, telemetry and report submission are unavailable. Discord, WebSocket server, and legacy local TCP integrations are disabled. The map generator that installs external tools is not offered; the classic map editor remains available.
 
 Local logs are available from **Settings → General → Open Torii folder**, then `logs`. Do not use legacy Modosu firewall or DLL installation tools with this client.

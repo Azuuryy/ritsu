@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using osu.Framework.Logging;
+using osu.Game.Online;
 using osu.Game.Online.API.Requests.Responses;
 
 namespace osu.Game.Overlays.BeatmapListing
@@ -26,7 +27,7 @@ namespace osu.Game.Overlays.BeatmapListing
         public RitsuCatalogueClient(HttpMessageHandler? handler = null, RitsuCatalogueProvider? preference = null)
         {
             client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Ritsu");
+            RitsuUserAgent.Apply(client);
             this.preference = preference;
         }
 

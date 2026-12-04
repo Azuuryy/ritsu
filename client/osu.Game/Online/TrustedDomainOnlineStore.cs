@@ -30,7 +30,15 @@ namespace osu.Game.Online
         public new async Task<byte[]> GetAsync(string url, CancellationToken cancellationToken = default)
         {
             if (!IsCatalogueMedia(url)) return null!;
-            try { return await media.GetByteArrayAsync(url, cancellationToken).ConfigureAwait(false); }
+            try
+            {
+                // Ritsu: the media hosts see the same User-Agent as the catalogues.
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                RitsuUserAgent.Apply(request);
+                using var response = await media.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            }
             catch (HttpRequestException) { return null!; }
             catch (OperationCanceledException) { return null!; }
         }

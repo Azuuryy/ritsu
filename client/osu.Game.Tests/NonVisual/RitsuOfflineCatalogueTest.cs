@@ -189,6 +189,31 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(handler.LastRequest.Headers.Authorization, Is.Null);
         }
 
+        [TestCase("0.6.0", "Ritsu/0.6.0 (+https://github.com/Azuuryy/ritsu)")]
+        [TestCase("0.7.0-beta.1", "Ritsu/0.7.0-beta.1 (+https://github.com/Azuuryy/ritsu)")]
+        [TestCase(null, "Ritsu/local (+https://github.com/Azuuryy/ritsu)")]
+        public void UserAgentNamesRitsuItsVersionAndProject(string? version, string expected)
+            => Assert.That(RitsuUserAgent.Create(version), Is.EqualTo(expected));
+
+        [Test]
+        public async Task CatalogueSendsTheRitsuUserAgent()
+        {
+            using var handler = new RecordingHandler();
+            using var catalogue = new RitsuCatalogueClient(handler);
+            await catalogue.GetBeatmapSetByBeatmapIdAsync(75, CancellationToken.None);
+            Assert.That(handler.LastRequest!.Headers.UserAgent.ToString(), Is.EqualTo(RitsuUserAgent.Value));
+        }
+
+        [Test]
+        public async Task MediaSendsTheRitsuUserAgent()
+        {
+            using var handler = new RecordingHandler();
+            using var client = new HttpClient(handler);
+            using var store = new TrustedDomainOnlineStore(client);
+            await store.GetAsync("https://assets.ppy.sh/beatmaps/1/covers/card.jpg");
+            Assert.That(handler.LastRequest!.Headers.UserAgent.ToString(), Is.EqualTo(RitsuUserAgent.Value));
+        }
+
         [TestCase("https://assets.ppy.sh/beatmaps/1/covers/card.jpg", true)]
         [TestCase("https://api.toriinova.com/file/beatmapsets/468904/card.jpg", true)]
         [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/list@2x.jpg?1650644166", true)]
