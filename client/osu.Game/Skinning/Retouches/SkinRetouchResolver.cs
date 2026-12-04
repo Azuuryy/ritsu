@@ -29,6 +29,10 @@ namespace osu.Game.Skinning.Retouches
         private const string gameplay_prefix = "Gameplay/";
 
         // Ritsu: Legacy elements drawn as animations, with the separator before their frame number.
+        /// <summary>The frame prefix of an animated element (<c>sliderb</c>, <c>hit300-</c>), or null if it is not animated.</summary>
+        public static string? AnimationPrefix(string elementName)
+            => Array.Find(animation_prefixes, a => a.ElementName == elementName).Prefix;
+
         private static readonly (string ElementName, string Prefix)[] animation_prefixes =
         {
             ("sliderb", "sliderb"),
