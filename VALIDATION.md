@@ -2,6 +2,17 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop retouches — 2026-12-04
+
+Checked on the `feat/skin-workshop-retouches` branch (latest code commit `23fcbc72e1`):
+
+- `Bootstrap.ps1` and `Verify.ps1`: "Verified: build and offline checks."
+- Automated tests: 90 retouch and workshop tests in `osu.Game.Tests` and 18 retouch tests in `osu.Game.Rulesets.Osu.Tests` pass. `TestSceneWorkshopPreview.LiveBeatmapSwitchReplacesPlayback` fails about one run in five, also on the branch base before the workshop; it passed on the rerun.
+- The tests cover the retouch layer and its storage, beatmap priority, cursor and trail retouches, Legacy toggles, imports, sizes that leave hit areas unchanged and keep circles centred on them, and the workshop screen and its enlarged views.
+- Nathan used the workshop in game during development and approved step 1 on 2026-12-04.
+
+Not confirmed: that a linked osu!lazer folder's skin files and hashes stay unchanged after saving retouches, and that osu!lazer then still shows the original skin; Argon in game; the native file window on Linux (macOS falls back to the in-game file browser).
+
 ## 0.6.0 and 0.5.1 — status
 
 Measured or tested for 0.6.0:

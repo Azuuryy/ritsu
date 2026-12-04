@@ -57,6 +57,18 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 - In the editor, **Preview mods** in Compose shows the map as in gameplay, with or without mods, and hides the editor interface until the cursor moves to its edges.
 - **Max PP** values are precalculated in the background. **Settings › Maintenance › Max PP › Precalculation priority** sets how much this competes with the game, and **Precalculate full Max PP grid** covers the common mod combinations in advance.
 
+## Skin Workshop
+
+Open **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, a gameplay preview of the current map in the centre, and the selected category's settings on the right.
+
+- **Circles**, **Sliders** and **Spinners** change combo colours, sizes (0.25× to 3×) and, for slider bodies, thickness (0.1× to 1.5×). Sizes change only the drawing: hit areas keep the beatmap's size. Slider and spinner colours are offered for Legacy skins only.
+- **Cursor** changes the tint, the colour while pressed, the size (0.1× to 10×, on top of the game's cursor size) and the trail: on or off, length (up to 20×) and colour.
+- **Sounds** and **Elements** replace samples and images with your own files: click a row to choose a file, or drop files on the workshop. **Elements** also turns hit circle numbers, approach circles, hit lighting, follow points and kiai flash on or off (Legacy skins). Images are replaced on Legacy skins only; Argon and Triangles draw these elements in code.
+- Above the settings, the circle, slider, spinner or cursor is shown enlarged with your changes. Hover it to play the object's animation; on **Cursor**, the skin's cursor follows your mouse. **Sounds** and **Elements** have no such view.
+- A pink marker shows every value that differs from the skin. **Reset** (F2) returns the category to the skin's values, **Compare** (F3) switches between the skin with and without retouches, and **Save** (Ctrl+S) keeps them. Leaving with unsaved changes asks whether to save or discard them.
+
+Retouches apply in gameplay as soon as they are saved. A beatmap's own colours and sounds still take priority while **Beatmap colours** or **Beatmap skins** is on. Retouches are stored in `ritsu/skins/<skin ID>/` in the data folder: `retouches.json`, a `retouches.json.bak` copy of the previous save, and the imported files. The skin's own files and the skin database are never changed, so osu!lazer, Torii and osu!stable keep showing the original skin, even with a linked osu!lazer folder. Retouches belong to one skin: the "(modified)" copy the skin editor makes of a built-in skin starts without them, and deleting a skin leaves its retouches in place. All local profiles share them.
+
 ## Diagnostics
 
 - **Settings › Debug › Frame profiler** records a 30-second capture or a continuous recording until stopped, and opens the folder with the recordings. The command palette drives the same profiler.

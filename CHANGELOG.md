@@ -4,6 +4,10 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+### Added
+
+- **Skin Workshop** (**Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor) retouches any installed skin without changing its files: combo colours, circle, slider and spinner sizes and slider thickness (drawing only, hit areas are unchanged), cursor tint, pressed colour and size, trail on/off, length and colour, replaced sounds, and on Legacy skins slider and spinner colours, replaced images and toggles for hit circle numbers, approach circles, hit lighting, follow points and kiai flash. A gameplay preview of the current map and an enlarged view of the element show every change before it is saved; **Compare** shows the skin without retouches. Retouches are saved per skin in `ritsu/skins/`, apply in gameplay behind a beatmap's own colours and sounds, and are shared by all profiles. osu!lazer, Torii and osu!stable keep showing the original skin, also with a linked osu!lazer folder. Retouches are made and checked for osu!standard.
+
 ### Changed
 
 - **Manage collections** was redesigned in the style of the play queue. On the left, each collection and folder has buttons to add or remove the difficulty (**+**/**−**) or its whole beatmap set, and turns green when it contains the difficulty. On the right, difficulties are listed with their cover, star rating, difficulty name, length and folder; hovering one shows **Go to map** and **Remove**, and right-clicking it offers **Go to map**, **Play now**, **Add to play queue** and **Remove**. **Remove**, like the **−** buttons on the left, takes the difficulty out of the collection and all its folders, even from a folder; **Undo** brings it back. The header has **New folder**, **Add to queue** (the whole collection or folder), **Undo** when there is something to undo, and **Delete**; the same actions and **Rename** are in the right-click menu of a collection or folder, in the tree or the header. Double-click a name to rename it.

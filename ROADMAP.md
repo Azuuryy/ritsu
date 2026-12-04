@@ -8,6 +8,7 @@
 - **Library and everyday play.** Pinned searches with filter suggestions (**Ctrl+Left Alt**), menu pinning with manual, alphabetical or most-used ordering, smart collections built from saved searches, a command palette (**Ctrl+Shift+P**, `/recent`, `/mods`, `/queue`, `/session`), a session play queue, target BPM and session presets. Collections share one menu across Song Select, profile scores and results, and the manager supports search, multi-selection, undo and nested folders in a tree and panel layout. The `/compare` alias is not available yet.
 - **Local profiles.** osu!local profiles decide who is playing, with play statistics rebuilt from associated scores, speedrun profiles and a versioned PP cache. Existing local profile data is migrated in place.
 - **Song Select and results.** In both Song Select layouts, clicking the search field opens local history and favourites beneath it, and the adjacent star saves or removes the current query. It also has PP and farmability sorting, PP filters and groups, and reverse ordering. Score rows show stars calculated with the score's difficulty-changing mods. Results already have a collection button, and osu!standard replays have an overlay for click markers and cursor paths.
+- **Skin Workshop, step 1: retouches.** Colours, sizes, cursor and trail settings, replaced images and sounds, and element toggles for any installed skin, with a live gameplay preview and an enlarged view of each element. Retouches are stored in `ritsu/skins/` and never change the skin's files or the skin database, so other clients keep the original skin. Slider and spinner colours, images and toggles are Legacy-only; retouches are made and checked for osu!standard.
 
 Torii remains the primary upstream. Record the client, framework, and resources revisions and rerun the relevant checks on each upstream update.
 
@@ -73,6 +74,17 @@ Scores and Ritsu OSR exports store variant settings, the transformation version 
 
 - **Coaching packs.** Share a local file containing practice passages, notes, speeds, and targets. On import, match entries to the local library and list missing maps.
 - **LAN tournaments.** Define the organiser workflow, workstation setup, synchronised launch, controls, incident recovery, and result capture before development. Study inso as a reference and design for a local event.
+
+## Skin Workshop
+
+The workshop grows in five steps inside the Ritsu client; step 1 is listed under shipped foundations. The design of step 1 is in [`docs/superpowers/specs/2026-12-03-skin-workshop-retouches-design.md`](docs/superpowers/specs/2026-12-03-skin-workshop-retouches-design.md).
+
+2. **Component library.** Ready-made components (hit circles, cursors, trails, effects) to browse and apply, also as a source for retouch images.
+3. **Skin creation.** New Legacy skins (`skin.ini`, images, sounds, `.osk` export) playable in every client, then "recipe" skins whose objects are described by layered operations on a live preview and baked into a Legacy skin on export. Editing a skin's own information, such as its name and author, comes with this step because it writes the skin itself.
+4. **Customisable interfaces.** Screen by screen, with layers and several saved versions per interface, chosen apart from the skin, and a setting that lets skin interfaces override the current interface.
+5. **Added elements.** Icons and effects added on top of a skin.
+
+Wiring slider and spinner colours and element toggles to Argon and Triangles, and the Triangles cursor, are left for a later step.
 
 ## Full visual editor
 

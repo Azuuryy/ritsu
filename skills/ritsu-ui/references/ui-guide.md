@@ -34,3 +34,12 @@ Validated by Nathan in game. Reference implementations: `client/osu.Game/Library
 - **Every row has a right-click menu** repeating its actions (go to map, play now, add to play queue, remove; for collections and folders: rename, new folder, add to play queue, delete). Wrap the panel in an `OsuContextMenuContainer`.
 - **Hints go in tooltips**, not in coloured text in the layout. Keep visible text for state that matters (for example a note about a "One folder only" rule).
 - **Consistent removal.** Every remove control in the same window has the same effect: in Manage collections, the ✕, the menu entry and the − buttons in the tree all remove the difficulty from the collection and all its folders, and Undo restores it. Taking a difficulty out of a folder only is done by dragging it onto its collection.
+
+## Approved: Skin Workshop (Settings › Skin › Skin Workshop)
+
+Validated by Nathan in game on 2026-12-04. Reference implementation: `client/osu.Game/Screens/SkinWorkshop/` (`SkinWorkshopScreen.cs`, `WorkshopSimulation.cs`, `WorkshopSettingRow.cs`). Start from it for editors that change something drawn in gameplay.
+
+- **Three columns around a live result.** Categories on the left (220 px), the live gameplay preview of the current map in the centre, the selected category's settings on the right (320 px), all in the list-panel colours. Categories that do not apply to the selected skin are hidden, not disabled.
+- **Show the element itself above its settings.** A 180 px view above the settings shows the element being edited, alone and large enough to fill the view, centred, as a real gameplay object drawn with the unsaved draft. It is a still frame by default; hovering it plays the object's animation, and it returns to the still frame when the mouse leaves. Where the element is interactive by nature (the cursor), it follows the mouse instead. One view per category, never a grid of all elements. Categories with nothing to draw (sounds, element toggles) have no view; their settings take the whole column.
+- **Changed values are marked, not listed.** A pink marker on every value that differs from the skin; the footer holds **Reset** (F2), **Compare** (F3, a toggle showing the original) and **Save** (Ctrl+S), and leaving with unsaved changes asks to save or discard.
+- **Files come from the system.** Choosing an image or sound opens the native file window where available; files dropped on the screen open a dialog assigning each one to an element.
