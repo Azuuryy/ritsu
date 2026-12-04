@@ -31,6 +31,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             nameof(SkinRetouches.CursorTrailEnabled),
             nameof(SkinRetouches.CursorTrailLength),
             nameof(SkinRetouches.CursorTrailDensity),
+            nameof(SkinRetouches.CursorTrailWidth),
             nameof(SkinRetouches.CursorTrailColour),
         };
 
@@ -117,6 +118,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 draft.CursorTrailEnabled = false;
                 draft.CursorTrailLength = 2;
                 draft.CursorTrailDensity = 3;
+                draft.CursorTrailWidth = 2;
                 draft.CursorTrailColour = Colour4.Green.ToHex();
                 screen.Draft.Value = draft;
             });

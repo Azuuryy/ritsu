@@ -92,10 +92,25 @@ namespace osu.Game.Tests.NonVisual
         public void WideCursorRangesAreKept()
         {
             Guid id = Guid.NewGuid();
-            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true), "{\"CursorScale\":0.1,\"CursorTrailLength\":20}");
+            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true),
+                "{\"CursorScale\":0.1,\"CursorTrailLength\":10,\"CursorTrailDensity\":10,\"CursorTrailWidth\":5}");
             var loaded = new SkinRetouchStore(storage).Load(id);
             Assert.That(loaded.CursorScale, Is.EqualTo(0.1f));
-            Assert.That(loaded.CursorTrailLength, Is.EqualTo(20f));
+            Assert.That(loaded.CursorTrailLength, Is.EqualTo(10f));
+            Assert.That(loaded.CursorTrailDensity, Is.EqualTo(10f));
+            Assert.That(loaded.CursorTrailWidth, Is.EqualTo(5f));
+        }
+
+        [Test]
+        public void TrailValuesStopAtTheirMaximum()
+        {
+            Guid id = Guid.NewGuid();
+            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true),
+                "{\"CursorTrailLength\":20,\"CursorTrailDensity\":50,\"CursorTrailWidth\":50}");
+            var loaded = new SkinRetouchStore(storage).Load(id);
+            Assert.That(loaded.CursorTrailLength, Is.EqualTo(10f));
+            Assert.That(loaded.CursorTrailDensity, Is.EqualTo(10f));
+            Assert.That(loaded.CursorTrailWidth, Is.EqualTo(5f));
         }
 
         [Test]

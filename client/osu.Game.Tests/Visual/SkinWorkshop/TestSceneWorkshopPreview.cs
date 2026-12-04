@@ -585,6 +585,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void TrailWidthWidensTheParts()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("trail at its own width", () => (simulationTrail()?.Drawable as CursorTrail)?.PartWidth, () => Is.EqualTo(1));
+            AddStep("double the width", () => setDraft(d => d.CursorTrailWidth = 2));
+            AddUntilStep("trail parts twice as wide", () => (simulationTrail()?.Drawable as CursorTrail)?.PartWidth, () => Is.EqualTo(2));
+        }
+
+        [Test]
         public void BorderAndApproachRetouches()
         {
             float border = 0;

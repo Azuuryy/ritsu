@@ -25,6 +25,9 @@ namespace osu.Game.Skinning.Retouches
         /// <summary>Value type: <see cref="float"/>. How often trail parts appear, as a multiplier of the skin's spacing.</summary>
         CursorTrailDensity,
 
+        /// <summary>Value type: <see cref="float"/>. Size of each trail part, as a multiplier of the skin's.</summary>
+        CursorTrailWidth,
+
         /// <summary>Value type: <see cref="osuTK.Graphics.Color4"/>.</summary>
         CursorTrailColour,
 

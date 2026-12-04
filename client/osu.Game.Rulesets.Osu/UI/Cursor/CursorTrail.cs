@@ -148,6 +148,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// <summary>Ritsu: the Skin Workshop trail density, a multiplier of how often parts appear (1 unless retouched).</summary>
         public float Density { get; private set; } = 1;
 
+        /// <summary>Ritsu: the Skin Workshop trail width, a multiplier of each part's size (1 unless retouched).</summary>
+        public float PartWidth { get; private set; } = 1;
+
         /// <summary>
         /// Ritsu: reads the retouched trail length and colour from <paramref name="skin"/>. Without retouches, nothing changes.
         /// </summary>
@@ -156,6 +159,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             // Clamped here too: a draft from the workshop preview never goes through SkinRetouches.Clamp, and 0 would divide by zero.
             FadeDurationMultiplier = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailLength)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_LENGTH);
             Density = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailDensity)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_DENSITY);
+            PartWidth = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailWidth)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_WIDTH);
 
             var trailColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTrailColour)?.Value;
 
@@ -257,7 +261,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             parts[currentIndex].Position = localSpacePosition;
             parts[currentIndex].Time = time + 1;
-            parts[currentIndex].Scale = NewPartScale;
+            parts[currentIndex].Scale = NewPartScale * PartWidth;
             ++parts[currentIndex].InvalidationID;
 
             currentIndex = (currentIndex + 1) % max_sprites;

@@ -157,6 +157,9 @@ namespace osu.Game.Skinning.Retouches
                         case RitsuSkinSetting.CursorTrailDensity:
                             return Retouches.CursorTrailDensity is float density && answer(new Bindable<float>(density), out value);
 
+                        case RitsuSkinSetting.CursorTrailWidth:
+                            return Retouches.CursorTrailWidth is float width && answer(new Bindable<float>(width), out value);
+
                         case RitsuSkinSetting.CircleScale:
                             return Retouches.CircleScale is float circle && answer(new Bindable<float>(circle), out value);
 
