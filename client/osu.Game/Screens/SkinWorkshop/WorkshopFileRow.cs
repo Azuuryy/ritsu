@@ -3,7 +3,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
@@ -12,13 +11,12 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
-using osu.Framework.Screens;
+using osu.Framework.Platform;
 using osu.Game.Collections;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
-using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 using osu.Game.Utils;
 using osuTK;
@@ -31,12 +29,12 @@ namespace osu.Game.Screens.SkinWorkshop
         private static readonly string[] image_extensions = getExtensionVariants(SupportedExtensions.IMAGE_EXTENSIONS);
         private static readonly string[] audio_extensions = getExtensionVariants(SupportedExtensions.AUDIO_EXTENSIONS);
 
-        private readonly string key;
-        private readonly string elementName;
-        private readonly bool image;
+        private readonly WorkshopFileTarget target;
         private readonly Action<Action<SkinRetouches>> edit;
-        private readonly Func<SkinRetouches, string?> getPath;
-        private readonly Action<SkinRetouches, string?> setPath;
+
+        private string key => target.Key;
+        private string elementName => target.Name;
+        private bool image => target.Image;
 
         private OsuSpriteText sourceText = null!;
 
@@ -49,20 +47,15 @@ namespace osu.Game.Screens.SkinWorkshop
         public Drawable Marker { get; private set; } = null!;
 
         [Resolved]
-        private SkinManager skins { get; set; } = null!;
-
-        [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
-        public WorkshopFileRow(string key, string elementName, bool image, Action<Action<SkinRetouches>> edit,
-                               Func<SkinRetouches, string?> getPath, Action<SkinRetouches, string?> setPath)
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
+        public WorkshopFileRow(WorkshopFileTarget target, Action<Action<SkinRetouches>> edit)
         {
-            this.key = key;
-            this.elementName = elementName;
-            this.image = image;
+            this.target = target;
             this.edit = edit;
-            this.getPath = getPath;
-            this.setPath = setPath;
 
             RelativeSizeAxes = Axes.X;
             Height = 48;
@@ -111,9 +104,9 @@ namespace osu.Game.Screens.SkinWorkshop
                                 Height = 30,
                                 Text = "Import",
                                 Enabled = { Value = false },
-                                Action = () => this.ShowPopover(),
+                                Action = chooseFile,
                             },
-                            ClearButton = new RoundedButton { Width = 56, Height = 30, Text = "Clear", Action = () => edit(d => setPath(d, null)) },
+                            ClearButton = new RoundedButton { Width = 56, Height = 30, Text = "Clear", Action = () => edit(d => target.SetPath(d, null)) },
                         }
                     },
                 },
@@ -122,7 +115,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public void Refresh(SkinRetouches draft, bool importing)
         {
-            string? path = getPath(draft);
+            string? path = target.GetPath(draft);
             IsSet = !string.IsNullOrEmpty(path);
             sourceText.Text = importing ? "Importing…" : IsSet ? Path.GetFileName(path!) : "From the skin";
             Marker.FadeTo(IsSet ? 1 : 0, 150, Easing.OutQuint);
@@ -132,48 +125,33 @@ namespace osu.Game.Screens.SkinWorkshop
 
         internal void ShowImportError() => sourceText.Text = "Could not import file";
 
-        /// <summary>Imports at the time of selection, resolving the skin ID from the currently loaded workshop screen.</summary>
+        /// <summary>Imports at the time of selection, into the skin edited by the workshop screen this row is on.</summary>
         public void ImportFromPath(string sourcePath)
         {
-            var screen = this.FindClosestParent<SkinWorkshopScreen>();
             var panel = this.FindClosestParent<WorkshopSettingsPanel>();
 
-            if (screen == null || panel == null)
+            if (panel == null || this.FindClosestParent<SkinWorkshopScreen>() == null)
             {
                 ImportButton.Enabled.Value = false;
                 return;
             }
 
-            var skinId = screen.EditedSkin.Value.ID;
-            var store = skins.RetouchStore;
-            if (!panel.TryStartFileImport(skinId, key))
-                return;
-
-            _ = Task.Run(() =>
-            {
-                string? imported = null;
-                try
-                {
-                    imported = store.ImportFile(skinId, sourcePath, image ? "images" : "samples", key);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                {
-                    // Report failure on the update thread.
-                }
-
-                panel.ScheduleImportCompletion(() =>
-                {
-                    panel.FinishFileImport(skinId, key);
-                    if (!screen.IsCurrentScreen() || screen.EditedSkin.Value.ID != skinId)
-                        return;
-
-                    if (imported != null)
-                        edit(d => setPath(d, imported));
-                    else
-                        panel.FileRows.FirstOrDefault(row => row.key == key)?.ShowImportError();
-                });
-            });
+            panel.ImportFile(target, sourcePath);
         }
+
+        // Ritsu: the system's own file window first; the in-game browser when the system cannot show one.
+        private void chooseFile() => RitsuNativeFileDialog.ChooseFile(host, image ? "Images" : "Sounds",
+            image ? SupportedExtensions.IMAGE_EXTENSIONS : SupportedExtensions.AUDIO_EXTENSIONS,
+            path =>
+            {
+                if (!IsDisposed)
+                    ImportFromPath(path);
+            },
+            () =>
+            {
+                if (!IsDisposed)
+                    this.ShowPopover();
+            });
 
         private void onFileSelected(string sourcePath)
         {

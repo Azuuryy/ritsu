@@ -14,6 +14,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Screens;
+using osu.Framework.Threading;
 using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Graphics;
@@ -35,7 +36,7 @@ namespace osu.Game.Screens.SkinWorkshop
     /// Retouches any installed skin without changing its files: the player edits a draft by category,
     /// compares it with the skin and saves it to the retouch store. The selector never changes the current skin.
     /// </summary>
-    public partial class SkinWorkshopScreen : OsuScreen
+    public partial class SkinWorkshopScreen : OsuScreen, IHandleDroppedFile
     {
         private const float category_width = 220;
         private const float settings_width = 320;
@@ -83,6 +84,12 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly Guid? initialSkinId;
 
         private SkinSelector selector = null!;
+
+        // Ritsu: files dropped on the window, gathered for a moment so one drop of many files opens one dialog.
+        private readonly List<string> droppedFiles = new List<string>();
+        private ScheduledDelegate? showDroppedFiles;
+
+        public WorkshopDropDialog DropDialog { get; private set; } = null!;
         private Container selectorRow = null!;
         private OsuSpriteText saveState = null!;
 
@@ -249,6 +256,19 @@ namespace osu.Game.Screens.SkinWorkshop
                 },
             });
 
+            // Ritsu: above the panels and the selector, scaled like them.
+            AddInternal(new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Top = Toolbar.HEIGHT, Bottom = ScreenFooter.HEIGHT },
+                Child = new DrawSizePreservingFillContainer
+                {
+                    TargetDrawSize = new Vector2(1280, 620),
+                    Strategy = DrawSizePreservationStrategy.Minimum,
+                    Child = DropDialog = new WorkshopDropDialog(importDropped),
+                },
+            });
+
             headerTitle.Text = "Skin Workshop";
         }
 
@@ -409,6 +429,53 @@ namespace osu.Game.Screens.SkinWorkshop
                 compareButton.OverlayState.Value = ComparingOriginal.Value ? Visibility.Visible : Visibility.Hidden;
         }
 
+        /// <summary>
+        /// Takes image and sound files dropped on the window while the workshop is open, when the edited skin has an element
+        /// they can replace. Other files (skins, beatmaps) keep the game's usual import.
+        /// </summary>
+        public bool HandleDroppedFile(string path)
+        {
+            // Called from the window's thread: the style read here may be a frame old, which only decides whether to take the file.
+            var style = Style.Value;
+            if (!WorkshopFileTargets.All(style).Any(t => t.Accepts(path)))
+                return false;
+
+            lock (droppedFiles)
+                droppedFiles.Add(path);
+
+            Schedule(() =>
+            {
+                showDroppedFiles?.Cancel();
+                showDroppedFiles = Scheduler.AddDelayed(showDropDialog, 100);
+            });
+
+            return true;
+        }
+
+        private void showDropDialog()
+        {
+            string[] paths;
+
+            lock (droppedFiles)
+            {
+                paths = droppedFiles.ToArray();
+                droppedFiles.Clear();
+            }
+
+            if (!this.IsCurrentScreen() || paths.Length == 0)
+                return;
+
+            DropDialog.AddFiles(paths, Style.Value);
+            if (DropDialog.Rows.Any())
+                DropDialog.Show();
+        }
+
+        private void importDropped(IReadOnlyList<(string Path, WorkshopFileTarget Target)> files)
+        {
+            foreach (var (path, target) in files)
+                SettingsPanel.ImportFile(target, path);
+        }
+
         private static string skinName(Live<SkinInfo> skin) => skin.PerformRead(s => s.ToString());
 
         protected override bool OnKeyDown(KeyDownEvent e)
@@ -436,7 +503,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
             if (e.Key == Key.Escape && !e.Repeat)
             {
-                if (selector.MenuOpen)
+                if (DropDialog.State.Value == Visibility.Visible)
+                    DropDialog.Hide();
+                else if (selector.MenuOpen)
                     selector.CloseMenu();
                 else
                     this.Exit();

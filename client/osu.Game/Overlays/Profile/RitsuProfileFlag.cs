@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
+using osu.Game.Utils;
+using osu.Framework.Platform;
 using osu.Framework.Extensions;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -77,14 +79,28 @@ namespace osu.Game.Overlays.Profile
         public MenuItem[] ContextMenuItems => new MenuItem[]
         {
             new OsuMenuItem("Choose country", MenuItemType.Standard, () => { chooseImage = false; selectedProfile = profiles.ActiveProfileId; this.ShowPopover(); }),
-            new OsuMenuItem("Import custom flag", MenuItemType.Standard, () => { chooseImage = true; selectedProfile = profiles.ActiveProfileId; selectedFile.Value = null; this.ShowPopover(); }),
+            new OsuMenuItem("Import custom flag", MenuItemType.Standard, chooseFlagImage),
             new OsuMenuItem("Remove custom flag", MenuItemType.Standard, () => profiles.SetFlagImage(profiles.ActiveProfileId, null)),
         };
+
+        private static readonly string[] image_extensions = { ".png", ".jpg", ".jpeg", ".webp" };
+
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
+        // Ritsu: the system's own file window, or the in-game browser when the system cannot show one.
+        private void chooseFlagImage()
+        {
+            chooseImage = true;
+            selectedProfile = profiles.ActiveProfileId;
+            selectedFile.Value = null;
+            RitsuNativeFileDialog.ChooseFile(host, "Images", image_extensions, path => selectedFile.Value = new FileInfo(path), this.ShowPopover);
+        }
 
         public Popover GetPopover()
         {
             if (chooseImage)
-                return new FormFileSelector.FileChooserPopover(new[] { ".png", ".jpg", ".jpeg", ".webp" }, selectedFile, null, false);
+                return new FormFileSelector.FileChooserPopover(image_extensions, selectedFile, null, false);
             return new CountryPopover(profiles.GetActiveProfile().CountryCode, country =>
             {
                 profiles.SetCountry(selectedProfile, country);

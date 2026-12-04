@@ -6,11 +6,13 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Database;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Screens.SkinWorkshop;
@@ -144,6 +146,95 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 using var draftSkin = skins.GetSkin(info, screen.Draft.Value);
                 return draftSkin.GetSample(new HitSampleInfo(HitSampleInfo.HIT_CLAP, HitSampleInfo.BANK_SOFT))?.Name;
             }), () => Is.EqualTo(screen.Draft.Value.Samples["soft-hitclap"]));
+        }
+
+        [TestCase("cursortrail@2x.png", WorkshopSkinStyle.Legacy, "cursortrail")]
+        [TestCase("HitCircleOverlay.JPG", WorkshopSkinStyle.Legacy, "hitcircleoverlay")]
+        [TestCase("soft-hitclap.wav", WorkshopSkinStyle.Legacy, "soft-hitclap")]
+        [TestCase("combobreak.ogg", WorkshopSkinStyle.Argon, "combobreak")]
+        [TestCase("cursortrail.wav", WorkshopSkinStyle.Legacy, null)]
+        [TestCase("hitcircle.png", WorkshopSkinStyle.Argon, null)]
+        [TestCase("my-cursor.png", WorkshopSkinStyle.Legacy, null)]
+        public void FileNamesMatchTheirElement(string fileName, WorkshopSkinStyle style, string? expectedKey)
+            => Assert.That(WorkshopFileTargets.Match(fileName, style)?.Key, Is.EqualTo(expectedKey));
+
+        [Test]
+        public void TargetsMatchTheRowsShownPerCategory()
+        {
+            foreach (var style in Enum.GetValues<WorkshopSkinStyle>())
+            {
+                Assert.That(WorkshopFileTargets.All(style).Select(t => t.Key),
+                    Is.EquivalentTo(Enum.GetValues<WorkshopCategory>().SelectMany(c => WorkshopSettingsPanel.CreateFileRows(c, style, _ => { })).Select(r => r.SettingName)));
+            }
+        }
+
+        [Test]
+        public void DroppedFilesOpenResolutionAndImportIntoDraft()
+        {
+            string trail = null!, unknown = null!, sound = null!;
+
+            AddStep("create files to drop", () =>
+            {
+                trail = writeImage("cursortrail@2x.png");
+                unknown = writeImage("my-picture.png");
+                sound = sources!.GetFullPath("soft-hitclap.wav");
+                using (var input = TestResources.OpenResource("Samples/hitsound-no-delay.wav"))
+                using (var output = File.Create(sound))
+                    input.CopyTo(output);
+            });
+
+            AddStep("set current skin to classic", () => skins.CurrentSkinInfo.Value = skin(SkinInfo.CLASSIC_SKIN));
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("workshop loaded", () => screen.IsCurrentScreen() && screen.IsLoaded);
+
+            AddAssert("other files keep the game's import", () => !screen.HandleDroppedFile(sources!.GetFullPath("skin.osk")) && !screen.HandleDroppedFile(sources!.GetFullPath("notes.txt")));
+            AddStep("drop three files", () =>
+            {
+                screen.HandleDroppedFile(trail);
+                screen.HandleDroppedFile(unknown);
+                screen.HandleDroppedFile(sound);
+            });
+
+            AddUntilStep("one dialog for the drop", () => screen.DropDialog.State.Value == Visibility.Visible);
+            AddAssert("three rows", () => screen.DropDialog.Rows.Count(), () => Is.EqualTo(3));
+            AddAssert("trail guessed from its name", () => dropRow(trail).Target.Value.Key, () => Is.EqualTo("cursortrail"));
+            AddAssert("sound guessed from its name", () => dropRow(sound).Target.Value.Key, () => Is.EqualTo("soft-hitclap"));
+            AddAssert("unknown name skipped", () => dropRow(unknown).Target.Value, () => Is.EqualTo(WorkshopDropDialog.SKIP));
+            AddAssert("unknown image offered image targets only", () => dropRow(unknown).ChildrenOfType<OsuDropdown<WorkshopFileTarget>>().Single().Items
+                                                                                         .Where(t => t != WorkshopDropDialog.SKIP).All(t => t.Image));
+            AddStep("send the unknown image to the cursor", () => dropRow(unknown).Target.Value = WorkshopFileTargets.Match("cursor.png", WorkshopSkinStyle.Legacy)!);
+            AddAssert("draft untouched before confirming", () => screen.Draft.Value.Images.Count + screen.Draft.Value.Samples.Count, () => Is.Zero);
+
+            AddStep("confirm", () => screen.DropDialog.Confirm());
+            AddUntilStep("dialog closed", () => screen.DropDialog.State.Value == Visibility.Hidden);
+            AddUntilStep("all three in the draft", () => screen.Draft.Value.Images.ContainsKey("cursortrail")
+                                                         && screen.Draft.Value.Images.ContainsKey("cursor")
+                                                         && screen.Draft.Value.Samples.ContainsKey("soft-hitclap"));
+            AddAssert("store unchanged until saved", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).IsEmpty);
+        }
+
+        [Test]
+        public void DroppedImagesAreLeftToTheGameOnArgon()
+        {
+            AddStep("set current skin to Argon", () => skins.CurrentSkinInfo.Value = skin(SkinInfo.ARGON_SKIN));
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("workshop loaded", () => screen.IsCurrentScreen() && screen.IsLoaded);
+            AddAssert("image not taken", () => !screen.HandleDroppedFile(sources!.GetFullPath("cursor.png")));
+            AddAssert("sound taken", () => screen.HandleDroppedFile(sources!.GetFullPath("combobreak.wav")));
+            AddUntilStep("dialog shown", () => screen.DropDialog.State.Value == Visibility.Visible);
+            AddStep("escape closes it", () => InputManager.Key(Key.Escape));
+            AddUntilStep("dialog closed", () => screen.DropDialog.State.Value == Visibility.Hidden);
+            AddAssert("workshop still open", () => screen.IsCurrentScreen());
+        }
+
+        private WorkshopDropDialog.FileRow dropRow(string path) => screen.DropDialog.Rows.Single(r => r.Path == path);
+
+        private string writeImage(string name)
+        {
+            using var image = new Image<Rgba32>(8, 8, new Rgba32(128, 64, 32, 255));
+            using var output = sources!.CreateFileSafely(name);
+            image.SaveAsPng(output);
+            return sources.GetFullPath(name);
         }
 
         private WorkshopFileRow row(string key) => screen.SettingsPanel.FileRows.Single(r => r.SettingName == key);

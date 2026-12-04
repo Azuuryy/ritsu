@@ -2,7 +2,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -11,11 +13,13 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using osu.Framework.Screens;
 using osu.Game.Collections;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 using osuTK;
 
@@ -41,6 +45,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
         // Ritsu: track copies by skin and element across category rebuilds.
         private readonly HashSet<(Guid SkinId, string Key)> pendingFileImports = new HashSet<(Guid, string)>();
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
 
         /// <summary>The rows currently shown.</summary>
         public IEnumerable<WorkshopSettingRow> Rows => rows.OfType<WorkshopSettingRow>();
@@ -118,6 +125,48 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         internal void ScheduleImportCompletion(Action completion) => Schedule(completion);
+
+        /// <summary>
+        /// Copies <paramref name="sourcePath"/> into the edited skin's retouch storage, then points the draft at the copy.
+        /// Works for any target, including one whose category is not shown.
+        /// </summary>
+        public void ImportFile(WorkshopFileTarget target, string sourcePath)
+        {
+            var screen = this.FindClosestParent<SkinWorkshopScreen>();
+            if (screen == null)
+                return;
+
+            var skinId = screen.EditedSkin.Value.ID;
+            var store = skins.RetouchStore;
+            if (!TryStartFileImport(skinId, target.Key))
+                return;
+
+            _ = Task.Run(() =>
+            {
+                string? imported = null;
+
+                try
+                {
+                    imported = store.ImportFile(skinId, sourcePath, target.Image ? "images" : "samples", target.Key);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    // Reported on the update thread.
+                }
+
+                Schedule(() =>
+                {
+                    FinishFileImport(skinId, target.Key);
+                    if (!screen.IsCurrentScreen() || screen.EditedSkin.Value.ID != skinId)
+                        return;
+
+                    if (imported != null)
+                        edit(d => target.SetPath(d, imported));
+                    else
+                        FileRows.FirstOrDefault(row => row.SettingName == target.Key)?.ShowImportError();
+                });
+            });
+        }
 
         internal void FinishFileImport(Guid skinId, string key)
         {
@@ -284,70 +333,9 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         // Ritsu: the static row factory keeps the exact image and sound set independently verifiable.
+        // File rows edit draft paths only; storage writes occur when an import is chosen.
         public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit)
-        {
-            if (category == WorkshopCategory.Sounds)
-            {
-                foreach (string bank in new[] { "normal", "soft", "drum" })
-                {
-                    foreach (string sample in new[] { "hitnormal", "hitwhistle", "hitfinish", "hitclap", "slidertick", "sliderslide" })
-                    {
-                        string sampleKey = $"{bank}-{sample}";
-                        yield return soundRow(sampleKey, $"{bank}: {sample}", edit);
-                    }
-                }
-
-                yield return soundRow("spinnerspin", "Spinner spin", edit);
-                yield return soundRow("spinnerbonus", "Spinner bonus", edit);
-                yield return soundRow("combobreak", "Combo break", edit);
-                yield break;
-            }
-
-            if (style != WorkshopSkinStyle.Legacy)
-                yield break;
-
-            switch (category)
-            {
-                case WorkshopCategory.Circles:
-                    yield return imageRow("hitcircle", "Hit circle", edit);
-                    yield return imageRow("hitcircleoverlay", "Hit circle overlay", edit);
-                    yield return imageRow("approachcircle", "Approach circle", edit);
-                    break;
-
-                case WorkshopCategory.Sliders:
-                    yield return imageRow("sliderb", "Slider ball", edit);
-                    yield return imageRow("sliderfollowcircle", "Slider follow circle", edit);
-                    yield return imageRow("reversearrow", "Reverse arrow", edit);
-                    break;
-
-                case WorkshopCategory.Spinners:
-                    yield return imageRow("spinner-background", "Background image", edit);
-                    yield return imageRow("spinner-circle", "Spinner circle", edit);
-                    yield return imageRow("spinner-approachcircle", "Approach circle", edit);
-                    break;
-
-                case WorkshopCategory.Cursor:
-                    yield return imageRow("cursor", "Cursor", edit);
-                    yield return imageRow("cursormiddle", "Cursor middle", edit);
-                    yield return imageRow("cursortrail", "Cursor trail", edit);
-                    break;
-            }
-        }
-
-        // Ritsu: file rows edit draft paths only; storage writes occur when their import action is selected.
-        private static WorkshopFileRow imageRow(string key, string name, Action<Action<SkinRetouches>> edit)
-            => new WorkshopFileRow(key, name, true, edit, d => d.Images.GetValueOrDefault(key), (d, path) =>
-            {
-                if (path == null) d.Images.Remove(key);
-                else d.Images[key] = path;
-            });
-
-        private static WorkshopFileRow soundRow(string key, string name, Action<Action<SkinRetouches>> edit)
-            => new WorkshopFileRow(key, name, false, edit, d => d.Samples.GetValueOrDefault(key), (d, path) =>
-            {
-                if (path == null) d.Samples.Remove(key);
-                else d.Samples[key] = path;
-            });
+            => WorkshopFileTargets.For(category, style).Select(target => new WorkshopFileRow(target, edit));
 
         private static WorkshopSettingRow colour(string name, LocalisableString caption, Func<SkinRetouches, string?> get, Action<SkinRetouches, string?> set,
                                                  Action<Action<SkinRetouches>> edit, Func<WorkshopSkinDefaults, Colour4?>? skinValue = null)

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Humanizer;
 using osu.Framework.Allocation;
+using osu.Framework.Platform;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
@@ -2077,7 +2078,7 @@ namespace osu.Game.LocalPriority
 
                 Size = new Vector2(65);
                 TooltipText = @"Click to change picture";
-                Action = this.ShowPopover;
+                Action = choosePicture;
             }
 
             [BackgroundDependencyLoader]
@@ -2139,6 +2140,12 @@ namespace osu.Game.LocalPriority
                 });
             }
 
+            [Resolved]
+            private GameHost host { get; set; } = null!;
+
+            // Ritsu: the system's own file window, or the in-game browser when the system cannot show one.
+            private void choosePicture() => RitsuNativeFileDialog.ChooseFile(host, @"Images", image_extensions, path => picture.Value = new FileInfo(path), this.ShowPopover);
+
             public Popover GetPopover() => new FormFileSelector.FileChooserPopover(image_extensions, picture, null, false);
 
             public MenuItem[] ContextMenuItems
@@ -2147,7 +2154,7 @@ namespace osu.Game.LocalPriority
                 {
                     var items = new List<MenuItem>
                     {
-                        new OsuMenuItem(@"Change picture", MenuItemType.Standard, this.ShowPopover),
+                        new OsuMenuItem(@"Change picture", MenuItemType.Standard, choosePicture),
                     };
 
                     if (profile.AvatarFile != null)
