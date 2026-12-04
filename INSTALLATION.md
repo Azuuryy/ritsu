@@ -4,9 +4,11 @@
 
 Download the Windows x64 package from [GitHub Releases](https://github.com/Azuuryy/ritsu/releases), extract it into a new folder and open **Launch Ritsu.cmd**. Do not put the package inside an existing Torii or osu!lazer installation.
 
+Each release also has Linux x64 and macOS (Intel and Apple Silicon) archives. They are cross-published preview builds that are not tested on those systems, and the macOS app is unsigned, so Gatekeeper warns before opening it. On Linux, run **Launch Ritsu.sh**. Feedback on these builds is welcome in [GitHub issues](https://github.com/Azuuryy/ritsu/issues).
+
 On first launch, choose the detected osu!lazer folder, select one manually, or keep the default local storage in `%APPDATA%\Ritsu`. Linking uses the shared data directly: maps, scores, skins and collections may be visible in both clients, and Ritsu never migrates or deletes that data automatically. Avoid running both clients against the same data at the same time.
 
-No account, service or network access is required to play. Online services remain disabled; see [GUIDE.md](GUIDE.md) for the complete offline behaviour.
+No account, service or network access is required to play. The beatmap catalogue (Torii, or the hinai mirror) works without signing in when a connection is available; accounts, online leaderboards and the other online services remain disabled. See [GUIDE.md](GUIDE.md#online-and-offline-behaviour) for the details.
 
 ## Import content
 
@@ -19,6 +21,8 @@ Requirements: Windows x64, Git and the .NET 11 SDK (11.0.100 or newer in the 11.
 ### Managed Windows update packages
 
 `Package-WindowsUpdate.ps1` builds the Windows x64 installer and the matching full Velopack package. It requires PowerShell 7, Velopack `vpk`, the release RSA key pair and a Velopack signing command. Keep the private key outside the source tree. Use the Windows signing certificate through your signing tool and pass a template containing `{{file}}`. The script writes artifacts to a new directory under `.cache` and performs no upload. An approved release attaches the feed, full package, installer and detached signature to the same `v<version>` GitHub Release.
+
+No managed installer has been published yet: releases so far only contain the archives, which are updated by hand (see [Update and remove](#update-and-remove)). The upgrade path has been tested from a local feed with test signatures; production signing and an upgrade from the public feed still need to be validated.
 
 The managed install shares Ritsu's usual settings and library location. Install updates through the in-game restart prompt. For recovery, close the game, stop automatic checks, and run the previous signed installer after uninstalling the managed application if required. Keep Ritsu's data and any linked folder when reinstalling. Test version changes and recovery on a disposable profile before releasing a managed installer.
 
@@ -55,4 +59,4 @@ This publishes Windows, Linux and macOS builds and writes the archives and their
 
 ## Update and remove
 
-Close the game and extract a new package into a different folder; automatic updates are disabled and no system file associations are installed. Removing the client folder does not delete your data. Local storage is in `%APPDATA%\Ritsu`; a linked osu!lazer folder is left untouched.
+Close the game and extract a new package into a different folder. Archive installations do not update themselves; in-game updates only apply to the managed Windows installation described above, once it is published. No system file associations are installed. Removing the client folder does not delete your data. Local storage is in `%APPDATA%\Ritsu`; a linked osu!lazer folder is left untouched.

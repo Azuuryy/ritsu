@@ -1,6 +1,26 @@
-# Offline foundation validation
+# Validation
 
-## User feedback on the previous build
+This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
+
+## 0.6.0 and 0.5.1 — status
+
+Measured or tested for 0.6.0:
+
+- **Max PP precalculation.** On a library of about 8,500 osu!standard difficulties (i7-14700KF), the automatic precalculation went from about 14 minutes to about 20 seconds, and the full grid (307,296 variants) completed in about 53 seconds, with unchanged values.
+- **Managed Windows updates.** A disposable 0.5.1 installation upgraded to 0.5.2 from a local feed using test signatures. Production signing and an upgrade from the public release feed have not been tested, and no managed installer has been published.
+
+Not yet confirmed in game, or only partly:
+
+- Sudden Death, Perfect Death and Speedrun profiles, profile mod rules and auto-switch rules, and the migration of existing profiles.
+- Playing through the play queue, and the redesigned queue panel.
+- The hinai mirror and automatic catalogue fallback when Torii is unavailable.
+- Channel mutes in the volume overlay, in gameplay and in the editor.
+- The Compose mod preview, collection folders, and the frame profiler's continuous recordings.
+- The Linux and macOS packages, which are cross-published previews and are not launched on those systems.
+
+The [network check](#network-check-scope) below predates the beatmap catalogue, the hinai mirror, BoBERT links and the updater. It describes the offline foundation, not the current network behaviour, which is documented in [GUIDE.md](GUIDE.md#online-and-offline-behaviour).
+
+## Earlier user feedback
 
 The user reported that all four modes, score separation by profile, and the star counter worked. This feedback predates moving profiles to the top bar and the counter into the skin editor; those changes still need manual verification. Compatibility of new mods, scores, and replays with other clients also remains to be checked.
 
@@ -33,7 +53,7 @@ The client blocks framework requests before transport, does not instantiate an a
 
 ## Known limitations
 
-- Torii identity remains visible and executables keep their Torii names.
+- Torii identity remains visible and executables keep their Torii names while Ritsu transitions from Torii.
 - This historical validation does not cover Modosu tools added later. Tournaments and the new visual editor are not included.
 - The automated flow validates the local pipeline with NF and misses; it is not a latency benchmark or skill test.
 - The pinned base emits inherited build and dependency warnings. This milestone is not a general security certification.

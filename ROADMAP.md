@@ -66,7 +66,7 @@ Scores and Ritsu OSR exports store variant settings, the transformation version 
 ## Measured performance and compatibility
 
 - **Performance baselines.** Measure frame times, latency, memory use, and resource consumption on identical maps and skins. Measure the delay from typing to results on a large library. Evaluate EMPYREAN ideas against these baselines and adopt changes backed by measurements and gameplay and rendering checks.
-- **Local diagnostics.** PP calculation progress and a 30-second local frame capture with an offline report are available. Next: longer captures, marked frame-time spikes, and comparing two runs on the same map with different skins or settings.
+- **Local diagnostics.** PP calculation progress, a 30-second frame capture, continuous recordings tagged with the current screen, open overlays and Max PP precalculation (0.6.0), the interface inspector, and `tools/Analyze-FrameCapture.py` for per-screen summaries are available. Next: marked frame-time spikes, and comparing two runs on the same map with different skins or settings.
 - **tosu adaptation.** Use the separate Modosu integration reference in `references/modosu-tosu/`. Define a Ritsu-specific adaptation covering client and mod identity, PP and difficulty, selection, gameplay, results, counter compatibility, and local data exchange. Validate the scenarios and protocol before enabling it.
 
 ## Local community and LAN
@@ -90,10 +90,12 @@ Release announcements are handled on the repository side by `.github/workflows/g
 
 ### GitHub release updates
 
-Windows x64 has a Velopack implementation and a packaging command for the separate `Ritsu.Desktop` installation. A disposable 0.5.1 installation upgraded to 0.5.2 from a local feed using test signatures. Production signing and an upgrade from the public release feed remain to be validated. Existing ZIP installations still use manual downloads.
+Windows x64 has a Velopack implementation (`client/osu.Desktop/Updater/RitsuWindowsUpdateManager.cs`), checked against an embedded public key, and a packaging command (`Package-WindowsUpdate.ps1`) for the separate `Ritsu.Desktop` installation. A disposable 0.5.1 installation upgraded to 0.5.2 from a local feed using test signatures. No managed installer has been published yet: releases up to 0.6.0 only contain archives, and ZIP installations still use manual downloads. Production signing and an upgrade from the public release feed remain to be validated.
 
-Plan opt-in update checks and downloads, with manual downloads from the release page and offline startup available. Define the supported platforms and package formats first. Use Torii's desktop Velopack implementation in `client/osu.Desktop/Updater/VelopackUpdateManager.cs` and the release stream and pagination logic in `ToriiUpdateSource.cs` as references. Torii also has a separate macOS install path and a mobile update notifier.
+Remaining work:
 
+- Publish the first signed managed installer, feed and signature with a release, and validate the upgrade from the public feed.
+- Define update support for Linux and macOS, which still use manual downloads. Torii's separate macOS install path is a reference.
 - Publish versioned, platform-specific artifacts on GitHub Releases, with consistent metadata or tags for stable and prerelease channels.
 - Check the selected channel, compare versions, and require an explicit choice to change channels or downgrade.
 - Check and download updates outside gameplay. Handle GitHub unavailability gracefully and let players review release notes and choose installation now or on restart.
