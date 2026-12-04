@@ -475,8 +475,22 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                                                      / workshop.Simulation.Cells[WorkshopCategory.Sliders].ScreenSpaceDrawQuad.Width, () => Is.InRange(0.65f, 0.9f));
             AddAssert("spinner fills its cell", () => share(WorkshopCategory.Spinners, cellObjects(WorkshopCategory.Spinners).OfType<DrawableSpinner>().First().Body),
                 () => Is.InRange(0.6f, 0.85f));
+            AddAssert("circle centred", () => centreOffset(WorkshopCategory.Circles, cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().First().CirclePiece),
+                () => Is.LessThan(0.01f));
+            AddAssert("slider centred", () => centreOffset(WorkshopCategory.Sliders, cellObjects(WorkshopCategory.Sliders).OfType<DrawableSlider>().First().Body),
+                () => Is.LessThan(0.01f));
+            AddAssert("spinner centred", () => centreOffset(WorkshopCategory.Spinners, cellObjects(WorkshopCategory.Spinners).OfType<DrawableSpinner>().First().Body),
+                () => Is.LessThan(0.01f));
             AddAssert("cursor stays small", () => share(WorkshopCategory.Cursor, ((OsuCursorContainer)cellRuleset(WorkshopCategory.Cursor)!.Cursor).ActiveCursor),
                 () => Is.InRange(0.12f, 0.3f));
+        }
+
+        /// <summary>How far <paramref name="drawable"/> sits from the middle of its view, as a share of the view's size.</summary>
+        private float centreOffset(WorkshopCategory cell, Drawable drawable)
+        {
+            var view = workshop.Simulation.Cells[cell].ScreenSpaceDrawQuad;
+            var offset = drawable.ScreenSpaceDrawQuad.Centre - view.Centre;
+            return Math.Max(Math.Abs(offset.X / view.Width), Math.Abs(offset.Y / view.Height));
         }
 
         private float circleCell() => share(WorkshopCategory.Circles, cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().First().CirclePiece);

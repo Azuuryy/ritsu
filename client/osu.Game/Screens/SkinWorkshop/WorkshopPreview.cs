@@ -341,6 +341,8 @@ namespace osu.Game.Screens.SkinWorkshop
             private readonly Bindable<RulesetInfo> ruleset;
             private readonly Bindable<IReadOnlyList<Mod>> mods = new Bindable<IReadOnlyList<Mod>>(Array.Empty<Mod>());
             private readonly OsuScreenStack stack;
+            private readonly Container zoomed;
+            private readonly float zoom;
             private readonly Track track;
 
             // Ritsu: give the player a read-only clock separate from its private track.
@@ -352,6 +354,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 track = previewBeatmap.LoadTrack();
                 beatmap = new Bindable<WorkingBeatmap>(previewBeatmap);
 
+                this.zoom = zoom;
                 Player = new EndlessPlayer(createScore, clock, showsAutoplayCursor);
                 RelativeSizeAxes = Axes.Both;
                 Child = audioContainer = new AudioContainer
@@ -365,7 +368,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         Child = new SkinProvidingContainer(new PreviewHudSkin())
                         {
                             // Ritsu: laid out at full size, then enlarged around the playfield centre; the preview's mask crops the rest.
-                            Child = new Container
+                            Child = zoomed = new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Anchor = Anchor.Centre,
@@ -391,6 +394,19 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 base.LoadComplete();
                 stack.Push(Player);
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                // Ritsu: the osu! playfield sits slightly below the screen centre, an offset the zoom would multiply. Enlarged
+                // previews are moved so the playfield centre stays in the middle.
+                if (zoom == 1 || Player.Playfield is not { IsLoaded: true } playfield || zoomed.Parent is not { } parent)
+                    return;
+
+                var centre = parent.ToLocalSpace(playfield.ScreenSpaceDrawQuad.Centre);
+                zoomed.Position -= centre - parent.DrawSize / 2;
             }
 
             public void Mute() => audioContainer.Volume.Value = 0;
@@ -495,6 +511,9 @@ namespace osu.Game.Screens.SkinWorkshop
             }
 
             // Ritsu: a mouse-played preview keeps an empty score: nothing is recorded, imported or tied to a profile.
+            /// <summary>The playfield, once the player has loaded the beatmap.</summary>
+            public Playfield? Playfield => LoadedBeatmapSuccessfully ? DrawableRuleset?.Playfield : null;
+
             protected override Score CreateScore(IBeatmap beatmap) => createScore?.Invoke(beatmap, Mods.Value) ?? new Score();
 
             // Ritsu: evaluate the autoplay replay at the sampled music position, including on seeks.
