@@ -446,20 +446,18 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("autoplay cursor hidden in the element cells", () => cellRuleset(WorkshopCategory.Sliders)!.Cursor.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("map preview not affected", () => !preview.ChildrenOfType<Player>().Any());
             AddAssert("cells are silent", () => volume(workshop.Simulation.Cells[WorkshopCategory.Circles]), () => Is.Zero);
-            AddAssert("no sounds loop", () => soundsRuleset() == null);
 
             AddStep("select sounds", () => workshop.SelectedCategory.Value = WorkshopCategory.Sounds);
-            AddUntilStep("sounds loop has circles and a slider", () => soundsRuleset()?.Objects.OfType<Slider>().Count() == 1
-                                                                       && soundsRuleset()!.Objects.OfType<HitCircle>().Count() == 6);
+            AddUntilStep("simulation hidden", () => workshop.Simulation.DrawHeight, () => Is.Zero);
+            AddAssert("simulation plays nothing of its own", () => ownedBy<Player>(workshop.Simulation).Any(), () => Is.False);
             AddAssert("elements hidden", () => workshop.Simulation.Cells.Values.All(c => c.Alpha == 0));
-            AddAssert("sounds loop is heard", () => volume(workshop.Simulation), () => Is.EqualTo(1));
-
-            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddUntilStep("sounds loop gone", () => soundsRuleset() == null);
-            AddUntilStep("only the cursor shown", () => workshop.Simulation.Cells.All(c => c.Value.Alpha == (c.Key == WorkshopCategory.Cursor ? 1 : 0)));
 
             AddStep("select elements", () => workshop.SelectedCategory.Value = WorkshopCategory.Elements);
-            AddUntilStep("the circle stands in", () => workshop.Simulation.Cells.All(c => c.Value.Alpha == (c.Key == WorkshopCategory.Circles ? 1 : 0)));
+            AddUntilStep("simulation still hidden", () => workshop.Simulation.DrawHeight, () => Is.Zero);
+
+            AddStep("select cursor", () => workshop.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("simulation back", () => workshop.Simulation.DrawHeight, () => Is.GreaterThan(0));
+            AddUntilStep("only the cursor shown", () => workshop.Simulation.Cells.All(c => c.Value.Alpha == (c.Key == WorkshopCategory.Cursor ? 1 : 0)));
         }
 
         [Test]
@@ -540,25 +538,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("back to the still frame", () => timeHeld(WorkshopCategory.Circles, 940));
             AddAssert("held just before the hit", () => cellRuleset(WorkshopCategory.Circles)!.FrameStableClock.CurrentTime, () => Is.EqualTo(940).Within(30));
             AddAssert("circle not yet hit", () => cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().Single().Judged, () => Is.False);
-        }
-
-        [Test]
-        public void SoundsLoop()
-        {
-            double lastTime = 0;
-            bool wrapped = false;
-
-            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
-            AddStep("select sounds", () => workshop.SelectedCategory.Value = WorkshopCategory.Sounds);
-            AddUntilStep("simulation running", () => soundsRuleset()?.FrameStableClock.CurrentTime > 0);
-            AddUntilStep("time goes back to the start of the loop", () =>
-            {
-                double now = soundsRuleset()!.FrameStableClock.CurrentTime;
-                wrapped |= now < lastTime - 1000;
-                lastTime = now;
-                return wrapped;
-            });
-            AddAssert("loop stays within its length", () => soundsRuleset()!.FrameStableClock.CurrentTime, () => Is.LessThan(5100));
         }
 
         [Test]
@@ -647,8 +626,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         private IEnumerable<DrawableHitObject> cellObjects(WorkshopCategory cell)
             => cellRuleset(cell)?.Playfield.AllHitObjects ?? Enumerable.Empty<DrawableHitObject>();
 
-        /// <summary>The Sounds loop, played by the simulation itself rather than by a cell.</summary>
-        private DrawableOsuRuleset? soundsRuleset() => ownedBy<DrawableOsuRuleset>(workshop.Simulation).SingleOrDefault();
 
         private static IEnumerable<T> ownedBy<T>(WorkshopPreview preview) where T : Drawable
             => preview.ChildrenOfType<T>().Where(d => d.FindClosestParent<WorkshopPreview>() == preview);

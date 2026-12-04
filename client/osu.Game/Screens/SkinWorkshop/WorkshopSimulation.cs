@@ -22,8 +22,9 @@ namespace osu.Game.Screens.SkinWorkshop
     /// <summary>
     /// Ritsu: the element of the open category drawn with the draft skin, since maps do not always contain what is being retouched.
     /// A circle, a slider and a spinner are each a permanent still object, reached once by autoplay out of sight, which plays while the
-    /// mouse is over the simulation; the skin's cursor follows the mouse. All four stay loaded so switching categories shows them at once. The Sounds category plays an audible loop
-    /// instead. This preview builds the skin once; the views draw with it.
+    /// mouse is over the simulation; the skin's cursor follows the mouse. All four stay loaded so switching categories shows them at once.
+    /// Sounds and Elements have nothing to show, and the screen hides the simulation for them. This preview builds the skin once; the views
+    /// draw with it.
     /// </summary>
     public partial class WorkshopSimulation : WorkshopPreview
     {
@@ -33,10 +34,6 @@ namespace osu.Game.Screens.SkinWorkshop
         internal readonly IReadOnlyDictionary<WorkshopCategory, WorkshopPreview> Cells;
 
         private readonly Dictionary<WorkshopCategory, SimulationCell> cells = new Dictionary<WorkshopCategory, SimulationCell>();
-        private SimulationBeatmap? sounds;
-
-        [Resolved]
-        private AudioManager audio { get; set; } = null!;
 
         protected override string EmptyText => string.Empty;
         protected override bool NeedsSkin => true;
@@ -51,47 +48,22 @@ namespace osu.Game.Screens.SkinWorkshop
             Cells = cells.ToDictionary(pair => pair.Key, pair => (WorkshopPreview)pair.Value);
         }
 
-        /// <summary>The element shown for <paramref name="category"/>: its own, or the circle for categories without one.</summary>
-        private static WorkshopCategory? shownElement(WorkshopCategory category)
-        {
-            switch (category)
-            {
-                case WorkshopCategory.Sounds:
-                    return null;
-
-                case WorkshopCategory.Sliders:
-                case WorkshopCategory.Spinners:
-                case WorkshopCategory.Cursor:
-                    return category;
-
-                default:
-                    return WorkshopCategory.Circles;
-            }
-        }
+        /// <summary>Whether <paramref name="category"/> has an element to show.</summary>
+        public static bool Shows(WorkshopCategory category) => category is WorkshopCategory.Circles or WorkshopCategory.Sliders
+                                                                              or WorkshopCategory.Spinners or WorkshopCategory.Cursor;
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
             Category.BindValueChanged(category =>
             {
-                var shown = shownElement(category.NewValue);
-
                 foreach (var (element, cell) in cells)
-                    cell.Shown = element == shown;
-
-                UpdateSource();
+                    cell.Shown = element == category.NewValue;
             }, true);
         }
 
-        protected override WorkingBeatmap? SelectSource(RulesetInfo osu)
-            => Category.Value == WorkshopCategory.Sounds ? sounds ??= new SimulationBeatmap(WorkshopSimulationMaps.For(WorkshopCategory.Sounds), osu, audio) : null;
-
-        // Each playback decodes its own copy, so a drawable never shares hit objects with the previous loop.
-        protected override WorkingBeatmap CreatePlaybackBeatmap(WorkingBeatmap source) => ((SimulationBeatmap)source).Copy(audio);
-
-        protected override IPreviewClock CreateClock(WorkingBeatmap source) => new SimulationClock(((SimulationBeatmap)source).Map);
-
-        protected override float GetZoom(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Zoom;
+        // The views play their own maps; this preview only builds the skin they draw with.
+        protected override WorkingBeatmap? SelectSource(RulesetInfo osu) => null;
 
         internal override void Stop()
         {
@@ -133,7 +105,7 @@ namespace osu.Game.Screens.SkinWorkshop
             protected override float GetZoom(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Zoom;
             protected override bool UsesAutoplay(WorkingBeatmap source) => ((SimulationBeatmap)source).Map.Mode != WorkshopSimulationMode.Mouse;
 
-            // Hit sounds would cover the map preview; only the Sounds loop is heard.
+            // Hit sounds would cover the map preview.
             protected override bool IsAudible(WorkingBeatmap source) => false;
 
             protected override void Update()
@@ -190,8 +162,8 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         /// <summary>
-        /// Runs from zero: up to the still frame and stops there, back to zero at the end of each loop (gameplay rewinds with it like a seek),
-        /// or on and on while the mouse plays. A still frame plays its object while <see cref="Playing"/>, then goes back to the frame.
+        /// Runs from zero: up to the still frame and stops there, or on and on while the mouse plays. Going back to the frame rewinds
+        /// gameplay like a seek. A still frame plays its object while <see cref="Playing"/>, then goes back to the frame.
         /// </summary>
         private sealed class SimulationClock : IPreviewClock
         {
@@ -233,16 +205,13 @@ namespace osu.Game.Screens.SkinWorkshop
 
                             return System.Math.Min(stopwatch.CurrentTime, map.Time);
 
-                        case WorkshopSimulationMode.Loop:
-                            return stopwatch.CurrentTime % map.Time;
-
                         default:
                             return stopwatch.CurrentTime;
                     }
                 }
             }
 
-            /// <summary>Whether the still frame is reached; a loop or the mouse never has one to wait for.</summary>
+            /// <summary>Whether the still frame is reached; the mouse never has one to wait for.</summary>
             public bool Held => detached || map.Mode != WorkshopSimulationMode.Still || stopwatch.CurrentTime >= map.Time;
 
             public double Rate => 1;

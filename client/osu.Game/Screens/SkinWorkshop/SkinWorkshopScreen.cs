@@ -65,6 +65,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public WorkshopSimulation Simulation { get; private set; } = null!;
 
+        private GridContainer simulationColumn = null!;
+
         public WorkshopCategoryList CategoryList { get; private set; } = null!;
 
         public WorkshopSettingsPanel SettingsPanel { get; private set; } = null!;
@@ -209,18 +211,13 @@ namespace osu.Game.Screens.SkinWorkshop
                                         PreviewArea = new WorkshopPreview(),
                                         Empty(),
                                         // Ritsu: the simulation sits above the settings it shows.
-                                        new GridContainer
+                                        simulationColumn = new GridContainer
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            RowDimensions = new[]
-                                            {
-                                                new Dimension(GridSizeMode.Absolute, simulation_height),
-                                                new Dimension(GridSizeMode.Absolute, gap),
-                                                new Dimension(),
-                                            },
                                             Content = new[]
                                             {
-                                                new Drawable[] { Simulation = new WorkshopSimulation { RelativeSizeAxes = Axes.Both } },
+                                                // Kept running while hidden, so its views are ready when a category shows them again.
+                                                new Drawable[] { Simulation = new WorkshopSimulation { RelativeSizeAxes = Axes.Both, AlwaysPresent = true } },
                                                 new[] { Empty() },
                                                 new Drawable[]
                                                 {
@@ -331,6 +328,19 @@ namespace osu.Game.Screens.SkinWorkshop
             Simulation.Draft.BindTo(Draft);
             Simulation.ComparingOriginal.BindTo(ComparingOriginal);
             Simulation.Category.BindTo(SelectedCategory);
+
+            // Sounds and Elements have nothing to simulate: their settings take the whole column.
+            SelectedCategory.BindValueChanged(category =>
+            {
+                bool shows = WorkshopSimulation.Shows(category.NewValue);
+                Simulation.Alpha = shows ? 1 : 0;
+                simulationColumn.RowDimensions = new[]
+                {
+                    new Dimension(GridSizeMode.Absolute, shows ? simulation_height : 0),
+                    new Dimension(GridSizeMode.Absolute, shows ? gap : 0),
+                    new Dimension(),
+                };
+            }, true);
         }
 
         private void onEditedSkinChanged(ValueChangedEvent<Live<SkinInfo>> change)

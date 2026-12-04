@@ -16,9 +16,6 @@ namespace osu.Game.Screens.SkinWorkshop
         /// </summary>
         Still,
 
-        /// <summary>Autoplay restarts every <see cref="WorkshopSimulationMap.Time"/> milliseconds.</summary>
-        Loop,
-
         /// <summary>No autoplay: the skin's cursor follows the mouse over the simulation.</summary>
         Mouse,
     }
@@ -39,10 +36,6 @@ namespace osu.Game.Screens.SkinWorkshop
         private const int slider = 2;
         private const int new_combo = 4;
         private const int spinner = 8;
-
-        private const int whistle = 2;
-        private const int finish = 4;
-        private const int clap = 8;
 
         public static WorkshopSimulationMap For(WorkshopCategory category)
         {
@@ -65,17 +58,6 @@ namespace osu.Game.Screens.SkinWorkshop
                     // Nothing to hit while the mouse tries the cursor; a player needs one object, far beyond any session.
                     objects.AppendLine(circleLine(256, 192, 1e9, true, 0, 0));
                     return map(objects, WorkshopSimulationMode.Mouse, 0, 4);
-
-                case WorkshopCategory.Sounds:
-                    // Each addition, then the soft and drum banks, then a slider with its slide and ticks.
-                    objects.AppendLine(circleLine(176, 192, first_hit, true, 0, 0));
-                    objects.AppendLine(circleLine(226, 192, 1400, false, whistle, 0));
-                    objects.AppendLine(circleLine(276, 192, 1800, false, finish, 0));
-                    objects.AppendLine(circleLine(326, 192, 2200, false, clap, 0));
-                    objects.AppendLine(circleLine(206, 232, 2600, true, clap, 2));
-                    objects.AppendLine(circleLine(306, 232, 3000, false, clap, 3));
-                    objects.AppendLine(sliderLine(156, 152, 3400, 200, 1, 0, 2));
-                    return map(objects, WorkshopSimulationMode.Loop, 5000, 1.6f);
 
                 default:
                     // One circle, held just before it is hit, with its approach circle close around it.
