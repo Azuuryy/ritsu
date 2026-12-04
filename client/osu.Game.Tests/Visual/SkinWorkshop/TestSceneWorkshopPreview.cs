@@ -426,6 +426,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             if (beforeOpen != null)
                 AddStep("capture state before opening the workshop", beforeOpen);
 
+            // Hovering the simulation plays its object; the frame holds only away from it.
+            AddStep("move the mouse away", () => InputManager.MoveMouseTo(osuTK.Vector2.Zero));
+
             AddStep("open workshop with classic skin", () => LoadScreen(workshop = new SkinWorkshopScreen(DefaultLegacySkin.CreateInfo())));
             AddUntilStep("workshop preview loaded", () => workshop.IsCurrentScreen() && preview.IsLoaded);
         }
@@ -513,6 +516,30 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("slider held", () => timeHeld(WorkshopCategory.Sliders, 1390));
             AddAssert("held at the middle of the first slide", () => cellRuleset(WorkshopCategory.Sliders)!.FrameStableClock.CurrentTime, () => Is.EqualTo(1390).Within(30));
             AddAssert("slider ball shown", () => firstSlider()?.Ball.IsPresent == true);
+        }
+
+        [Test]
+        public void HoverPlaysTheObject()
+        {
+            double lastTime = 0;
+            bool wrapped = false;
+
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("still frame reached", () => timeHeld(WorkshopCategory.Circles, 940));
+            AddStep("hover the simulation", () => InputManager.MoveMouseTo(workshop.Simulation.ScreenSpaceDrawQuad.Centre));
+            AddUntilStep("circle hit", () => cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().Single().Judged);
+            AddUntilStep("play-in starts again", () =>
+            {
+                double now = cellRuleset(WorkshopCategory.Circles)!.FrameStableClock.CurrentTime;
+                wrapped |= now < lastTime - 500;
+                lastTime = now;
+                return wrapped;
+            });
+            AddStep("leave the simulation", () => InputManager.MoveMouseTo(osuTK.Vector2.Zero));
+            AddUntilStep("back to the still frame", () => timeHeld(WorkshopCategory.Circles, 940));
+            AddAssert("held just before the hit", () => cellRuleset(WorkshopCategory.Circles)!.FrameStableClock.CurrentTime, () => Is.EqualTo(940).Within(30));
+            AddAssert("circle not yet hit", () => cellObjects(WorkshopCategory.Circles).OfType<DrawableHitCircle>().Single().Judged, () => Is.False);
         }
 
         [Test]

@@ -10,7 +10,10 @@ namespace osu.Game.Screens.SkinWorkshop
     /// <summary>How a simulation map is played.</summary>
     public enum WorkshopSimulationMode
     {
-        /// <summary>Autoplay runs once up to <see cref="WorkshopSimulationMap.Time"/>, then the frame holds.</summary>
+        /// <summary>
+        /// Autoplay runs once up to <see cref="WorkshopSimulationMap.Time"/>, then the frame holds. While the mouse is over the simulation,
+        /// the object plays over and over from <see cref="WorkshopSimulationMap.PlayFrom"/> to <see cref="WorkshopSimulationMap.PlayTo"/>.
+        /// </summary>
         Still,
 
         /// <summary>Autoplay restarts every <see cref="WorkshopSimulationMap.Time"/> milliseconds.</summary>
@@ -20,8 +23,8 @@ namespace osu.Game.Screens.SkinWorkshop
         Mouse,
     }
 
-    /// <summary>A simulation map: its .osu content, how it is played and how much the playfield is enlarged.</summary>
-    public sealed record WorkshopSimulationMap(string Content, WorkshopSimulationMode Mode, double Time, float Zoom);
+    /// <summary>A simulation map: its .osu content, how it is played, how much the playfield is enlarged and what hovering plays.</summary>
+    public sealed record WorkshopSimulationMap(string Content, WorkshopSimulationMode Mode, double Time, float Zoom, double PlayFrom = 0, double PlayTo = 0);
 
     /// <summary>
     /// Ritsu: the maps played by <see cref="WorkshopSimulation"/>, written as .osu content so they go through the usual decoder and
@@ -50,12 +53,13 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Sliders:
                     // Centred, held during the first slide: the ball, the follow circle, the reverse arrow and the ticks ahead.
                     objects.AppendLine(sliderLine(146, 192, first_hit, 220, 2, 0, 0));
-                    return map(objects, WorkshopSimulationMode.Still, first_hit + 390, 2.2f);
+                    // Hovering plays it from its fade-in to the end of the return slide (2571 ms) and its fade-out.
+                    return map(objects, WorkshopSimulationMode.Still, first_hit + 390, 2.2f, first_hit - 750, 3000);
 
                 case WorkshopCategory.Spinners:
                     // Held well into the spin, with its progress shown.
                     objects.AppendLine(FormattableString.Invariant($"256,192,{first_hit},{spinner | new_combo},0,4400,0:0:0:0:"));
-                    return map(objects, WorkshopSimulationMode.Still, 2600, 0.9f);
+                    return map(objects, WorkshopSimulationMode.Still, 2600, 0.9f, first_hit - 750, 4800);
 
                 case WorkshopCategory.Cursor:
                     // Nothing to hit while the mouse tries the cursor; a player needs one object, far beyond any session.
@@ -76,7 +80,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 default:
                     // One circle, held just before it is hit, with its approach circle close around it.
                     objects.AppendLine(circleLine(256, 192, first_hit, true, 0, 0));
-                    return map(objects, WorkshopSimulationMode.Still, first_hit - 60, 4.6f);
+                    // Hovering plays its approach, the hit and its explosion.
+                    return map(objects, WorkshopSimulationMode.Still, first_hit - 60, 4.6f, first_hit - 750, first_hit + 700);
             }
         }
 
@@ -91,7 +96,7 @@ namespace osu.Game.Screens.SkinWorkshop
             return FormattableString.Invariant($"{x},{y},{time},{slider | new_combo},{hitSound},L|{x + length}:{y},{slides},{length},{edgeSounds},{edgeSets},{sampleSet}:0:0:0:");
         }
 
-        private static WorkshopSimulationMap map(StringBuilder objects, WorkshopSimulationMode mode, double time, float zoom)
+        private static WorkshopSimulationMap map(StringBuilder objects, WorkshopSimulationMode mode, double time, float zoom, double playFrom = 0, double playTo = 0)
         {
             string content = string.Join('\n',
                 "osu file format v14",
@@ -114,7 +119,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 "[HitObjects]",
                 objects.ToString());
 
-            return new WorkshopSimulationMap(content, mode, time, zoom);
+            return new WorkshopSimulationMap(content, mode, time, zoom, playFrom, playTo);
         }
     }
 }
