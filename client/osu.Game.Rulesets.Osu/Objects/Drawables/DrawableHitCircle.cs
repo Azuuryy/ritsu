@@ -81,6 +81,9 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
                         {
                             ShakeDuration = 30,
                             RelativeSizeAxes = Axes.Both,
+                            // Ritsu: the Skin Workshop size scales this container; keep it around the circle's centre.
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
                             Children = new Drawable[]
                             {
                                 CirclePiece = new SkinnableDrawable(new OsuSkinComponentLookup(CirclePieceComponent), _ => CreateDefaultCirclePiece())

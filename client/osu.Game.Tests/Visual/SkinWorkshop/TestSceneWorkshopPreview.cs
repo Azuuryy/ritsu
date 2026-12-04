@@ -579,6 +579,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("circle drawn twice as large", () => firstCircle()!.CirclePiece.ScreenSpaceDrawQuad.Width / firstCircle()!.HitArea.ScreenSpaceDrawQuad.Width,
                 () => Is.EqualTo(circleRatio * 2).Within(0.01f));
             AddAssert("hit area unchanged", () => firstCircle()!.HitArea.ScreenSpaceDrawQuad.Width, () => Is.EqualTo(hitArea).Within(0.5f));
+            AddAssert("circle stays on its hit area", () => (firstCircle()!.CirclePiece.ScreenSpaceDrawQuad.Centre - firstCircle()!.HitArea.ScreenSpaceDrawQuad.Centre).Length,
+                () => Is.LessThan(0.5f));
 
             AddUntilStep("slider shown", () => firstSlider()?.Body.Drawable is SliderBody);
             AddStep("measure the slider", () =>
@@ -591,6 +593,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 d.SliderScale = 2;
                 d.SliderThickness = 0.5f;
             }));
+            AddUntilStep("slider head stays on its hit area", () => (firstSlider()!.HeadCircle.CirclePiece.ScreenSpaceDrawQuad.Centre
+                                                                     - firstSlider()!.HeadCircle.HitArea.ScreenSpaceDrawQuad.Centre).Length, () => Is.LessThan(0.5f));
             AddUntilStep("ball drawn twice as large", () => firstSlider()?.Ball.Scale.X, () => Is.EqualTo(ballScale * 2).Within(0.001f));
             AddAssert("body radius kept (2 × 0.5)", () => ((SliderBody)firstSlider()!.Body.Drawable).PathRadius, () => Is.EqualTo(bodyRadius).Within(0.01f));
 
