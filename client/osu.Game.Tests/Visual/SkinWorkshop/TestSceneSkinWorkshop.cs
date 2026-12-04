@@ -28,6 +28,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             nameof(SkinRetouches.CursorTint),
             nameof(SkinRetouches.CursorPressedColour),
             nameof(SkinRetouches.CursorScale),
+            nameof(SkinRetouches.CursorPressedScale),
             nameof(SkinRetouches.CursorTrailEnabled),
             nameof(SkinRetouches.CursorTrailLength),
             nameof(SkinRetouches.CursorTrailDensity),
@@ -119,6 +120,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 draft.CursorTrailLength = 2;
                 draft.CursorTrailDensity = 3;
                 draft.CursorTrailWidth = 2;
+                draft.CursorPressedScale = 1.5f;
                 draft.CursorTrailColour = Colour4.Green.ToHex();
                 screen.Draft.Value = draft;
             });

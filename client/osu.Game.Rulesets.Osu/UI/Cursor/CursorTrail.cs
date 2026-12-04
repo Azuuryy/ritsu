@@ -240,7 +240,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                     float distance = diff.Length;
                     Vector2 direction = diff / distance;
 
-                    float interval = Texture.DisplayWidth * CursorScale.X / 2.5f * IntervalMultiplier / Density;
+                    // Ritsu: parts closer than a pixel add nothing visible, so a very high density stops there.
+                    float interval = Math.Max(Texture.DisplayWidth * CursorScale.X / 2.5f * IntervalMultiplier / Density, 1);
                     float stopAt = distance - (AvoidDrawingNearCursor ? interval : 0);
 
                     for (float d = interval; d < stopAt; d += interval)

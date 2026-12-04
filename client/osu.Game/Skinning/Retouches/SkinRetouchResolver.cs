@@ -160,6 +160,9 @@ namespace osu.Game.Skinning.Retouches
                         case RitsuSkinSetting.CursorTrailWidth:
                             return Retouches.CursorTrailWidth is float width && answer(new Bindable<float>(width), out value);
 
+                        case RitsuSkinSetting.CursorPressedScale:
+                            return Retouches.CursorPressedScale is float pressed && answer(new Bindable<float>(pressed), out value);
+
                         case RitsuSkinSetting.CircleScale:
                             return Retouches.CircleScale is float circle && answer(new Bindable<float>(circle), out value);
 

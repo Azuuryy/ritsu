@@ -122,7 +122,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         protected override void SkinChanged(ISkinSource skin)
         {
-            cursorExpand = skin.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorExpand)?.Value ?? true;
+            // Ritsu: a retouched pressed size makes the cursor grow even when the skin turns growth off.
+            cursorExpand = skin.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorExpand)?.Value ?? true
+                           || skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorPressedScale) != null;
 
             // Ritsu: recompute the size when the skin's retouched scale changes.
             retouchCursorScale = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorScale)?.Value ?? 1, SkinRetouches.CURSOR_SCALE);

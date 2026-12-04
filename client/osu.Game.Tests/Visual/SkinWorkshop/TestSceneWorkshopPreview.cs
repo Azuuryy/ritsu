@@ -585,6 +585,20 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void PressedSizeScalesTheExpansion()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("simulation cursor loaded", () => simulationCursor() != null);
+            AddStep("double the pressed size", () => setDraft(d => d.CursorPressedScale = 2));
+            AddUntilStep("cursor takes the multiplier", () => simulationCursor()?.PressedScaleMultiplier, () => Is.EqualTo(2));
+            AddStep("press", () => simulationCursor()!.Expand());
+            // The legacy cursor grows to 1.3x when pressed: twice that here.
+            AddUntilStep("cursor grows twice as much", () => simulationCursor()!.ExpandTarget!.Scale.X, () => Is.EqualTo(2.6f).Within(0.01f));
+            AddStep("release", () => simulationCursor()!.Contract());
+            AddUntilStep("cursor back to its size", () => simulationCursor()!.ExpandTarget!.Scale.X, () => Is.EqualTo(1).Within(0.01f));
+        }
+
+        [Test]
         public void TrailWidthWidensTheParts()
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));

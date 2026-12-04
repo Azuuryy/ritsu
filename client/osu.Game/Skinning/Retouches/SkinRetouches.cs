@@ -25,6 +25,7 @@ namespace osu.Game.Skinning.Retouches
         public float? CursorTrailLength { get; set; }
         public float? CursorTrailDensity { get; set; }
         public float? CursorTrailWidth { get; set; }
+        public float? CursorPressedScale { get; set; }
         public bool? CursorTrailEnabled { get; set; }
         public float? CircleScale { get; set; }
         public float? SliderScale { get; set; }
@@ -51,7 +52,7 @@ namespace osu.Game.Skinning.Retouches
         public bool IsEmpty => ComboColours == null && SliderTrack == null && SliderBorder == null && SliderBall == null
                                && SpinnerBackground == null && CursorTint == null && CursorPressedColour == null
                                && CursorTrailColour == null && HealthBarColour == null && ScoreFontColour == null
-                               && ComboFontColour == null && CursorScale == null && CursorTrailLength == null && CursorTrailDensity == null && CursorTrailWidth == null
+                               && ComboFontColour == null && CursorScale == null && CursorTrailLength == null && CursorTrailDensity == null && CursorTrailWidth == null && CursorPressedScale == null
                                && CursorTrailEnabled == null && ShowHitCircleNumbers == null && ShowApproachCircles == null
                                && ShowHitLighting == null && ShowFollowPoints == null && ShowKiaiFlash == null
                                && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null
@@ -79,6 +80,7 @@ namespace osu.Game.Skinning.Retouches
             CursorTrailLength = clamp(CursorTrailLength, CURSOR_TRAIL_LENGTH);
             CursorTrailDensity = clamp(CursorTrailDensity, CURSOR_TRAIL_DENSITY);
             CursorTrailWidth = clamp(CursorTrailWidth, CURSOR_TRAIL_WIDTH);
+            CursorPressedScale = clamp(CursorPressedScale, CURSOR_PRESSED_SCALE);
             CircleScale = clamp(CircleScale, OBJECT_SCALE);
             SliderScale = clamp(SliderScale, OBJECT_SCALE);
             SliderThickness = clamp(SliderThickness, SLIDER_THICKNESS);
@@ -94,10 +96,13 @@ namespace osu.Game.Skinning.Retouches
         public static readonly (float Min, float Max) CURSOR_TRAIL_LENGTH = (0.25f, 10f);
 
         /// <summary>A multiplier of how often trail parts appear. With a long trail, the 2048 parts kept may run out and cut its end.</summary>
-        public static readonly (float Min, float Max) CURSOR_TRAIL_DENSITY = (0.25f, 10f);
+        public static readonly (float Min, float Max) CURSOR_TRAIL_DENSITY = (0.25f, 100f);
 
         /// <summary>A multiplier of the size of each trail part.</summary>
         public static readonly (float Min, float Max) CURSOR_TRAIL_WIDTH = (0.1f, 5f);
+
+        /// <summary>A multiplier of how much the cursor grows while pressed (the style's own growth at 1).</summary>
+        public static readonly (float Min, float Max) CURSOR_PRESSED_SCALE = (0.5f, 3f);
 
         public static readonly (float Min, float Max) OBJECT_SCALE = (0.25f, 3f);
         public static readonly (float Min, float Max) SLIDER_THICKNESS = (0.1f, 1.5f);

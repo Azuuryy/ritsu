@@ -288,6 +288,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     draft.CursorTrailLength = null;
                     draft.CursorTrailDensity = null;
                     draft.CursorTrailWidth = null;
+                    draft.CursorPressedScale = null;
                     draft.CursorTrailColour = null;
                     foreach (string key in new[] { "cursor", "cursormiddle", "cursortrail" }) draft.Images.Remove(key);
                     break;
@@ -352,6 +353,8 @@ namespace osu.Game.Screens.SkinWorkshop
                     yield return colour(nameof(SkinRetouches.CursorTint), "Tint", d => d.CursorTint, (d, v) => d.CursorTint = v, edit);
                     yield return colour(nameof(SkinRetouches.CursorPressedColour), "Pressed colour", d => d.CursorPressedColour, (d, v) => d.CursorPressedColour = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorScale), "Scale", SkinRetouches.CURSOR_SCALE, d => d.CursorScale, (d, v) => d.CursorScale = v, edit);
+                    yield return slider(nameof(SkinRetouches.CursorPressedScale), "Size when pressed", SkinRetouches.CURSOR_PRESSED_SCALE, d => d.CursorPressedScale,
+                        (d, v) => d.CursorPressedScale = v, edit);
                     yield return toggle(nameof(SkinRetouches.CursorTrailEnabled), "Trail", d => d.CursorTrailEnabled, (d, v) => d.CursorTrailEnabled = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorTrailLength), "Trail length", SkinRetouches.CURSOR_TRAIL_LENGTH, d => d.CursorTrailLength, (d, v) => d.CursorTrailLength = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorTrailDensity), "Trail density", SkinRetouches.CURSOR_TRAIL_DENSITY, d => d.CursorTrailDensity,

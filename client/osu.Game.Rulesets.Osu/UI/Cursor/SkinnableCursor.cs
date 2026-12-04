@@ -1,8 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Osu.UI.Cursor
@@ -26,11 +29,22 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// </summary>
         public Color4? PressedColour { get; set; }
 
+        /// <summary>
+        /// Ritsu: the retouched pressed size (Skin Workshop), a multiplier of how much the cursor grows while pressed.
+        /// </summary>
+        public float PressedScaleMultiplier { get; private set; } = 1;
+
+        [Resolved(CanBeNull = true)]
+        private ISkinSource? skinSource { get; set; }
+
         private bool hasColourRetouch => TintColour != null || PressedColour != null;
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            PressedScaleMultiplier = SkinRetouches.Clamp(skinSource?.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorPressedScale)?.Value ?? 1,
+                SkinRetouches.CURSOR_PRESSED_SCALE);
 
             // Ritsu: apply the resting tint once the cursor content exists.
             if (hasColourRetouch)
@@ -40,7 +54,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         public virtual void Expand()
         {
             ExpandTarget?.ScaleTo(released_scale)
-                        .ScaleTo(pressed_scale, 400, Easing.OutElasticHalf);
+                        .ScaleTo(pressed_scale * PressedScaleMultiplier, 400, Easing.OutElasticHalf);
 
             FadeToPressedColour();
         }

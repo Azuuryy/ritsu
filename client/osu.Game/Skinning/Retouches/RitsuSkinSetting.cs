@@ -28,6 +28,9 @@ namespace osu.Game.Skinning.Retouches
         /// <summary>Value type: <see cref="float"/>. Size of each trail part, as a multiplier of the skin's.</summary>
         CursorTrailWidth,
 
+        /// <summary>Value type: <see cref="float"/>. Multiplies the cursor's size while pressed; also turns growth on for skins without CursorExpand.</summary>
+        CursorPressedScale,
+
         /// <summary>Value type: <see cref="osuTK.Graphics.Color4"/>.</summary>
         CursorTrailColour,
 

@@ -70,7 +70,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         public override void Expand()
         {
             ExpandTarget?.ScaleTo(released_scale)
-                        .ScaleTo(pressed_scale, 100, Easing.Out);
+                        .ScaleTo(pressed_scale * PressedScaleMultiplier, 100, Easing.Out);
 
             // Ritsu: retouched pressed colour.
             FadeToPressedColour();
