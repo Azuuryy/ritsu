@@ -151,7 +151,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         protected void ApplyRetouches(ISkin skin)
         {
             // Clamped here too: a draft from the workshop preview never goes through SkinRetouches.Clamp, and 0 would divide by zero.
-            FadeDurationMultiplier = System.Math.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailLength)?.Value ?? 1, 0.25f, 3f);
+            FadeDurationMultiplier = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailLength)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_LENGTH);
 
             var trailColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTrailColour)?.Value;
 

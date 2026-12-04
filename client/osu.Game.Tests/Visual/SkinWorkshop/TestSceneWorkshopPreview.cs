@@ -32,6 +32,7 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
+using osu.Game.Rulesets.Osu.Skinning;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Osu.UI.Cursor;
@@ -487,6 +488,56 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 workshop.Draft.Value = draft;
             });
             AddUntilStep("simulation cursor is red", () => simulationCursorColour(), () => Is.EqualTo(Colour4.Red));
+        }
+
+        [Test]
+        public void SizeRetouchesScaleDrawingOnly()
+        {
+            float circleRatio = 0, hitArea = 0, bodyRadius = 0, ballScale = 0;
+
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddStep("select circles", () => workshop.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("circle shown", () => firstCircle() != null);
+            AddStep("measure the circle", () =>
+            {
+                hitArea = firstCircle()!.HitArea.ScreenSpaceDrawQuad.Width;
+                circleRatio = firstCircle()!.CirclePiece.ScreenSpaceDrawQuad.Width / hitArea;
+            });
+            AddStep("double the circle size", () => setDraft(d => d.CircleScale = 2));
+            AddUntilStep("circle drawn twice as large", () => firstCircle()!.CirclePiece.ScreenSpaceDrawQuad.Width / firstCircle()!.HitArea.ScreenSpaceDrawQuad.Width,
+                () => Is.EqualTo(circleRatio * 2).Within(0.01f));
+            AddAssert("hit area unchanged", () => firstCircle()!.HitArea.ScreenSpaceDrawQuad.Width, () => Is.EqualTo(hitArea).Within(0.5f));
+
+            AddStep("select sliders", () => workshop.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddUntilStep("slider shown", () => firstSlider()?.Body.Drawable is SliderBody);
+            AddStep("measure the slider", () =>
+            {
+                bodyRadius = ((SliderBody)firstSlider()!.Body.Drawable).PathRadius;
+                ballScale = firstSlider()!.Ball.Scale.X;
+            });
+            AddStep("double the slider, halve its body", () => setDraft(d =>
+            {
+                d.SliderScale = 2;
+                d.SliderThickness = 0.5f;
+            }));
+            AddUntilStep("ball drawn twice as large", () => firstSlider()?.Ball.Scale.X, () => Is.EqualTo(ballScale * 2).Within(0.001f));
+            AddAssert("body radius kept (2 × 0.5)", () => ((SliderBody)firstSlider()!.Body.Drawable).PathRadius, () => Is.EqualTo(bodyRadius).Within(0.01f));
+
+            AddStep("select spinners", () => workshop.SelectedCategory.Value = WorkshopCategory.Spinners);
+            AddUntilStep("spinner shown", () => simulationObjects().OfType<DrawableSpinner>().Any());
+            AddStep("halve the spinner", () => setDraft(d => d.SpinnerScale = 0.5f));
+            AddUntilStep("spinner body halved", () => simulationObjects().OfType<DrawableSpinner>().First().Body.Scale.X, () => Is.EqualTo(0.5f));
+        }
+
+        private DrawableHitCircle? firstCircle() => simulationObjects().OfType<DrawableHitCircle>().FirstOrDefault(c => c is not DrawableSliderHead);
+
+        private DrawableSlider? firstSlider() => simulationObjects().OfType<DrawableSlider>().FirstOrDefault();
+
+        private void setDraft(Action<SkinRetouches> change)
+        {
+            var draft = workshop.Draft.Value.Clone();
+            change(draft);
+            workshop.Draft.Value = draft;
         }
 
         private DrawableOsuRuleset? simulationRuleset() => workshop.Simulation.ChildrenOfType<DrawableOsuRuleset>().SingleOrDefault();

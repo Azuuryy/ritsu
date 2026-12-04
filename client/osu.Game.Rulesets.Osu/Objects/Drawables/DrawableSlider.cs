@@ -22,6 +22,7 @@ using osu.Game.Rulesets.Osu.Skinning.Default;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osuTK;
+using osu.Game.Rulesets.Osu.Skinning;
 
 namespace osu.Game.Rulesets.Osu.Objects.Drawables
 {
@@ -92,6 +93,16 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             AddLayout(relativeAnchorPositionLayout = new LayoutValue(Invalidation.DrawSize | Invalidation.MiscGeometry));
         }
 
+        // Ritsu: the Skin Workshop slider size for the ball and follow circle. Tracking uses the hit object's radius, not the drawing.
+        private float ballRetouchScale = 1;
+
+        protected override void ApplySkin(ISkinSource skin, bool allowFallback)
+        {
+            base.ApplySkin(skin, allowFallback);
+            ballRetouchScale = RitsuObjectScale.Slider(skin);
+            Ball.Scale = new Vector2(ScaleBindable.Value * ballRetouchScale);
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -129,7 +140,7 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
 
             PositionBindable.BindValueChanged(_ => Position = HitObject.StackedPosition);
             StackHeightBindable.BindValueChanged(_ => Position = HitObject.StackedPosition);
-            ScaleBindable.BindValueChanged(scale => Ball.Scale = new Vector2(scale.NewValue));
+            ScaleBindable.BindValueChanged(scale => Ball.Scale = new Vector2(scale.NewValue * ballRetouchScale));
 
             AccentColour.BindValueChanged(colour =>
             {

@@ -136,6 +136,18 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
 
         public override void Shake() => shakeContainer.Shake();
 
+        /// <summary>
+        /// Ritsu: the Skin Workshop size of this circle. The circle and its approach circle are drawn larger or smaller;
+        /// <see cref="HitArea"/> sits outside the scaled container and keeps the beatmap's size.
+        /// </summary>
+        protected virtual float GetVisualScale(ISkinSource skin) => RitsuObjectScale.Circle(skin);
+
+        protected override void ApplySkin(ISkinSource skin, bool allowFallback)
+        {
+            base.ApplySkin(skin, allowFallback);
+            shakeContainer.Scale = new Vector2(GetVisualScale(skin));
+        }
+
         [Resolved(canBeNull: true)]
         private OsuPlayfield? playfield { get; set; }
 

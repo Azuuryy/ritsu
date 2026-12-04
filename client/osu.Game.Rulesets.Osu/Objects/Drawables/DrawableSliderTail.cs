@@ -13,6 +13,7 @@ using osu.Game.Rulesets.Osu.Configuration;
 using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
+using osu.Game.Rulesets.Osu.Skinning;
 
 namespace osu.Game.Rulesets.Osu.Objects.Drawables
 {
@@ -69,7 +70,17 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
                 },
             });
 
-            ScaleBindable.BindValueChanged(scale => scaleContainer.Scale = new Vector2(scale.NewValue));
+            ScaleBindable.BindValueChanged(scale => scaleContainer.Scale = new Vector2(scale.NewValue * retouchScale));
+        }
+
+        // Ritsu: the Skin Workshop slider size, applied on top of the beatmap's circle size. Only the drawing is scaled.
+        private float retouchScale = 1;
+
+        protected override void ApplySkin(ISkinSource skin, bool allowFallback)
+        {
+            base.ApplySkin(skin, allowFallback);
+            retouchScale = RitsuObjectScale.Slider(skin);
+            scaleContainer.Scale = new Vector2(ScaleBindable.Value * retouchScale);
         }
 
         protected override void LoadSamples()

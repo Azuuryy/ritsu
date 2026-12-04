@@ -88,6 +88,10 @@ Evaluate client updates, online sharing of creations, direct osu! access and OAu
 
 Release announcements are handled on the repository side by `.github/workflows/github-releases-to-discord.yml` and require a configured webhook. See the [release announcement guide](artifacts/README.md#announce-on-discord).
 
+### Catalogue client identification
+
+Planned once the Skin Workshop is finished. Send one descriptive User-Agent, `Ritsu/<version> (+https://github.com/Azuuryy/ritsu)`, from the catalogue, beatmap download and catalogue media clients, so Torii and the hinai mirror can recognise Ritsu and reach the project before throttling it, as [hinai recommends for long-term clients](https://mirror.hinamizawa.ai/docs). Today the catalogue and download clients send `Ritsu` without a version or contact, and media requests send none. Read hinai's rate limit and caching guidance before the change.
+
 ### GitHub release updates
 
 Windows x64 has a Velopack implementation (`client/osu.Desktop/Updater/RitsuWindowsUpdateManager.cs`), checked against an embedded public key, and a packaging command (`Package-WindowsUpdate.ps1`) for the separate `Ritsu.Desktop` installation. A disposable 0.5.1 installation upgraded to 0.5.2 from a local feed using test signatures. No managed installer has been published yet: releases up to 0.6.0 only contain archives, and ZIP installations still use manual downloads. Production signing and an upgrade from the public release feed remain to be validated.

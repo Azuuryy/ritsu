@@ -214,8 +214,11 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Circles:
                     return true;
 
+                // Ritsu: sizes apply to every style; colours and images only to Legacy skins.
                 case WorkshopCategory.Sliders:
                 case WorkshopCategory.Spinners:
+                    return true;
+
                 case WorkshopCategory.Elements:
                     return style == WorkshopSkinStyle.Legacy;
 
@@ -246,6 +249,7 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 case WorkshopCategory.Circles:
                     draft.ComboColours = null;
+                    draft.CircleScale = null;
                     // Ritsu: category reset clears image paths from the draft but leaves copied files on disk.
                     foreach (string key in new[] { "hitcircle", "hitcircleoverlay", "approachcircle" }) draft.Images.Remove(key);
                     break;
@@ -254,11 +258,14 @@ namespace osu.Game.Screens.SkinWorkshop
                     draft.SliderTrack = null;
                     draft.SliderBorder = null;
                     draft.SliderBall = null;
+                    draft.SliderScale = null;
+                    draft.SliderThickness = null;
                     foreach (string key in new[] { "sliderb", "sliderfollowcircle", "reversearrow" }) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Spinners:
                     draft.SpinnerBackground = null;
+                    draft.SpinnerScale = null;
                     foreach (string key in new[] { "spinner-background", "spinner-circle", "spinner-approachcircle" }) draft.Images.Remove(key);
                     break;
 
@@ -296,10 +303,17 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 case WorkshopCategory.Circles:
                     yield return new WorkshopComboColoursRow(edit);
+                    yield return slider(nameof(SkinRetouches.CircleScale), "Size", SkinRetouches.OBJECT_SCALE, d => d.CircleScale, (d, v) => d.CircleScale = v, edit);
 
                     break;
 
                 case WorkshopCategory.Sliders:
+                    yield return slider(nameof(SkinRetouches.SliderScale), "Size", SkinRetouches.OBJECT_SCALE, d => d.SliderScale, (d, v) => d.SliderScale = v, edit);
+                    yield return slider(nameof(SkinRetouches.SliderThickness), "Body thickness", SkinRetouches.SLIDER_THICKNESS, d => d.SliderThickness, (d, v) => d.SliderThickness = v, edit);
+
+                    if (style != WorkshopSkinStyle.Legacy)
+                        break;
+
                     yield return colour(nameof(SkinRetouches.SliderTrack), "Track", d => d.SliderTrack, (d, v) => d.SliderTrack = v, edit, s => s.SliderTrack);
                     yield return colour(nameof(SkinRetouches.SliderBorder), "Border", d => d.SliderBorder, (d, v) => d.SliderBorder = v, edit, s => s.SliderBorder);
                     yield return colour(nameof(SkinRetouches.SliderBall), "Ball", d => d.SliderBall, (d, v) => d.SliderBall = v, edit, s => s.SliderBall);
@@ -307,6 +321,11 @@ namespace osu.Game.Screens.SkinWorkshop
                     break;
 
                 case WorkshopCategory.Spinners:
+                    yield return slider(nameof(SkinRetouches.SpinnerScale), "Size", SkinRetouches.OBJECT_SCALE, d => d.SpinnerScale, (d, v) => d.SpinnerScale = v, edit);
+
+                    if (style != WorkshopSkinStyle.Legacy)
+                        break;
+
                     yield return colour(nameof(SkinRetouches.SpinnerBackground), "Background", d => d.SpinnerBackground, (d, v) => d.SpinnerBackground = v, edit, s => s.SpinnerBackground);
 
                     break;
@@ -314,9 +333,9 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Cursor:
                     yield return colour(nameof(SkinRetouches.CursorTint), "Tint", d => d.CursorTint, (d, v) => d.CursorTint = v, edit);
                     yield return colour(nameof(SkinRetouches.CursorPressedColour), "Pressed colour", d => d.CursorPressedColour, (d, v) => d.CursorPressedColour = v, edit);
-                    yield return slider(nameof(SkinRetouches.CursorScale), "Scale", 0.5f, 2f, d => d.CursorScale, (d, v) => d.CursorScale = v, edit);
+                    yield return slider(nameof(SkinRetouches.CursorScale), "Scale", SkinRetouches.CURSOR_SCALE, d => d.CursorScale, (d, v) => d.CursorScale = v, edit);
                     yield return toggle(nameof(SkinRetouches.CursorTrailEnabled), "Trail", d => d.CursorTrailEnabled, (d, v) => d.CursorTrailEnabled = v, edit);
-                    yield return slider(nameof(SkinRetouches.CursorTrailLength), "Trail length", 0.25f, 3f, d => d.CursorTrailLength, (d, v) => d.CursorTrailLength = v, edit);
+                    yield return slider(nameof(SkinRetouches.CursorTrailLength), "Trail length", SkinRetouches.CURSOR_TRAIL_LENGTH, d => d.CursorTrailLength, (d, v) => d.CursorTrailLength = v, edit);
                     yield return colour(nameof(SkinRetouches.CursorTrailColour), "Trail colour", d => d.CursorTrailColour, (d, v) => d.CursorTrailColour = v, edit);
 
                     break;
@@ -346,9 +365,9 @@ namespace osu.Game.Screens.SkinWorkshop
                 (a, b) => a.ToHex() == b.ToHex(),
                 skinValue);
 
-        private static WorkshopSettingRow slider(string name, LocalisableString caption, float min, float max, Func<SkinRetouches, float?> get, Action<SkinRetouches, float?> set,
+        private static WorkshopSettingRow slider(string name, LocalisableString caption, (float Min, float Max) range, Func<SkinRetouches, float?> get, Action<SkinRetouches, float?> set,
                                                  Action<Action<SkinRetouches>> edit)
-            => new WorkshopValueRow<float>(name, edit, new BindableFloat(1) { MinValue = min, MaxValue = max, Precision = 0.01f },
+            => new WorkshopValueRow<float>(name, edit, new BindableFloat(1) { MinValue = range.Min, MaxValue = range.Max, Precision = 0.01f },
                 current => new FormSliderBar<float> { Caption = caption, Current = current, LabelFormat = v => $"{v:0.00}×" },
                 get, set);
 

@@ -77,10 +77,25 @@ namespace osu.Game.Tests.NonVisual
         public void OutOfRangeValuesAreClamped()
         {
             Guid id = Guid.NewGuid();
-            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true), "{\"CursorScale\":9,\"CursorTrailLength\":0}");
+            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true),
+                "{\"CursorScale\":90,\"CursorTrailLength\":0,\"CircleScale\":0.01,\"SliderScale\":40,\"SliderThickness\":9,\"SpinnerScale\":\"NaN\"}");
             var loaded = new SkinRetouchStore(storage).Load(id);
-            Assert.That(loaded.CursorScale, Is.EqualTo(2.0f));
+            Assert.That(loaded.CursorScale, Is.EqualTo(10f));
             Assert.That(loaded.CursorTrailLength, Is.EqualTo(0.25f));
+            Assert.That(loaded.CircleScale, Is.EqualTo(0.25f));
+            Assert.That(loaded.SliderScale, Is.EqualTo(3f));
+            Assert.That(loaded.SliderThickness, Is.EqualTo(1.5f));
+            Assert.That(loaded.SpinnerScale, Is.Null);
+        }
+
+        [Test]
+        public void WideCursorRangesAreKept()
+        {
+            Guid id = Guid.NewGuid();
+            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true), "{\"CursorScale\":0.1,\"CursorTrailLength\":20}");
+            var loaded = new SkinRetouchStore(storage).Load(id);
+            Assert.That(loaded.CursorScale, Is.EqualTo(0.1f));
+            Assert.That(loaded.CursorTrailLength, Is.EqualTo(20f));
         }
 
         [Test]

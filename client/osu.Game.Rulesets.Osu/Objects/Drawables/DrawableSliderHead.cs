@@ -7,6 +7,8 @@ using System.Diagnostics;
 using osu.Framework.Bindables;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Osu.Skinning;
+using osu.Game.Skinning;
 
 namespace osu.Game.Rulesets.Osu.Objects.Drawables
 {
@@ -19,6 +21,9 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
         private readonly IBindable<int> pathVersion = new Bindable<int>();
 
         protected override OsuSkinComponents CirclePieceComponent => OsuSkinComponents.SliderHeadHitCircle;
+
+        // Ritsu: slider heads follow the slider size, not the circle size.
+        protected override float GetVisualScale(ISkinSource skin) => RitsuObjectScale.Slider(skin);
 
         public DrawableSliderHead()
         {

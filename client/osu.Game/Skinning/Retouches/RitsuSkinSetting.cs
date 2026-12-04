@@ -30,5 +30,17 @@ namespace osu.Game.Skinning.Retouches
 
         /// <summary>Value type: <see cref="bool"/>.</summary>
         ShowKiaiFlash,
+
+        /// <summary>Value type: <see cref="float"/>. Visual size of hit circles and their approach circles; the hit area is unchanged.</summary>
+        CircleScale,
+
+        /// <summary>Value type: <see cref="float"/>. Visual size of slider heads, tails, repeats, ball and body; tracking is unchanged.</summary>
+        SliderScale,
+
+        /// <summary>Value type: <see cref="float"/>. Thickness of the slider body, on top of <see cref="SliderScale"/>.</summary>
+        SliderThickness,
+
+        /// <summary>Value type: <see cref="float"/>. Visual size of spinners.</summary>
+        SpinnerScale,
     }
 }

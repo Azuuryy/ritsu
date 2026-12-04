@@ -20,7 +20,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
             base.LoadComplete();
 
             AccentColourBindable.BindValueChanged(accent => BorderColour = accent.NewValue, true);
-            ScaleBindable.BindValueChanged(scale => PathRadius = path_radius * scale.NewValue, true);
+            ScaleBindable.BindValueChanged(scale => PathRadius = path_radius * scale.NewValue * RetouchRadiusScale, true);
 
             // This border size thing is kind of weird, hey.
             const float intended_thickness = ArgonMainCirclePiece.GRADIENT_THICKNESS / path_radius;

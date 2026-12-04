@@ -21,6 +21,10 @@ namespace osu.Game.Skinning.Retouches
         public float? CursorScale { get; set; }
         public float? CursorTrailLength { get; set; }
         public bool? CursorTrailEnabled { get; set; }
+        public float? CircleScale { get; set; }
+        public float? SliderScale { get; set; }
+        public float? SliderThickness { get; set; }
+        public float? SpinnerScale { get; set; }
         public bool? ShowHitCircleNumbers { get; set; }
         public bool? ShowApproachCircles { get; set; }
         public bool? ShowHitLighting { get; set; }
@@ -35,6 +39,7 @@ namespace osu.Game.Skinning.Retouches
                                && CursorTrailColour == null && CursorScale == null && CursorTrailLength == null
                                && CursorTrailEnabled == null && ShowHitCircleNumbers == null && ShowApproachCircles == null
                                && ShowHitLighting == null && ShowFollowPoints == null && ShowKiaiFlash == null
+                               && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null
                                && Images.Count == 0 && Samples.Count == 0;
 
         public SkinRetouches Clone()
@@ -52,15 +57,31 @@ namespace osu.Game.Skinning.Retouches
             Images ??= new Dictionary<string, string>();
             Samples ??= new Dictionary<string, string>();
 
-            if (CursorScale is float scale && float.IsNaN(scale))
-                CursorScale = null;
-            if (CursorTrailLength is float length && float.IsNaN(length))
-                CursorTrailLength = null;
+            CursorScale = clamp(CursorScale, CURSOR_SCALE);
+            CursorTrailLength = clamp(CursorTrailLength, CURSOR_TRAIL_LENGTH);
+            CircleScale = clamp(CircleScale, OBJECT_SCALE);
+            SliderScale = clamp(SliderScale, OBJECT_SCALE);
+            SliderThickness = clamp(SliderThickness, SLIDER_THICKNESS);
+            SpinnerScale = clamp(SpinnerScale, OBJECT_SCALE);
+        }
 
-            if (CursorScale.HasValue)
-                CursorScale = System.Math.Clamp(CursorScale.Value, 0.5f, 2.0f);
-            if (CursorTrailLength.HasValue)
-                CursorTrailLength = System.Math.Clamp(CursorTrailLength.Value, 0.25f, 3.0f);
+        // Ritsu: the ranges offered by the Skin Workshop; gameplay clamps to the same values.
+        public static readonly (float Min, float Max) CURSOR_SCALE = (0.1f, 10f);
+
+        /// <summary>A multiplier of the trail's fade time. The trail keeps at most 2048 parts, so a very long one stays finite.</summary>
+        public static readonly (float Min, float Max) CURSOR_TRAIL_LENGTH = (0.25f, 20f);
+
+        public static readonly (float Min, float Max) OBJECT_SCALE = (0.25f, 3f);
+        public static readonly (float Min, float Max) SLIDER_THICKNESS = (0.1f, 1.5f);
+
+        public static float Clamp(float value, (float Min, float Max) range) => float.IsNaN(value) ? 1 : System.Math.Clamp(value, range.Min, range.Max);
+
+        private static float? clamp(float? value, (float Min, float Max) range)
+        {
+            if (value is not float v || float.IsNaN(v))
+                return null;
+
+            return System.Math.Clamp(v, range.Min, range.Max);
         }
     }
 }

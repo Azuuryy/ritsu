@@ -131,6 +131,18 @@ namespace osu.Game.Skinning.Retouches
                         case RitsuSkinSetting.CursorTrailLength:
                             return Retouches.CursorTrailLength is float length && answer(new Bindable<float>(length), out value);
 
+                        case RitsuSkinSetting.CircleScale:
+                            return Retouches.CircleScale is float circle && answer(new Bindable<float>(circle), out value);
+
+                        case RitsuSkinSetting.SliderScale:
+                            return Retouches.SliderScale is float slider && answer(new Bindable<float>(slider), out value);
+
+                        case RitsuSkinSetting.SliderThickness:
+                            return Retouches.SliderThickness is float thickness && answer(new Bindable<float>(thickness), out value);
+
+                        case RitsuSkinSetting.SpinnerScale:
+                            return Retouches.SpinnerScale is float spinner && answer(new Bindable<float>(spinner), out value);
+
                         case RitsuSkinSetting.CursorTrailEnabled:
                             return Retouches.CursorTrailEnabled is bool trail && answer(new Bindable<bool>(trail), out value);
 

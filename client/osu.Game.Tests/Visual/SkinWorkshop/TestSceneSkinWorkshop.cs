@@ -134,10 +134,13 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             loadWorkshop(() => argon);
 
             AddAssert("argon style", () => screen.Style.Value, () => Is.EqualTo(WorkshopSkinStyle.Argon));
-            AddAssert("only circles, cursor and sounds listed", () => screen.CategoryList.VisibleCategories,
-                () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Cursor, WorkshopCategory.Sounds }));
-            AddAssert("no slider, spinner or element controls", () => new[] { WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Elements }
-                                                                       .All(c => !WorkshopSettingsPanel.CreateRows(c, WorkshopSkinStyle.Argon, _ => { }).Any()));
+            AddAssert("elements hidden", () => screen.CategoryList.VisibleCategories,
+                () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor, WorkshopCategory.Sounds }));
+            AddAssert("sliders offer sizes only", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Sliders, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
+                () => Is.EqualTo(new[] { nameof(SkinRetouches.SliderScale), nameof(SkinRetouches.SliderThickness) }));
+            AddAssert("spinners offer size only", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Spinners, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
+                () => Is.EqualTo(new[] { nameof(SkinRetouches.SpinnerScale) }));
+            AddAssert("no element controls", () => !WorkshopSettingsPanel.CreateRows(WorkshopCategory.Elements, WorkshopSkinStyle.Argon, _ => { }).Any());
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
             AddAssert("cursor settings shown", () => screen.SettingsPanel.Rows.Select(r => r.SettingName), () => Is.EqualTo(cursor_settings));
         }

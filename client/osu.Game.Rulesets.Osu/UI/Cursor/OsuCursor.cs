@@ -125,7 +125,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             cursorExpand = skin.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorExpand)?.Value ?? true;
 
             // Ritsu: recompute the size when the skin's retouched scale changes.
-            retouchCursorScale = skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorScale)?.Value ?? 1;
+            retouchCursorScale = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorScale)?.Value ?? 1, SkinRetouches.CURSOR_SCALE);
             cursorScale.Value = CalculateCursorScale();
         }
 
