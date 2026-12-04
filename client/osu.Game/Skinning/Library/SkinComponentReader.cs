@@ -12,8 +12,9 @@ using osu.Game.Skinning.Retouches;
 namespace osu.Game.Skinning.Library
 {
     /// <summary>
-    /// Reads a component from an installed skin as the player sees it, for the Skin Workshop library. Each layer comes from the first of:
-    /// the skin's imported retouch file, the skin's own file, the default legacy skin's file. Only reads: nothing is written to the skin,
+    /// Reads a component from an installed skin, for the Skin Workshop library. Each layer comes from the first of: the skin's imported
+    /// retouch file, the skin's own file (for the built-in classic skin, the default legacy files). A layer the skin lacks is left out,
+    /// so placing the component keeps the target's own. Only reads: nothing is written to the skin,
     /// its folder or the realm, so a linked osu!lazer skin is safe.
     /// </summary>
     public class SkinComponentReader
@@ -24,7 +25,9 @@ namespace osu.Game.Skinning.Library
         private readonly SkinRetouches retouches;
         private readonly Storage retouchStorage;
         private readonly IResourceStore<byte[]> skinFiles;
-        private readonly IResourceStore<byte[]> defaultFiles;
+        // Only the built-in classic skin reads the default files: they are its own. Any other skin gives only what it has, so a layer
+        // it lacks is never filled in with the classic one, and placing it keeps the target's own.
+        private readonly IResourceStore<byte[]>? defaultFiles;
         private readonly Dictionary<string, string> skinConfig;
 
         public SkinComponentReader(SkinInfo skin, SkinRetouches retouches, IStorageResourceProvider resources, Storage gameStorage)
@@ -32,7 +35,7 @@ namespace osu.Game.Skinning.Library
             this.retouches = retouches;
             retouchStorage = new SkinRetouchStore(gameStorage).GetSkinStorage(skin.ID);
             skinFiles = new RealmBackedResourceStore<SkinInfo>(skin.ToLive(resources.RealmAccess), resources.Files, null);
-            defaultFiles = new NamespacedResourceStore<byte[]>(resources.Resources, "Skins/Legacy");
+            defaultFiles = skin.ID == SkinInfo.CLASSIC_SKIN ? new NamespacedResourceStore<byte[]>(resources.Resources, "Skins/Legacy") : null;
             skinConfig = readConfig(skinFiles);
         }
 
@@ -81,7 +84,8 @@ namespace osu.Game.Skinning.Library
             if (readStore(files, skinFiles, layer, skinName, framePrefix, extensions))
                 return;
 
-            readStore(files, defaultFiles, layer, defaultName, framePrefix, extensions);
+            if (defaultFiles != null)
+                readStore(files, defaultFiles, layer, defaultName, framePrefix, extensions);
         }
 
         // Same rule as the retouch resolver: imported frames replace the whole animation, else one imported image replaces it.

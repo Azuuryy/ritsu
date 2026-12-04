@@ -122,6 +122,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddUntilStep("hit circle placed on the draft", () => screen.Draft.Value.Images.Keys, () => Does.Contain("hitcircle"));
             AddAssert("high resolution kept", () => screen.Draft.Value.Images["hitcircle"], () => Does.EndWith("@2x.png"));
+            AddAssert("alpha has no overlay: classic keeps its own", () => screen.Draft.Value.Images.Keys, () => Does.Not.Contain("hitcircleoverlay"));
             AddAssert("copied into classic's retouches",
                 () => skins.RetouchStore.GetSkinStorage(SkinInfo.CLASSIC_SKIN).Exists(screen.Draft.Value.Images["hitcircle"]));
             AddAssert("alpha's files unchanged", () => snapshot(alpha), () => Is.EqualTo(alphaFiles));
@@ -163,6 +164,19 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void MissingLayersKeepTheTargetsOwn()
+        {
+            loadWorkshop(() => beta.ID);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            // Skins from earlier tests stay installed: the search keeps this run's alpha on screen, where tiles load.
+            AddStep("search this run's alpha", () => library.Search.Value = $"Alpha {run}");
+            AddUntilStep("alpha's tile loaded", () => tileOf(alpha)?.Loaded == true);
+            AddStep("place alpha's cursor", () => tileOf(alpha)!.TriggerClick());
+            AddUntilStep("cursor placed", () => screen.Draft.Value.Images.Keys, () => Does.Contain("cursor"));
+            AddAssert("middle and trail left to beta", () => screen.Draft.Value.Images.Keys, () => Has.None.EqualTo("cursormiddle").And.None.EqualTo("cursortrail"));
+        }
+
+        [Test]
         public void UnreadableSkinShowsAnEmptyTile()
         {
             AddStep("remove beta's hit circle from the file store", () =>
@@ -174,9 +188,10 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             loadWorkshop(SkinInfo.CLASSIC_SKIN);
             AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("search this run's beta", () => library.Search.Value = $"Beta {run}");
             AddUntilStep("beta's tile loaded", () => tileOf(beta)?.Loaded == true);
-            // Like the game, a missing file falls back to the default skin's: the tile draws classic's hit circle, and nothing throws.
-            AddAssert("it draws the fallback", () => tileOf(beta)!.HasPicture);
+            // Only the skin's own files are drawn: nothing is filled in from the classic skin, and nothing throws.
+            AddAssert("the tile is empty", () => tileOf(beta)!.HasPicture, () => Is.False);
         }
 
         [Test]

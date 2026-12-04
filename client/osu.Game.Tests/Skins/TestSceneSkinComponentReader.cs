@@ -54,14 +54,23 @@ namespace osu.Game.Tests.Skins
         public void TearDownSteps() => AddStep("clean up", () => storage.Dispose());
 
         [Test]
-        public void MissingLayerComesFromTheDefaultSkin()
+        public void MissingLayerIsLeftOut()
         {
-            AddAssert("hit circle overlay is the default skin's", () =>
+            // Placed on another skin, a layer the source lacks keeps the target's own: the classic one is never filled in.
+            AddAssert("only the skin's own hit circle", () => read(LibraryComponentType.HitCircle).Files.Keys, () => Is.EquivalentTo(new[] { "hitcircle.png" }));
+            AddAssert("it is the skin's", () => read(LibraryComponentType.HitCircle).Files["hitcircle.png"], () => Is.EqualTo(hit_circle));
+            AddAssert("no cursor at all", () => read(LibraryComponentType.Cursor).Files, () => Is.Empty);
+        }
+
+        [Test]
+        public void ClassicSkinReadsTheDefaults()
+        {
+            AddAssert("classic's hit circle overlay is the default one", () =>
             {
-                var files = read(LibraryComponentType.HitCircle).Files;
+                var classic = skins.GetAllUsableSkins().Single(s => s.ID == SkinInfo.CLASSIC_SKIN).PerformRead(s => s.Detach());
+                var files = new SkinComponentReader(classic, new SkinRetouches(), skins, storage).Read(LibraryComponentType.HitCircle).Files;
                 return files.TryGetValue("hitcircleoverlay@2x.png", out byte[]? overlay)
-                       && overlay.SequenceEqual(((IStorageResourceProvider)skins).Resources.Get("Skins/Legacy/hitcircleoverlay@2x.png"))
-                       && files["hitcircle.png"].SequenceEqual(hit_circle);
+                       && overlay.SequenceEqual(((IStorageResourceProvider)skins).Resources.Get("Skins/Legacy/hitcircleoverlay@2x.png"));
             });
         }
 
