@@ -1,6 +1,6 @@
 # Skin Workshop, step 2: component library
 
-Status: design, not implemented. Date: 2026-12-04. Builds on [step 1](2026-12-03-skin-workshop-retouches-design.md) (retouches), which is shipped on `feat/skin-workshop-retouches`.
+Status: design approved by Nathan on 2026-12-04, not implemented. Date: 2026-12-04. Builds on [step 1](2026-12-03-skin-workshop-retouches-design.md) (retouches), which is shipped on `feat/skin-workshop-retouches`.
 
 ## Intent
 
@@ -19,6 +19,7 @@ Mixing skins today means unzipping one skin, finding the right files in another,
 - Editing a component's pixels or layers inside the library.
 - Producing a real skin from the result: that is step 3, which will bake retouches, library components included, into a Legacy skin and `.osk`.
 - Placing components on Argon or Triangles skins: they draw these elements in code and never ask for images (same limit as step 1 image replacement).
+- Moving elements on screen. Nathan wants the skin layout editor merged into the workshop; decided 2026-12-04 to do it in step 4, where the **Gameplay** tab holds the gameplay interface layout and each other screen tab its own.
 - Previewing results-screen and menu components in their own screen: that is step 4 (one workshop tab per screen: Gameplay, Main menu, Results, Mods…, Nathan's direction for step 4).
 
 ## Anti-goals

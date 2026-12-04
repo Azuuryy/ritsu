@@ -81,7 +81,7 @@ The workshop grows in five steps inside the Ritsu client; step 1 is listed under
 
 2. **Component library.** Ready-made components (hit circles, cursors, trails, effects) to browse and apply, also as a source for retouch images.
 3. **Skin creation.** New Legacy skins (`skin.ini`, images, sounds, `.osk` export) playable in every client, then "recipe" skins whose objects are described by layered operations on a live preview and baked into a Legacy skin on export. Editing a skin's own information, such as its name and author, comes with this step because it writes the skin itself.
-4. **Customisable interfaces.** Screen by screen, with layers and several saved versions per interface, chosen apart from the skin, and a setting that lets skin interfaces override the current interface.
+4. **Customisable interfaces.** One workshop tab per screen (Gameplay, Main menu, Results, Mods…), with layers and several saved versions per interface, chosen apart from the skin, and a setting that lets skin interfaces override the current interface. The skin layout editor merges into the workshop here: each tab places and moves its screen's elements.
 5. **Added elements.** Icons and effects added on top of a skin.
 
 Wiring slider and spinner colours and element toggles to Argon and Triangles, and the Triangles cursor, are left for a later step.
