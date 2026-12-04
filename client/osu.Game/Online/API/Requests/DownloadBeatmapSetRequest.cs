@@ -35,7 +35,7 @@ namespace osu.Game.Online.API.Requests
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Ritsu");
+                RitsuUserAgent.Apply(client);
                 using var response = await openDownloadAsync(client, cancellation.Token).ConfigureAwait(false);
                 await using (var input = await response.Content.ReadAsStreamAsync(cancellation.Token).ConfigureAwait(false))
                 await using (var output = File.Create(filename))
