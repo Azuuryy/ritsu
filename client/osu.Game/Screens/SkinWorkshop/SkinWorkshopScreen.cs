@@ -8,7 +8,6 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
@@ -57,8 +56,8 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>The style of <see cref="EditedSkin"/>, which decides the categories and controls shown.</summary>
         public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
 
-        /// <summary>The centre region, between the categories and the settings.</summary>
-        public Container PreviewArea { get; private set; } = null!;
+        // Ritsu: the centre region renders the selected skin in gameplay.
+        public WorkshopPreview PreviewArea { get; private set; } = null!;
 
         public WorkshopCategoryList CategoryList { get; private set; } = null!;
 
@@ -78,11 +77,10 @@ namespace osu.Game.Screens.SkinWorkshop
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
 
-        private readonly SkinInfo? initialSkin;
+        // Ritsu: capture the selected skin ID before crossing to the screen load thread.
+        private readonly Guid? initialSkinId;
 
         private SkinSelector selector = null!;
-        private OsuSpriteText previewName = null!;
-        private OsuSpriteText previewState = null!;
         private OsuSpriteText saveState = null!;
 
         private ScreenFooterButton? resetButton;
@@ -102,7 +100,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public SkinWorkshopScreen(SkinInfo? initialSkin = null)
         {
-            this.initialSkin = initialSkin;
+            // Ritsu: the supplied skin may be a thread-bound Realm object.
+            initialSkinId = initialSkin?.ID;
             FooterContent.Value = ScreenFooterContent.Argon(leftButtons: createFooterButtons);
         }
 
@@ -141,7 +140,8 @@ namespace osu.Game.Screens.SkinWorkshop
         private void load()
         {
             var available = skins.GetAllUsableSkins().Where(s => s.ID != SkinInfo.RANDOM_SKIN).ToList();
-            Guid wanted = initialSkin?.ID ?? skins.CurrentSkinInfo.Value.ID;
+            // Ritsu: only the ID is needed to resolve the initial preview skin.
+            Guid wanted = initialSkinId ?? skins.CurrentSkinInfo.Value.ID;
             EditedSkin.Value = available.FirstOrDefault(s => s.ID == wanted) ?? skins.CurrentSkinInfo.Value;
 
             selector = new SkinSelector
@@ -188,40 +188,8 @@ namespace osu.Game.Screens.SkinWorkshop
                                             Child = CategoryList = new WorkshopCategoryList { RelativeSizeAxes = Axes.Both },
                                         },
                                         Empty(),
-                                        PreviewArea = new Container
-                                        {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Masking = true,
-                                            CornerRadius = 8,
-                                            Children = new Drawable[]
-                                            {
-                                                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Background },
-                                                new FillFlowContainer
-                                                {
-                                                    Anchor = Anchor.Centre,
-                                                    Origin = Anchor.Centre,
-                                                    AutoSizeAxes = Axes.Both,
-                                                    Direction = FillDirection.Vertical,
-                                                    Spacing = new Vector2(0, 6),
-                                                    Children = new Drawable[]
-                                                    {
-                                                        previewName = new OsuSpriteText
-                                                        {
-                                                            Anchor = Anchor.TopCentre,
-                                                            Origin = Anchor.TopCentre,
-                                                            Font = OsuFont.GetFont(size: 22, weight: FontWeight.SemiBold),
-                                                        },
-                                                        previewState = new OsuSpriteText
-                                                        {
-                                                            Anchor = Anchor.TopCentre,
-                                                            Origin = Anchor.TopCentre,
-                                                            Font = OsuFont.GetFont(size: 14),
-                                                            Colour = RitsuCollectionStyle.SecondaryText,
-                                                        },
-                                                    },
-                                                },
-                                            },
-                                        },
+                                        // Ritsu: host isolated autoplay between the workshop panels.
+                                        PreviewArea = new WorkshopPreview(),
                                         Empty(),
                                         new Container
                                         {
@@ -293,10 +261,16 @@ namespace osu.Game.Screens.SkinWorkshop
             Draft.BindValueChanged(_ => updateUnsaved());
             HasUnsavedChanges.BindValueChanged(_ => updateFooterState());
             SelectedCategory.BindValueChanged(_ => updateFooterState());
-            ComparingOriginal.BindValueChanged(_ => updatePreviewText());
+            // Ritsu: keep the compare button in sync with the preview.
+            ComparingOriginal.BindValueChanged(_ => updateFooterState());
             EditedSkin.BindValueChanged(onEditedSkinChanged);
 
             loadSkin();
+
+            // Ritsu: only the workshop preview consumes the unsaved draft.
+            PreviewArea.EditedSkin.BindTo(EditedSkin);
+            PreviewArea.Draft.BindTo(Draft);
+            PreviewArea.ComparingOriginal.BindTo(ComparingOriginal);
         }
 
         private void onEditedSkinChanged(ValueChangedEvent<Live<SkinInfo>> change)
@@ -372,7 +346,6 @@ namespace osu.Game.Screens.SkinWorkshop
             lastSaved = skins.RetouchStore.Load(EditedSkin.Value.ID);
             Draft.Value = lastSaved.Clone();
             updateUnsaved();
-            updatePreviewText();
         }
 
         /// <summary>Saves the draft as the retouches of <see cref="EditedSkin"/>.</summary>
@@ -414,13 +387,6 @@ namespace osu.Game.Screens.SkinWorkshop
                 saveButton.Enabled.Value = HasUnsavedChanges.Value;
             if (compareButton != null)
                 compareButton.OverlayState.Value = ComparingOriginal.Value ? Visibility.Visible : Visibility.Hidden;
-        }
-
-        private void updatePreviewText()
-        {
-            previewName.Text = skinName(EditedSkin.Value);
-            previewState.Text = ComparingOriginal.Value ? "Showing the skin without retouches" : "Preview";
-            updateFooterState();
         }
 
         private static string skinName(Live<SkinInfo> skin) => skin.PerformRead(s => s.ToString());
@@ -493,7 +459,12 @@ namespace osu.Game.Screens.SkinWorkshop
                 return true;
             }
 
-            return base.OnExiting(e);
+            // Ritsu: retire the preview and its owned skin once the exit is accepted.
+            if (base.OnExiting(e))
+                return true;
+
+            PreviewArea.Stop();
+            return false;
         }
 
         private void confirmExit()
