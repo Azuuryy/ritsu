@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Rulesets.Objects.Types;
+using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 using osu.Game.Tests.Resources;
@@ -25,6 +26,10 @@ namespace osu.Game.Tests.Skins
     {
         [Resolved]
         private IRenderer renderer { get; set; } = null!;
+
+        // Ritsu: access the built-in Legacy textures for the real animation lookup.
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
 
         private TemporaryNativeStorage? storage;
         private SkinRetouchResolver? resolver;
@@ -194,6 +199,53 @@ namespace osu.Game.Tests.Skins
             AddAssert("missing sample not answered", () => current.TryGetSample(new HitSampleInfo(HitSampleInfo.HIT_NORMAL, HitSampleInfo.BANK_NORMAL), out _), () => Is.False);
         }
 
+        // Ritsu: a handled null suppresses original frames only while the imported texture is readable.
+        [TestCase("sliderb", "")]
+        [TestCase("sliderfollowcircle", "-")]
+        public void ImportedAnimationUsesOnlyFrameZero(string element, string separator)
+        {
+            const string path = "images/replacement@2x.png";
+            createResolver(() =>
+            {
+                writePng(path, 16);
+                return new SkinRetouches { Images = { [element] = path } };
+            });
+
+            AddAssert("frame zero is the imported texture", () => texture($"{element}{separator}0"), () => Is.SameAs(texture(element)));
+            AddAssert("frame zero keeps its scale", () => texture($"{element}{separator}0").ScaleAdjust, () => Is.EqualTo(2));
+            AddAssert("later frames are absent", () =>
+            {
+                foreach (int frame in new[] { 1, 23 })
+                {
+                    Assert.That(current.TryGetTexture($"{element}{separator}{frame}", default, default, out var result), Is.True);
+                    Assert.That(result, Is.Null);
+                }
+
+                return true;
+            });
+
+            createResolver(() => new SkinRetouches { Images = { [element] = "images/missing.png" } });
+            AddAssert("missing import leaves frame zero to the skin", () => !current.TryGetTexture($"{element}{separator}0", default, default, out _));
+            AddAssert("missing import leaves later frames to the skin", () => !current.TryGetTexture($"{element}{separator}1", default, default, out _));
+        }
+
+        // Ritsu: verify Legacy's animation lookup stops even when the underlying skin ships a second frame.
+        [Test]
+        public void LegacySliderBallAnimationIsReplacedByOneImage()
+        {
+            AddAssert("legacy animation uses only the imported texture", () =>
+            {
+                const string path = "images/sliderb.png";
+                writePng(path, 16);
+                using var legacy = new DefaultLegacySkin(skins);
+                Assert.That(legacy.GetTextures("sliderb", default, default, true, "", null, out _).Length, Is.GreaterThan(1));
+                legacy.Retouches = new SkinRetouchResolver(new SkinRetouches { Images = { ["sliderb"] = path } }, storage!, renderer, null);
+                var textures = legacy.GetTextures("sliderb", default, default, true, "", null, out _);
+                Assert.That(textures, Has.Length.EqualTo(1));
+                return textures[0].Width;
+            }, () => Is.EqualTo(16));
+        }
+
         [Test]
         public void NumberedHitsoundUsesBaseRetouch()
         {
@@ -216,6 +268,32 @@ namespace osu.Game.Tests.Skins
             });
 
             AddAssert("soft spinnerspin answered", () => sample(new HitSampleInfo("spinnerspin", HitSampleInfo.BANK_SOFT)), () => Is.Not.Null);
+        }
+
+        // Ritsu: the max-bonus gameplay lookup shares the import unless it has an explicit retouch.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SpinnerBonusMaxUsesRetouch(bool explicitMax)
+        {
+            const string bonusPath = "samples/spinnerbonus.wav";
+            const string maxPath = "samples/spinnerbonus-max.wav";
+            createResolver(() =>
+            {
+                writeSample(bonusPath);
+                var retouches = new SkinRetouches { Samples = { ["spinnerbonus"] = bonusPath } };
+                if (explicitMax)
+                {
+                    writeSample(maxPath);
+                    retouches.Samples["spinnerbonus-max"] = maxPath;
+                }
+
+                return retouches;
+            });
+
+            var bonus = new HitSampleInfo("spinnerbonus", HitSampleInfo.BANK_SOFT);
+            var max = new DrawableSpinner.SpinnerBonusMaxSampleInfo(bonus);
+            AddAssert("ordinary bonus uses its own retouch", () => sample(bonus)!.Name, () => Is.EqualTo(bonusPath));
+            AddAssert("max bonus chooses the applicable retouch", () => sample(max)!.Name, () => Is.EqualTo(explicitMax ? maxPath : bonusPath));
         }
 
         private void createResolver(Func<SkinRetouches> createRetouches) => AddStep("create resolver", () =>

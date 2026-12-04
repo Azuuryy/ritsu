@@ -1,0 +1,151 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Extensions;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osu.Game.Audio;
+using osu.Game.Database;
+using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays.Dialog;
+using osu.Game.Screens.SkinWorkshop;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
+using osu.Game.Tests.Resources;
+using osuTK.Input;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace osu.Game.Tests.Visual.SkinWorkshop
+{
+    public partial class TestSceneWorkshopImports : ScreenTestScene
+    {
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        private SkinWorkshopScreen screen = null!;
+        private TemporaryNativeStorage? sources;
+
+        private Live<SkinInfo> skin(Guid id) => realm.Run(r => r.Find<SkinInfo>(id)!.ToLive(realm));
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("prepare sample and image import locations", () =>
+            {
+                sources = new TemporaryNativeStorage($"workshop-imports-{Guid.NewGuid():N}");
+                skins.RetouchStore.Save(SkinInfo.CLASSIC_SKIN, new SkinRetouches());
+                skins.RetouchStore.Save(SkinInfo.ARGON_SKIN, new SkinRetouches());
+            });
+        }
+
+        public override void TearDownSteps()
+        {
+            AddStep("discard draft and close dialogs", () =>
+            {
+                if (screen?.IsCurrentScreen() == true)
+                    screen.Draft.Value = skins.RetouchStore.Load(screen.EditedSkin.Value.ID);
+                DialogOverlay.CurrentDialog?.Hide();
+                sources?.Dispose();
+                sources = null;
+            });
+
+            base.TearDownSteps();
+        }
+
+        [Test]
+        public void ImportTargetsEditedSkinAndOnlySavesDraftOnSave()
+        {
+            const string imageName = "HITCIRCLE.PnG";
+            AddStep("generate a PNG with a mixed-case extension", () =>
+            {
+                using var image = new Image<Rgba32>(8, 8, new Rgba32(128, 64, 32, 255));
+                using var output = sources!.CreateFileSafely(imageName);
+                image.SaveAsPng(output);
+            });
+
+            AddStep("set current skin to Argon", () => skins.CurrentSkinInfo.Value = skin(SkinInfo.ARGON_SKIN));
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("workshop loaded", () => screen.IsCurrentScreen() && screen.IsLoaded);
+            AddStep("select Legacy skin", () => screen.EditedSkin.Value = skin(SkinInfo.CLASSIC_SKIN));
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            string? importedPath = null;
+            AddStep("open the hit circle file picker", () => row("hitcircle").ImportButton.TriggerClick());
+            OsuFileSelector? picker = null;
+            AddUntilStep("file picker loaded", () => (picker = this.ChildrenOfType<OsuFileSelector>().FirstOrDefault())?.IsLoaded == true);
+            AddStep("open the source folder", () => picker!.CurrentPath.Value = new DirectoryInfo(sources!.GetFullPath(string.Empty)));
+            OsuSpriteText? listedFile = null;
+            AddUntilStep("mixed-case PNG is listed", () =>
+                (listedFile = picker!.ChildrenOfType<OsuSpriteText>().FirstOrDefault(text => text.Text.ToString() == imageName)) != null);
+            AddStep("select the PNG in the file picker", () =>
+            {
+                InputManager.MoveMouseTo(listedFile!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("draft references unique image", () => screen.Draft.Value.Images.TryGetValue("hitcircle", out importedPath) ? importedPath : null,
+                () => Does.Match(@"^images/hitcircle-[0-9a-f]{8}\.png$"));
+            AddUntilStep("import turns the marker on", () => row("hitcircle").Marker.Alpha, () => Is.EqualTo(1));
+            AddAssert("row displays imported filename", () => row("hitcircle").SourceText, () => Is.EqualTo(Path.GetFileName(importedPath)));
+            AddAssert("edited folder has image", () => skins.RetouchStore.GetSkinStorage(SkinInfo.CLASSIC_SKIN).Exists(screen.Draft.Value.Images["hitcircle"]), () => Is.True);
+            AddAssert("current skin folder is untouched", () => skins.RetouchStore.GetSkinStorage(SkinInfo.ARGON_SKIN).Exists(screen.Draft.Value.Images["hitcircle"]), () => Is.False);
+            AddAssert("retouch JSON remains unchanged before save", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).Images.ContainsKey("hitcircle"), () => Is.False);
+            AddAssert("draft texture is decoded", () => screen.EditedSkin.Value.PerformRead(info =>
+            {
+                using var draftSkin = skins.GetSkin(info, screen.Draft.Value);
+                return draftSkin.GetTexture("hitcircle", default, default)?.Width;
+            }), () => Is.EqualTo(8));
+            AddStep("save image retouch", () => screen.Save());
+            AddAssert("save persists draft path", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).Images["hitcircle"], () => Is.EqualTo(importedPath));
+            AddStep("try importing a file that disappeared", () => row("hitcircle").ImportFromPath(sources!.GetFullPath("missing.png")));
+            AddUntilStep("failed copy displays a row error", () => row("hitcircle").SourceText, () => Is.EqualTo("Could not import file"));
+            AddAssert("failed copy keeps the draft entry", () => screen.Draft.Value.Images["hitcircle"], () => Is.EqualTo(importedPath));
+            AddStep("clear image row", () => row("hitcircle").ClearButton.TriggerClick());
+            AddAssert("clear removes only draft entry", () => screen.Draft.Value.Images.ContainsKey("hitcircle"), () => Is.False);
+            AddUntilStep("clear turns the marker off", () => row("hitcircle").Marker.Alpha, () => Is.EqualTo(0));
+            AddAssert("clear leaves saved entry intact", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).Images["hitcircle"], () => Is.EqualTo(importedPath));
+            AddAssert("clear keeps imported file", () => skins.RetouchStore.GetSkinStorage(SkinInfo.CLASSIC_SKIN).Exists(importedPath!), () => Is.True);
+            AddStep("save after clear", () => screen.Save());
+            AddAssert("save persists the removal", () => !skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).Images.ContainsKey("hitcircle"));
+        }
+
+        [Test]
+        public void ArgonHidesImagesAndShowsSounds()
+        {
+            AddStep("set current skin to Argon", () => skins.CurrentSkinInfo.Value = skin(SkinInfo.ARGON_SKIN));
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("workshop loaded", () => screen.IsCurrentScreen() && screen.IsLoaded);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("Argon has no image rows", () => screen.SettingsPanel.FileRows, () => Is.Empty);
+            AddStep("select sounds", () => screen.SelectedCategory.Value = WorkshopCategory.Sounds);
+            AddAssert("sounds visible for Argon", () => screen.CategoryList.VisibleCategories, () => Does.Contain(WorkshopCategory.Sounds));
+            AddAssert("sound rows present", () => screen.SettingsPanel.FileRows.Select(r => r.SettingName), () => Does.Contain("soft-hitclap"));
+            AddAssert("sounds apply to every style", () => Enum.GetValues<WorkshopSkinStyle>().All(style => WorkshopSettingsPanel.CreateFileRows(WorkshopCategory.Sounds, style, _ => { }).Any()), () => Is.True);
+            AddStep("import soft hitclap", () =>
+            {
+                string path = sources!.GetFullPath("hitclap.WAV");
+                using (var input = TestResources.OpenResource("Samples/hitsound-no-delay.wav"))
+                using (var output = File.Create(path))
+                    input.CopyTo(output);
+                row("soft-hitclap").ImportFromPath(path);
+            });
+            AddUntilStep("sound import reaches the draft", () => screen.Draft.Value.Samples.ContainsKey("soft-hitclap"));
+            AddAssert("sound import leaves the store unchanged", () => !skins.RetouchStore.Load(screen.EditedSkin.Value.ID).Samples.ContainsKey("soft-hitclap"));
+            AddAssert("draft resolves the imported sample", () => screen.EditedSkin.Value.PerformRead(info =>
+            {
+                using var draftSkin = skins.GetSkin(info, screen.Draft.Value);
+                return draftSkin.GetSample(new HitSampleInfo(HitSampleInfo.HIT_CLAP, HitSampleInfo.BANK_SOFT))?.Name;
+            }), () => Is.EqualTo(screen.Draft.Value.Samples["soft-hitclap"]));
+        }
+
+        private WorkshopFileRow row(string key) => screen.SettingsPanel.FileRows.Single(r => r.SettingName == key);
+    }
+}

@@ -27,6 +27,13 @@ namespace osu.Game.Skinning.Retouches
     {
         private const string gameplay_prefix = "Gameplay/";
 
+        // Ritsu: named animation series supported by the workshop.
+        private static readonly (string ElementName, string Prefix)[] animation_prefixes =
+        {
+            ("sliderb", "sliderb"),
+            ("sliderfollowcircle", "sliderfollowcircle-"),
+        };
+
         public SkinRetouches Retouches { get; }
 
         private readonly Storage skinStorage;
@@ -156,8 +163,27 @@ namespace osu.Game.Skinning.Retouches
                 return true;
             }
 
-            if (!Retouches.Images.TryGetValue(name, out string? path) || string.IsNullOrEmpty(path))
+            // Ritsu: Legacy looks up numbered textures before trying the base name.
+            if (Retouches.Images.Count == 0)
                 return false;
+
+            var (elementName, firstFrame) = getAnimationElement(name);
+            if (elementName != null && getImportedTexture(elementName, wrapModeS, wrapModeT) is Texture animationTexture)
+            {
+                // Ritsu: a handled null stops this skin's frame lookup without falling back to its original frame.
+                texture = firstFrame ? animationTexture : null;
+                return true;
+            }
+
+            texture = getImportedTexture(name, wrapModeS, wrapModeT);
+            return texture != null;
+        }
+
+        // Ritsu: share media loading and missing-file fallback between frame and direct lookups.
+        private Texture? getImportedTexture(string name, WrapMode wrapModeS, WrapMode wrapModeT)
+        {
+            if (!Retouches.Images.TryGetValue(name, out string? path) || string.IsNullOrEmpty(path))
+                return null;
 
             Texture? loaded = null;
 
@@ -169,18 +195,33 @@ namespace osu.Game.Skinning.Retouches
             catch (Exception e)
             {
                 logOnce(path, $"Ritsu: could not load retouched image \"{path}\" ({e.Message}); using the skin's own element.");
-                return false;
+                return null;
             }
 
             if (loaded == null)
             {
                 logOnce(path, $"Ritsu: retouched image \"{path}\" is missing or unreadable; using the skin's own element.");
-                return false;
+                return null;
             }
 
             loaded.ScaleAdjust = Path.GetFileNameWithoutExtension(path).EndsWith(@"@2x", StringComparison.Ordinal) ? 2 : 1;
-            texture = loaded;
-            return true;
+            return loaded;
+        }
+
+        // Ritsu: match the separators used by LegacySliderBall and OsuLegacySkinTransformer.
+        private static (string? ElementName, bool FirstFrame) getAnimationElement(string name)
+        {
+            foreach (var (elementName, prefix) in animation_prefixes)
+            {
+                if (!name.StartsWith(prefix, StringComparison.Ordinal) || name.Length == prefix.Length)
+                    continue;
+
+                var suffix = name.AsSpan(prefix.Length);
+                if (suffix.IndexOfAnyExceptInRange('0', '9') < 0)
+                    return (elementName, suffix.SequenceEqual("0"));
+            }
+
+            return (null, false);
         }
 
         public bool TryGetSample(ISampleInfo sampleInfo, out ISample? sample)
@@ -224,6 +265,13 @@ namespace osu.Game.Skinning.Retouches
                 // The suffix is ignored on purpose: numbered variants fall back to the base retouch.
                 yield return $"{hitSample.Bank}-{hitSample.Name}";
                 yield return hitSample.Name;
+                // Ritsu: match the max-bonus sample's normal fallback once explicit retouches have been tried.
+                if (hitSample.Name == "spinnerbonus-max")
+                {
+                    yield return $"{hitSample.Bank}-spinnerbonus";
+                    yield return "spinnerbonus";
+                }
+
                 yield break;
             }
 

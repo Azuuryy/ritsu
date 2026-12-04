@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 using System;
+using System.Buffers;
 using System.IO;
 using Newtonsoft.Json;
 using osu.Framework.Logging;
@@ -10,6 +11,9 @@ namespace osu.Game.Skinning.Retouches
 {
     public class SkinRetouchStore
     {
+        // Ritsu: also reject Windows filename punctuation when running on Unix.
+        private static readonly SearchValues<char> invalid_import_characters = SearchValues.Create(new string(Path.GetInvalidFileNameChars()) + "/\\:\"<>|?*");
+
         private readonly Storage storage;
 
         public event Action<Guid>? Saved;
@@ -51,12 +55,28 @@ namespace osu.Game.Skinning.Retouches
             if (kind != "images" && kind != "samples")
                 throw new ArgumentException("Kind must be 'images' or 'samples'.", nameof(kind));
 
+            // Ritsu: import keys must be portable file names, even on platforms with fewer invalid characters.
+            if (string.IsNullOrWhiteSpace(name) || name.Contains("..", StringComparison.Ordinal)
+                || name.AsSpan().ContainsAny(invalid_import_characters)
+                || name.EndsWith('.') || name.EndsWith(' '))
+                throw new ArgumentException("Name must be a plain file name.", nameof(name));
+
             string extension = Path.GetExtension(sourcePath).ToLowerInvariant();
-            string relativePath = $"{kind}/{name}{extension}";
+            // Ritsu: imported files are immutable references from drafts and saved retouches, so every import gets its own name.
+            bool nameHasRetinaSuffix = name.EndsWith("@2x", StringComparison.OrdinalIgnoreCase);
+            bool retina = nameHasRetinaSuffix || Path.GetFileNameWithoutExtension(sourcePath).EndsWith("@2x", StringComparison.OrdinalIgnoreCase);
+            string baseName = nameHasRetinaSuffix ? name[..^3] : name;
+            string uniqueSuffix = Guid.NewGuid().ToString("N")[..8];
+            string relativePath = $"{kind}/{baseName}-{uniqueSuffix}{(retina ? "@2x" : string.Empty)}{extension}";
             var targetStorage = GetSkinStorage(skinId);
-            string targetPath = targetStorage.GetFullPath(relativePath, true);
-            Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
-            File.Copy(sourcePath, targetPath, true);
+            // Ritsu: NativeStorage's prefix check alone does not enforce a directory boundary.
+            string kindPath = targetStorage.GetFullPath(kind);
+            string targetPath = targetStorage.GetFullPath(relativePath);
+            if (!string.Equals(Path.GetDirectoryName(targetPath), kindPath, StringComparison.Ordinal))
+                throw new ArgumentException("The import must stay inside its kind folder.", nameof(name));
+
+            Directory.CreateDirectory(kindPath);
+            File.Copy(sourcePath, targetPath);
             return relativePath.Replace('\\', '/');
         }
 

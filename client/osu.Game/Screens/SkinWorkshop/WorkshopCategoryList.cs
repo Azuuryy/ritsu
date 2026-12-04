@@ -76,8 +76,10 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void updateVisibility()
         {
+            // Ritsu: imported sample replacements are available for every skin family.
             foreach (var row in flow)
-                row.Alpha = WorkshopSettingsPanel.HasContent(row.Category, Style.Value) ? 1 : 0;
+                // Ritsu: Sounds contains imported sample replacements for every skin family.
+                row.Alpha = row.Category == WorkshopCategory.Sounds || WorkshopSettingsPanel.HasContent(row.Category, Style.Value) ? 1 : 0;
 
             // The selected category may not apply to the new style: fall back to the first one shown.
             if (!WorkshopSettingsPanel.HasContent(Current.Value, Style.Value))

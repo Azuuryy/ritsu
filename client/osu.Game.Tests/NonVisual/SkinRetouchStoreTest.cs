@@ -95,6 +95,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.DoesNotThrow(() => loaded.Clone());
         }
 
+        // Ritsu: import paths are unique so saved and draft retouches never point at overwritten content.
         [Test]
         public void ImportFileCopiesIntoSkinFolder()
         {
@@ -105,8 +106,9 @@ namespace osu.Game.Tests.NonVisual
             try
             {
                 var store = new SkinRetouchStore(storage);
-                Assert.That(store.ImportFile(id, source, "images", "hitcircle"), Is.EqualTo("images/hitcircle.png"));
-                using (var stream = store.GetSkinStorage(id).GetStream("images/hitcircle.png"))
+                string imported = store.ImportFile(id, source, "images", "hitcircle");
+                Assert.That(imported, Does.Match(@"^images/hitcircle-[0-9a-f]{8}\.png$"));
+                using (var stream = store.GetSkinStorage(id).GetStream(imported))
                 using (var memory = new MemoryStream())
                 {
                     stream!.CopyTo(memory);
@@ -120,10 +122,54 @@ namespace osu.Game.Tests.NonVisual
             }
         }
 
+        // Ritsu: re-imports must not overwrite saved references, including the resolver's @2x scale marker.
+        [Test]
+        public void ImportFileKeepsRetinaSuffixAndDoesNotReuseNames()
+        {
+            Guid id = Guid.NewGuid();
+            string source = Path.Combine(Path.GetTempPath(), $"skin-retouch-{Guid.NewGuid():N}@2X.PNG");
+            File.WriteAllBytes(source, new byte[] { 1, 2, 3 });
+            try
+            {
+                var store = new SkinRetouchStore(storage);
+                string first = store.ImportFile(id, source, "images", "cursor");
+                string second = store.ImportFile(id, source, "images", "cursor");
+
+                Assert.That(first, Does.Match(@"^images/cursor-[0-9a-f]{8}@2x\.png$"));
+                Assert.That(second, Does.Match(@"^images/cursor-[0-9a-f]{8}@2x\.png$"));
+                Assert.That(second, Is.Not.EqualTo(first));
+                Assert.That(store.GetSkinStorage(id).Exists(first), Is.True);
+                Assert.That(store.GetSkinStorage(id).Exists(second), Is.True);
+            }
+            finally
+            {
+                File.Delete(source);
+            }
+        }
+
         [Test]
         public void ImportFileRejectsUnknownKind()
         {
             Assert.Throws<ArgumentException>(() => new SkinRetouchStore(storage).ImportFile(Guid.NewGuid(), "file.png", "other", "name"));
+        }
+
+        // Ritsu: validate names before touching the destination, including separators on either platform.
+        [TestCase("")]
+        [TestCase(" ")]
+        [TestCase(".")]
+        [TestCase("..")]
+        [TestCase("hit..circle")]
+        [TestCase("nested/image")]
+        [TestCase(@"nested\image")]
+        [TestCase("../../sibling/image")]
+        [TestCase(@"C:\image")]
+        [TestCase("image:stream")]
+        public void ImportFileRejectsNonFileNames(string name)
+        {
+            Guid id = Guid.NewGuid();
+            var store = new SkinRetouchStore(storage);
+            Assert.That(Assert.Throws<ArgumentException>(() => store.ImportFile(id, "file.png", "images", name))!.ParamName, Is.EqualTo("name"));
+            Assert.That(storage.ExistsDirectory($"ritsu/skins/{id}"), Is.False);
         }
 
         [Test]

@@ -132,8 +132,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             loadWorkshop(() => argon);
 
             AddAssert("argon style", () => screen.Style.Value, () => Is.EqualTo(WorkshopSkinStyle.Argon));
-            AddAssert("only circles and cursor listed", () => screen.CategoryList.VisibleCategories,
-                () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Cursor }));
+            AddAssert("only circles, cursor and sounds listed", () => screen.CategoryList.VisibleCategories,
+                () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Cursor, WorkshopCategory.Sounds }));
             AddAssert("no slider, spinner or element controls", () => new[] { WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Elements }
                                                                        .All(c => !WorkshopSettingsPanel.CreateRows(c, WorkshopSkinStyle.Argon, _ => { }).Any()));
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);

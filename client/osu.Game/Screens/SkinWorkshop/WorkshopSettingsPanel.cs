@@ -30,13 +30,18 @@ namespace osu.Game.Screens.SkinWorkshop
         public readonly Bindable<WorkshopCategory> Category = new Bindable<WorkshopCategory>();
         public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
 
-        private FillFlowContainer<WorkshopSettingRow> rows = null!;
+        // Ritsu: file rows share the settings list while value-row access remains typed for existing controls.
+        private FillFlowContainer<Drawable> rows = null!;
         private OsuSpriteText title = null!;
         private OsuSpriteText summary = null!;
         private SpriteIcon titleIcon = null!;
 
+        // Ritsu: track copies by skin and element across category rebuilds.
+        private readonly HashSet<(Guid SkinId, string Key)> pendingFileImports = new HashSet<(Guid, string)>();
+
         /// <summary>The rows currently shown.</summary>
-        public IEnumerable<WorkshopSettingRow> Rows => rows;
+        public IEnumerable<WorkshopSettingRow> Rows => rows.OfType<WorkshopSettingRow>();
+        public IEnumerable<WorkshopFileRow> FileRows => rows.OfType<WorkshopFileRow>();
 
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
@@ -67,7 +72,7 @@ namespace osu.Game.Screens.SkinWorkshop
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 ScrollbarOverlapsContent = false,
-                                Child = rows = new FillFlowContainer<WorkshopSettingRow>
+                                Child = rows = new FillFlowContainer<Drawable>
                                 {
                                     RelativeSizeAxes = Axes.X,
                                     AutoSizeAxes = Axes.Y,
@@ -98,22 +103,51 @@ namespace osu.Game.Screens.SkinWorkshop
             Draft.Value = copy;
         }
 
+        // Ritsu: keep the current row in sync while copies finish on the update thread.
+        internal bool TryStartFileImport(Guid skinId, string key)
+        {
+            if (!pendingFileImports.Add((skinId, key)))
+                return false;
+
+            refreshFileRows();
+            return true;
+        }
+
+        internal void ScheduleImportCompletion(Action completion) => Schedule(completion);
+
+        internal void FinishFileImport(Guid skinId, string key)
+        {
+            pendingFileImports.Remove((skinId, key));
+            refreshFileRows();
+        }
+
         private void rebuild()
         {
             titleIcon.Icon = WorkshopCategoryList.IconFor(Category.Value);
             title.Text = Category.Value.GetLocalisableDescription();
             rows.Clear();
             rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
+            rows.AddRange(CreateFileRows(Category.Value, Style.Value, edit));
             refresh();
         }
 
         private void refresh()
         {
-            foreach (var row in rows)
+            foreach (var row in rows.OfType<WorkshopSettingRow>())
                 row.Refresh(Draft.Value);
 
-            int changed = rows.Count(r => r.IsSet);
+            refreshFileRows();
+
+            int changed = rows.OfType<WorkshopSettingRow>().Count(r => r.IsSet) + FileRows.Count(r => r.IsSet);
             summary.Text = changed == 0 ? "From the skin" : changed == 1 ? "1 change" : $"{changed} changes";
+        }
+
+        // Ritsu: rows may have been reconstructed while their copy was running.
+        private void refreshFileRows()
+        {
+            var skinId = this.FindClosestParent<SkinWorkshopScreen>()?.EditedSkin.Value.ID;
+            foreach (var row in FileRows)
+                row.Refresh(Draft.Value, skinId.HasValue && pendingFileImports.Contains((skinId.Value, row.SettingName)));
         }
 
         /// <summary>Whether a category has anything to show for a skin style. Categories without content are hidden.</summary>
@@ -132,8 +166,10 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Cursor:
                     return style == WorkshopSkinStyle.Legacy || style == WorkshopSkinStyle.Argon;
 
-                // Sounds arrive with sample import; there is nothing to edit here yet.
                 case WorkshopCategory.Sounds:
+                    // Ritsu: sounds apply to Legacy, Argon, and Triangles.
+                    return true;
+
                 default:
                     return false;
             }
@@ -154,16 +190,20 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 case WorkshopCategory.Circles:
                     draft.ComboColours = null;
+                    // Ritsu: category reset clears image paths from the draft but leaves copied files on disk.
+                    foreach (string key in new[] { "hitcircle", "hitcircleoverlay", "approachcircle" }) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Sliders:
                     draft.SliderTrack = null;
                     draft.SliderBorder = null;
                     draft.SliderBall = null;
+                    foreach (string key in new[] { "sliderb", "sliderfollowcircle", "reversearrow" }) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Spinners:
                     draft.SpinnerBackground = null;
+                    foreach (string key in new[] { "spinner-background", "spinner-circle", "spinner-approachcircle" }) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Cursor:
@@ -173,6 +213,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     draft.CursorTrailEnabled = null;
                     draft.CursorTrailLength = null;
                     draft.CursorTrailColour = null;
+                    foreach (string key in new[] { "cursor", "cursormiddle", "cursortrail" }) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Sounds:
@@ -234,6 +275,72 @@ namespace osu.Game.Screens.SkinWorkshop
                     break;
             }
         }
+
+        // Ritsu: the static row factory keeps the exact image and sound set independently verifiable.
+        public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit)
+        {
+            if (category == WorkshopCategory.Sounds)
+            {
+                foreach (string bank in new[] { "normal", "soft", "drum" })
+                {
+                    foreach (string sample in new[] { "hitnormal", "hitwhistle", "hitfinish", "hitclap", "slidertick", "sliderslide" })
+                    {
+                        string sampleKey = $"{bank}-{sample}";
+                        yield return soundRow(sampleKey, $"{bank}: {sample}", edit);
+                    }
+                }
+
+                yield return soundRow("spinnerspin", "Spinner spin", edit);
+                yield return soundRow("spinnerbonus", "Spinner bonus", edit);
+                yield return soundRow("combobreak", "Combo break", edit);
+                yield break;
+            }
+
+            if (style != WorkshopSkinStyle.Legacy)
+                yield break;
+
+            switch (category)
+            {
+                case WorkshopCategory.Circles:
+                    yield return imageRow("hitcircle", "Hit circle", edit);
+                    yield return imageRow("hitcircleoverlay", "Hit circle overlay", edit);
+                    yield return imageRow("approachcircle", "Approach circle", edit);
+                    break;
+
+                case WorkshopCategory.Sliders:
+                    yield return imageRow("sliderb", "Slider ball", edit);
+                    yield return imageRow("sliderfollowcircle", "Slider follow circle", edit);
+                    yield return imageRow("reversearrow", "Reverse arrow", edit);
+                    break;
+
+                case WorkshopCategory.Spinners:
+                    yield return imageRow("spinner-background", "Background image", edit);
+                    yield return imageRow("spinner-circle", "Spinner circle", edit);
+                    yield return imageRow("spinner-approachcircle", "Approach circle", edit);
+                    break;
+
+                case WorkshopCategory.Cursor:
+                    yield return imageRow("cursor", "Cursor", edit);
+                    yield return imageRow("cursormiddle", "Cursor middle", edit);
+                    yield return imageRow("cursortrail", "Cursor trail", edit);
+                    break;
+            }
+        }
+
+        // Ritsu: file rows edit draft paths only; storage writes occur when their import action is selected.
+        private static WorkshopFileRow imageRow(string key, string name, Action<Action<SkinRetouches>> edit)
+            => new WorkshopFileRow(key, name, true, edit, d => d.Images.GetValueOrDefault(key), (d, path) =>
+            {
+                if (path == null) d.Images.Remove(key);
+                else d.Images[key] = path;
+            });
+
+        private static WorkshopFileRow soundRow(string key, string name, Action<Action<SkinRetouches>> edit)
+            => new WorkshopFileRow(key, name, false, edit, d => d.Samples.GetValueOrDefault(key), (d, path) =>
+            {
+                if (path == null) d.Samples.Remove(key);
+                else d.Samples[key] = path;
+            });
 
         private static WorkshopSettingRow colour(string name, LocalisableString caption, Func<SkinRetouches, string?> get, Action<SkinRetouches, string?> set,
                                                  Action<Action<SkinRetouches>> edit)
