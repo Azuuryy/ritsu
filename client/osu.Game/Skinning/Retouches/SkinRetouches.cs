@@ -33,6 +33,12 @@ namespace osu.Game.Skinning.Retouches
         public Dictionary<string, string> Images { get; set; } = new();
         public Dictionary<string, string> Samples { get; set; } = new();
 
+        /// <summary>
+        /// skin.ini values carried by placed library components, by setting name
+        /// (<see cref="SkinConfiguration.LegacySetting"/> or the osu! ruleset's skin configuration).
+        /// </summary>
+        public Dictionary<string, string> Config { get; set; } = new();
+
         [JsonIgnore]
         public bool IsEmpty => ComboColours == null && SliderTrack == null && SliderBorder == null && SliderBall == null
                                && SpinnerBackground == null && CursorTint == null && CursorPressedColour == null
@@ -40,7 +46,7 @@ namespace osu.Game.Skinning.Retouches
                                && CursorTrailEnabled == null && ShowHitCircleNumbers == null && ShowApproachCircles == null
                                && ShowHitLighting == null && ShowFollowPoints == null && ShowKiaiFlash == null
                                && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null
-                               && Images.Count == 0 && Samples.Count == 0;
+                               && Images.Count == 0 && Samples.Count == 0 && Config.Count == 0;
 
         public SkinRetouches Clone()
         {
@@ -48,6 +54,7 @@ namespace osu.Game.Skinning.Retouches
             clone.ComboColours = ComboColours?.ToList();
             clone.Images = new Dictionary<string, string>(Images);
             clone.Samples = new Dictionary<string, string>(Samples);
+            clone.Config = new Dictionary<string, string>(Config);
             return clone;
         }
 
@@ -56,6 +63,7 @@ namespace osu.Game.Skinning.Retouches
             // A hand-edited file may contain "Images": null; later code relies on both dictionaries existing.
             Images ??= new Dictionary<string, string>();
             Samples ??= new Dictionary<string, string>();
+            Config ??= new Dictionary<string, string>();
 
             CursorScale = clamp(CursorScale, CURSOR_SCALE);
             CursorTrailLength = clamp(CursorTrailLength, CURSOR_TRAIL_LENGTH);

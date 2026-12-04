@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using osu.Framework.Audio;
@@ -27,11 +28,20 @@ namespace osu.Game.Skinning.Retouches
     {
         private const string gameplay_prefix = "Gameplay/";
 
-        // Ritsu: named animation series supported by the workshop.
+        // Ritsu: Legacy elements drawn as animations, with the separator before their frame number.
         private static readonly (string ElementName, string Prefix)[] animation_prefixes =
         {
             ("sliderb", "sliderb"),
             ("sliderfollowcircle", "sliderfollowcircle-"),
+            ("scorebar-colour", "scorebar-colour-"),
+            ("followpoint", "followpoint-"),
+            ("hit0", "hit0-"),
+            ("hit50", "hit50-"),
+            ("hit100", "hit100-"),
+            ("hit100k", "hit100k-"),
+            ("hit300", "hit300-"),
+            ("hit300k", "hit300k-"),
+            ("hit300g", "hit300g-"),
         };
 
         public SkinRetouches Retouches { get; }
@@ -154,9 +164,35 @@ namespace osu.Game.Skinning.Retouches
                     }
 
                     break;
+
+                // Ritsu: skin.ini values carried by placed library components, parsed the way LegacySkin parses skin.ini.
+                case Enum setting when setting.GetType().Name is nameof(SkinConfiguration.LegacySetting) or "OsuSkinConfiguration":
+                    return Retouches.Config.TryGetValue(setting.ToString(), out string? text) && answerConfig(text, out value);
             }
 
             return false;
+        }
+
+        private static bool answerConfig<TValue>(string text, out IBindable<TValue>? value)
+            where TValue : notnull
+        {
+            value = null;
+
+            try
+            {
+                // Like LegacySkin: booleans may be written 0 or 1.
+                if (typeof(TValue) == typeof(bool) && !bool.TryParse(text, out _))
+                    text = (System.Convert.ToInt32(text, CultureInfo.InvariantCulture) != 0).ToString();
+
+                var bindable = new Bindable<TValue>();
+                bindable.Parse(text, CultureInfo.InvariantCulture);
+                value = bindable;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public bool TryGetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT, out Texture? texture)
@@ -179,12 +215,23 @@ namespace osu.Game.Skinning.Retouches
             if (Retouches.Images.Count == 0)
                 return false;
 
-            var (elementName, firstFrame) = getAnimationElement(name);
-            if (elementName != null && getImportedTexture(elementName, wrapModeS, wrapModeT) is Texture animationTexture)
+            var (elementName, prefix, firstFrame) = getAnimationElement(name);
+
+            if (elementName != null)
             {
-                // Ritsu: a handled null stops this skin's frame lookup without falling back to its original frame.
-                texture = firstFrame ? animationTexture : null;
-                return true;
+                // Ritsu: imported frames replace the skin's whole series; a handled null ends it, so the skin's extra frames never show.
+                if (Retouches.Images.ContainsKey(prefix + "0"))
+                {
+                    texture = getImportedTexture(name, wrapModeS, wrapModeT);
+                    return true;
+                }
+
+                if (getImportedTexture(elementName, wrapModeS, wrapModeT) is Texture animationTexture)
+                {
+                    // Ritsu: a single imported image is the only frame.
+                    texture = firstFrame ? animationTexture : null;
+                    return true;
+                }
             }
 
             texture = getImportedTexture(name, wrapModeS, wrapModeT);
@@ -221,7 +268,7 @@ namespace osu.Game.Skinning.Retouches
         }
 
         // Ritsu: match the separators used by LegacySliderBall and OsuLegacySkinTransformer.
-        private static (string? ElementName, bool FirstFrame) getAnimationElement(string name)
+        private static (string? ElementName, string Prefix, bool FirstFrame) getAnimationElement(string name)
         {
             foreach (var (elementName, prefix) in animation_prefixes)
             {
@@ -230,10 +277,10 @@ namespace osu.Game.Skinning.Retouches
 
                 var suffix = name.AsSpan(prefix.Length);
                 if (suffix.IndexOfAnyExceptInRange('0', '9') < 0)
-                    return (elementName, suffix.SequenceEqual("0"));
+                    return (elementName, prefix, suffix.SequenceEqual("0"));
             }
 
-            return (null, false);
+            return (null, string.Empty, false);
         }
 
         public bool TryGetSample(ISampleInfo sampleInfo, out ISample? sample)

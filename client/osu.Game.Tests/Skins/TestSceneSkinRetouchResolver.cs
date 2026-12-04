@@ -11,6 +11,7 @@ using osu.Framework.Testing;
 using osu.Game.Audio;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
+using osu.Game.Rulesets.Osu.Skinning;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 using osu.Game.Tests.Resources;
@@ -294,6 +295,71 @@ namespace osu.Game.Tests.Skins
             var max = new DrawableSpinner.SpinnerBonusMaxSampleInfo(bonus);
             AddAssert("ordinary bonus uses its own retouch", () => sample(bonus)!.Name, () => Is.EqualTo(bonusPath));
             AddAssert("max bonus chooses the applicable retouch", () => sample(max)!.Name, () => Is.EqualTo(explicitMax ? maxPath : bonusPath));
+        }
+
+        [Test]
+        public void ImportedFramesHideTheSkinsExtraFrames()
+        {
+            createResolver(() =>
+            {
+                writePng("images/hit300-0.png", 16);
+                writePng("images/hit300-1.png", 16);
+                return new SkinRetouches { Images = { ["hit300-0"] = "images/hit300-0.png", ["hit300-1"] = "images/hit300-1.png" } };
+            });
+
+            AddAssert("imported frame answered", () => current.TryGetTexture("hit300-1", default, default, out var texture) && texture != null);
+            AddAssert("extra frame handled as missing", () =>
+            {
+                bool handled = current.TryGetTexture("hit300-2", default, default, out var texture);
+                return handled && texture == null;
+            });
+        }
+
+        [Test]
+        public void SingleImageStillReplacesAnAnimation()
+        {
+            createResolver(() =>
+            {
+                writePng("images/scorebar-colour.png", 16);
+                return new SkinRetouches { Images = { ["scorebar-colour"] = "images/scorebar-colour.png" } };
+            });
+
+            AddAssert("first frame is the image", () => current.TryGetTexture("scorebar-colour-0", default, default, out var texture) && texture != null);
+            AddAssert("later frames handled as missing", () =>
+            {
+                bool handled = current.TryGetTexture("scorebar-colour-3", default, default, out var texture);
+                return handled && texture == null;
+            });
+        }
+
+        [Test]
+        public void ConfigRetouchAnswersLegacySettings()
+        {
+            createResolver(() => new SkinRetouches { Config = { ["ScoreOverlap"] = "-2", ["HitCirclePrefix"] = "fonts/num", ["CursorRotate"] = "0" } });
+
+            AddAssert("overlap answered", () =>
+            {
+                Assert.That(current.TryGetConfig<SkinConfiguration.LegacySetting, float>(SkinConfiguration.LegacySetting.ScoreOverlap, out var value), Is.True);
+                return value!.Value;
+            }, () => Is.EqualTo(-2f));
+            AddAssert("prefix answered", () =>
+            {
+                Assert.That(current.TryGetConfig<SkinConfiguration.LegacySetting, string>(SkinConfiguration.LegacySetting.HitCirclePrefix, out var value), Is.True);
+                return value!.Value;
+            }, () => Is.EqualTo("fonts/num"));
+            AddAssert("osu! setting answered from 0/1", () =>
+            {
+                Assert.That(current.TryGetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorRotate, out var value), Is.True);
+                return value!.Value;
+            }, () => Is.False);
+            AddAssert("unset setting not answered", () => current.TryGetConfig<SkinConfiguration.LegacySetting, float>(SkinConfiguration.LegacySetting.ComboOverlap, out _), () => Is.False);
+        }
+
+        [Test]
+        public void UnparseableConfigRetouchIsNotAnswered()
+        {
+            createResolver(() => new SkinRetouches { Config = { ["ScoreOverlap"] = "abc" } });
+            AddAssert("not answered", () => current.TryGetConfig<SkinConfiguration.LegacySetting, float>(SkinConfiguration.LegacySetting.ScoreOverlap, out _), () => Is.False);
         }
 
         private void createResolver(Func<SkinRetouches> createRetouches) => AddStep("create resolver", () =>
