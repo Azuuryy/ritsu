@@ -349,7 +349,13 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void loadSkin()
         {
-            Style.Value = EditedSkin.Value.PerformRead(WorkshopSkinStyles.StyleOf);
+            var style = EditedSkin.Value.PerformRead(WorkshopSkinStyles.StyleOf);
+
+            // Ritsu: controls the draft does not set show the skin's own values, read from an instance without retouches.
+            using (var baseSkin = EditedSkin.Value.PerformRead(info => skins.GetSkin(info, new SkinRetouches())))
+                SettingsPanel.Defaults.Value = WorkshopSkinDefaults.From(baseSkin, style == WorkshopSkinStyle.Legacy);
+
+            Style.Value = style;
             lastSaved = skins.RetouchStore.Load(EditedSkin.Value.ID);
             Draft.Value = lastSaved.Clone();
             updateUnsaved();

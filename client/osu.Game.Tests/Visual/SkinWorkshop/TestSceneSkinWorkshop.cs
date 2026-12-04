@@ -242,6 +242,38 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("current skin unchanged", () => skins.CurrentSkinInfo.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
         }
 
+        [Test]
+        public void UnsetComboColoursShowSkinPalette()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+
+            AddAssert("skin defaults read", () => screen.SettingsPanel.Defaults.Value.ComboColours, () => Is.Not.Null.And.Not.Empty);
+            AddUntilStep("palette shows the skin's colours", () => comboRow().Colours.Select(c => c.ToHex()),
+                () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.ComboColours!.Select(c => c.ToHex())));
+            AddAssert("draft untouched", () => screen.Draft.Value.ComboColours, () => Is.Null);
+            AddAssert("row not marked", () => !comboRow().IsSet);
+            AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
+
+            AddStep("add a colour", () => comboRow().Colours.Add(Colour4.Purple));
+            AddAssert("draft holds the skin's colours plus the new one", () => screen.Draft.Value.ComboColours,
+                () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.ComboColours!.Select(c => c.ToHex()).Append(Colour4.Purple.ToHex())));
+            AddUntilStep("row marked", () => comboRow().IsSet);
+        }
+
+        [Test]
+        public void UnsetSliderColoursShowSkinValues()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+
+            AddAssert("legacy border default known", () => screen.SettingsPanel.Defaults.Value.SliderBorder, () => Is.Not.Null);
+            AddUntilStep("border control shows the skin's border", () => colourControl(nameof(SkinRetouches.SliderBorder)).Current.Value.ToHex(),
+                () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.SliderBorder!.Value.ToHex()));
+            AddAssert("draft untouched", () => screen.Draft.Value.SliderBorder, () => Is.Null);
+            AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
+        }
+
         private void loadWorkshop(Func<Live<SkinInfo>> current)
         {
             AddStep("set current skin", () => skins.CurrentSkinInfo.Value = current());
@@ -250,6 +282,10 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         private WorkshopSettingRow row(string name) => screen.SettingsPanel.Rows.Single(r => r.SettingName == name);
+
+        private WorkshopComboColoursRow comboRow() => (WorkshopComboColoursRow)row(nameof(SkinRetouches.ComboColours));
+
+        private SettingsColour.ColourControl colourControl(string name) => row(name).ChildrenOfType<SettingsColour.ColourControl>().Single();
 
         private ShearedDropdown<Live<SkinInfo>> selector() => screen.ChildrenOfType<ShearedDropdown<Live<SkinInfo>>>().Single();
 

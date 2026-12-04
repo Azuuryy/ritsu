@@ -46,6 +46,9 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Applies a change to a copy of the draft and publishes it.</summary>
         protected readonly Action<Action<SkinRetouches>> Edit;
 
+        /// <summary>The edited skin's own values, shown while the draft does not set this one.</summary>
+        public WorkshopSkinDefaults Defaults { get; set; } = WorkshopSkinDefaults.NONE;
+
         /// <summary>True while the control is updated from the draft, so the change is not written back.</summary>
         protected bool Refreshing { get; private set; }
 
@@ -95,7 +98,7 @@ namespace osu.Game.Screens.SkinWorkshop
             };
         }
 
-        /// <summary>Shows the draft's value, or the neutral value when the skin's own is used.</summary>
+        /// <summary>Shows the draft's value, or the skin's own value (a neutral one when unknown) when the draft does not set it.</summary>
         public void Refresh(SkinRetouches draft)
         {
             Refreshing = true;
@@ -112,7 +115,7 @@ namespace osu.Game.Screens.SkinWorkshop
             Marker.FadeTo(IsSet ? 1 : 0, 150, Easing.OutQuint);
             ResetButton.FadeTo(IsSet ? 1 : 0, 150, Easing.OutQuint);
             ResetButton.Enabled.Value = IsSet;
-            // "From the skin": the control shows a neutral value, so it is dimmed until the draft sets one.
+            // "From the skin": the control shows the skin's value, dimmed until the draft sets one.
             control.FadeTo(IsSet ? 1 : 0.65f, 150, Easing.OutQuint);
         }
 
@@ -136,9 +139,11 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly Func<SkinRetouches, T?> get;
         private readonly Action<SkinRetouches, T?> set;
         private readonly Func<T, T, bool> same;
+        private readonly Func<WorkshopSkinDefaults, T?>? skinValue;
 
         public WorkshopValueRow(string settingName, Action<Action<SkinRetouches>> edit, Bindable<T> current, Func<Bindable<T>, Drawable> createControl,
-                                Func<SkinRetouches, T?> get, Action<SkinRetouches, T?> set, Func<T, T, bool>? same = null)
+                                Func<SkinRetouches, T?> get, Action<SkinRetouches, T?> set, Func<T, T, bool>? same = null,
+                                Func<WorkshopSkinDefaults, T?>? skinValue = null)
             : base(settingName, edit)
         {
             this.current = current;
@@ -146,6 +151,7 @@ namespace osu.Game.Screens.SkinWorkshop
             this.get = get;
             this.set = set;
             this.same = same ?? EqualityComparer<T>.Default.Equals;
+            this.skinValue = skinValue;
         }
 
         protected override Drawable CreateControl() => createControl(current);
@@ -164,7 +170,7 @@ namespace osu.Game.Screens.SkinWorkshop
         protected override bool ReadValue(SkinRetouches draft)
         {
             T? value = get(draft);
-            T shown = value ?? current.Default;
+            T shown = value ?? skinValue?.Invoke(Defaults) ?? current.Default;
 
             // Values written by this control come back slightly rounded (colours are stored as hex):
             // keep the control's own value so an open colour picker does not jump.
@@ -225,8 +231,15 @@ namespace osu.Game.Screens.SkinWorkshop
 
             if (hex == null)
             {
-                if (shown.Count > 0)
+                // Ritsu: show the skin's own palette, so colours can be edited or added from it.
+                var skinColours = Defaults.ComboColours?.Take(MAX_COLOURS).ToList() ?? new List<Colour4>();
+
+                if (!shown.SequenceEqual(skinColours.Select(c => c.ToHex()), StringComparer.OrdinalIgnoreCase))
+                {
                     palette.Colours.Clear();
+                    palette.Colours.AddRange(skinColours);
+                }
+
                 return false;
             }
 

@@ -30,6 +30,9 @@ namespace osu.Game.Screens.SkinWorkshop
         public readonly Bindable<WorkshopCategory> Category = new Bindable<WorkshopCategory>();
         public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
 
+        // Ritsu: the edited skin's own values, shown by controls the draft does not set.
+        public readonly Bindable<WorkshopSkinDefaults> Defaults = new Bindable<WorkshopSkinDefaults>(WorkshopSkinDefaults.NONE);
+
         // Ritsu: file rows share the settings list while value-row access remains typed for existing controls.
         private FillFlowContainer<Drawable> rows = null!;
         private OsuSpriteText title = null!;
@@ -93,6 +96,7 @@ namespace osu.Game.Screens.SkinWorkshop
             Category.BindValueChanged(_ => rebuild());
             Style.BindValueChanged(_ => rebuild());
             Draft.BindValueChanged(_ => refresh());
+            Defaults.BindValueChanged(_ => refresh());
             rebuild();
         }
 
@@ -134,7 +138,10 @@ namespace osu.Game.Screens.SkinWorkshop
         private void refresh()
         {
             foreach (var row in rows.OfType<WorkshopSettingRow>())
+            {
+                row.Defaults = Defaults.Value;
                 row.Refresh(Draft.Value);
+            }
 
             refreshFileRows();
 
@@ -244,14 +251,14 @@ namespace osu.Game.Screens.SkinWorkshop
                     break;
 
                 case WorkshopCategory.Sliders:
-                    yield return colour(nameof(SkinRetouches.SliderTrack), "Track", d => d.SliderTrack, (d, v) => d.SliderTrack = v, edit);
-                    yield return colour(nameof(SkinRetouches.SliderBorder), "Border", d => d.SliderBorder, (d, v) => d.SliderBorder = v, edit);
-                    yield return colour(nameof(SkinRetouches.SliderBall), "Ball", d => d.SliderBall, (d, v) => d.SliderBall = v, edit);
+                    yield return colour(nameof(SkinRetouches.SliderTrack), "Track", d => d.SliderTrack, (d, v) => d.SliderTrack = v, edit, s => s.SliderTrack);
+                    yield return colour(nameof(SkinRetouches.SliderBorder), "Border", d => d.SliderBorder, (d, v) => d.SliderBorder = v, edit, s => s.SliderBorder);
+                    yield return colour(nameof(SkinRetouches.SliderBall), "Ball", d => d.SliderBall, (d, v) => d.SliderBall = v, edit, s => s.SliderBall);
 
                     break;
 
                 case WorkshopCategory.Spinners:
-                    yield return colour(nameof(SkinRetouches.SpinnerBackground), "Background", d => d.SpinnerBackground, (d, v) => d.SpinnerBackground = v, edit);
+                    yield return colour(nameof(SkinRetouches.SpinnerBackground), "Background", d => d.SpinnerBackground, (d, v) => d.SpinnerBackground = v, edit, s => s.SpinnerBackground);
 
                     break;
 
@@ -343,12 +350,13 @@ namespace osu.Game.Screens.SkinWorkshop
             });
 
         private static WorkshopSettingRow colour(string name, LocalisableString caption, Func<SkinRetouches, string?> get, Action<SkinRetouches, string?> set,
-                                                 Action<Action<SkinRetouches>> edit)
+                                                 Action<Action<SkinRetouches>> edit, Func<WorkshopSkinDefaults, Colour4?>? skinValue = null)
             => new WorkshopValueRow<Colour4>(name, edit, new Bindable<Colour4>(Colour4.White),
                 current => new WorkshopColourControl(caption, current),
                 d => Colour4.TryParseHex(get(d)?.Trim() ?? string.Empty, out var parsed) ? parsed : null,
                 (d, v) => set(d, v?.ToHex()),
-                (a, b) => a.ToHex() == b.ToHex());
+                (a, b) => a.ToHex() == b.ToHex(),
+                skinValue);
 
         private static WorkshopSettingRow slider(string name, LocalisableString caption, float min, float max, Func<SkinRetouches, float?> get, Action<SkinRetouches, float?> set,
                                                  Action<Action<SkinRetouches>> edit)
