@@ -361,7 +361,8 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             base.UpdateStartTimeStateTransforms();
 
             Ball.FadeIn();
-            Ball.ScaleTo(HitObject.Scale);
+            // Ritsu: keep the Skin Workshop slider size when the ball appears.
+            Ball.ScaleTo(HitObject.Scale * ballRetouchScale);
         }
 
         protected override void UpdateHitStateTransforms(ArmedState state)
