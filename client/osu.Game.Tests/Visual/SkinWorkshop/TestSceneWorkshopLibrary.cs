@@ -1,0 +1,230 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Extensions;
+using osu.Framework.Platform;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osu.Game.Database;
+using osu.Game.Extensions;
+using osu.Game.Screens.SkinWorkshop;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Library;
+using osu.Game.Skinning.Retouches;
+using osuTK.Input;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace osu.Game.Tests.Visual.SkinWorkshop
+{
+    public partial class TestSceneWorkshopLibrary : ScreenTestScene
+    {
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        [Resolved]
+        private RealmAccess realm { get; set; } = null!;
+
+        private SkinWorkshopScreen screen = null!;
+        private Live<SkinInfo> alpha = null!;
+        private Live<SkinInfo> beta = null!;
+
+        // Skins imported by earlier tests stay installed: each test's skins get their own names.
+        private string run = string.Empty;
+
+        private WorkshopLibrary library => screen.Library;
+
+        private Live<SkinInfo> skin(Guid id) => realm.Run(r => r.Find<SkinInfo>(id)!.ToLive(realm));
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("import two legacy skins", () =>
+            {
+                run = Guid.NewGuid().ToString("N")[..6];
+                alpha = import($"Library Alpha {run}", "hitcircle@2x.png", "approachcircle.png", "cursor.png");
+                beta = import($"Library Beta {run}", "hitcircle.png");
+                foreach (var id in new[] { alpha.ID, beta.ID, SkinInfo.CLASSIC_SKIN })
+                    skins.RetouchStore.Save(id, new SkinRetouches());
+            });
+        }
+
+        public override void TearDownSteps()
+        {
+            AddStep("drop unsaved changes", () =>
+            {
+                if (screen?.IsCurrentScreen() == true)
+                    screen.Draft.Value = skins.RetouchStore.Load(screen.EditedSkin.Value.ID);
+            });
+
+            base.TearDownSteps();
+        }
+
+        [Test]
+        public void LibraryIsTheDefaultCentreView()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddAssert("library shown", () => library.Alpha, () => Is.EqualTo(1));
+            AddAssert("gameplay preview hidden", () => screen.PreviewArea.Alpha, () => Is.Zero);
+        }
+
+        [Test]
+        public void TabsFollowTheCategory()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("circle tabs", () => library.TabTitles, () => Is.EqualTo(new[] { "Hit circle", "Approach circle", "Numbers" }));
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("one cursor tab", () => library.TabTitles, () => Is.EqualTo(new[] { "Cursor" }));
+            AddUntilStep("cursor selected", () => library.SelectedType.Value, () => Is.EqualTo(LibraryComponentType.Cursor));
+        }
+
+        [Test]
+        public void LastTabIsRememberedPerCategory()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("pick numbers", () => library.SelectedType.Value = LibraryComponentType.HitCircleNumbers);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("back to circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("numbers again", () => library.SelectedType.Value, () => Is.EqualTo(LibraryComponentType.HitCircleNumbers));
+        }
+
+        [Test]
+        public void ClickPlacesTheSourceSkinsElement()
+        {
+            (string, string)[] alphaFiles = null!;
+
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("classic first, then alpha before beta", () =>
+            {
+                var ids = library.Tiles.Select(t => t.Entry.Skin.ID).ToList();
+                return ids.FirstOrDefault() == SkinInfo.CLASSIC_SKIN && ids.Contains(alpha.ID) && ids.IndexOf(alpha.ID) < ids.IndexOf(beta.ID);
+            });
+            AddUntilStep("alpha's tile loaded", () => tileOf(alpha)?.Loaded == true);
+            AddStep("record alpha's files", () => alphaFiles = snapshot(alpha));
+
+            AddStep("click alpha's tile", () =>
+            {
+                InputManager.MoveMouseTo(tileOf(alpha)!);
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("hit circle placed on the draft", () => screen.Draft.Value.Images.Keys, () => Does.Contain("hitcircle"));
+            AddAssert("high resolution kept", () => screen.Draft.Value.Images["hitcircle"], () => Does.EndWith("@2x.png"));
+            AddAssert("copied into classic's retouches",
+                () => skins.RetouchStore.GetSkinStorage(SkinInfo.CLASSIC_SKIN).Exists(screen.Draft.Value.Images["hitcircle"]));
+            AddAssert("alpha's files unchanged", () => snapshot(alpha), () => Is.EqualTo(alphaFiles));
+        }
+
+        [Test]
+        public void EditedSkinIsMarkedAndCanBeItsOwnSource()
+        {
+            loadWorkshop(() => alpha.ID);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("alpha marked", () => tileOf(alpha)?.IsEditedSkin == true && library.Tiles.Count(t => t.IsEditedSkin) == 1);
+            AddUntilStep("alpha's tile loaded", () => tileOf(alpha)?.Loaded == true);
+            AddStep("click alpha's own tile", () => tileOf(alpha)!.TriggerClick());
+            AddUntilStep("its hit circle placed on its draft", () => screen.Draft.Value.Images.Keys, () => Does.Contain("hitcircle"));
+        }
+
+        [Test]
+        public void SearchFiltersByName()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("alpha and beta listed", () => tileOf(alpha) != null && tileOf(beta) != null);
+            AddStep("search this run's beta, in capitals", () => library.Search.Value = $"BETA {run.ToUpperInvariant()}");
+            AddUntilStep("only beta", () => library.Tiles.Select(t => t.Entry.Skin.ID), () => Is.EqualTo(new[] { beta.ID }));
+            AddStep("clear the search", () => library.Search.Value = string.Empty);
+            AddUntilStep("classic and alpha back", () => tileOf(alpha) != null && library.Tiles.First().Entry.IsDefault);
+        }
+
+        [Test]
+        public void ArgonShowsTheExplanationForImages()
+        {
+            loadWorkshop(SkinInfo.ARGON_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("explanation shown", () => library.ExplanationShown);
+            AddAssert("no tiles", () => library.Tiles, () => Is.Empty);
+            AddStep("select sounds", () => screen.SelectedCategory.Value = WorkshopCategory.Sounds);
+            AddUntilStep("explanation hidden", () => !library.ExplanationShown);
+            AddUntilStep("classic offered for sounds", () => library.Tiles.Select(t => t.Entry.Skin.ID), () => Does.Contain(SkinInfo.CLASSIC_SKIN));
+        }
+
+        [Test]
+        public void UnreadableSkinShowsAnEmptyTile()
+        {
+            AddStep("remove beta's hit circle from the file store", () =>
+            {
+                // Only the test's own file store is touched: the realm still lists the file.
+                string path = beta.PerformRead(s => s.Files.Single(f => f.Filename == "hitcircle.png").File.GetStoragePath());
+                storage.GetStorageForDirectory("files").Delete(path);
+            });
+
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("beta's tile loaded", () => tileOf(beta)?.Loaded == true);
+            // Like the game, a missing file falls back to the default skin's: the tile draws classic's hit circle, and nothing throws.
+            AddAssert("it draws the fallback", () => tileOf(beta)!.HasPicture);
+        }
+
+        [Test]
+        public void ClosingWhileTilesLoadDoesNotThrow()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("switch tab and exit at once", () =>
+            {
+                screen.SelectedCategory.Value = WorkshopCategory.Circles;
+                library.SelectedType.Value = LibraryComponentType.ApproachCircle;
+                screen.Exit();
+            });
+            AddUntilStep("workshop closed", () => !screen.IsCurrentScreen());
+            AddWaitStep("let background reads finish", 10);
+        }
+
+        private WorkshopSkinTile? tileOf(Live<SkinInfo> source) => library.Tiles.SingleOrDefault(t => t.Entry.Skin.ID == source.ID);
+
+        private void loadWorkshop(Guid skinId) => loadWorkshop(() => skinId);
+
+        private void loadWorkshop(Func<Guid> skinId)
+        {
+            AddStep("set current skin", () => skins.CurrentSkinInfo.Value = skin(skinId()));
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("wait for workshop", () => screen.IsCurrentScreen() && screen.IsLoaded);
+        }
+
+        private Live<SkinInfo> import(string name, params string[] images)
+        {
+            var stream = new MemoryStream();
+
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+            {
+                using (var ini = new StreamWriter(zip.CreateEntry("skin.ini").Open()))
+                    ini.Write($"[General]\nName: {name}\nAuthor: Ritsu tests\n");
+
+                foreach (string file in images)
+                {
+                    using var entry = zip.CreateEntry(file).Open();
+                    using var picture = new Image<Rgba32>(16, 16, new Rgba32(200, 80, 120, 255));
+                    picture.SaveAsPng(entry);
+                }
+            }
+
+            stream.Seek(0, SeekOrigin.Begin);
+            return skins.Import(new ImportTask(stream, $"{name}-{Guid.NewGuid():N}.osk")).GetResultSafely()!;
+        }
+
+        private static (string, string)[] snapshot(Live<SkinInfo> info) =>
+            info.PerformRead(s => s.Files.Select(f => (f.Filename, f.File.Hash)).OrderBy(f => f.Filename, StringComparer.Ordinal).ToArray());
+    }
+}

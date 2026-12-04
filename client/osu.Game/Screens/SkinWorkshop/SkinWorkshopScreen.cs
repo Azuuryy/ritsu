@@ -65,6 +65,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public WorkshopSimulation Simulation { get; private set; } = null!;
 
+        /// <summary>The library of every installed skin's elements, shown in the centre by default.</summary>
+        public WorkshopLibrary Library { get; private set; } = null!;
+
         private GridContainer simulationColumn = null!;
 
         public WorkshopCategoryList CategoryList { get; private set; } = null!;
@@ -207,8 +210,16 @@ namespace osu.Game.Screens.SkinWorkshop
                                             Child = CategoryList = new WorkshopCategoryList { RelativeSizeAxes = Axes.Both },
                                         },
                                         Empty(),
-                                        // Ritsu: host isolated autoplay between the workshop panels.
-                                        PreviewArea = new WorkshopPreview(),
+                                        // Ritsu: the centre shows the library; the gameplay preview stays loaded behind it, so it is ready when shown.
+                                        new Container
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Children = new Drawable[]
+                                            {
+                                                PreviewArea = new WorkshopPreview { Alpha = 0, AlwaysPresent = true },
+                                                Library = new WorkshopLibrary { RelativeSizeAxes = Axes.Both },
+                                            },
+                                        },
                                         Empty(),
                                         // Ritsu: the simulation sits above the settings it shows.
                                         simulationColumn = new GridContainer
@@ -310,6 +321,10 @@ namespace osu.Game.Screens.SkinWorkshop
             SettingsPanel.Style.BindTo(Style);
             SettingsPanel.Draft.BindTo(Draft);
             selector.Current.BindTo(EditedSkin);
+            Library.Category.BindTo(SelectedCategory);
+            Library.Style.BindTo(Style);
+            Library.EditedSkin.BindTo(EditedSkin);
+            Library.Draft.BindTo(Draft);
 
             Draft.BindValueChanged(_ => updateUnsaved());
             HasUnsavedChanges.BindValueChanged(_ => updateFooterState());

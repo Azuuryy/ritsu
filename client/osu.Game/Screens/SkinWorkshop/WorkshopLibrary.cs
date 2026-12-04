@@ -1,0 +1,487 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions;
+using osu.Framework.Extensions.ObjectExtensions;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Textures;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
+using osu.Game.Collections;
+using osu.Game.Database;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Library;
+using osu.Game.Skinning.Retouches;
+using osuTK;
+
+namespace osu.Game.Screens.SkinWorkshop
+{
+    /// <summary>An element read from a skin for the library: its files and skin.ini values, and textures for its picture.</summary>
+    public class WorkshopElementRead
+    {
+        public static readonly WorkshopElementRead EMPTY = new WorkshopElementRead(new Dictionary<string, byte[]>(), new Dictionary<string, string>(),
+            new Dictionary<string, Texture>());
+
+        /// <summary><c>&lt;layer&gt;[@2x].&lt;extension&gt;</c> → content, as <see cref="SkinComponentReader.Read"/> gives them.</summary>
+        public readonly IReadOnlyDictionary<string, byte[]> Files;
+
+        public readonly IReadOnlyDictionary<string, string> Config;
+
+        /// <summary>Image files by name without extension (<c>hitcircle@2x</c>, <c>sliderb0</c>, <c>0</c> for a glyph).</summary>
+        public readonly IReadOnlyDictionary<string, Texture> Textures;
+
+        public WorkshopElementRead(IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config, IReadOnlyDictionary<string, Texture> textures)
+        {
+            Files = files;
+            Config = config;
+            Textures = textures;
+        }
+    }
+
+    /// <summary>
+    /// Ritsu: the centre of the Skin Workshop: for the selected category, one tab per element, and every installed skin that has its own
+    /// version of the selected element (<see cref="WorkshopSkinCatalogue"/>), as tiles to place on the skin being retouched with a click.
+    /// Tiles read their skin's files when they scroll into view; what was read stays in memory until the workshop closes. Nothing is written
+    /// to any skin: placing copies the files into the retouches of the skin being retouched.
+    /// </summary>
+    public partial class WorkshopLibrary : CompositeDrawable
+    {
+        public readonly Bindable<WorkshopCategory> Category = new Bindable<WorkshopCategory>();
+        public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
+        public readonly Bindable<Live<SkinInfo>> EditedSkin = new Bindable<Live<SkinInfo>>();
+        public readonly Bindable<SkinRetouches> Draft = new Bindable<SkinRetouches>(new SkinRetouches());
+
+        /// <summary>The element shown; one of <see cref="TypesFor"/> the category.</summary>
+        public readonly Bindable<LibraryComponentType?> SelectedType = new Bindable<LibraryComponentType?>();
+
+        /// <summary>Filters the skins by name, ignoring case.</summary>
+        public readonly Bindable<string> Search = new Bindable<string>(string.Empty);
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        [Resolved]
+        private Storage storage { get; set; } = null!;
+
+        [Resolved]
+        private IRenderer renderer { get; set; } = null!;
+
+        // What was read, by skin and element, kept until the workshop closes. Evicted entries keep their textures until then too,
+        // since a tile may still draw them.
+        private readonly Dictionary<(Guid, LibraryComponentType), WorkshopElementRead> cache = new Dictionary<(Guid, LibraryComponentType), WorkshopElementRead>();
+        private readonly List<WorkshopElementRead> evicted = new List<WorkshopElementRead>();
+        private bool disposed;
+
+        private readonly Dictionary<WorkshopCategory, LibraryComponentType> lastTab = new Dictionary<WorkshopCategory, LibraryComponentType>();
+
+        private FillFlowContainer<TabButton> tabs = null!;
+        private FillFlowContainer<WorkshopSkinTile> grid = null!;
+        private OsuTextFlowContainer explanation = null!;
+        private int listVersion;
+
+        /// <summary>The tiles shown, in order (those the search hides are left out).</summary>
+        public IEnumerable<WorkshopSkinTile> Tiles => grid.Where(tile => tile.Alpha > 0);
+
+        public IEnumerable<string> TabTitles => tabs.Select(tab => tab.Title);
+
+        /// <summary>Whether the grid is replaced by the explanation that a skin drawn in code only takes sound sets.</summary>
+        public bool ExplanationShown => explanation.Alpha > 0;
+
+        /// <summary>The elements a category's library offers.</summary>
+        public static IReadOnlyList<LibraryComponentType> TypesFor(WorkshopCategory category) => category switch
+        {
+            WorkshopCategory.Circles => new[] { LibraryComponentType.HitCircle, LibraryComponentType.ApproachCircle, LibraryComponentType.HitCircleNumbers },
+            WorkshopCategory.Sliders => new[] { LibraryComponentType.SliderBall },
+            WorkshopCategory.Spinners => new[] { LibraryComponentType.Spinner },
+            WorkshopCategory.Cursor => new[] { LibraryComponentType.Cursor },
+            WorkshopCategory.Elements => new[] { LibraryComponentType.HitJudgements, LibraryComponentType.FollowPoint },
+            WorkshopCategory.Sounds => new[] { LibraryComponentType.SoundSet },
+            _ => Array.Empty<LibraryComponentType>(),
+        };
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            Masking = true;
+            CornerRadius = 8;
+
+            InternalChildren = new Drawable[]
+            {
+                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Background },
+                new GridContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding(12),
+                    RowDimensions = new[]
+                    {
+                        new Dimension(GridSizeMode.AutoSize),
+                        new Dimension(),
+                    },
+                    Content = new[]
+                    {
+                        new Drawable[]
+                        {
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                Height = 36,
+                                Margin = new MarginPadding { Bottom = 12 },
+                                Children = new Drawable[]
+                                {
+                                    tabs = new FillFlowContainer<TabButton>
+                                    {
+                                        AutoSizeAxes = Axes.X,
+                                        RelativeSizeAxes = Axes.Y,
+                                        Direction = FillDirection.Horizontal,
+                                        Spacing = new Vector2(6, 0),
+                                    },
+                                    new SearchTextBox
+                                    {
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        Width = 220,
+                                        HoldFocus = false,
+                                        PlaceholderText = "Search skins",
+                                        Current = Search,
+                                    },
+                                },
+                            },
+                        },
+                        new Drawable[]
+                        {
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Children = new Drawable[]
+                                {
+                                    new OsuScrollContainer
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        ScrollbarOverlapsContent = false,
+                                        Child = grid = new FillFlowContainer<WorkshopSkinTile>
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            AutoSizeAxes = Axes.Y,
+                                            Direction = FillDirection.Full,
+                                            Spacing = new Vector2(10),
+                                        },
+                                    },
+                                    explanation = new OsuTextFlowContainer(t =>
+                                    {
+                                        t.Font = OsuFont.GetFont(size: 15);
+                                        t.Colour = RitsuCollectionStyle.SecondaryText;
+                                    })
+                                    {
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Padding = new MarginPadding { Horizontal = 40 },
+                                        TextAnchor = Anchor.TopCentre,
+                                        Text = "This skin draws these elements itself: only sound sets can be placed on it.",
+                                        Alpha = 0,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            skins.RetouchStore.Saved += onRetouchesSaved;
+
+            Category.BindValueChanged(_ => updateTabs(), true);
+            SelectedType.BindValueChanged(type =>
+            {
+                if (type.NewValue is LibraryComponentType chosen && TypesFor(Category.Value).Contains(chosen))
+                    lastTab[Category.Value] = chosen;
+
+                foreach (var tab in tabs)
+                    tab.Active = tab.Type == type.NewValue;
+
+                reloadList();
+            });
+            Style.BindValueChanged(_ => reloadList());
+            EditedSkin.BindValueChanged(_ => reloadList());
+            Search.BindValueChanged(_ => applySearch());
+            reloadList();
+        }
+
+        private void updateTabs()
+        {
+            var types = TypesFor(Category.Value);
+            tabs.ChildrenEnumerable = types.Select(type => new TabButton(type, LibraryComponentLayers.TitleOf(type)) { Action = () => SelectedType.Value = type });
+            SelectedType.Value = lastTab.TryGetValue(Category.Value, out var remembered) ? remembered : types.FirstOrDefault();
+
+            foreach (var tab in tabs)
+                tab.Active = tab.Type == SelectedType.Value;
+        }
+
+        /// <summary>Lists the skins for the selected element, off the update thread, then shows them.</summary>
+        private void reloadList()
+        {
+            if (!IsLoaded)
+                return;
+
+            int version = ++listVersion;
+            grid.Clear();
+
+            bool codeDrawn = Style.Value != WorkshopSkinStyle.Legacy && SelectedType.Value != LibraryComponentType.SoundSet;
+            explanation.Alpha = codeDrawn ? 1 : 0;
+
+            if (codeDrawn || SelectedType.Value is not LibraryComponentType type)
+                return;
+
+            Guid? edited = EditedSkin.Value?.ID;
+
+            Task.Run(() => WorkshopSkinCatalogue.For(type, skins)).ContinueWith(task => Schedule(() =>
+            {
+                if (version != listVersion || disposed)
+                    return;
+
+                if (task.Exception != null)
+                {
+                    Logger.Error(task.Exception, "Ritsu: could not list the skins for the workshop library.");
+                    return;
+                }
+
+                grid.ChildrenEnumerable = task.GetResultSafely().Select(entry => new WorkshopSkinTile(entry, type, entry.Skin.ID == edited, Read, Place));
+                applySearch();
+            }));
+        }
+
+        private void applySearch()
+        {
+            string search = Search.Value.Trim();
+
+            foreach (var tile in grid)
+                tile.Alpha = search.Length == 0 || tile.Entry.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        }
+
+        private void onRetouchesSaved(Guid skinId) => Schedule(() =>
+        {
+            // The saved state is what a tile shows: read that skin again.
+            lock (cache)
+            {
+                foreach (var key in cache.Keys.Where(k => k.Item1 == skinId).ToList())
+                {
+                    evicted.Add(cache[key]);
+                    cache.Remove(key);
+                }
+            }
+
+            reloadList();
+        });
+
+        /// <summary>
+        /// The element as <paramref name="entry"/>'s skin draws it with its saved retouches. Safe off the update thread; an unreadable skin gives an
+        /// empty read.
+        /// </summary>
+        public WorkshopElementRead Read(WorkshopSkinEntry entry, LibraryComponentType type)
+        {
+            lock (cache)
+            {
+                if (cache.TryGetValue((entry.Skin.ID, type), out var cached))
+                    return cached;
+            }
+
+            WorkshopElementRead result;
+
+            try
+            {
+                var info = entry.Skin.PerformRead(s => s.Detach());
+                var (files, config) = new SkinComponentReader(info, skins.RetouchStore.Load(info.ID), skins, storage).Read(type);
+                result = new WorkshopElementRead(files, config, createTextures(files));
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, $"Ritsu: could not read the {LibraryComponentLayers.TitleOf(type).ToLowerInvariant()} of {entry.Name}.");
+                result = WorkshopElementRead.EMPTY;
+            }
+
+            lock (cache)
+            {
+                if (disposed)
+                {
+                    disposeTextures(result);
+                    return WorkshopElementRead.EMPTY;
+                }
+
+                // Another tile may have read it meanwhile: keep the first.
+                if (cache.TryGetValue((entry.Skin.ID, type), out var raced))
+                {
+                    disposeTextures(result);
+                    return raced;
+                }
+
+                cache[(entry.Skin.ID, type)] = result;
+                return result;
+            }
+        }
+
+        /// <summary>Places the selected element of <paramref name="entry"/>'s skin on the draft.</summary>
+        public void Place(WorkshopSkinEntry entry)
+        {
+            if (SelectedType.Value is not LibraryComponentType type || EditedSkin.Value is not Live<SkinInfo> target)
+                return;
+
+            var element = Read(entry, type);
+
+            if (element.Files.Count == 0)
+                return;
+
+            try
+            {
+                using var targetSkin = target.PerformRead(info => skins.GetSkin(info, new SkinRetouches()));
+                var copy = Draft.Value.Clone();
+                LibraryPlacement.Place(type, element.Files, element.Config, skins.RetouchStore, target.ID, targetSkin, copy);
+                Draft.Value = copy;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Logger.Error(e, $"Ritsu: could not place the {LibraryComponentLayers.TitleOf(type).ToLowerInvariant()} of {entry.Name}.");
+            }
+        }
+
+        private IReadOnlyDictionary<string, Texture> createTextures(IReadOnlyDictionary<string, byte[]> files)
+        {
+            var textures = new Dictionary<string, Texture>();
+
+            foreach (var (file, content) in files)
+            {
+                string extension = Path.GetExtension(file).ToLowerInvariant();
+                if (extension != ".png" && extension != ".jpg")
+                    continue;
+
+                try
+                {
+                    var upload = new TextureUpload(new MemoryStream(content));
+                    var texture = renderer.CreateTexture(upload.Width, upload.Height);
+                    texture.SetData(upload);
+                    textures[Path.GetFileNameWithoutExtension(file)] = texture;
+                }
+                catch (Exception e)
+                {
+                    // A broken image draws nothing; the others still do.
+                    Logger.Log($"Ritsu: could not decode {file} for the workshop library: {e.Message}");
+                }
+            }
+
+            return textures;
+        }
+
+        private static void disposeTextures(WorkshopElementRead element)
+        {
+            foreach (var texture in element.Textures.Values)
+                texture.Dispose();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (skins.IsNotNull())
+                skins.RetouchStore.Saved -= onRetouchesSaved;
+
+            lock (cache)
+            {
+                disposed = true;
+
+                foreach (var element in cache.Values.Concat(evicted))
+                    disposeTextures(element);
+
+                cache.Clear();
+                evicted.Clear();
+            }
+
+            base.Dispose(isDisposing);
+        }
+
+        /// <summary>One element's tab, sheared like the workshop headers.</summary>
+        private partial class TabButton : OsuClickableContainer
+        {
+            public readonly LibraryComponentType Type;
+            public readonly string Title;
+
+            private Box background = null!;
+            private Box underline = null!;
+            private OsuSpriteText text = null!;
+            private bool active;
+
+            public TabButton(LibraryComponentType type, string title)
+            {
+                Type = type;
+                Title = title;
+                AutoSizeAxes = Axes.X;
+                RelativeSizeAxes = Axes.Y;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(OsuColour colours)
+            {
+                Masking = true;
+                CornerRadius = 6;
+                Shear = OsuGame.SHEAR;
+
+                Children = new Drawable[]
+                {
+                    background = new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Raised },
+                    underline = new Box
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        RelativeSizeAxes = Axes.X,
+                        Height = 3,
+                        Colour = colours.Pink1,
+                        Alpha = 0,
+                    },
+                    text = new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Shear = -OsuGame.SHEAR,
+                        Text = Title,
+                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                        Margin = new MarginPadding { Horizontal = 18 },
+                    },
+                };
+
+                updateState();
+            }
+
+            public bool Active
+            {
+                get => active;
+                set
+                {
+                    active = value;
+                    if (IsLoaded)
+                        updateState();
+                }
+            }
+
+            private void updateState()
+            {
+                background.Colour = active ? RitsuCollectionStyle.Control : RitsuCollectionStyle.Raised;
+                underline.Alpha = active ? 1 : 0;
+                text.Colour = active ? Colour4.White : RitsuCollectionStyle.SecondaryText;
+            }
+        }
+    }
+}
