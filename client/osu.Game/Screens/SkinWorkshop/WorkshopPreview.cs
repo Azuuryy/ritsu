@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -29,8 +28,11 @@ using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.IO;
+// Ritsu: follow the track used by Now Playing.
+using osu.Game.Overlays;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
@@ -56,8 +58,9 @@ namespace osu.Game.Screens.SkinWorkshop
         [Resolved]
         private SkinManager skins { get; set; } = null!;
 
+        // Ritsu: preview timing reads from the shared music controller.
         [Resolved]
-        private BeatmapManager beatmaps { get; set; } = null!;
+        private MusicController musicController { get; set; } = null!;
 
         [Resolved]
         private AudioManager audio { get; set; } = null!;
@@ -185,21 +188,11 @@ namespace osu.Game.Screens.SkinWorkshop
             }
 
             var ruleset = osuRuleset!.RulesetInfo;
+            // Ritsu: only preview the difficulty selected by Now Playing.
             if (beatmap.BeatmapInfo.Ruleset.OnlineID != ruleset.OnlineID)
             {
-                var difficulty = beatmap.BeatmapSetInfo.Beatmaps.FirstOrDefault(b => b.Ruleset.OnlineID == ruleset.OnlineID);
-                if (difficulty == null)
-                {
-                    showEmptyState();
-                    return;
-                }
-
-                beatmap = beatmaps.GetWorkingBeatmap(difficulty);
-                if (beatmap is DummyWorkingBeatmap)
-                {
-                    showEmptyState();
-                    return;
-                }
+                showEmptyState();
+                return;
             }
 
             if (ReferenceEquals(playback?.Source, beatmap))
@@ -208,7 +201,8 @@ namespace osu.Game.Screens.SkinWorkshop
             showEmptyState();
             rebuild?.Cancel();
             applySkin();
-            var next = new PreviewPlayback(beatmap, ruleset, auto.CreateScoreFromReplayData, audio);
+            // Ritsu: retain the private beatmap while following the active music.
+            var next = new PreviewPlayback(beatmap, ruleset, auto.CreateScoreFromReplayData, audio, musicController);
             playback = next;
             next.Player.OnLoadComplete += _ =>
             {
@@ -296,7 +290,9 @@ namespace osu.Game.Screens.SkinWorkshop
             private readonly OsuScreenStack stack;
             private readonly Track track;
 
-            public PreviewPlayback(WorkingBeatmap source, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, AudioManager audio)
+            // Ritsu: give the player a read-only clock separate from its private track.
+            public PreviewPlayback(WorkingBeatmap source, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, AudioManager audio,
+                                   MusicController musicController)
             {
                 Source = source;
                 this.ruleset = new Bindable<RulesetInfo>(ruleset);
@@ -304,7 +300,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 track = previewBeatmap.LoadTrack();
                 beatmap = new Bindable<WorkingBeatmap>(previewBeatmap);
 
-                Player = new EndlessPlayer(createScore);
+                Player = new EndlessPlayer(createScore, new MusicClock(musicController));
                 RelativeSizeAxes = Axes.Both;
                 Child = audioContainer = new AudioContainer
                 {
@@ -409,11 +405,16 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             private readonly Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore;
 
+            // Ritsu: detach the follower when the preview leaves the hierarchy.
+            private readonly MusicClock musicClock;
+
             protected override UserActivity? InitialActivity => null;
             protected override bool PauseOnFocusLost => false;
             public override bool? ApplyModTrackAdjustments => null;
+            // Ritsu: the embedded player never owns music transport or adjustments.
+            protected override bool ManagesGlobalMusic => false;
 
-            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore)
+            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score> createScore, MusicClock musicClock)
                 : base(new PlayerConfiguration
                 {
                     AllowPause = false,
@@ -424,11 +425,22 @@ namespace osu.Game.Screens.SkinWorkshop
                 })
             {
                 this.createScore = createScore;
+                this.musicClock = musicClock;
             }
 
             protected override Score CreateScore(IBeatmap beatmap) => createScore(beatmap, Mods.Value);
 
-            protected override void PrepareReplay() => DrawableRuleset.SetReplayScore(Score);
+            // Ritsu: evaluate the autoplay replay at the sampled music position, including on seeks.
+            protected override void PrepareReplay()
+            {
+                ((FrameStabilityContainer)DrawableRuleset.FrameStableClock).FollowReferenceClock = true;
+                DrawableRuleset.SetReplayScore(Score);
+            }
+
+            protected override void StartGameplay()
+            {
+                // Ritsu: the music clock already has the correct position and running state.
+            }
 
             protected override Task ImportScore(Score score) => Task.CompletedTask;
 
@@ -445,6 +457,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
             public void StopPlayback()
             {
+                // Ritsu: stop exposing a running preview clock before detaching the player.
+                musicClock.Detach();
                 GameplayClockContainer?.Stop();
 
                 foreach (var sample in this.ChildrenOfType<PoolableSkinnableSample>())
@@ -453,32 +467,47 @@ namespace osu.Game.Screens.SkinWorkshop
 
             protected override bool CheckModsAllowFailure() => false;
 
+            // Ritsu: the music handles looping and restarts.
             protected override GameplayClockContainer CreateGameplayClockContainer(WorkingBeatmap beatmap, double gameplayStart)
-                => new PreviewGameplayClock(beatmap, gameplayStart);
-
-            protected override void Update()
-            {
-                base.Update();
-
-                if (LoadedBeatmapSuccessfully && GameplayState.HasPassed)
-                    GameplayClockContainer.Seek(GameplayClockContainer.StartTime);
-            }
+                => new PreviewGameplayClock(beatmap, gameplayStart, musicClock);
         }
 
         private partial class PreviewGameplayClock : GameplayClockContainer, IBeatSyncProvider
         {
             private readonly WorkingBeatmap beatmap;
 
-            public PreviewGameplayClock(WorkingBeatmap beatmap, double gameplayStart)
-                : base(beatmap.Track, applyOffsets: false, requireDecoupling: true)
+            private readonly MusicClock musicClock;
+
+            // Ritsu: apply the same offset pipeline as normal gameplay.
+            public PreviewGameplayClock(WorkingBeatmap beatmap, double gameplayStart, MusicClock musicClock)
+                : base(musicClock, applyOffsets: true, requireDecoupling: false, followSource: true)
             {
                 this.beatmap = beatmap;
+                this.musicClock = musicClock;
                 StartTime = GameplayStartTime = gameplayStart;
             }
 
             ControlPointInfo IBeatSyncProvider.ControlPoints => beatmap.Beatmap.ControlPointInfo;
             IClock IBeatSyncProvider.Clock => this;
-            ChannelAmplitudes IHasAmplitudes.CurrentAmplitudes => beatmap.Track.CurrentAmplitudes;
+            ChannelAmplitudes IHasAmplitudes.CurrentAmplitudes => musicClock.CurrentAmplitudes;
+        }
+
+        // Ritsu: resolve the active track on each read and expose no playback controls.
+        private sealed class MusicClock : IClock
+        {
+            private MusicController? controller;
+
+            public MusicClock(MusicController controller)
+            {
+                this.controller = controller;
+            }
+
+            public double CurrentTime => controller?.CurrentTrack.CurrentTime ?? 0;
+            public double Rate => controller?.CurrentTrack.Rate ?? 1;
+            public bool IsRunning => controller?.CurrentTrack.IsRunning == true;
+            public ChannelAmplitudes CurrentAmplitudes => controller?.CurrentTrack.CurrentAmplitudes ?? default;
+
+            public void Detach() => controller = null;
         }
     }
 }

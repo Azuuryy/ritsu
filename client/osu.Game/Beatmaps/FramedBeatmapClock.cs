@@ -38,8 +38,10 @@ namespace osu.Game.Beatmaps
 
         private IDisposable? beatmapOffsetSubscription;
 
-        private readonly DecouplingFramedClock decoupledTrack;
-        private readonly InterpolatingFramedClock interpolatedTrack;
+        // Ritsu: a follower samples its source without processing or adjusting it.
+        private readonly DecouplingFramedClock? decoupledTrack;
+        private readonly FramedClock? followedTrack;
+        private readonly IFrameBasedClock framedTrack;
 
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
@@ -67,22 +69,30 @@ namespace osu.Game.Beatmaps
 
         public bool IsRewinding { get; private set; }
 
-        public FramedBeatmapClock(bool applyOffsets, bool requireDecoupling, IClock? source = null)
+        // Ritsu: reuse the offset chain for read-only playback.
+        public FramedBeatmapClock(bool applyOffsets, bool requireDecoupling, IClock? source = null, bool followSource = false)
         {
             this.applyOffsets = applyOffsets;
 
-            decoupledTrack = new DecouplingFramedClock(source) { AllowDecoupling = requireDecoupling };
-
-            // An interpolating clock is used to ensure precise time values even when the host audio subsystem is not reporting
-            // high precision times (on windows there's generally only 5-10ms reporting intervals, as an example).
-            interpolatedTrack = new InterpolatingFramedClock(decoupledTrack)
+            if (followSource)
             {
-                DriftRecoveryHalfLife = 80,
-            };
+                framedTrack = followedTrack = new FramedClock(source, processSource: false);
+            }
+            else
+            {
+                decoupledTrack = new DecouplingFramedClock(source) { AllowDecoupling = requireDecoupling };
+
+                // An interpolating clock is used to ensure precise time values even when the host audio subsystem is not reporting
+                // high precision times (on windows there's generally only 5-10ms reporting intervals, as an example).
+                framedTrack = new InterpolatingFramedClock(decoupledTrack)
+                {
+                    DriftRecoveryHalfLife = 80,
+                };
+            }
 
             if (applyOffsets)
             {
-                platformOffsetClock = new OffsetCorrectionClock(interpolatedTrack);
+                platformOffsetClock = new OffsetCorrectionClock(framedTrack);
 
                 // User global offset (set in settings) should also be applied.
                 userGlobalOffsetClock = new OffsetCorrectionClock(platformOffsetClock);
@@ -92,7 +102,7 @@ namespace osu.Game.Beatmaps
             }
             else
             {
-                finalClockSource = interpolatedTrack;
+                finalClockSource = framedTrack;
             }
         }
 
@@ -110,6 +120,10 @@ namespace osu.Game.Beatmaps
 
                 experimentalAudio = audioManager.UseExperimentalWasapi.GetBoundCopy();
                 experimentalAudio.BindValueChanged(_ => updatePlatformOffset(), true);
+
+                // Ritsu: seed the follower from its map copy before observing persisted changes.
+                if (followedTrack != null)
+                    userBeatmapOffsetClock.Offset = beatmap.Value.BeatmapInfo.UserSettings?.Offset ?? 0;
 
                 // TODO: this doesn't update when using ChangeSource() to change beatmap.
                 beatmapOffsetSubscription = realm.SubscribeToPropertyChanged(
@@ -167,8 +181,10 @@ namespace osu.Game.Beatmaps
 
             finalClockSource.ProcessFrame();
 
-            if (Clock.ElapsedFrameTime != 0)
-                IsRewinding = Clock.ElapsedFrameTime < 0;
+            // Ritsu: a follower rewinds when the sampled music position moves backwards.
+            double elapsed = followedTrack == null ? Clock.ElapsedFrameTime : ElapsedFrameTime;
+            if (elapsed != 0)
+                IsRewinding = elapsed < 0;
         }
 
         public double TotalAppliedOffset
@@ -188,30 +204,41 @@ namespace osu.Game.Beatmaps
 
         #region Delegation of IAdjustableClock / ISourceChangeableClock to decoupled clock.
 
-        public void ChangeSource(IClock? source) => decoupledTrack.ChangeSource(source);
+        // Ritsu: only controller clocks forward operations to an adjustable source.
+        public void ChangeSource(IClock? source)
+        {
+            if (followedTrack != null)
+                followedTrack.ChangeSource(source ?? throw new ArgumentNullException(nameof(source)));
+            else
+                decoupledTrack!.ChangeSource(source);
+        }
 
-        public IClock Source => decoupledTrack.Source;
+        public IClock Source => followedTrack?.Source ?? decoupledTrack!.Source;
 
         public void Reset()
         {
-            decoupledTrack.Reset();
+            decoupledTrack?.Reset();
             finalClockSource.ProcessFrame();
         }
 
         public void Start()
         {
-            decoupledTrack.Start();
+            decoupledTrack?.Start();
             finalClockSource.ProcessFrame();
         }
 
         public void Stop()
         {
-            decoupledTrack.Stop();
+            decoupledTrack?.Stop();
             finalClockSource.ProcessFrame();
         }
 
         public bool Seek(double position)
         {
+            // Ritsu: the music position remains authoritative.
+            if (decoupledTrack == null)
+                return false;
+
             // TotalAppliedOffset will not be correct until fully loaded.
             if (applyOffsets && !IsLoaded)
             {
@@ -225,12 +252,16 @@ namespace osu.Game.Beatmaps
             return success;
         }
 
-        public void ResetSpeedAdjustments() => decoupledTrack.ResetSpeedAdjustments();
+        public void ResetSpeedAdjustments() => decoupledTrack?.ResetSpeedAdjustments();
 
         public double Rate
         {
-            get => decoupledTrack.Rate;
-            set => decoupledTrack.Rate = value;
+            get => decoupledTrack?.Rate ?? framedTrack.Rate;
+            set
+            {
+                if (decoupledTrack != null)
+                    decoupledTrack.Rate = value;
+            }
         }
 
         #endregion
@@ -265,7 +296,7 @@ namespace osu.Game.Beatmaps
                 $"userGlobalOffsetClock: {output(userGlobalOffsetClock)}\n" +
                 $"platformOffsetClock: {output(platformOffsetClock)}\n" +
                 $"userBeatmapOffsetClock: {output(userBeatmapOffsetClock)}\n" +
-                $"interpolatedTrack: {output(interpolatedTrack)}\n" +
+                $"{(followedTrack == null ? "interpolatedTrack" : "followedTrack")}: {output(framedTrack)}\n" +
                 $"decoupledTrack: {output(decoupledTrack)}\n" +
                 $"finalClockSource: {output(finalClockSource)}\n";
 

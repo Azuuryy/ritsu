@@ -43,6 +43,9 @@ namespace osu.Game.Screens.Play
 
         public IAdjustableAudioComponent AdjustmentsFromMods { get; } = new AudioAdjustments();
 
+        // Ritsu: following clocks mirror the source's pause state.
+        internal bool FollowsSource { get; }
+
         private readonly BindableBool isPaused = new BindableBool(true);
 
         /// <summary>
@@ -59,15 +62,21 @@ namespace osu.Game.Screens.Play
         /// <param name="sourceClock">The source <see cref="IClock"/> used for timing.</param>
         /// <param name="applyOffsets">Whether to apply platform, user and beatmap offsets to the mix.</param>
         /// <param name="requireDecoupling">Whether decoupling logic should be applied on the source clock.</param>
-        public GameplayClockContainer(IClock sourceClock, bool applyOffsets, bool requireDecoupling)
+        /// <param name="followSource">Whether to sample the source without controlling it.</param>
+        public GameplayClockContainer(IClock sourceClock, bool applyOffsets, bool requireDecoupling, bool followSource = false)
         {
             RelativeSizeAxes = Axes.Both;
+            FollowsSource = followSource;
 
             InternalChildren = new Drawable[]
             {
-                GameplayClock = new FramedBeatmapClock(applyOffsets, requireDecoupling, sourceClock),
+                GameplayClock = new FramedBeatmapClock(applyOffsets, requireDecoupling, sourceClock, followSource),
                 Content
             };
+
+            // Ritsu: publish the sampled pause state before gameplay children update.
+            if (FollowsSource)
+                GameplayClock.OnUpdate += _ => isPaused.Value = !GameplayClock.IsRunning;
         }
 
         /// <summary>
@@ -75,7 +84,8 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public void Start()
         {
-            if (!isPaused.Value)
+            // Ritsu: only the source can start a follower.
+            if (FollowsSource || !isPaused.Value)
                 return;
 
             isPaused.Value = false;
@@ -105,6 +115,10 @@ namespace osu.Game.Screens.Play
         /// <param name="time">The destination time to seek to.</param>
         public virtual void Seek(double time)
         {
+            // Ritsu: no local seek can override the source position.
+            if (FollowsSource)
+                return;
+
             Logger.Log($"{nameof(GameplayClockContainer)} seeking to {time}");
 
             GameplayClock.Seek(time);
@@ -117,6 +131,14 @@ namespace osu.Game.Screens.Play
         /// </summary>
         public void Stop()
         {
+            // Ritsu: sample the source again when the workshop detaches it.
+            if (FollowsSource)
+            {
+                GameplayClock.Stop();
+                isPaused.Value = !GameplayClock.IsRunning;
+                return;
+            }
+
             if (isPaused.Value)
                 return;
 
@@ -144,6 +166,10 @@ namespace osu.Game.Screens.Play
         /// </param>
         public void Reset(double? time = null, bool startClock = false)
         {
+            // Ritsu: Player's normal reset and lead-in are only for controlled clocks.
+            if (FollowsSource)
+                return;
+
             bool wasPaused = isPaused.Value;
 
             // The intention of the Reset method is to get things into a known sane state.
@@ -171,7 +197,7 @@ namespace osu.Game.Screens.Play
         bool IAdjustableClock.Seek(double position)
         {
             Seek(position);
-            return true;
+            return !FollowsSource;
         }
 
         void IAdjustableClock.Reset() => Reset();

@@ -154,6 +154,9 @@ namespace osu.Game.Screens.Play
         [Resolved]
         private MusicController musicController { get; set; }
 
+        // Ritsu: embedded players can leave global music and audio settings under menu control.
+        protected virtual bool ManagesGlobalMusic => true;
+
         [Resolved]
         private OsuGameBase game { get; set; }
 
@@ -452,6 +455,10 @@ namespace osu.Game.Screens.Play
 
             DrawableRuleset.FrameStableClock.WaitingOnFrames.BindValueChanged(waiting =>
             {
+                // Ritsu: a music follower cannot pause to wait for replay frames.
+                if (GameplayClockContainer.FollowsSource)
+                    return;
+
                 if (waiting.NewValue)
                     GameplayClockContainer.Stop();
                 else
@@ -477,7 +484,8 @@ namespace osu.Game.Screens.Play
             // (reportado: 220ms tras una pausa con hiccups). Al resumir vuelve a apagarse.
             GameplayClockContainer.IsPaused.BindValueChanged(paused =>
             {
-                if (gameHost.AudioThread != null)
+                // Ritsu: workshop playback leaves the shared audio thread settings alone.
+                if (ManagesGlobalMusic && gameHost.AudioThread != null)
                     gameHost.AudioThread.AllowLatencyRepair.Value = paused.NewValue;
             });
 
@@ -999,7 +1007,8 @@ namespace osu.Game.Screens.Play
 
             // at the point of restarting the track should either already be paused or the volume should be zero.
             // stopping here is to ensure music doesn't become audible after exiting back to PlayerLoader.
-            musicController.Stop();
+            if (ManagesGlobalMusic)
+                musicController.Stop();
 
             skipExitTransition = quickRestart;
             int? seed = canRetrySeededVariant ? GameplayState.Mods.OfType<IRetrySeededMod>().First().Seed.Value : null;
@@ -1406,8 +1415,12 @@ namespace osu.Game.Screens.Play
             foreach (var mod in GameplayState.Mods.OfType<IApplicableToHUD>())
                 mod.ApplyToHUD(HUDOverlay);
 
-            foreach (var mod in GameplayState.Mods.OfType<IApplicableToTrack>())
-                mod.ApplyToTrack(GameplayClockContainer.AdjustmentsFromMods);
+            // Ritsu: preview players leave track adjustments to Now Playing.
+            if (ManagesGlobalMusic)
+            {
+                foreach (var mod in GameplayState.Mods.OfType<IApplicableToTrack>())
+                    mod.ApplyToTrack(GameplayClockContainer.AdjustmentsFromMods);
+            }
 
             updateGameplayState();
 
@@ -1470,7 +1483,8 @@ namespace osu.Game.Screens.Play
             // as we are no longer the current screen, we cannot guarantee the track is still usable.
             (GameplayClockContainer as MasterGameplayClockContainer)?.StopUsingBeatmapClock();
 
-            musicController.ResetTrackAdjustments();
+            if (ManagesGlobalMusic)
+                musicController.ResetTrackAdjustments();
 
             fadeOut();
 

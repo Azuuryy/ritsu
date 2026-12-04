@@ -7,13 +7,19 @@ using System.Diagnostics;
 using System.Linq;
 using Newtonsoft.Json;
 using NUnit.Framework;
+// Ritsu: verify the music position against the platform and configured offsets.
+using osu.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Online.API;
@@ -32,6 +38,7 @@ using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
+using osu.Game.Tests.Beatmaps;
 using osu.Game.Tests.Resources;
 using osu.Game.Users.Drawables;
 
@@ -44,6 +51,10 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
+
+        // Ritsu: drive the same global offset as the gameplay clock.
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private SkinWorkshopScreen workshop = null!;
         private WorkshopPreview preview => workshop.PreviewArea;
@@ -225,10 +236,121 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        // Ritsu: cover initial sync, transport changes and read-only ownership.
+        public void PreviewFollowsNowPlaying()
+        {
+            const double user_offset = 37;
+            const double beatmap_offset = 23;
+            const double tolerance = 20;
+
+            DrawableTrack track = null!;
+            (double Position, double Rate, bool Running) before = default;
+            double previousOffset = 0;
+            double expectedTime() => track.CurrentTime + expectedOffset();
+            double expectedOffset()
+            {
+                double platform = RuntimeInfo.OS == RuntimeInfo.Platform.Windows ? FramedBeatmapClock.WINDOWS_BASE_AUDIO_OFFSET : 0;
+                if (RuntimeInfo.OS == RuntimeInfo.Platform.Windows && Audio.UseExperimentalWasapi.Value)
+                    platform += FramedBeatmapClock.WINDOWS_EXPERIMENTAL_AUDIO_OFFSET;
+
+                return (user_offset + platform) * track.Rate + beatmap_offset;
+            }
+
+            openWorkshop(() =>
+            {
+                var map = new TestWorkingBeatmap(new TestBeatmap(new OsuRuleset().RulesetInfo), audioManager: Audio);
+                map.BeatmapInfo.UserSettings = new BeatmapUserSettings { Offset = beatmap_offset };
+                return map;
+            }, () =>
+            {
+                previousOffset = config.Get<double>(OsuSetting.AudioOffset);
+                config.SetValue(OsuSetting.AudioOffset, user_offset);
+                track = MusicController.CurrentTrack;
+                track.Stop();
+                track.AddAdjustment(AdjustableProperty.Tempo, new BindableDouble(1.25));
+                track.Seek(4242);
+                before = (track.CurrentTime, track.Rate, track.IsRunning);
+            });
+
+            AddUntilStep("first loaded replay frame matches paused music with gameplay offsets", () =>
+            {
+                if (previewRuleset?.HasReplayLoaded.Value != true || !previewRuleset.IsLoaded)
+                    return false;
+
+                Assert.That(previewClock.CurrentTime, Is.EqualTo(expectedTime()).Within(1));
+                Assert.That(previewRuleset.FrameStableClock.CurrentTime, Is.EqualTo(expectedTime()).Within(1));
+                Assert.That(previewClock.IsPaused.Value, Is.True);
+                return true;
+            });
+            AddAssert("opening the preview preserved the track snapshot", () =>
+                (track.CurrentTime, track.Rate, track.IsRunning) == before && ReferenceEquals(track, MusicController.CurrentTrack));
+            AddAssert("preview follows the adjusted track rate", () => previewClock.Rate, () => Is.EqualTo(1.25));
+
+            double? firstSeekFrame = null;
+            AddStep("seek the paused track via Now Playing", () =>
+            {
+                var replayClock = previewRuleset!.FrameStableClock;
+                SchedulerAfterChildren.Add(captureSeekFrame);
+                MusicController.SeekTo(11500);
+
+                void captureSeekFrame()
+                {
+                    if (track.CurrentTime != 11500)
+                    {
+                        Schedule(() => SchedulerAfterChildren.Add(captureSeekFrame));
+                        return;
+                    }
+
+                    firstSeekFrame = replayClock.CurrentTime;
+                }
+            });
+            AddUntilStep("seek reaches the replay on the first frame", () => firstSeekFrame.HasValue);
+            AddAssert("seek includes gameplay offsets and stays paused", () =>
+                Math.Abs(firstSeekFrame!.Value - expectedTime()) < 1 && previewClock.IsPaused.Value && !previewClock.IsRunning);
+
+            AddStep("resume track", () => MusicController.Play(requestedByUser: true));
+            AddUntilStep("preview follows playing audio", () => previewClock.IsRunning && !previewClock.IsPaused.Value && track.CurrentTime > 11600);
+            AddAssert("running preview keeps the same position", () => Math.Abs(previewRuleset!.FrameStableClock.CurrentTime - expectedTime()) < tolerance);
+
+            AddStep("pause track", () => MusicController.Stop(requestedByUser: true));
+            AddUntilStep("preview follows the pause", () => !track.IsRunning && !previewClock.IsRunning && previewClock.IsPaused.Value);
+            AddAssert("paused preview stays at the paused position", () => previewClock.CurrentTime, () => Is.EqualTo(expectedTime()).Within(1));
+
+            AddStep("restart the track from its restart point", () =>
+            {
+                track.RestartPoint = 1250;
+                MusicController.Play(restart: true, requestedByUser: true);
+            });
+            AddUntilStep("preview follows the restarted track", () => previewClock.IsRunning && previewClock.CurrentTime < 3000);
+            AddAssert("replay rewinds with restarted audio", () => Math.Abs(previewRuleset!.FrameStableClock.CurrentTime - expectedTime()) < tolerance);
+
+            AddStep("seek close to the track loop point", () =>
+            {
+                track.Looping = true;
+                Assert.That(track.Seek(track.Length - 100), Is.True);
+            });
+            AddUntilStep("track and replay wrap to the restart point", () =>
+                track.IsRunning && track.CurrentTime >= 1250 && track.CurrentTime < 3000
+                                && Math.Abs(previewRuleset!.FrameStableClock.CurrentTime - expectedTime()) < tolerance);
+
+            AddStep("close workshop while music is playing", () =>
+            {
+                before = (track.CurrentTime, track.Rate, track.IsRunning);
+                workshop.Exit();
+                config.SetValue(OsuSetting.AudioOffset, previousOffset);
+            });
+            AddAssert("music keeps playing at the same rate after exit", () =>
+                ReferenceEquals(track, MusicController.CurrentTrack) && track.IsRunning && before.Running && track.Rate == before.Rate && track.CurrentTime >= before.Position);
+        }
+
+        [Test]
         public void LiveBeatmapSwitchReplacesPlayback()
         {
-            openWorkshop(() => CreateWorkingBeatmap(new OsuRuleset().RulesetInfo));
+            openWorkshop(() => CreateWorkingBeatmap(new OsuRuleset().RulesetInfo), () => MusicController.CurrentTrack.Seek(4242));
             AddUntilStep("first beatmap is playing", () => previewRuleset?.HasReplayLoaded.Value == true && previewClock.IsRunning);
+            // Ritsu: verify initial sync when the track was already running.
+            AddAssert("first replay uses the sampled music time", () => previewRuleset!.FrameStableClock.CurrentTime, () => Is.EqualTo(previewClock.CurrentTime));
+            AddAssert("first replay starts at the seeked position", () => previewClock.CurrentTime, () => Is.GreaterThan(4000));
 
             Player firstPlayer = null!;
             GameplayClockContainer firstClock = null!;
@@ -238,6 +360,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 firstPlayer = previewPlayer!;
                 firstClock = previewClock;
                 Beatmap.Value = secondMap = CreateWorkingBeatmap(new OsuRuleset().RulesetInfo);
+                // Ritsu: start the replacement track at a distinct position.
+                MusicController.CurrentTrack.Seek(9500);
+                MusicController.Play(requestedByUser: true);
             });
 
             AddUntilStep("replacement beatmap is playing", () =>
@@ -245,6 +370,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 && player.Score.ScoreInfo.BeatmapInfo?.OnlineID == secondMap.BeatmapInfo.OnlineID && previewClock.IsRunning);
             AddAssert("old player detached and stopped", () => firstPlayer.Parent == null && !firstClock.IsRunning);
             AddAssert("global map still points at the replacement", () => ReferenceEquals(Beatmap.Value, secondMap));
+            // Ritsu: the replacement starts at the active track position.
+            AddAssert("replacement replay uses the sampled music time", () => previewRuleset!.FrameStableClock.CurrentTime, () => Is.EqualTo(previewClock.CurrentTime));
+            AddAssert("replacement replay starts at the new track position", () => previewClock.CurrentTime, () => Is.GreaterThan(9000));
 
             AddStep("switch to dummy map", () => Beatmap.Value = new DummyWorkingBeatmap(Audio, null));
             assertEmptyPreview();
@@ -286,6 +414,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 Beatmap.Value = beatmap();
                 Ruleset.Value = new ManiaRuleset().RulesetInfo;
                 SelectedMods.Value = new Mod[] { new ManiaModNoFail() };
+                // Ritsu: tests that expect advancing autoplay need playing music.
+                if (Beatmap.Value is not DummyWorkingBeatmap && Beatmap.Value.BeatmapInfo.Ruleset.OnlineID == 0)
+                    MusicController.Play(requestedByUser: true);
             });
             if (beforeOpen != null)
                 AddStep("capture state before opening the workshop", beforeOpen);

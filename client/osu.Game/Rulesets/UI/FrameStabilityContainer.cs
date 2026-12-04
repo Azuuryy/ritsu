@@ -39,6 +39,9 @@ namespace osu.Game.Rulesets.UI
         /// </summary>
         internal bool FrameStablePlayback { get; set; } = true;
 
+        // Ritsu: a music-driven preview must reach the reference time in the current update.
+        internal bool FollowReferenceClock { get; set; }
+
         private readonly Bindable<bool> isCatchingUp = new Bindable<bool>();
 
         private readonly Bindable<bool> waitingOnFrames = new Bindable<bool>();
@@ -115,7 +118,9 @@ namespace osu.Game.Rulesets.UI
             {
                 // update clock is always trying to approach the aim time.
                 // it should be provided as the original value each loop.
-                updateClock();
+                // Ritsu: start at the music position and finish large jumps within this update.
+                bool directSeek = FollowReferenceClock && (firstConsumption || stopwatch.ElapsedMilliseconds >= max_catchup_milliseconds);
+                updateClock(directSeek);
 
                 if (state == PlaybackState.NotValid)
                     break;
@@ -123,7 +128,7 @@ namespace osu.Game.Rulesets.UI
                 base.UpdateSubTree();
                 updates++;
                 UpdateSubTreeMasking();
-            } while (state == PlaybackState.RequiresCatchUp && stopwatch.ElapsedMilliseconds < max_catchup_milliseconds);
+            } while (state == PlaybackState.RequiresCatchUp && (FollowReferenceClock || stopwatch.ElapsedMilliseconds < max_catchup_milliseconds));
 
             if (updates > 1 && stopwatch.ElapsedMilliseconds >= 1)
                 FrameProfileCapture.Count("Gameplay.CatchUpUpdates", updates);
@@ -141,7 +146,8 @@ namespace osu.Game.Rulesets.UI
         /// </summary>
         public void RequestDirectSeek() => firstConsumption = true;
 
-        private void updateClock()
+        // Ritsu: retain frame-stable replay processing except during a direct seek.
+        private void updateClock(bool directSeek)
         {
             if (waitingOnFrames.Value)
             {
@@ -160,15 +166,18 @@ namespace osu.Game.Rulesets.UI
             }
 
             double proposedTime = referenceClock.CurrentTime;
+            bool frameStablePlayback = FrameStablePlayback && !directSeek;
 
-            if (FrameStablePlayback)
+            if (directSeek)
+                firstConsumption = false;
+            else if (frameStablePlayback)
                 // if we require frame stability, the proposed time will be adjusted to move at most one known
                 // frame interval in the current direction.
                 applyFrameStability(ref proposedTime);
 
             if (hasReplayAttached)
             {
-                bool valid = updateReplay(ref proposedTime);
+                bool valid = updateReplay(ref proposedTime, frameStablePlayback);
 
                 if (!valid)
                     state = PlaybackState.NotValid;
@@ -229,14 +238,15 @@ namespace osu.Game.Rulesets.UI
         /// Attempt to advance replay playback for a given time.
         /// </summary>
         /// <param name="proposedTime">The time which is to be displayed.</param>
+        /// <param name="frameStablePlayback">Whether to process intermediate replay frames individually.</param>
         /// <returns>Whether playback is still valid.</returns>
-        private bool updateReplay(ref double proposedTime)
+        private bool updateReplay(ref double proposedTime, bool frameStablePlayback)
         {
             Debug.Assert(ReplayInputHandler != null);
 
             double? newTime;
 
-            if (FrameStablePlayback)
+            if (frameStablePlayback)
             {
                 // when stability is turned on, we shouldn't execute for time values the replay is unable to satisfy.
                 newTime = ReplayInputHandler.SetFrameFromTime(proposedTime);
