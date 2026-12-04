@@ -51,6 +51,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public readonly BindableBool HasUnsavedChanges = new BindableBool();
 
+        /// <summary>While true, the centre shows the gameplay preview instead of the library (Tab).</summary>
+        public readonly BindableBool ShowingGameplay = new BindableBool();
+
         /// <summary>While true, the preview shows the skin without retouches.</summary>
         public readonly BindableBool ComparingOriginal = new BindableBool();
 
@@ -104,6 +107,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private ScreenFooterButton? resetButton;
         private ScreenFooterButton? compareButton;
         private ScreenFooterButton? saveButton;
+        private ScreenFooterButton? gameplayButton;
 
         private SkinRetouches lastSaved = new SkinRetouches();
 
@@ -150,8 +154,17 @@ namespace osu.Game.Screens.SkinWorkshop
                 Action = Save,
             };
 
+            gameplayButton = new ScreenFooterButton
+            {
+                Text = "Gameplay",
+                Icon = FontAwesome.Solid.Play,
+                AccentColour = colours.Lime1,
+                TooltipText = "Show the gameplay preview instead of the library (Tab)",
+                Action = ShowingGameplay.Toggle,
+            };
+
             updateFooterState();
-            return new[] { resetButton, compareButton, saveButton };
+            return new[] { resetButton, compareButton, saveButton, gameplayButton };
         }
 
         [BackgroundDependencyLoader]
@@ -331,6 +344,12 @@ namespace osu.Game.Screens.SkinWorkshop
             SelectedCategory.BindValueChanged(_ => updateFooterState());
             // Ritsu: keep the compare button in sync with the preview.
             ComparingOriginal.BindValueChanged(_ => updateFooterState());
+            ShowingGameplay.BindValueChanged(showing =>
+            {
+                PreviewArea.FadeTo(showing.NewValue ? 1 : 0, 150, Easing.OutQuint);
+                Library.FadeTo(showing.NewValue ? 0 : 1, 150, Easing.OutQuint);
+                updateFooterState();
+            });
             EditedSkin.BindValueChanged(onEditedSkinChanged);
 
             loadSkin();
@@ -478,6 +497,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 saveButton.Enabled.Value = HasUnsavedChanges.Value;
             if (compareButton != null)
                 compareButton.OverlayState.Value = ComparingOriginal.Value ? Visibility.Visible : Visibility.Hidden;
+            if (gameplayButton != null)
+                gameplayButton.OverlayState.Value = ShowingGameplay.Value ? Visibility.Visible : Visibility.Hidden;
         }
 
         /// <summary>
@@ -542,6 +563,14 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (!e.ControlPressed && e.Key == Key.F3)
                 {
                     press(compareButton, ComparingOriginal.Toggle);
+                    return true;
+                }
+
+                if (!e.ControlPressed && e.Key == Key.Tab)
+                {
+                    // Tab switches the view from the search field too.
+                    GetContainingFocusManager()?.ChangeFocus(null);
+                    press(gameplayButton, ShowingGameplay.Toggle);
                     return true;
                 }
 

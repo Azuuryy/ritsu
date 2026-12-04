@@ -11,6 +11,7 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Database;
 using osu.Game.Extensions;
+using osu.Game.Graphics.UserInterface;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Library;
@@ -190,6 +191,31 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             });
             AddUntilStep("workshop closed", () => !screen.IsCurrentScreen());
             AddWaitStep("let background reads finish", 10);
+        }
+
+        [Test]
+        public void TabSwitchesTheCentreView()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("gameplay shown", () => screen.PreviewArea.Alpha == 1 && library.Alpha == 0);
+            AddAssert("footer module lit", () => screen.ShowingGameplay.Value);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("library shown", () => library.Alpha == 1 && screen.PreviewArea.Alpha == 0);
+        }
+
+        [Test]
+        public void TabWorksFromTheSearchField()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("focus the search field", () =>
+            {
+                InputManager.MoveMouseTo(library.ChildrenOfType<SearchTextBox>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("search focused", () => library.ChildrenOfType<SearchTextBox>().Single().HasFocus);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("gameplay shown", () => screen.ShowingGameplay.Value);
         }
 
         private WorkshopSkinTile? tileOf(Live<SkinInfo> source) => library.Tiles.SingleOrDefault(t => t.Entry.Skin.ID == source.ID);
