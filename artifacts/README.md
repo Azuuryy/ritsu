@@ -81,6 +81,24 @@ gh release create "v$version" @assets --title "Ritsu $version" --notes-file $not
 
 `$assets` includes the four archives and their `.sha256` sidecars. Add `--draft` to review the release before publishing it.
 
+### 4. Managed Windows update (optional)
+
+No managed installer has been published yet. To ship one with a release, build it with `Package-WindowsUpdate.ps1` (requirements and signing in [INSTALLATION.md](../INSTALLATION.md#managed-windows-update-packages)). It writes the feed, the full Velopack package, the installer and the detached signature to a new directory under `.cache` and uploads nothing. Attach those files to the same `v<version>` release:
+
+```powershell
+gh release upload "v$version" <files from the .cache output directory>
+```
+
+Test the upgrade from the previous release on a disposable profile before publishing.
+
+### 5. Clean up drafts
+
+A draft can remain next to the published release for the same tag (this happened for 0.6.0). Once the release is published, list the releases and delete any leftover draft:
+
+```powershell
+gh release list --limit 5
+```
+
 ## Announce on Discord
 
 The announcement workflow is `.github/workflows/github-releases-to-discord.yml`. It needs the `DISCORD_WEBHOOK_URL` repository secret (Settings → Secrets and variables → Actions); the webhook URL is never stored in the workflow.

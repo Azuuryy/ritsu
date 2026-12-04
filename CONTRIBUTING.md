@@ -1,12 +1,17 @@
 # Contributing to Ritsu
 
-Ritsu is an osu!lazer client built on Torii for local play. The current milestone keeps all online services disabled: no authentication, downloads, updates, telemetry or external communications. Changes must preserve offline play.
+Ritsu is an osu!lazer client built on Torii for local play. Authentication, score submission, telemetry and other server integrations stay disabled, and every change must preserve offline play. The only network features allowed are listed under [Ground rules](#ground-rules).
 
 Read [ROADMAP.md](ROADMAP.md) before starting and [VALIDATION.md](VALIDATION.md) for what has actually been verified. Features planned for later milestones must not be described as implemented.
 
 ## Ground rules
 
-- Keep online services disabled. Do not add network requests, background telemetry, automatic updates or server integrations.
+- Keep authentication, score submission, telemetry and unrelated server integrations disabled. The only allowed network features are:
+  - unauthenticated beatmap catalogue searches, media and beatmap downloads from Torii and the hinai mirror of hinamizawa.ai (automatic fallback or the player's choice);
+  - BoBERT recommendations, opened in the system browser when the player asks;
+  - signed Ritsu updates from the official Ritsu GitHub Releases feed, on supported installations.
+
+  Do not add other network requests. Local play must keep working without a connection.
 - Keep user data safe. Linking an osu!lazer folder uses the shared data directly; never migrate, overwrite or delete that data automatically.
 - New Ritsu profiles start from scratch. Do not import or associate existing Modosu scores automatically.
 - Preserve credits and licences from Torii, osu!, Modosu and MOsu in files you touch.
@@ -14,7 +19,7 @@ Read [ROADMAP.md](ROADMAP.md) before starting and [VALIDATION.md](VALIDATION.md)
 
 ## Requirements
 
-Windows x64, Git, the .NET 11 SDK, and Python 3 for packaging and the optional graphical scenarios. Downloading dependencies requires Internet access on the first run; the built client runs offline.
+Windows x64, Git, the .NET 11 SDK, and Python 3 for packaging and the optional graphical scenarios. The managed Windows update package additionally needs PowerShell 7 and Velopack `vpk` (see [INSTALLATION.md](INSTALLATION.md#managed-windows-update-packages)). Downloading dependencies requires Internet access on the first run; the built client runs offline.
 
 ## Set up and build
 
@@ -74,4 +79,4 @@ Keep the upstream copyright headers and notices, and add new credits only when t
 
 ## Reporting issues
 
-Include the Ritsu version, Windows version, whether the data source is local storage or a linked osu!lazer folder, reproduction steps, and `torii-crash.txt` from **Settings → General → Open Torii folder** when the client does not start.
+Report bugs and suggest features in [GitHub issues](https://github.com/Azuuryy/ritsu/issues), or on the [Discord server](https://discord.gg/QESZQbgzBv) for questions. Include the Ritsu version, your operating system and its version (Windows, or the Linux and macOS preview builds), whether the data source is local storage or a linked osu!lazer folder, reproduction steps, and `torii-crash.txt` from **Settings → General → Open Torii folder** when the client does not start.
