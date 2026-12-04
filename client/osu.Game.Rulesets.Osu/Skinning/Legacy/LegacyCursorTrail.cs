@@ -78,7 +78,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             if (!DisjointTrail || !currentPosition.HasValue)
                 return;
 
-            if (Time.Current - lastTrailTime >= disjoint_trail_time_separation)
+            // Ritsu: a denser trail leaves its parts more often.
+            if (Time.Current - lastTrailTime >= disjoint_trail_time_separation / Density)
             {
                 lastTrailTime = Time.Current;
                 AddTrail(currentPosition.Value);

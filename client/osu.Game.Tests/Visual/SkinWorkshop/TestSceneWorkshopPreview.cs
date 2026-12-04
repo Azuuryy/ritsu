@@ -565,6 +565,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void TrailComesBackWhenReEnabled()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("trail shown", () => simulationTrail()?.Alpha, () => Is.EqualTo(1));
+            AddStep("turn the trail off", () => setDraft(d => d.CursorTrailEnabled = false));
+            AddUntilStep("trail hidden", () => simulationTrail()?.Alpha, () => Is.EqualTo(0));
+            AddStep("turn the trail back on", () => setDraft(d => d.CursorTrailEnabled = true));
+            AddUntilStep("trail shown again", () => simulationTrail()?.Alpha, () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TrailDensityTightensTheParts()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("trail at its own density", () => (simulationTrail()?.Drawable as CursorTrail)?.Density, () => Is.EqualTo(1));
+            AddStep("triple the density", () => setDraft(d => d.CursorTrailDensity = 3));
+            AddUntilStep("trail three times denser", () => (simulationTrail()?.Drawable as CursorTrail)?.Density, () => Is.EqualTo(3));
+        }
+
+        [Test]
         public void BorderAndApproachRetouches()
         {
             float border = 0;
@@ -660,6 +680,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             => ownedBy<osu.Framework.Graphics.Containers.AudioContainer>(preview).First(a => a.ChildrenOfType<Player>().Any()).Volume.Value;
 
         private Colour4? simulationCursorColour() => simulationCursor()?.ExpandTarget?.Colour;
+
+        private SkinnableDrawable? simulationTrail() => simulationCursorContainer()?.ChildrenOfType<SkinnableDrawable>().FirstOrDefault(s => s.Drawable is CursorTrail);
 
         private OsuCursorContainer? simulationCursorContainer() => cellRuleset(WorkshopCategory.Cursor)?.Cursor as OsuCursorContainer;
 

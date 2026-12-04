@@ -89,8 +89,10 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             }, true);
             cursorTrail.OnSkinChanged += updateTrailScale;
 
-            // Ritsu: the retouched trail toggle is re-read when the skin changes.
-            cursorTrail.OnSkinChanged += updateSkinTrailVisibility;
+            // Ritsu: the retouched trail toggle is re-read when the skin changes. The trail's own OnSkinChanged is not enough: once
+            // faded out it is no longer present, so its scheduled skin change never runs and the trail could never come back.
+            if (skin != null)
+                skin.SourceChanged += onSkinSourceChanged;
         }
 
         private void updateTrailScale()
@@ -137,6 +139,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             cursorTrail.FadeTo(!cosmeticActive && showTrail.Value && retouchEnabled ? 1 : 0, 200);
         }
+
+        private void onSkinSourceChanged() => Schedule(updateSkinTrailVisibility);
 
         private int downCount;
 
@@ -206,6 +210,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             if (cosmetics != null)
                 cosmetics.CustomisationChanged -= onCustomisationChanged;
+            if (skin != null)
+                skin.SourceChanged -= onSkinSourceChanged;
             base.Dispose(isDisposing);
         }
 
