@@ -218,6 +218,33 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("gameplay shown", () => screen.ShowingGameplay.Value);
         }
 
+        [Test]
+        public void SoundTileOffersPlay()
+        {
+            Live<SkinInfo> sounds = null!;
+            Live<SkinInfo> clapOnly = null!;
+
+            AddStep("import sound skins", () =>
+            {
+                // The files are not real audio: playing them must still not throw.
+                sounds = import($"Library Sounds {run}", "normal-hitnormal.ogg");
+                clapOnly = import($"Library Clap {run}", "drum-hitclap.wav");
+            });
+
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select sounds", () => screen.SelectedCategory.Value = WorkshopCategory.Sounds);
+            AddUntilStep("sound tiles loaded", () => tileOf(sounds)?.Loaded == true && tileOf(clapOnly)?.Loaded == true);
+            AddAssert("menu offers place and play", () => tileOf(sounds)!.ContextMenuItems.Select(i => i.Text.Value.ToString()),
+                () => Is.EqualTo(new[] { "Place", "Play" }));
+            AddStep("play an unreadable sample", () => tileOf(sounds)!.PlayPreview());
+            AddStep("play a set without its own hit normal", () => tileOf(clapOnly)!.PlayPreview());
+            AddStep("play classic", () => library.Tiles.First().PlayPreview());
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("alpha's tile loaded", () => tileOf(alpha)?.Loaded == true);
+            AddAssert("image tiles only offer place", () => tileOf(alpha)!.ContextMenuItems.Select(i => i.Text.Value.ToString()),
+                () => Is.EqualTo(new[] { "Place" }));
+        }
+
         private WorkshopSkinTile? tileOf(Live<SkinInfo> source) => library.Tiles.SingleOrDefault(t => t.Entry.Skin.ID == source.ID);
 
         private void loadWorkshop(Guid skinId) => loadWorkshop(() => skinId);

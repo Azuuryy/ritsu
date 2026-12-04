@@ -2,8 +2,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -12,6 +17,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.IO.Stores;
 using osu.Game.Collections;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
@@ -25,7 +31,7 @@ namespace osu.Game.Screens.SkinWorkshop
 {
     /// <summary>
     /// Ritsu: one skin in the Skin Workshop library: the element as that skin draws it, and the skin's name. Its files are read only when
-    /// the tile scrolls into view. A click places the element on the skin being retouched.
+    /// the tile scrolls into view. A click places the element on the skin being retouched; a sound set plays its hit sound on hover.
     /// </summary>
     public partial class WorkshopSkinTile : OsuClickableContainer, IHasContextMenu
     {
@@ -49,7 +55,14 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly Func<WorkshopSkinEntry, LibraryComponentType, WorkshopElementRead> read;
         private readonly Action<WorkshopSkinEntry> place;
 
+        /// <summary>The sound played to preview a sound set.</summary>
+        private const string preview_sample = "normal-hitnormal";
+
+        [Resolved]
+        private AudioManager audio { get; set; } = null!;
+
         private Box background = null!;
+        private ISampleStore? previewSamples;
 
         public WorkshopSkinTile(WorkshopSkinEntry entry, LibraryComponentType type, bool isEditedSkin,
                                 Func<WorkshopSkinEntry, LibraryComponentType, WorkshopElementRead> read, Action<WorkshopSkinEntry> place)
@@ -117,14 +130,44 @@ namespace osu.Game.Screens.SkinWorkshop
                 : $"{Entry.Name}. Click to place its {LibraryComponentLayers.TitleOf(type).ToLowerInvariant()} on this skin";
         }
 
-        public virtual MenuItem[] ContextMenuItems => new MenuItem[]
+        public virtual MenuItem[] ContextMenuItems => type == LibraryComponentType.SoundSet
+            ? new MenuItem[]
+            {
+                new OsuMenuItem("Place", MenuItemType.Highlighted, () => place(Entry)),
+                new OsuMenuItem("Play", MenuItemType.Standard, PlayPreview),
+            }
+            : new MenuItem[]
+            {
+                new OsuMenuItem("Place", MenuItemType.Highlighted, () => place(Entry)),
+            };
+
+        /// <summary>
+        /// Plays the sound set's <c>normal-hitnormal</c>, as read for this tile (the skin's own, else the default one), from memory.
+        /// Does nothing for other elements or when the set has no such sound.
+        /// </summary>
+        public void PlayPreview()
         {
-            new OsuMenuItem("Place", MenuItemType.Highlighted, () => place(Entry)),
-        };
+            if (type != LibraryComponentType.SoundSet)
+                return;
+
+            var element = read(Entry, type);
+            string? file = element.Files.Keys.FirstOrDefault(name => Path.GetFileNameWithoutExtension(name).Equals(preview_sample, StringComparison.OrdinalIgnoreCase));
+
+            if (file == null)
+                return;
+
+            previewSamples ??= audio.GetSampleStore(new MemoryByteStore(element.Files));
+            previewSamples.Get(file)?.Play();
+        }
 
         protected override bool OnHover(HoverEvent e)
         {
             background.FadeColour(RitsuCollectionStyle.Control, 150, Easing.OutQuint);
+
+            // The files are read once the tile is on screen; until then hovering stays silent rather than reading on the update thread.
+            if (type == LibraryComponentType.SoundSet && Loaded)
+                PlayPreview();
+
             return base.OnHover(e);
         }
 
@@ -132,6 +175,35 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             background.FadeColour(RitsuCollectionStyle.Raised, 150, Easing.OutQuint);
             base.OnHoverLost(e);
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            base.Dispose(isDisposing);
+            previewSamples?.Dispose();
+        }
+
+        /// <summary>A sound set's read files, served to a sample store by file name. Never touches the disk.</summary>
+        private class MemoryByteStore : IResourceStore<byte[]>
+        {
+            private readonly IReadOnlyDictionary<string, byte[]> files;
+
+            public MemoryByteStore(IReadOnlyDictionary<string, byte[]> files)
+            {
+                this.files = files;
+            }
+
+            public byte[] Get(string name) => files.GetValueOrDefault(name)!;
+
+            public Task<byte[]> GetAsync(string name, CancellationToken cancellationToken = default) => Task.FromResult(Get(name));
+
+            public Stream? GetStream(string name) => files.TryGetValue(name, out byte[]? content) ? new MemoryStream(content, false) : null;
+
+            public IEnumerable<string> GetAvailableResources() => files.Keys;
+
+            public void Dispose()
+            {
+            }
         }
 
         /// <summary>The element's layers stacked in drawing order; fonts show <c>0123</c>, sound sets a speaker. Reads off the update thread.</summary>
