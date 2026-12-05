@@ -85,9 +85,8 @@ namespace osu.Game.Skinning.Retouches
             }
 
             var parsedComboColours = retouches.ComboColours?
-                                              .Select(c => tryParseColour(c, out var colour) ? colour : (Color4?)null)
-                                              .Where(c => c != null)
-                                              .Select(c => c!.Value)
+                                              .Where(colour => colour != null)
+                                              .Select(colour => colour.Rest)
                                               .ToList();
 
             if (parsedComboColours?.Count > 0)
@@ -116,7 +115,7 @@ namespace osu.Game.Skinning.Retouches
                     return answer(new Bindable<Color4>(comboColours[index]), out value);
 
                 case SkinCustomColourLookup customLookup:
-                    string? colourString = customLookup.Lookup.ToString() switch
+                    RitsuColour? colour = customLookup.Lookup.ToString() switch
                     {
                         "SliderTrackOverride" => Retouches.SliderTrack,
                         "SliderBorder" => Retouches.SliderBorder,
@@ -125,7 +124,7 @@ namespace osu.Game.Skinning.Retouches
                         _ => null,
                     };
 
-                    return answerColour(colourString, out value);
+                    return answerColour(colour, out value);
 
                 case RitsuSkinSetting setting:
                     switch (setting)
@@ -140,13 +139,13 @@ namespace osu.Game.Skinning.Retouches
                             return answerColour(Retouches.CursorTrailColour, out value);
 
                         case RitsuSkinSetting.HealthBarColour:
-                            return answerColour(Retouches.HealthBarColour, out value);
+                            return answerHexColour(Retouches.HealthBarColour, out value);
 
                         case RitsuSkinSetting.ScoreFontColour:
-                            return answerColour(Retouches.ScoreFontColour, out value);
+                            return answerHexColour(Retouches.ScoreFontColour, out value);
 
                         case RitsuSkinSetting.ComboFontColour:
-                            return answerColour(Retouches.ComboFontColour, out value);
+                            return answerHexColour(Retouches.ComboFontColour, out value);
 
                         case RitsuSkinSetting.CursorScale:
                             return Retouches.CursorScale is float scale && answer(new Bindable<float>(scale), out value);
@@ -418,21 +417,17 @@ namespace osu.Game.Skinning.Retouches
             Logger.Log(message, level: LogLevel.Important);
         }
 
-        private static bool answerColour<TValue>(string? colourString, out IBindable<TValue>? value)
+        private static bool answerColour<TValue>(RitsuColour? colour, out IBindable<TValue>? value)
         {
             value = null;
-            return tryParseColour(colourString, out var colour) && answer(new Bindable<Color4>(colour), out value);
+            return colour != null && answer(new Bindable<Color4>(colour.Rest), out value);
         }
 
-        private static bool tryParseColour(string? colourString, out Color4 colour)
+        private static bool answerHexColour<TValue>(string? colourString, out IBindable<TValue>? value)
         {
-            colour = default;
-
-            if (string.IsNullOrWhiteSpace(colourString) || !Colour4.TryParseHex(colourString.Trim(), out var parsed))
-                return false;
-
-            colour = parsed;
-            return true;
+            value = null;
+            return !string.IsNullOrWhiteSpace(colourString) && Colour4.TryParseHex(colourString.Trim(), out var colour)
+                   && answer(new Bindable<Color4>(colour), out value);
         }
 
         /// <summary>

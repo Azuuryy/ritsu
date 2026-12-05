@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Newtonsoft.Json;
 
@@ -10,14 +12,14 @@ namespace osu.Game.Skinning.Retouches
         public const int CURRENT_VERSION = 1;
 
         public int Version { get; set; } = CURRENT_VERSION;
-        public List<string>? ComboColours { get; set; }
-        public string? SliderTrack { get; set; }
-        public string? SliderBorder { get; set; }
-        public string? SliderBall { get; set; }
-        public string? SpinnerBackground { get; set; }
-        public string? CursorTint { get; set; }
-        public string? CursorPressedColour { get; set; }
-        public string? CursorTrailColour { get; set; }
+        public List<RitsuColour>? ComboColours { get; set; }
+        public RitsuColour? SliderTrack { get; set; }
+        public RitsuColour? SliderBorder { get; set; }
+        public RitsuColour? SliderBall { get; set; }
+        public RitsuColour? SpinnerBackground { get; set; }
+        public RitsuColour? CursorTint { get; set; }
+        public RitsuColour? CursorPressedColour { get; set; }
+        public RitsuColour? CursorTrailColour { get; set; }
         public string? HealthBarColour { get; set; }
         public string? ScoreFontColour { get; set; }
         public string? ComboFontColour { get; set; }
@@ -31,7 +33,7 @@ namespace osu.Game.Skinning.Retouches
         public float? SliderScale { get; set; }
         public float? SliderThickness { get; set; }
         public float? SliderBorderWidth { get; set; }
-        public string? ApproachCircleColour { get; set; }
+        public RitsuColour? ApproachCircleColour { get; set; }
         public float? ApproachCircleScale { get; set; }
         public float? SpinnerScale { get; set; }
         public bool? ShowHitCircleNumbers { get; set; }
@@ -76,6 +78,26 @@ namespace osu.Game.Skinning.Retouches
             Samples ??= new Dictionary<string, string>();
             Config ??= new Dictionary<string, string>();
 
+            if (ComboColours != null)
+            {
+                ComboColours.RemoveAll(colour => colour == null);
+
+                for (int i = 0; i < ComboColours.Count; i++)
+                    ComboColours[i] = clampColour(ComboColours[i]);
+
+                if (ComboColours.Count == 0)
+                    ComboColours = null;
+            }
+
+            SliderTrack = clampColour(SliderTrack);
+            SliderBorder = clampColour(SliderBorder);
+            SliderBall = clampColour(SliderBall);
+            SpinnerBackground = clampColour(SpinnerBackground);
+            CursorTint = clampColour(CursorTint);
+            CursorPressedColour = clampColour(CursorPressedColour);
+            CursorTrailColour = clampColour(CursorTrailColour);
+            ApproachCircleColour = clampColour(ApproachCircleColour);
+
             CursorScale = clamp(CursorScale, CURSOR_SCALE);
             CursorTrailLength = clamp(CursorTrailLength, CURSOR_TRAIL_LENGTH);
             CursorTrailDensity = clamp(CursorTrailDensity, CURSOR_TRAIL_DENSITY);
@@ -110,14 +132,40 @@ namespace osu.Game.Skinning.Retouches
         /// <summary>A multiplier of the slider body's border; 0 draws none.</summary>
         public static readonly (float Min, float Max) SLIDER_BORDER_WIDTH = (0f, 3f);
 
-        public static float Clamp(float value, (float Min, float Max) range) => float.IsNaN(value) ? 1 : System.Math.Clamp(value, range.Min, range.Max);
+        public static float Clamp(float value, (float Min, float Max) range) => float.IsNaN(value) ? 1 : Math.Clamp(value, range.Min, range.Max);
 
         private static float? clamp(float? value, (float Min, float Max) range)
         {
             if (value is not float v || float.IsNaN(v))
                 return null;
 
-            return System.Math.Clamp(v, range.Min, range.Max);
+            return Math.Clamp(v, range.Min, range.Max);
+        }
+
+        [return: NotNullIfNotNull(nameof(colour))]
+        private static RitsuColour? clampColour(RitsuColour? colour)
+        {
+            switch (colour?.Kind)
+            {
+                case RitsuColourKind.Gradient:
+                    float angle = float.IsFinite(colour.Angle) ? colour.Angle % 360 : 0;
+                    return colour.WithAngle(angle < 0 ? (angle + 360) % 360 : angle);
+
+                case RitsuColourKind.Dynamic:
+                    return colour.Source switch
+                    {
+                        RitsuColourSource.Accuracy => colour.WithUntil(double.IsNaN(colour.Until)
+                            ? RitsuColour.DEFAULT_ACCURACY_UNTIL
+                            : Math.Clamp(colour.Until, RitsuColour.ACCURACY_UNTIL.Min, RitsuColour.ACCURACY_UNTIL.Max)),
+                        RitsuColourSource.Misses => colour.WithUntil(double.IsNaN(colour.Until)
+                            ? RitsuColour.DEFAULT_MISSES_UNTIL
+                            : Math.Clamp(colour.Until, RitsuColour.MISSES_UNTIL.Min, RitsuColour.MISSES_UNTIL.Max)),
+                        _ => colour,
+                    };
+
+                default:
+                    return colour;
+            }
         }
     }
 }

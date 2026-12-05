@@ -56,7 +56,7 @@ namespace osu.Game.Tests.Skins
         [Test]
         public void ComboColourByIndexWraps()
         {
-            createResolver(() => new SkinRetouches { ComboColours = new List<string> { "#FF0000FF", "#00FF00FF" } });
+            createResolver(() => new SkinRetouches { ComboColours = new() { "#FF0000FF", "#00FF00FF" } });
 
             AddAssert("index 3 gives second colour", () =>
             {
@@ -68,7 +68,7 @@ namespace osu.Game.Tests.Skins
         [Test]
         public void ComboColoursSkipInvalidEntries()
         {
-            createResolver(() => new SkinRetouches { ComboColours = new List<string> { "#FF0000FF", null!, "nope" } });
+            createResolver(() => new SkinRetouches { ComboColours = new() { "#FF0000FF", null! } });
 
             AddAssert("one valid colour", () =>
             {

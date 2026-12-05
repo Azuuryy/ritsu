@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Testing;
 using osu.Game.LocalPriority;
 using osu.Game.Skinning.Retouches;
@@ -44,12 +46,58 @@ namespace osu.Game.Tests.NonVisual
             });
 
             var loaded = new SkinRetouchStore(storage).Load(id);
-            Assert.That(loaded.ComboColours, Is.EqualTo(new[] { "#FF0000FF", "#00FF00FF" }));
+            Assert.That(loaded.ComboColours!.Select(colour => colour.Rest.ToHex()), Is.EqualTo(new[] { "#FF0000", "#00FF00" }));
             Assert.That(loaded.CursorScale, Is.EqualTo(1.5f));
             Assert.That(loaded.ShowFollowPoints, Is.False);
             Assert.That(loaded.Images["hitcircle"], Is.EqualTo("images/hitcircle.png"));
             Assert.That(calls, Is.EqualTo(1));
             Assert.That(savedId, Is.EqualTo(id));
+        }
+
+        [Test]
+        public void OldFileKeepsItsColours()
+        {
+            Guid id = Guid.NewGuid();
+            File.WriteAllText(storage.GetFullPath($"ritsu/skins/{id}/retouches.json", true),
+                """
+                {
+                    "Version": 1,
+                    "ComboColours": ["#FF0000", "nope", "#0000FF"],
+                    "SliderTrack": "#112233",
+                    "SliderBorder": "#223344",
+                    "SliderBall": "#334455",
+                    "SpinnerBackground": "#445566",
+                    "CursorTint": "#556677",
+                    "CursorPressedColour": "#667788",
+                    "CursorTrailColour": "#778899",
+                    "ApproachCircleColour": "#8899AA",
+                    "HealthBarColour": "#99AABB",
+                    "ScoreFontColour": "#AABBCC",
+                    "ComboFontColour": "#BBCCDD"
+                }
+                """);
+
+            var loaded = new SkinRetouchStore(storage).Load(id);
+            assertFixed(loaded.SliderTrack, "#112233");
+            assertFixed(loaded.SliderBorder, "#223344");
+            assertFixed(loaded.SliderBall, "#334455");
+            assertFixed(loaded.SpinnerBackground, "#445566");
+            assertFixed(loaded.CursorTint, "#556677");
+            assertFixed(loaded.CursorPressedColour, "#667788");
+            assertFixed(loaded.CursorTrailColour, "#778899");
+            assertFixed(loaded.ApproachCircleColour, "#8899AA");
+            Assert.That(loaded.HealthBarColour, Is.EqualTo("#99AABB"));
+            Assert.That(loaded.ScoreFontColour, Is.EqualTo("#AABBCC"));
+            Assert.That(loaded.ComboFontColour, Is.EqualTo("#BBCCDD"));
+            Assert.That(loaded.ComboColours!.Select(colour => colour.Kind), Is.All.EqualTo(RitsuColourKind.Fixed));
+            Assert.That(loaded.ComboColours!.Select(colour => colour.Rest.ToHex()), Is.EqualTo(new[] { "#FF0000", "#0000FF" }));
+
+            static void assertFixed(RitsuColour? colour, string hex)
+            {
+                Assert.That(colour, Is.Not.Null);
+                Assert.That(colour!.Kind, Is.EqualTo(RitsuColourKind.Fixed));
+                Assert.That(colour.Rest.ToHex(), Is.EqualTo(hex));
+            }
         }
 
         [Test]
@@ -224,7 +272,7 @@ namespace osu.Game.Tests.NonVisual
             var clone = original.Clone();
             clone.ComboColours![0] = "#00FF00FF";
             clone.Images["hitcircle"] = "b.png";
-            Assert.That(original.ComboColours![0], Is.EqualTo("#FF0000FF"));
+            Assert.That(original.ComboColours![0].Rest.ToHex(), Is.EqualTo("#FF0000"));
             Assert.That(original.Images["hitcircle"], Is.EqualTo("a.png"));
         }
     }

@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.UserInterface;
@@ -99,7 +100,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             pressFooter("Save");
 
-            AddAssert("store has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("store has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint?.Rest.ToHex(), () => Is.EqualTo(Colour4.Red.ToHex()));
             AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
             AddAssert("marker stays", () => row(nameof(SkinRetouches.CursorTint)).IsSet && row(nameof(SkinRetouches.CursorTint)).Marker.Alpha > 0);
         }
@@ -222,7 +223,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddAssert("still edits classic", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
             AddAssert("selector shows classic", () => selector().Current.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
-            AddAssert("draft kept", () => screen.Draft.Value.CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("draft kept", () => screen.Draft.Value.CursorTint?.Rest.ToHex(), () => Is.EqualTo(Colour4.Red.ToHex()));
             AddAssert("still unsaved", () => screen.HasUnsavedChanges.Value);
             AddAssert("store unchanged", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).IsEmpty);
         }
@@ -241,7 +242,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 InputManager.Key(Key.S);
                 InputManager.ReleaseKey(Key.ControlLeft);
             });
-            AddAssert("store has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("store has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint?.Rest.ToHex(), () => Is.EqualTo(Colour4.Red.ToHex()));
             AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
         }
 
@@ -262,7 +263,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddStep("save", () => DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogOkButton>().Single().TriggerClick());
             AddUntilStep("edits triangles", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.TRIANGLES_SKIN));
-            AddAssert("classic has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint, () => Is.EqualTo(Colour4.Red.ToHex()));
+            AddAssert("classic has the tint", () => skins.RetouchStore.Load(SkinInfo.CLASSIC_SKIN).CursorTint?.Rest.ToHex(), () => Is.EqualTo(Colour4.Red.ToHex()));
             AddAssert("argon untouched", () => skins.RetouchStore.Load(SkinInfo.ARGON_SKIN).IsEmpty);
             AddAssert("triangles untouched", () => skins.RetouchStore.Load(SkinInfo.TRIANGLES_SKIN).IsEmpty);
         }
@@ -302,7 +303,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
 
             AddStep("add a colour", () => comboRow().Colours.Add(Colour4.Purple));
-            AddAssert("draft holds the skin's colours plus the new one", () => screen.Draft.Value.ComboColours,
+            AddAssert("draft holds the skin's colours plus the new one", () => screen.Draft.Value.ComboColours?.Select(colour => colour.Rest.ToHex()),
                 () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.ComboColours!.Select(c => c.ToHex()).Append(Colour4.Purple.ToHex())));
             AddUntilStep("row marked", () => comboRow().IsSet);
         }
@@ -368,7 +369,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         private static SkinRetouches withComboColours(SkinRetouches draft)
         {
             var copy = draft.Clone();
-            copy.ComboColours = new[] { "#ff0000" }.ToList();
+            copy.ComboColours = new() { "#ff0000" };
             return copy;
         }
     }

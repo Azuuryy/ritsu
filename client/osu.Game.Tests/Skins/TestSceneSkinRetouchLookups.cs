@@ -6,6 +6,7 @@ using Moq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
@@ -169,7 +170,8 @@ namespace osu.Game.Tests.Skins
             });
 
             AddUntilStep("current skin is rebuilt", () => skins.CurrentSkin.Value != original);
-            AddAssert("rebuilt skin has the saved retouches", () => skins.CurrentSkin.Value.Retouches?.Retouches.ComboColours, () => Is.EqualTo(new[] { "#FF0000" }));
+            AddAssert("rebuilt skin has the saved retouches", () => skins.CurrentSkin.Value.Retouches?.Retouches.ComboColours?.Select(colour => colour.Rest.ToHex()),
+                () => Is.EqualTo(new[] { "#FF0000" }));
             AddAssert("source change fired", () => sourceChanges, () => Is.EqualTo(1));
 
             AddStep("save retouches for another skin", () =>
@@ -314,7 +316,7 @@ namespace osu.Game.Tests.Skins
 
         private SkinRetouchResolver createResolver(SkinRetouches retouches) => new SkinRetouchResolver(retouches, storage!, renderer, Audio);
 
-        private static SkinRetouches redRetouches() => new SkinRetouches { ComboColours = new List<string> { "#FF0000" } };
+        private static SkinRetouches redRetouches() => new SkinRetouches { ComboColours = new() { "#FF0000" } };
 
         private static Color4? comboColour(ISkin source) => source.GetConfig<SkinComboColourLookup, Color4>(combo_lookup)?.Value;
 

@@ -381,12 +381,12 @@ namespace osu.Game.Screens.SkinWorkshop
         public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit)
             => WorkshopFileTargets.For(category, style).Select(target => new WorkshopFileRow(target, edit));
 
-        private static WorkshopSettingRow colour(string name, LocalisableString caption, Func<SkinRetouches, string?> get, Action<SkinRetouches, string?> set,
+        private static WorkshopSettingRow colour(string name, LocalisableString caption, Func<SkinRetouches, RitsuColour?> get, Action<SkinRetouches, RitsuColour?> set,
                                                  Action<Action<SkinRetouches>> edit, Func<WorkshopSkinDefaults, Colour4?>? skinValue = null)
             => new WorkshopValueRow<Colour4>(name, edit, new Bindable<Colour4>(Colour4.White),
                 current => new WorkshopColourControl(caption, current),
-                d => Colour4.TryParseHex(get(d)?.Trim() ?? string.Empty, out var parsed) ? parsed : null,
-                (d, v) => set(d, v?.ToHex()),
+                d => get(d)?.Rest,
+                (d, v) => set(d, v.HasValue ? RitsuColour.Fixed(v.Value) : null),
                 (a, b) => a.ToHex() == b.ToHex(),
                 skinValue);
 

@@ -219,17 +219,17 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (Refreshing)
                     return;
 
-                var hex = palette.Colours.Select(c => c.ToHex()).ToList();
-                Edit(d => d.ComboColours = hex.Count > 0 ? hex : null);
+                var colours = palette.Colours.Select(colour => RitsuColour.Fixed(colour)).ToList();
+                Edit(d => d.ComboColours = colours.Count > 0 ? colours : null);
             });
         }
 
         protected override bool ReadValue(SkinRetouches draft)
         {
-            var hex = draft.ComboColours;
+            var colours = draft.ComboColours;
             var shown = palette.Colours.Select(c => c.ToHex()).ToList();
 
-            if (hex == null)
+            if (colours == null)
             {
                 // Ritsu: show the skin's own palette, so colours can be edited or added from it.
                 var skinColours = Defaults.ComboColours?.Take(MAX_COLOURS).ToList() ?? new List<Colour4>();
@@ -244,10 +244,10 @@ namespace osu.Game.Screens.SkinWorkshop
             }
 
             // Rebuilding the palette closes an open colour picker: only do it when the colours really differ.
-            if (!shown.SequenceEqual(hex, StringComparer.OrdinalIgnoreCase))
+            if (!shown.SequenceEqual(colours.Select(colour => ((Colour4)colour.Rest).ToHex()), StringComparer.OrdinalIgnoreCase))
             {
                 palette.Colours.Clear();
-                palette.Colours.AddRange(hex.Select(h => Colour4.TryParseHex(h, out var c) ? c : Colour4.White).Take(MAX_COLOURS));
+                palette.Colours.AddRange(colours.Select(colour => (Colour4)colour.Rest).Take(MAX_COLOURS));
             }
 
             return true;
