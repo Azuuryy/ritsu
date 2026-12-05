@@ -11,6 +11,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 {
     public partial class GlowPiece : Container
     {
+        // Ritsu: the glow sprite takes the combo gradient in the main piece's frame.
+        internal Sprite Glow => (Sprite)Child;
+
         public GlowPiece()
         {
             Anchor = Anchor.Centre;

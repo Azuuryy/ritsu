@@ -6,9 +6,11 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shaders;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Osu.Skinning.Default
@@ -46,12 +48,24 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         [Resolved]
         private DrawableHitObject drawableObject { get; set; } = null!;
 
+        // Ritsu: the combo gradient is shared by the coloured shapes and particles of this piece.
+        private readonly Bindable<RitsuColour?> comboGradient = new Bindable<RitsuColour?>();
+        private RitsuColour? displayedGradient;
+        private Drawable[]? gradientShapes;
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
+
         [BackgroundDependencyLoader]
         private void load()
         {
             var drawableOsuObject = (DrawableOsuHitObject)drawableObject;
 
             accentColour.BindTo(drawableObject.AccentColour);
+            comboGradient.BindTo(drawableObject.ComboGradient);
             indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
         }
 
@@ -59,12 +73,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         {
             base.LoadComplete();
 
-            accentColour.BindValueChanged(colour =>
-            {
-                explode.Colour = colour.NewValue;
-                glow.Colour = colour.NewValue;
-                circle.Colour = colour.NewValue;
-            }, true);
+            accentColour.BindValueChanged(_ => updateColour());
+            comboGradient.BindValueChanged(_ => updateColour(), true);
 
             if (drawableObject is DrawableDecoyCircle decoy)
                 decoy.NumberText.BindValueChanged(value => number.Text = value.NewValue, true);
@@ -73,6 +83,27 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             drawableObject.ApplyCustomUpdateState += updateStateTransforms;
             updateStateTransforms(drawableObject, drawableObject.State.Value);
+        }
+
+        // Ritsu: use white as the base for a gradient and clear all effects when a pooled piece returns to a fixed colour.
+        private void updateColour()
+        {
+            var gradient = comboGradient.Value;
+            Color4 colour = gradient != null ? Color4.White : accentColour.Value;
+            explode.Colour = colour;
+            glow.Colour = colour;
+            circle.Colour = colour;
+
+            if (displayedGradient == gradient)
+                return;
+
+            displayedGradient = gradient;
+            gradientShapes ??= new Drawable[] { circle.Disc, circle.KiaiBox, glow.Glow };
+            RitsuGradientShapes.Show(gradientShapes, this, gradient, shaders, colourSources);
+
+            var sources = gradient != null ? colourSources : null;
+            circle.Triangles.GradientSources = explode.Triangles.GradientSources = sources;
+            circle.Triangles.Gradient = explode.Triangles.Gradient = gradient;
         }
 
         private void updateStateTransforms(DrawableHitObject drawableHitObject, ArmedState state)

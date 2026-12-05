@@ -5,6 +5,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.Objects.Drawables;
@@ -17,7 +18,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         [Resolved]
         private DrawableHitObject drawableObject { get; set; } = null!;
 
-        private TrianglesPiece triangles = null!;
+        // Ritsu: the shapes and particles that share the combo gradient.
+        internal Sprite Disc { get; private set; } = null!;
+        internal Box KiaiBox { get; private set; } = null!;
+        internal TrianglesPiece Triangles { get; private set; } = null!;
 
         public CirclePiece()
         {
@@ -34,19 +38,19 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         [BackgroundDependencyLoader]
         private void load(TextureStore textures)
         {
+            var kiai = new KiaiFlash { RelativeSizeAxes = Axes.Both };
+            KiaiBox = (Box)kiai.Child;
+
             InternalChildren = new Drawable[]
             {
-                new Sprite
+                Disc = new Sprite
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     Texture = textures.Get(@"Gameplay/osu/disc"),
                 },
-                new KiaiFlash
-                {
-                    RelativeSizeAxes = Axes.Both,
-                },
-                triangles = new TrianglesPiece
+                kiai,
+                Triangles = new TrianglesPiece
                 {
                     RelativeSizeAxes = Axes.Both,
                     Blending = BlendingParameters.Additive,
@@ -63,7 +67,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
             if (obj.HitObject == null)
                 return;
 
-            triangles.Reset((int)obj.HitObject.StartTime);
+            Triangles.Reset((int)obj.HitObject.StartTime);
         }
 
         protected override void Dispose(bool isDisposing)
