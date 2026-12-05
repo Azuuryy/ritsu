@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -8,6 +9,7 @@ using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
@@ -74,6 +76,34 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("effect replaced", () => RitsuGradientEffect.EffectOf(box), () => Is.Not.SameAs(first));
             AddStep("tint the border", () => RitsuGradientEffect.Show(box, conic, shaders, null, frame, true));
             AddAssert("border tinted", () => (RitsuGradientEffect.EffectOf(box) as RitsuGradientEffect)?.TintBorder, () => Is.True);
+        }
+
+        [Test]
+        public void ShapesOfAPiece()
+        {
+            Container piece = null!;
+            Circle circle = null!;
+            Sprite sprite = null!;
+            SpriteIcon pieceIcon = null!;
+
+            AddStep("load a piece", () => Child = piece = new Container
+            {
+                Size = new Vector2(100),
+                Children = new Drawable[]
+                {
+                    circle = new Circle { Size = new Vector2(50) },
+                    new Container { RelativeSizeAxes = Axes.Both, Child = sprite = new Sprite { Size = new Vector2(10) } },
+                    pieceIcon = new SpriteIcon { Icon = FontAwesome.Solid.ChevronRight, Size = new Vector2(20) },
+                    new OsuSpriteText { Text = "1" },
+                },
+            });
+            AddUntilStep("loaded", () => piece.IsLoaded);
+            AddAssert("its shapes are the circle's fill, the sprite and the icon", () => RitsuGradientShapes.In(piece).ToArray(),
+                () => Is.EquivalentTo(new Drawable[] { circle.ChildrenOfType<Box>().Single(), sprite, pieceIcon }));
+            AddStep("gradient on the piece", () => RitsuGradientShapes.Show(new[] { piece }, piece, conic, shaders, null));
+            AddAssert("every shape framed by the piece", () => RitsuGradientShapes.In(piece).All(s => (RitsuGradientEffect.EffectOf(s) as RitsuGradientEffect)?.Frame == piece));
+            AddStep("no gradient", () => RitsuGradientShapes.Show(new[] { piece }, piece, null, shaders, null));
+            AddAssert("no shape has an effect", () => RitsuGradientShapes.In(piece).All(s => RitsuGradientEffect.EffectOf(s) == null));
         }
 
         private static bool probe(Sprite sprite)
