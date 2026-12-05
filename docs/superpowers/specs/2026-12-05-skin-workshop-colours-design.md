@@ -1,6 +1,6 @@
 # Skin Workshop: colours
 
-Status: approved by Nathan on 2026-12-05. Part 1 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part1.md](../plans/2026-12-05-skin-workshop-colours-part1.md)), awaiting Nathan's check in game; parts 2, 2b, 3 and 4 not implemented. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
+Status: approved by Nathan on 2026-12-05. Part 1 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part1.md](../plans/2026-12-05-skin-workshop-colours-part1.md)), awaiting Nathan's check in game; parts 2, 2b, 3 and 4 not implemented. Conic gradients and rotation added to part 2 on 2026-12-05, awaiting Nathan's approval. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
 
 ## Intent
 
@@ -10,7 +10,8 @@ Every colour the workshop sets today is a single hex value. Nathan wants more st
 
 - Every colour of the workshop can be one of three kinds:
   - **Fixed**: one colour, as today.
-  - **Gradient**: two or more colours, static, of one of these types: **linear** at an angle, **radial** (centre to edge), **along the object** (a slider from start to end, the trail from head to tail).
+  - **Gradient**: two or more colours, of one of these types: **linear** at an angle, **radial** (centre to edge), **conic** (the colours sweep around the centre, the last one meeting the first), **along the object** (a slider from start to end, the trail from head to tail).
+    - A linear or conic gradient can **rotate** during the map (added 2026-12-05 after Nathan showed glowing VFX rings he wants for replays: "Conique + rotation"). What drives the rotation is open for Nathan, see below.
   - **Dynamic**: a solid colour that glides between two or more shades as a **source** changes during the map:
     - **Progression**: the position in the map, first shade at the start, last at the end.
     - **Accuracy**: the current accuracy, first shade at 100 %, last at a threshold the player sets (default 90 %), held below it.
@@ -24,7 +25,8 @@ Every colour the workshop sets today is a single hex value. Nathan wants more st
 
 ## Non-goals
 
-- Gradients do not move: a colour is either a gradient or a dynamic solid colour, never both (Nathan: gradients "eux statiques").
+- A gradient's colours do not change during the map: a colour is either a gradient or a dynamic solid colour, never both (Nathan: gradients "eux statiques"). Rotation (above) turns the gradient; it does not change its colours.
+- Glow or halo, sparks and particles, and animated swirling matter (the other parts of Nathan's VFX images) are not in this step; they are a later **Effects** part, designed after this step.
 - Judgement colours are not dynamic: the effect lasts about a quarter of a second.
 - No sources other than progression, accuracy and misses, and one source per colour.
 - HUD colours (health bar, score and combo fonts) stay out of the workshop until step 4.
@@ -53,7 +55,7 @@ Considered for drawing gradients (the colour model is the same in every approach
 - Code-drawn skins get gradients too (Nathan, 2026-12-05: "Façon 1, en 2b"). Argon and Triangles draw their objects from shapes rather than images. Each code-drawn element declares which of its shapes take the colour, and those shapes get the gradient shader with one frame of reference, the whole object's bounds, so a gradient runs across the object and the style's own shading (darker and lighter parts) stays on top. Rejected: drawing each object off screen and tinting the result, which costs a buffer per visible object and would also tint the style's white parts (border, number).
 - Delivery in five parts, each validated by Nathan in game before the next:
   - **1.** The colour model, the colour picker with its three kinds, dynamic colours on every element, and the workshop's way to preview them.
-  - **2.** Gradients on images (circles, overlays, approach circle, cursor, slider ball, spinner background).
+  - **2.** Gradients on images (circles, overlays, approach circle, cursor, slider ball, spinner background), including conic gradients and rotation.
   - **2b.** Gradients on Argon and Triangles: circle, slider head and tail, reverse arrow, approach circle, Argon cursor, and the Triangles pieces' animated triangles (their own shader is adapted).
   - **3.** The slider track and border (gradient in the thickness and along the length) and the trail (along its length).
   - **4.** Judgement colours.
@@ -68,6 +70,7 @@ A retouched colour is stored in `retouches.json` as either a hex string (what st
 { "Kind": "Gradient", "Type": "Linear", "Angle": 90, "Stops": ["#FF66AA", "#66CCFF"] }
 { "Kind": "Gradient", "Type": "Radial", "Stops": ["#FFFFFF", "#FF66AA", "#331122"] }
 { "Kind": "Gradient", "Type": "AlongObject", "Stops": ["#FF66AA", "#66CCFF"] }
+{ "Kind": "Gradient", "Type": "Conic", "Angle": 0, "Rotation": { "Drive": "Beat", "Turns": 0.25 }, "Stops": ["#FF66AA", "#66CCFF", "#FF66AA"] }
 { "Kind": "Dynamic", "Source": "Accuracy", "Until": 0.9, "Stops": ["#66CCFF", "#FF3344"] }
 { "Kind": "Dynamic", "Source": "Misses", "Until": 10, "Stops": ["#66CCFF", "#FF3344"] }
 { "Kind": "Dynamic", "Source": "Progression", "Stops": ["#66CCFF", "#AA66FF", "#FF3344"] }
@@ -81,14 +84,16 @@ A retouched colour is stored in `retouches.json` as either a hex string (what st
 
 | Colour | Linear / radial | Along the object | Dynamic |
 |---|---|---|---|
-| Combo colours (circle, overlay, slider head and tail, reverse arrow) | shader on the image (Legacy) or on the shapes that take the colour (Argon, Triangles) | not offered (a circle has no length) | yes |
-| Approach circle | shader | not offered | yes |
-| Cursor tint and pressed colour | shader | not offered | yes |
+| Combo colours (circle, overlay, slider head and tail, reverse arrow) | shader on the image (Legacy) or on the shapes that take the colour (Argon, Triangles); conic too | not offered (a circle has no length) | yes |
+| Approach circle | shader; conic too | not offered | yes |
+| Cursor tint and pressed colour | shader; conic too | not offered | yes |
 | Trail | not offered (parts are tiny) | head to tail | yes |
-| Slider ball | shader | not offered | yes |
-| Slider track and border | radial = across the thickness | start to end | yes |
-| Spinner background | shader | not offered | yes |
-| Judgement colours | shader | not offered | not offered |
+| Slider ball | shader; conic too | not offered | yes |
+| Slider track and border | radial = across the thickness; no conic | start to end | yes |
+| Spinner background | shader; conic too | not offered | yes |
+| Judgement colours | shader; conic without rotation | not offered | not offered |
+
+Conic gradients and rotation are offered on round shapes only; a slider's track has no single centre.
 
 The picker offers only the types an element can draw.
 
@@ -135,6 +140,10 @@ The picker offers only the types an element can draw.
 - How the slider path gets a coordinate along its length (a second texture coordinate, or a path shader of its own as for Argon's bar path).
 - The exact picker layout within the approved Ritsu UI rules, shown to Nathan before it is final.
 - The names of classes and files.
+
+## Open for Nathan before the part 2 plan
+
+- **What drives the rotation.** Proposed: **with the beat** (a set fraction of a turn per beat, following the map's timing and kiai), plus **free speed** (turns per second) for maps where the beat feels too busy. A third option, rotation following a source (progression, accuracy, misses), would turn slowly and reads less clearly.
 
 ## Open for Nathan in game
 
