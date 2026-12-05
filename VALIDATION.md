@@ -2,6 +2,17 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop library and new retouches — 2026-12-05
+
+Checked on the `feat/skin-workshop-retouches` branch (latest code commit `c1a98b0b8a`):
+
+- `Bootstrap.ps1` and `Verify.ps1`: "Verified: build and offline checks."
+- Automated tests: 180 workshop, library, retouch and skin reader tests in `osu.Game.Tests` and 38 cursor tests in `osu.Game.Rulesets.Osu.Tests` pass (`TestSceneWorkshopPreview.LiveBeatmapSwitchReplacesPlayback`, which fails about one run in five, was left out). On `01d32902df`, the osu!standard Slider, HitCircle, Approach and LegacySkin tests had 57 failures, the same ones as without that commit.
+- The tests cover which skins the library offers for an element, reading a skin's element without filling missing parts from the classic skin, placing an element (copies only, glyph prefixes, animations), tabs, search, the edited skin's mark, Tab from the library and the search field, the sound tile menu, and the new retouches: approach circle colour and size, slider border width, cursor pressed size, trail re-enabled after being turned off, trail density, width and limits.
+- Nathan used the library and the new settings in game with his installed skins and approved them on 2026-12-05.
+
+Not confirmed: the sound heard when hovering a sound set; the approach circle colour on skins with numbered approach circles (`approachcircle1`…); a long and dense trail reaching its 2048 parts; that placing an element leaves a linked osu!lazer folder's files unchanged.
+
 ## Skin Workshop retouches — 2026-12-04
 
 Checked on the `feat/skin-workshop-retouches` branch (latest code commit `23fcbc72e1`):

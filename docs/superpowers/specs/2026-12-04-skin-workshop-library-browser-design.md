@@ -1,6 +1,6 @@
 # Skin Workshop, step 2 revised: library browser
 
-Status: design written 2026-12-04, waiting for Nathan's approval; not implemented. Revises the library part of [step 2](2026-12-04-skin-workshop-library-design.md) after Nathan reviewed its Tasks 6 and 7 in the workshop. The colour, animation and config retouches of that design stay as built.
+Status: approved by Nathan on 2026-12-04; implemented on `feat/skin-workshop-retouches` and validated by Nathan on 2026-12-05. Revises the library part of [step 2](2026-12-04-skin-workshop-library-design.md) after Nathan reviewed its Tasks 6 and 7 in the workshop. The colour, animation and config retouches of that design stay as built.
 
 ## Intent
 

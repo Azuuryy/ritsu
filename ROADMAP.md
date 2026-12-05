@@ -9,6 +9,7 @@
 - **Local profiles.** osu!local profiles decide who is playing, with play statistics rebuilt from associated scores, speedrun profiles and a versioned PP cache. Existing local profile data is migrated in place.
 - **Song Select and results.** In both Song Select layouts, clicking the search field opens local history and favourites beneath it, and the adjacent star saves or removes the current query. It also has PP and farmability sorting, PP filters and groups, and reverse ordering. Score rows show stars calculated with the score's difficulty-changing mods. Results already have a collection button, and osu!standard replays have an overlay for click markers and cursor paths.
 - **Skin Workshop, step 1: retouches.** Colours, sizes, cursor and trail settings, replaced images and sounds, and element toggles for any installed skin, with a live gameplay preview and an enlarged view of each element. Retouches are stored in `ritsu/skins/` and never change the skin's files or the skin database, so other clients keep the original skin. Slider and spinner colours, images and toggles are Legacy-only; retouches are made and checked for osu!standard.
+- **Skin Workshop, step 2: library.** The centre of the workshop shows an element (hit circle, approach circle, numbers, slider ball, spinner, cursor, judgements, follow points, sound set) as every installed skin draws it, and a click places it on the skin being retouched by copying its files into the retouches; parts the source lacks keep the retouched skin's own. **Tab** switches to the gameplay preview. Step 2 also added the approach circle colour and size, slider border width, and cursor pressed size, trail density and trail width.
 
 Torii remains the primary upstream. Record the client, framework, and resources revisions and rerun the relevant checks on each upstream update.
 
@@ -77,11 +78,12 @@ Scores and Ritsu OSR exports store variant settings, the transformation version 
 
 ## Skin Workshop
 
-The workshop grows in five steps inside the Ritsu client; step 1 is listed under shipped foundations. The design of step 1 is in [`docs/superpowers/specs/2026-12-03-skin-workshop-retouches-design.md`](docs/superpowers/specs/2026-12-03-skin-workshop-retouches-design.md).
+The workshop grows in five steps inside the Ritsu client; steps 1 and 2 are listed under shipped foundations. Their designs are in [`docs/superpowers/specs/2026-12-03-skin-workshop-retouches-design.md`](docs/superpowers/specs/2026-12-03-skin-workshop-retouches-design.md) and [`docs/superpowers/specs/2026-12-04-skin-workshop-library-browser-design.md`](docs/superpowers/specs/2026-12-04-skin-workshop-library-browser-design.md).
 
-2. **Component library.** Ready-made components (hit circles, cursors, trails, effects) to browse and apply, also as a source for retouch images.
+Next, before step 3: **colours.** Two-colour gradients in place of a single colour, colours that change during a map, and a colour on hit circles that depends on the judgement (300, 100, 50, miss). To be designed before development.
+
 3. **Skin creation.** New Legacy skins (`skin.ini`, images, sounds, `.osk` export) playable in every client, then "recipe" skins whose objects are described by layered operations on a live preview and baked into a Legacy skin on export. Editing a skin's own information, such as its name and author, comes with this step because it writes the skin itself.
-4. **Customisable interfaces.** One workshop tab per screen (Gameplay, Main menu, Results, Mods…), with layers and several saved versions per interface, chosen apart from the skin, and a setting that lets skin interfaces override the current interface. The skin layout editor merges into the workshop here: each tab places and moves its screen's elements.
+4. **Customisable interfaces.** One workshop tab per screen (Gameplay, Main menu, Results, Mods…), with layers and several saved versions per interface, chosen apart from the skin, and a setting that lets skin interfaces override the current interface. The skin layout editor merges into the workshop here: each tab places and moves its screen's elements. The HUD (health bar, score and combo fonts) returns to the workshop with this step.
 5. **Added elements.** Icons and effects added on top of a skin.
 
 Wiring slider and spinner colours and element toggles to Argon and Triangles, and the Triangles cursor, are left for a later step.

@@ -1,6 +1,6 @@
 # Skin Workshop, step 2: component library
 
-Status: design approved by Nathan on 2026-12-04, not implemented. Date: 2026-12-04. Builds on [step 1](2026-12-03-skin-workshop-retouches-design.md) (retouches), which is shipped on `feat/skin-workshop-retouches`.
+Status: design approved by Nathan on 2026-12-04; its library part (personal library, copy and import) is superseded by the [library browser](2026-12-04-skin-workshop-library-browser-design.md) and was removed. Date: 2026-12-04. Builds on [step 1](2026-12-03-skin-workshop-retouches-design.md) (retouches), which is shipped on `feat/skin-workshop-retouches`.
 
 ## Intent
 

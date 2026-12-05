@@ -59,15 +59,28 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 
 ## Skin Workshop
 
-Open **skin workshop** from the main menu (**W**), **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, a gameplay preview of the current map in the centre, and the selected category's settings on the right.
+Open **skin workshop** from the main menu (**W**), **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, the library in the centre, and the selected category's settings on the right. **Tab** (or **Gameplay** in the footer) switches the centre between the library and a gameplay preview of the current map.
 
-- **Circles**, **Sliders** and **Spinners** change combo colours, sizes (0.25× to 3×) and, for slider bodies, thickness (0.1× to 1.5×). Sizes change only the drawing: hit areas keep the beatmap's size. Slider and spinner colours are offered for Legacy skins only.
-- **Cursor** changes the tint, the colour while pressed, the size (0.1× to 10×, on top of the game's cursor size) and the trail: on or off, length (up to 20×) and colour.
-- **Sounds** and **Elements** replace samples and images with your own files: click a row to choose a file, or drop files on the workshop. **Elements** also turns hit circle numbers, approach circles, hit lighting, follow points and kiai flash on or off (Legacy skins). Images are replaced on Legacy skins only; Argon and Triangles draw these elements in code.
+- **Circles** change combo colours, the size (0.25× to 3×), and the approach circle's colour (in place of the combo colour) and size (on top of the circle's).
+- **Sliders** change the size of the whole slider (0.25× to 3×), the **Body width** (0.1× to 1.5×, the body only) and the **Border width** (0× to 3×; 0 draws no border). Slider colours are offered for Legacy skins only.
+- **Spinners** change the size and, on Legacy skins, the background colour.
+- Sizes change only the drawing: hit areas keep the beatmap's size.
+- **Cursor** changes the tint, the colour while pressed, the size (0.1× to 10×, on top of the game's cursor size), the **Size when pressed** (0.5× to 3× of the skin's own growth on a click; setting it makes the cursor grow even on skins that turn growth off) and the trail: on or off, length (up to 10×), density (up to 100×; parts are never closer than a pixel), width (up to 5×) and colour. The trail keeps at most 2048 parts, so a very long and dense trail can be cut at its end.
+- **Sounds** and **Elements** replace samples and images with your own files. **Elements** also turns hit circle numbers, approach circles, hit lighting, follow points and kiai flash on or off (Legacy skins). Images are replaced on Legacy skins only; Argon and Triangles draw these elements in code.
+- Image and sound files are listed under **Files**, below the category's values: **Import** chooses a file, **Clear** returns to the skin's own. Files can also be dropped on the workshop.
 - Above the settings, the circle, slider, spinner or cursor is shown enlarged with your changes. Hover it to play the object's animation; on **Cursor**, the skin's cursor follows your mouse. **Sounds** and **Elements** have no such view.
 - A pink marker shows every value that differs from the skin. **Reset** (F2) returns the category to the skin's values, **Compare** (F3) switches between the skin with and without retouches, and **Save** (Ctrl+S) keeps them. Leaving with unsaved changes asks whether to save or discard them.
 
-Retouches apply in gameplay as soon as they are saved. A beatmap's own colours and sounds still take priority while **Beatmap colours** or **Beatmap skins** is on. Retouches are stored in `ritsu/skins/<skin ID>/` in the data folder: `retouches.json`, a `retouches.json.bak` copy of the previous save, and the imported files. The skin's own files and the skin database are never changed, so osu!lazer, Torii and osu!stable keep showing the original skin, even with a linked osu!lazer folder. Retouches belong to one skin: the "(modified)" copy the skin editor makes of a built-in skin starts without them, and deleting a skin leaves its retouches in place. All local profiles share them.
+### Library
+
+The library shows an element as every installed skin draws it, so you can take it from one skin and put it on the one you are retouching. Tabs above the grid choose the element of the current category: hit circle, approach circle and numbers in **Circles**, slider ball in **Sliders**, spinner in **Spinners**, cursor in **Cursor**, judgements and follow points in **Elements**, and sound sets in **Sounds**. Each category remembers its last tab.
+
+- The built-in classic skin comes first, then every installed skin that has its own version of the element, by name. **Search skins** filters them by name. The skin you are retouching is marked in pink and shows its last saved state.
+- Click a picture, or right-click it and choose **Place**, to put that skin's element on the skin you are retouching. Its files are copied into the retouches: neither skin's files change. Only what the source skin has is copied: a part it lacks, such as a cursor without its own `cursormiddle`, keeps the retouched skin's own. Values that change how the element is drawn, such as a font's overlap, come with it. Like any retouch, the change is kept when you save.
+- Hovering a sound set plays its hit sound; right-click it for **Play**. Nothing plays when the set has no hit sound of its own.
+- Argon and Triangles draw circles, sliders, spinners and cursors in code: on those skins the library offers sound sets only and explains why for the other elements.
+
+Retouches apply in gameplay as soon as they are saved. A beatmap's own colours and sounds still take priority while **Beatmap colours** or **Beatmap skins** is on. Retouches are stored in `ritsu/skins/<skin ID>/` in the data folder: `retouches.json`, a `retouches.json.bak` copy of the previous save, and the imported or placed files. The skin's own files and the skin database are never changed, so osu!lazer, Torii and osu!stable keep showing the original skin, even with a linked osu!lazer folder. Retouches belong to one skin: the "(modified)" copy the skin editor makes of a built-in skin starts without them, and deleting a skin leaves its retouches in place. All local profiles share them.
 
 ## Diagnostics
 
