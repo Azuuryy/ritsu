@@ -35,6 +35,9 @@ namespace osu.Game.Skinning.Retouches
             return true;
         }
 
+        /// <summary>The colour at 8-bit precision, as compared by <see cref="TryAdvance"/>.</summary>
+        internal static uint Pack(Color4 colour) => pack(colour);
+
         private static uint pack(Color4 colour) => (uint)byteOf(colour.R) << 24 | (uint)byteOf(colour.G) << 16 | (uint)byteOf(colour.B) << 8 | byteOf(colour.A);
 
         private static byte byteOf(float channel) => (byte)System.Math.Clamp(System.Math.Round(channel * 255), 0, 255);

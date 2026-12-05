@@ -52,8 +52,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             Vector2 maxSize = OsuLegacySkinTransformer.MAX_FOLLOW_CIRCLE_AREA_SIZE;
 
             var ballColour = skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderBall)?.Value ?? Color4.White;
-            var retouched = skin.GetRitsuColour(RitsuColourElement.SliderBall);
-            colourTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
+            colourTracker = RitsuColourElements.TrackIfShown(skin.GetRitsuColour(RitsuColourElement.SliderBall), ballColour, colourSources);
             ballTextures = skin.GetTextures("sliderb", default, default, true, "", maxSize, out _);
 
             InternalChildren = new Drawable[]

@@ -24,9 +24,12 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             => (skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderTrackOverride)?.Value ?? hitObjectAccentColour).Opacity(0.7f);
 
         // Ritsu: Skin Workshop slider colours, drawn like the skin.ini ones.
-        protected override RitsuColour? GetTrackRetouch(ISkinSource skin) => skin.GetRitsuColour(RitsuColourElement.SliderTrack);
+        // Only when the retouch is the colour shown: a beatmap skin's own slider colours win over it.
+        protected override RitsuColour? GetTrackRetouch(ISkinSource skin)
+            => RitsuColourElements.IfShown(skin.GetRitsuColour(RitsuColourElement.SliderTrack), skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderTrackOverride)?.Value);
 
-        protected override RitsuColour? GetBorderRetouch(ISkinSource skin) => skin.GetRitsuColour(RitsuColourElement.SliderBorder);
+        protected override RitsuColour? GetBorderRetouch(ISkinSource skin)
+            => RitsuColourElements.IfShown(skin.GetRitsuColour(RitsuColourElement.SliderBorder), skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderBorder)?.Value);
 
         protected override Color4 GetRetouchedTrackColour(Color4 colour) => colour.Opacity(0.7f);
 

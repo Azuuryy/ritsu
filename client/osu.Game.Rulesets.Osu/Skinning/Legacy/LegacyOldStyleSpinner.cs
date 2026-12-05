@@ -42,8 +42,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         {
             spinnerBlink = source.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.SpinnerNoBlink)?.Value != true;
 
-            var retouched = source.GetRitsuColour(RitsuColourElement.SpinnerBackground);
-            backgroundTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
+            // Only when the retouch is the colour shown: a beatmap skin's own spinner colour wins over it.
+            backgroundTracker = RitsuColourElements.TrackIfShown(source.GetRitsuColour(RitsuColourElement.SpinnerBackground),
+                source.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SpinnerBackground)?.Value, colourSources);
 
             AddRangeInternal(new[]
             {

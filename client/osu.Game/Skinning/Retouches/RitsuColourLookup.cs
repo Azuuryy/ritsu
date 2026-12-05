@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System.Collections.Generic;
+using osuTK.Graphics;
 
 namespace osu.Game.Skinning.Retouches
 {
@@ -37,6 +38,17 @@ namespace osu.Game.Skinning.Retouches
             RitsuColourElement.SliderTrack or RitsuColourElement.SliderBorder => slider,
             _ => shapes,
         };
+
+        /// <summary>
+        /// <paramref name="colour"/> when it is the colour the skin chain shows (<paramref name="shown"/>, its <c>Color4</c> answer, is its first stop);
+        /// null otherwise. A beatmap's own colours answer that lookup first, and a retouch must not take over from them.
+        /// </summary>
+        public static RitsuColour? IfShown(RitsuColour? colour, Color4? shown)
+            => colour != null && shown is Color4 s && RitsuColourTracker.Pack(s) == RitsuColourTracker.Pack(colour.Rest) ? colour : null;
+
+        /// <summary>A tracker when <paramref name="colour"/> is dynamic and is the colour shown (see <see cref="IfShown"/>); null otherwise.</summary>
+        public static RitsuColourTracker? TrackIfShown(RitsuColour? colour, Color4? shown, IRitsuColourSources? sources)
+            => IfShown(colour, shown) is { Kind: RitsuColourKind.Dynamic } dynamic ? new RitsuColourTracker(dynamic, sources) : null;
 
         /// <summary>The retouched colour of <paramref name="element"/>, or null when nothing retouches it.</summary>
         public static RitsuColour? GetRitsuColour(this ISkin skin, RitsuColourElement element, int comboIndex = 0)

@@ -19,6 +19,7 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Objects.Legacy;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Tests.Visual;
 using osuTK.Graphics;
 
@@ -147,6 +148,10 @@ namespace osu.Game.Tests.Gameplay
                 {
                     case SkinComboColourLookup comboColour:
                         return SkinUtils.As<TValue>(new Bindable<Color4>(ComboColours[comboColour.ColourIndex % ComboColours.Count]));
+
+                    // Ritsu: no retouched colours here, as on any skin without Skin Workshop retouches.
+                    case RitsuColourLookup:
+                        return null;
                 }
 
                 throw new NotImplementedException();

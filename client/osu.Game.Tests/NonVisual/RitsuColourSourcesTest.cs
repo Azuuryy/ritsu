@@ -105,6 +105,19 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(half.B, Is.EqualTo(0.5f).Within(1 / 255f));
         }
 
+        [Test]
+        public void DynamicColourFollowsOnlyWhenItIsShown()
+        {
+            var dynamic = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue });
+
+            Assert.That(RitsuColourElements.TrackIfShown(dynamic, Color4.Red, null), Is.Not.Null);
+            // A beatmap's own colour won the lookup: the retouch must not take over.
+            Assert.That(RitsuColourElements.TrackIfShown(dynamic, Color4.Green, null), Is.Null);
+            Assert.That(RitsuColourElements.TrackIfShown(dynamic, null, null), Is.Null);
+            Assert.That(RitsuColourElements.TrackIfShown(RitsuColour.Fixed(Color4.Red), Color4.Red, null), Is.Null);
+            Assert.That(RitsuColourElements.TrackIfShown(null, Color4.Red, null), Is.Null);
+        }
+
         private void apply(int index, HitResult result)
             => scoreProcessor.ApplyResult(new JudgementResult(beatmap.HitObjects[index], new OsuJudgement()) { Type = result });
     }

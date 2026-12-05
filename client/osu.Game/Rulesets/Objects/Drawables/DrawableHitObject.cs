@@ -587,8 +587,8 @@ namespace osu.Game.Rulesets.Objects.Drawables
             Color4 colour = combo.GetComboColour(CurrentSkin);
 
             // Ritsu: a dynamic combo colour is followed each frame in Update; a fixed one drops the tracker.
-            var ritsuColour = combo.GetRitsuComboColour(CurrentSkin);
-            comboColourTracker = ritsuColour?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(ritsuColour, colourSources) : null;
+            // Only when the retouch is the colour shown: a beatmap's own combo colours win over it.
+            comboColourTracker = RitsuColourElements.TrackIfShown(combo.GetRitsuComboColour(CurrentSkin), colour, colourSources);
 
             if (comboColourTracker?.TryAdvance(out var dynamicColour) == true)
                 colour = dynamicColour;

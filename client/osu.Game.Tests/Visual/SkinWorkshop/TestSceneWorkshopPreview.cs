@@ -705,6 +705,24 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void SliderPiecesFollowTheirSlidersCombo()
+        {
+            int sliderIndex = 0;
+
+            openDynamic(_ => { });
+            AddStep("read the slider's combo", () => sliderIndex = firstSlider()!.HitObject.ComboIndex);
+            // Only the first entry is dynamic: the slider's own entry is fixed green, so its head must stay green.
+            AddStep("first combo colour dynamic, the slider's fixed", () => setDraft(d =>
+            {
+                d.ComboColours = Enumerable.Range(0, sliderIndex + 1).Select(i => i == 0 ? redToBlue : RitsuColour.Fixed(Color4.Lime)).ToList();
+            }));
+            AddAssert("the slider is not in the first combo", () => sliderIndex, () => Is.GreaterThan(0));
+            AddWaitStep("let frames pass", 3);
+            AddUntilStep("head takes the slider's colour", () => firstSlider()?.HeadCircle.AccentColour.Value,
+                () => Is.EqualTo(firstSlider()!.AccentColour.Value).Using(colourComparer));
+        }
+
+        [Test]
         public void FixedAfterDynamicStopsChanging()
         {
             openDynamic(d => d.CursorTint = redToBlue);
