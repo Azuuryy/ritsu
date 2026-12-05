@@ -25,10 +25,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
     {
         private Sprite disc = null!;
 
-        // Ritsu: follows a dynamic spinner background colour (Skin Workshop colours); null otherwise.
-        private Sprite background = null!;
-        private RitsuColourTracker? backgroundTracker;
-
         [Resolved(CanBeNull = true)]
         private IRitsuColourSources? colourSources { get; set; }
 
@@ -47,24 +43,25 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         {
             spinnerBlink = source.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.SpinnerNoBlink)?.Value != true;
 
-            // Only when the retouch is the colour shown: a beatmap skin's own spinner colour wins over it.
+            // Ritsu: a beatmap skin's own spinner colour takes priority.
             var backgroundRetouch = source.GetRitsuColour(RitsuColourElement.SpinnerBackground);
             var backgroundColour = source.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SpinnerBackground)?.Value;
-            backgroundTracker = RitsuColourElements.TrackIfShown(backgroundRetouch, backgroundColour, colourSources);
             // A gradient background is drawn by the background image's shader.
             var backgroundGradient = RitsuColourElements.GradientIfShown(backgroundRetouch, backgroundColour);
 
+            var background = new Sprite
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.Centre,
+                Texture = source.GetTexture("spinner-background"),
+                Colour = backgroundGradient != null ? Color4.White : backgroundColour ?? new Color4(100, 100, 100, 255),
+                Scale = new Vector2(SPRITE_SCALE),
+                Y = SPINNER_Y_CENTRE,
+            };
+
             AddRangeInternal(new[]
             {
-                background = new Sprite
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.Centre,
-                    Texture = source.GetTexture("spinner-background"),
-                    Colour = backgroundGradient != null ? Color4.White : backgroundColour ?? new Color4(100, 100, 100, 255),
-                    Scale = new Vector2(SPRITE_SCALE),
-                    Y = SPINNER_Y_CENTRE,
-                },
+                background,
                 disc = new Sprite
                 {
                     Anchor = Anchor.TopCentre,
@@ -121,9 +118,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         protected override void Update()
         {
             base.Update();
-
-            if (backgroundTracker?.TryAdvance(out var backgroundColour) == true)
-                background.Colour = backgroundColour;
 
             disc.Rotation = DrawableSpinner.RotationTracker.Rotation;
 

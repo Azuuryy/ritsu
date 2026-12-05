@@ -161,14 +161,6 @@ namespace osu.Game.Rulesets.Objects.Drawables
         [CanBeNull]
         private GameplayState gameplayState { get; set; }
 
-        // Ritsu: dynamic combo colours (Skin Workshop colours). The tracker exists only while the combo colour is dynamic.
-        [Resolved(CanBeNull = true)]
-        [CanBeNull]
-        private IRitsuColourSources colourSources { get; set; }
-
-        [CanBeNull]
-        private RitsuColourTracker comboColourTracker;
-
         /// <summary>
         /// Ritsu: the retouched combo colour when it is a gradient shown on this object (Skin Workshop colours); null otherwise.
         /// <see cref="AccentColour"/> then holds its first stop, and pieces drawing the combo colour on an image draw the gradient instead.
@@ -592,14 +584,8 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
             Color4 colour = combo.GetComboColour(CurrentSkin);
 
-            // Ritsu: a dynamic combo colour is followed each frame in Update; a fixed one drops the tracker.
-            // Only when the retouch is the colour shown: a beatmap's own combo colours win over it.
             var retouched = combo.GetRitsuComboColour(CurrentSkin);
-            comboColourTracker = RitsuColourElements.TrackIfShown(retouched, colour, colourSources);
             ComboGradient.Value = RitsuColourElements.GradientIfShown(retouched, colour);
-
-            if (comboColourTracker?.TryAdvance(out var dynamicColour) == true)
-                colour = dynamicColour;
 
             AccentColour.Value = normaliseComboColour(colour);
         }
@@ -687,10 +673,6 @@ namespace osu.Game.Rulesets.Objects.Drawables
                 samplesLoaded = true;
                 LoadSamples();
             }
-
-            // Ritsu: only applied when the 8-bit colour changed, so pieces following AccentColour are not touched on other frames.
-            if (comboColourTracker?.TryAdvance(out var comboColour) == true)
-                AccentColour.Value = normaliseComboColour(comboColour);
 
             base.Update();
         }

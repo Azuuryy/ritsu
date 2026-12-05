@@ -653,56 +653,12 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void DynamicComboColourReachesTheCircle()
+        public void LegacyDynamicComboColourDrawsItsFirstStop()
         {
-            openDynamic(d => d.ComboColours = new List<RitsuColour> { redToBlue });
-            // The game's combo colour normalisation changes the brightness, not the mix: as much red as blue, no green.
-            AddUntilStep("circle halfway between red and blue", () => firstCircle()?.AccentColour.Value is Color4 c && Math.Abs(c.R - c.B) < 2f / 255 && c.G < 2f / 255 && c.R > 0.25f);
-        }
-
-        [Test]
-        public void DynamicApproachCircle()
-        {
-            openDynamic(d => d.ApproachCircleColour = redToBlue);
-            AddUntilStep("approach circle at the halfway shade", () => (Color4?)(Colour4?)firstCircle()?.ApproachCircle.Drawable.Colour, () => isHalfway);
-        }
-
-        [Test]
-        public void DynamicCursorTintAndPressedColour()
-        {
-            openDynamic(d =>
-            {
-                d.CursorTint = redToBlue;
-                d.CursorPressedColour = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.White, Color4.Black });
-            });
-            AddUntilStep("cursor at the halfway shade", () => (Color4?)simulationCursorColour(), () => isHalfway);
-            AddStep("press", () => simulationCursor()!.Expand());
-            AddUntilStep("pressed cursor at its halfway grey", () => (Color4?)simulationCursorColour(), () => Is.EqualTo(new Color4(0.5f, 0.5f, 0.5f, 1)).Using(colourComparer));
-            AddStep("release", () => simulationCursor()!.Contract());
-        }
-
-        [Test]
-        public void DynamicTrailColour()
-        {
-            openDynamic(d => d.CursorTrailColour = redToBlue);
-            AddUntilStep("trail at the halfway shade", () => (Color4?)(Colour4?)(simulationTrail()?.Drawable as CursorTrail)?.Colour, () => isHalfway);
-        }
-
-        [Test]
-        public void DynamicSliderColours()
-        {
-            openDynamic(d =>
-            {
-                d.SliderTrack = redToBlue;
-                d.SliderBorder = redToBlue;
-                d.SliderBall = redToBlue;
-                // The classic skin tints the ball with the combo colour, which wins over a ball colour.
-                d.Config["AllowSliderBallTint"] = "0";
-            });
-            AddUntilStep("track at the halfway shade", () => ((SliderBody?)firstSlider()?.Body.Drawable)?.AccentColour.Opacity(1f), () => isHalfway);
-            AddUntilStep("border at the halfway shade", () => ((SliderBody?)firstSlider()?.Body.Drawable)?.BorderColour, () => isHalfway);
-            AddUntilStep("ball at the halfway shade", () => (Color4?)(Colour4?)firstSlider()?.ChildrenOfType<LegacySliderBall>().FirstOrDefault()?
-                                                                          .ChildrenOfType<LegacySkinExtensions.SkinnableTextureAnimation>().Single().Colour, () => isHalfway);
+            openStillView(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Dynamic(RitsuColourSource.Misses, 10, new[] { Color4.Red, Color4.Blue }) });
+            AddUntilStep("circle draws the first colour", () =>
+                (Colour4?)firstCircle()?.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().FirstOrDefault()?.Colour is Colour4 tint
+                && tint.R > 0.25f && tint.G < 2f / 255 && tint.B < 2f / 255);
         }
 
         [Test]
@@ -710,38 +666,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             int sliderIndex = 0;
 
-            openDynamic(_ => { });
+            openStillView(_ => { });
             AddStep("read the slider's combo", () => sliderIndex = firstSlider()!.HitObject.ComboIndex);
-            // Only the first entry is dynamic: the slider's own entry is fixed green, so its head must stay green.
-            AddStep("first combo colour dynamic, the slider's fixed", () => setDraft(d =>
+            AddStep("first combo colour red, the slider's green", () => setDraft(d =>
             {
-                d.ComboColours = Enumerable.Range(0, sliderIndex + 1).Select(i => i == 0 ? redToBlue : RitsuColour.Fixed(Color4.Lime)).ToList();
+                d.ComboColours = Enumerable.Range(0, sliderIndex + 1).Select(i => RitsuColour.Fixed(i == 0 ? Color4.Red : Color4.Lime)).ToList();
             }));
             AddAssert("the slider is not in the first combo", () => sliderIndex, () => Is.GreaterThan(0));
             AddWaitStep("let frames pass", 3);
             AddUntilStep("head takes the slider's colour", () => firstSlider()?.HeadCircle.AccentColour.Value,
                 () => Is.EqualTo(firstSlider()!.AccentColour.Value).Using(colourComparer));
-        }
-
-        [Test]
-        public void FixedAfterDynamicStopsChanging()
-        {
-            openDynamic(d => d.CursorTint = redToBlue);
-            AddUntilStep("cursor at the halfway shade", () => (Color4?)simulationCursorColour(), () => isHalfway);
-            AddStep("tint fixed green", () => setDraft(d => d.CursorTint = RitsuColour.Fixed(Color4.Lime)));
-            AddUntilStep("cursor green", () => (Color4?)simulationCursorColour(), () => Is.EqualTo(Color4.Lime).Using(colourComparer));
-            AddStep("move the simulation", () => workshop.ColourSimulation.Value.Value = 1);
-            AddWaitStep("let frames pass", 3);
-            AddAssert("cursor still green", () => (Color4?)simulationCursorColour(), () => Is.EqualTo(Color4.Lime).Using(colourComparer));
-        }
-
-        [Test]
-        public void NoSimulationShowsTheFirstShade()
-        {
-            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
-            AddUntilStep("circle shown", () => firstCircle() != null);
-            AddStep("dynamic over misses", () => setDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Dynamic(RitsuColourSource.Misses, 10, new[] { Color4.Red, Color4.Blue }) }));
-            AddUntilStep("circle red", () => firstCircle()?.AccentColour.Value is Color4 c && c.R > 0.25f && c.G < 2f / 255 && c.B < 2f / 255);
         }
 
         private static readonly RitsuColour spinningConic = RitsuColour.Gradient(RitsuGradientType.Conic, 0, new[] { Color4.Red, Color4.Blue },
@@ -757,7 +691,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Test]
         public void GradientComboColourOnCircle()
         {
-            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            openStillView(d => d.ComboColours = new List<RitsuColour> { spinningConic });
             AddUntilStep("circle drawn with the gradient", () => gradientOf(circleSprite()), () => Is.EqualTo(spinningConic));
             AddAssert("kiai flash too", () => gradientOf(firstCircle()!.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().First().FlashingDrawable), () => Is.EqualTo(spinningConic));
             AddAssert("tint left white", () => (Color4)firstCircle()!.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().First().Colour, () => Is.EqualTo(Color4.White));
@@ -766,7 +700,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Test]
         public void GradientOnApproachCircle()
         {
-            openDynamic(d => d.ApproachCircleColour = spinningConic);
+            openStillView(d => d.ApproachCircleColour = spinningConic);
             AddUntilStep("approach circle drawn with the gradient", () => gradientOf(firstCircle()?.ApproachCircle.Drawable), () => Is.EqualTo(spinningConic));
             AddAssert("tint left white", () => (Color4)firstCircle()!.ApproachCircle.Drawable.Colour, () => Is.EqualTo(Color4.White));
         }
@@ -774,14 +708,14 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Test]
         public void ApproachCircleFollowsAGradientComboColour()
         {
-            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            openStillView(d => d.ComboColours = new List<RitsuColour> { spinningConic });
             AddUntilStep("approach circle takes the combo gradient", () => gradientOf(firstCircle()?.ApproachCircle.Drawable), () => Is.EqualTo(spinningConic));
         }
 
         [Test]
         public void GradientOnSliderBall()
         {
-            openDynamic(d =>
+            openStillView(d =>
             {
                 d.SliderBall = spinningConic;
                 d.Config["AllowSliderBallTint"] = "0";
@@ -793,7 +727,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Test]
         public void AnimatedBallKeepsGradient()
         {
-            openDynamic(d =>
+            openStillView(d =>
             {
                 d.SliderBall = spinningConic;
                 d.Config["AllowSliderBallTint"] = "0";
@@ -807,7 +741,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void GradientOnTintedBall()
         {
             // The classic skin tints the ball with the combo colour: a gradient combo colour reaches it.
-            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            openStillView(d => d.ComboColours = new List<RitsuColour> { spinningConic });
             AddUntilStep("ball drawn with the combo gradient", () => gradientOf(ballAnimation()), () => Is.EqualTo(spinningConic));
         }
 
@@ -817,7 +751,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             var rest = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue });
             var pressed = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Blue, Color4.Red });
 
-            openDynamic(d =>
+            openStillView(d =>
             {
                 d.CursorTint = rest;
                 d.CursorPressedColour = pressed;
@@ -832,7 +766,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Test]
         public void FixedAfterGradientDropsEffect()
         {
-            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            openStillView(d => d.ComboColours = new List<RitsuColour> { spinningConic });
             AddUntilStep("circle drawn with the gradient", () => gradientOf(circleSprite()), () => Is.EqualTo(spinningConic));
             AddStep("combo colour fixed green", () => setDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Fixed(Color4.Lime) }));
             AddUntilStep("no gradient", () => circleSprite() is Sprite s && s.ShaderEffect == null);
@@ -847,7 +781,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             int circleIndex = 0;
 
-            openDynamic(_ => { });
+            openStillView(_ => { });
             AddStep("read the circle's combo", () => circleIndex = firstCircle()!.HitObject.ComboIndex);
             // Every other entry is a gradient; the circle's own entry is fixed green, so it must not draw one.
             AddStep("only the circle's entry fixed", () => setDraft(d =>
@@ -856,20 +790,14 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("circle not drawn with a gradient", () => circleSprite() is Sprite s && s.ShaderEffect == null);
         }
 
-        private static readonly RitsuColour redToBlue = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue });
-
         private static readonly Comparison<Color4> colourComparer = (a, b) =>
             Math.Abs(a.R - b.R) <= 1.5f / 255 && Math.Abs(a.G - b.G) <= 1.5f / 255 && Math.Abs(a.B - b.B) <= 1.5f / 255 && Math.Abs(a.A - b.A) <= 1.5f / 255 ? 0 : 1;
 
-        private static NUnit.Framework.Constraints.IResolveConstraint isHalfway => Is.EqualTo(new Color4(0.5f, 0f, 0.5f, 1)).Using(colourComparer);
-
-        /// <summary>Opens the workshop on the still simulation, sets <paramref name="change"/> and holds Simulate halfway.</summary>
-        private void openDynamic(Action<SkinRetouches> change)
+        private void openStillView(Action<SkinRetouches> change)
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
             AddUntilStep("simulation loaded", () => simulationCursor() != null && firstCircle() != null && firstSlider() != null);
-            AddStep("simulate halfway", () => workshop.ColourSimulation.Value.Value = 0.5);
-            AddStep("set dynamic colours", () => setDraft(change));
+            AddStep("edit retouches", () => setDraft(change));
         }
 
         [Test]

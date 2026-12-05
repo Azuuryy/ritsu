@@ -107,10 +107,6 @@ namespace osu.Game.Tests.NonVisual
 
         private class Sources : IRitsuColourSources
         {
-            public double Progression => 0;
-            public double Accuracy => 1;
-            public int Misses => 0;
-            public double? Simulated => null;
             public double Time { get; init; }
             public ControlPointInfo? ControlPoints { get; init; }
         }

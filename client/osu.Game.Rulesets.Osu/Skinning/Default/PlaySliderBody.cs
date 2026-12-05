@@ -32,14 +32,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
         private readonly Bindable<bool> configSnakingOut = new Bindable<bool>();
 
-        // Ritsu: dynamic track and border colours (Skin Workshop colours); null unless the retouched colour is dynamic.
-        [Resolved(CanBeNull = true)]
-        private IRitsuColourSources? colourSources { get; set; }
-
-        private RitsuColourTracker? trackTracker;
-        private RitsuColourTracker? borderTracker;
-        private Color4? dynamicTrack;
-
         [BackgroundDependencyLoader]
         private void load(ISkinSource skin, DrawableHitObject drawableObject)
         {
@@ -56,11 +48,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
             pathVersion = drawableSlider.PathVersion.GetBoundCopy();
             pathVersion.BindValueChanged(_ => Scheduler.AddOnce(Refresh));
 
-            trackTracker = createTracker(GetTrackRetouch(skin));
-            borderTracker = createTracker(GetBorderRetouch(skin));
-
             AccentColourBindable = drawableObject.AccentColour.GetBoundCopy();
-            AccentColourBindable.BindValueChanged(accent => AccentColour = dynamicTrack is Color4 track ? GetRetouchedTrackColour(track) : GetBodyAccentColour(skin, accent.NewValue), true);
+            AccentColourBindable.BindValueChanged(accent => AccentColour = GetBodyAccentColour(skin, accent.NewValue), true);
 
             config?.BindWith(OsuRulesetSetting.SnakingInSliders, SnakingIn);
             config?.BindWith(OsuRulesetSetting.SnakingOutSliders, configSnakingOut);
@@ -68,27 +57,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
             SnakingOut.BindTo(configSnakingOut);
 
             BorderColour = GetBorderColour(skin);
-
-            advanceColours();
         }
-
-        protected override void Update()
-        {
-            base.Update();
-            advanceColours();
-        }
-
-        // Ritsu: the path rebuilds its small colour ramp when a colour is set, so colours are only set when their 8-bit value changed.
-        private void advanceColours()
-        {
-            if (trackTracker?.TryAdvance(out var track) == true)
-                AccentColour = GetRetouchedTrackColour((dynamicTrack = track).Value);
-
-            if (borderTracker?.TryAdvance(out var border) == true)
-                BorderColour = border;
-        }
-
-        private RitsuColourTracker? createTracker(RitsuColour? colour) => colour?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(colour, colourSources) : null;
 
         /// <summary>Ritsu: the retouched track colour of this style, or null when the style has none.</summary>
         protected virtual RitsuColour? GetTrackRetouch(ISkinSource skin) => null;

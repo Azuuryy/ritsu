@@ -58,17 +58,10 @@ namespace osu.Game.Screens.SkinWorkshop
         public static bool Shows(WorkshopCategory category) => category is WorkshopCategory.Circles or WorkshopCategory.Sliders
                                                                               or WorkshopCategory.Spinners or WorkshopCategory.Cursor;
 
-        // Ritsu: the enlarged view is a still frame whose own progression means nothing: Simulate applies at 0 too, so 0 shows the first shade.
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
             var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
-            // Its frame is held, but rotating gradients keep turning with the workshop's clock.
-            var still = new RitsuColourSimulation { AppliesAtZero = true, RotationClock = Clock };
-
-            if (parent.Get<RitsuColourSimulation>() is RitsuColourSimulation shared)
-                still.Value.BindTo(shared.Value);
-
-            dependencies.Cache(still);
+            dependencies.Cache(new RitsuColourClock(Clock));
             return dependencies;
         }
 

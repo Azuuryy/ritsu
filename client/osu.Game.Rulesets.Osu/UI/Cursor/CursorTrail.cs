@@ -85,11 +85,6 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         private IShader recolourShader;
         private bool recolour;
 
-        // Ritsu: follows a dynamic trail colour; null otherwise.
-        private RitsuColourTracker colourTracker;
-
-        [Resolved(CanBeNull = true)]
-        private IRitsuColourSources colourSources { get; set; }
         private double timeOffset;
         private float time;
 
@@ -173,9 +168,6 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             if (trailColour != null)
                 Colour = trailColour.Value;
-
-            var retouched = skin.GetRitsuColour(RitsuColourElement.CursorTrail);
-            colourTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
         }
 
         public override bool IsPresent => true;
@@ -183,9 +175,6 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         protected override void Update()
         {
             base.Update();
-
-            if (colourTracker?.TryAdvance(out var trailColour) == true)
-                Colour = trailColour;
 
             Invalidate(Invalidation.DrawNode);
 

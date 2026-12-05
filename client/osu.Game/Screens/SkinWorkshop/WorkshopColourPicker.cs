@@ -36,8 +36,6 @@ namespace osu.Game.Screens.SkinWorkshop
         public BasicSliderBar<float> AngleSlider { get; private set; } = null!;
         public OsuDropdown<string> RotationDropdown { get; private set; } = null!;
         public BasicSliderBar<double> TurnsSlider { get; private set; } = null!;
-        public OsuDropdown<RitsuColourSource> SourceDropdown { get; private set; } = null!;
-        public BasicSliderBar<double> UntilSlider { get; private set; } = null!;
         public RoundedButton AddStopButton { get; private set; } = null!;
 
         private const string rotation_none = "None";
@@ -47,9 +45,6 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly RitsuColourElement element;
         private readonly Bindable<RitsuColour> current;
 
-        // Ritsu: the workshop's Simulate value, moved to the colour being picked.
-        [Resolved(CanBeNull = true)]
-        private RitsuColourSimulation? simulation { get; set; }
         private readonly IReadOnlyList<RitsuGradientType> types;
         private readonly List<SettingsColour.ColourControl> stops = new List<SettingsColour.ColourControl>();
 
@@ -60,24 +55,15 @@ namespace osu.Game.Screens.SkinWorkshop
             MaxValue = RitsuGradientRotation.BEAT_TURNS.Max,
             Precision = 0.05,
         };
-        private readonly BindableDouble until = new BindableDouble
-        {
-            MinValue = RitsuColour.ACCURACY_UNTIL.Min,
-            MaxValue = RitsuColour.ACCURACY_UNTIL.Max,
-            Precision = 0.01,
-        };
         private FillFlowContainer<KindTab> tabs = null!;
         private FillFlowContainer<Drawable> stopFlow = null!;
         private Drawable typeField = null!;
         private Drawable angleField = null!;
         private Drawable rotationField = null!;
         private Drawable turnsField = null!;
-        private Drawable sourceField = null!;
-        private Drawable untilField = null!;
         private OsuSpriteText angleValue = null!;
         private OsuSpriteText turnsLabel = null!;
         private OsuSpriteText turnsValue = null!;
-        private OsuSpriteText untilValue = null!;
         private bool refreshing;
 
         public WorkshopColourPicker(RitsuColourElement element, Bindable<RitsuColour> current)
@@ -106,7 +92,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         Height = 25,
                         Direction = FillDirection.Horizontal,
                         Padding = new MarginPadding { Left = 3, Right = 6 },
-                        ChildrenEnumerable = Enum.GetValues<RitsuColourKind>().Select(kind => new KindTab(kind, colours.Pink1)
+                        ChildrenEnumerable = new[] { RitsuColourKind.Fixed, RitsuColourKind.Gradient }.Select(kind => new KindTab(kind, colours.Pink1)
                         {
                             Action = () => Kind.Value = kind,
                         }),
@@ -121,11 +107,6 @@ namespace osu.Game.Screens.SkinWorkshop
                         Items = new[] { rotation_none, rotation_beat, rotation_speed },
                     }),
                     turnsField = createSliderField("Turns per beat", turns, colours.Pink1, out var turnsSlider, out turnsValue, out turnsLabel),
-                    sourceField = createField("Source", SourceDropdown = new PickerDropdown<RitsuColourSource>
-                    {
-                        Items = Enum.GetValues<RitsuColourSource>(),
-                    }),
-                    untilField = createSliderField("Until", until, colours.Pink1, out var untilSlider, out untilValue, out _),
                     stopFlow = new FillFlowContainer<Drawable>
                     {
                         RelativeSizeAxes = Axes.X,
@@ -149,7 +130,6 @@ namespace osu.Game.Screens.SkinWorkshop
             TurnsSlider.Anchor = TurnsSlider.Origin = Anchor.CentreRight;
             TurnsSlider.X = -42;
             TurnsSlider.Width = 0.4f;
-            UntilSlider = untilSlider;
             stopFlow.SetLayoutPosition(AddStopButton, float.MaxValue);
             refresh(current.Value);
         }
@@ -190,35 +170,24 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (!refreshing && canRotate(current.Value) && current.Value.Rotation is { } rotation)
                     current.Value = current.Value.WithRotation(rotation with { Turns = e.NewValue });
             });
-            SourceDropdown.Current.BindValueChanged(e =>
-            {
-                if (!refreshing && current.Value.Kind == RitsuColourKind.Dynamic)
-                    current.Value = RitsuColour.Dynamic(e.NewValue, defaultUntil(e.NewValue), current.Value.Stops);
-            });
-            until.BindValueChanged(e =>
-            {
-                if (!refreshing && current.Value.Kind == RitsuColourKind.Dynamic && current.Value.Source != RitsuColourSource.Progression)
-                    current.Value = RitsuColour.Dynamic(current.Value.Source, e.NewValue, current.Value.Stops);
-            });
             current.BindValueChanged(e => refresh(e.NewValue), true);
         }
 
         private void changeKind(RitsuColourKind kind)
         {
             var value = current.Value;
-            var newStops = value.Kind == RitsuColourKind.Fixed ? new[] { value.Rest, Color4.White } : value.Stops;
-            current.Value = kind switch
-            {
-                RitsuColourKind.Gradient => RitsuColour.Gradient(types[0], 0, newStops),
-                RitsuColourKind.Dynamic => RitsuColour.Dynamic(RitsuColourSource.Progression, 0, newStops),
-                _ => RitsuColour.Fixed(value.Rest),
-            };
+            current.Value = kind == RitsuColourKind.Gradient
+                ? RitsuColour.Gradient(types[0], 0, new[] { value.Rest, Color4.White })
+                : RitsuColour.Fixed(value.Rest);
         }
 
         private bool canRotate(RitsuColour value) => value.Kind == RitsuColourKind.Gradient && RitsuColourElements.Rotates(element, value.Type);
 
         private void refresh(RitsuColour value)
         {
+            if (value.Kind == RitsuColourKind.Dynamic)
+                value = RitsuColour.Fixed(value.Rest);
+
             refreshing = true;
 
             try
@@ -229,14 +198,11 @@ namespace osu.Game.Screens.SkinWorkshop
                     tab.SetActive(tab.Kind == value.Kind);
 
                 bool gradient = value.Kind == RitsuColourKind.Gradient;
-                bool dynamic = value.Kind == RitsuColourKind.Dynamic;
                 bool showAngle = gradient && RitsuColour.HasAngle(value.Type);
                 bool showRotation = canRotate(value);
                 var rotation = showRotation ? value.Rotation : null;
-                bool showUntil = dynamic && value.Source != RitsuColourSource.Progression;
 
                 TypeDropdown.Current.Value = gradient && types.Contains(value.Type) ? value.Type : types[0];
-                SourceDropdown.Current.Value = value.Source;
                 RotationDropdown.Current.Value = rotation?.Drive switch
                 {
                     RitsuRotationDrive.Beat => rotation_beat,
@@ -244,11 +210,9 @@ namespace osu.Game.Screens.SkinWorkshop
                     _ => rotation_none,
                 };
                 setVisible(typeField, TypeDropdown, gradient);
-                setVisible(sourceField, SourceDropdown, dynamic);
                 setVisible(angleField, AngleSlider, showAngle);
                 setVisible(rotationField, RotationDropdown, showRotation);
                 setVisible(turnsField, TurnsSlider, rotation != null);
-                setVisible(untilField, UntilSlider, showUntil);
 
                 if (showAngle)
                 {
@@ -258,9 +222,6 @@ namespace osu.Game.Screens.SkinWorkshop
 
                 if (rotation != null)
                     refreshTurns(rotation);
-
-                if (showUntil)
-                    refreshUntil(value);
 
                 refreshStops(value);
             }
@@ -284,24 +245,6 @@ namespace osu.Game.Screens.SkinWorkshop
             turnsValue.Text = turns.Value.ToString("0.##", CultureInfo.CurrentCulture);
         }
 
-        private void refreshUntil(RitsuColour value)
-        {
-            bool accuracy = value.Source == RitsuColourSource.Accuracy;
-            double min = accuracy ? RitsuColour.ACCURACY_UNTIL.Min : RitsuColour.MISSES_UNTIL.Min;
-            double max = accuracy ? RitsuColour.ACCURACY_UNTIL.Max : RitsuColour.MISSES_UNTIL.Max;
-
-            if (until.MinValue != min)
-            {
-                until.MinValue = Math.Min(until.MinValue, min);
-                until.MaxValue = max;
-                until.MinValue = min;
-                until.Precision = accuracy ? 0.01 : 1;
-            }
-
-            until.Value = value.Until;
-            untilValue.Text = accuracy ? $"{until.Value * 100:0} %" : until.Value.ToString("0", CultureInfo.CurrentCulture);
-        }
-
         private void refreshStops(RitsuColour value)
         {
             bool fixedColour = value.Kind == RitsuColourKind.Fixed;
@@ -317,7 +260,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (i == stops.Count)
                 {
                     int index = i;
-                    var swatch = new StopSwatch(() => removeStop(index), () => showStop(index));
+                    var swatch = new StopSwatch(() => removeStop(index));
                     swatch.Current.BindValueChanged(e =>
                     {
                         if (refreshing)
@@ -326,7 +269,6 @@ namespace osu.Game.Screens.SkinWorkshop
                         var updated = current.Value.Stops.ToArray();
                         updated[index] = e.NewValue;
                         setStops(updated);
-                        showStop(index);
                     });
                     stops.Add(swatch);
                     stopFlow.Add(swatch);
@@ -344,28 +286,15 @@ namespace osu.Game.Screens.SkinWorkshop
         private void addStop()
         {
             var value = current.Value;
-            if (value.Kind != RitsuColourKind.Fixed && value.Stops.Count < RitsuColour.MAX_STOPS)
+            if (value.Kind == RitsuColourKind.Gradient && value.Stops.Count < RitsuColour.MAX_STOPS)
                 setStops(value.Stops.Append(Color4.White).ToArray());
         }
 
         private void removeStop(int index)
         {
             var value = current.Value;
-            if (value.Stops.Count > RitsuColour.MIN_STOPS)
+            if (value.Kind == RitsuColourKind.Gradient && value.Stops.Count > RitsuColour.MIN_STOPS)
                 setStops(value.Stops.Where((_, i) => i != index).ToArray());
-        }
-
-        /// <summary>
-        /// Ritsu: the colour just picked or changed is shown on the previews: Simulate moves to that colour's place in a dynamic colour.
-        /// </summary>
-        private void showStop(int index)
-        {
-            var value = current.Value;
-
-            if (simulation == null || value.Kind != RitsuColourKind.Dynamic || value.Stops.Count < 2 || index >= value.Stops.Count)
-                return;
-
-            simulation.Value.Value = index / (double)(value.Stops.Count - 1);
         }
 
         private void setStops(IReadOnlyList<Color4> updated)
@@ -374,17 +303,9 @@ namespace osu.Game.Screens.SkinWorkshop
             current.Value = value.Kind switch
             {
                 RitsuColourKind.Gradient => RitsuColour.Gradient(value.Type, value.Angle, updated, value.Rotation),
-                RitsuColourKind.Dynamic => RitsuColour.Dynamic(value.Source, value.Until, updated),
                 _ => RitsuColour.Fixed(updated[0]),
             };
         }
-
-        private static double defaultUntil(RitsuColourSource source) => source switch
-        {
-            RitsuColourSource.Accuracy => RitsuColour.DEFAULT_ACCURACY_UNTIL,
-            RitsuColourSource.Misses => RitsuColour.DEFAULT_MISSES_UNTIL,
-            _ => 0,
-        };
 
         private static void setVisible(Drawable field, Drawable control, bool visible)
         {
@@ -511,13 +432,11 @@ namespace osu.Game.Screens.SkinWorkshop
         private partial class StopSwatch : SettingsColour.ColourControl
         {
             private readonly Action remove;
-            private readonly Action picked;
             private readonly OsuSpriteText hex;
 
-            public StopSwatch(Action remove, Action picked)
+            public StopSwatch(Action remove)
             {
                 this.remove = remove;
-                this.picked = picked;
                 hex = Children.OfType<OsuSpriteText>().Single();
                 CornerRadius = 5;
             }
@@ -543,12 +462,6 @@ namespace osu.Game.Screens.SkinWorkshop
                 remove();
                 return true;
             }
-
-            protected override bool OnClick(ClickEvent e)
-            {
-                picked();
-                return base.OnClick(e);
-            }
         }
 
         private partial class KindTab : OsuClickableContainer
@@ -563,7 +476,7 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 Kind = kind;
                 RelativeSizeAxes = Axes.Both;
-                Width = 1f / 3;
+                Width = 0.5f;
                 Masking = true;
                 CornerRadius = 5;
                 Shear = OsuGame.SHEAR;

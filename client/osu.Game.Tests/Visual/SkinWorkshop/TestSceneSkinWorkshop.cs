@@ -17,7 +17,6 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Settings;
-using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.SkinWorkshop;
@@ -296,16 +295,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void PickerOffersThreeKinds()
+        public void PickerOffersOnlyFixedAndGradient()
         {
             loadWorkshop(() => classic);
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
 
-            AddAssert("three kind tabs", () => tintPicker().ChildrenOfType<OsuSpriteText>().Where(t => t.IsPresent)
+            AddAssert("two kind tabs", () => tintPicker().ChildrenOfType<OsuSpriteText>().Where(t => t.IsPresent)
                 .Select(t => t.Text.ToString()).Where(t => Enum.GetNames<RitsuColourKind>().Contains(t)),
-                () => Is.EqualTo(Enum.GetNames<RitsuColourKind>()));
+                () => Is.EqualTo(new[] { "Fixed", "Gradient" }));
             AddAssert("fixed shows one swatch", () => tintPicker().Stops.Count, () => Is.EqualTo(1));
-            AddAssert("fixed hides type and source", () => !tintPicker().TypeDropdown.IsPresent && !tintPicker().SourceDropdown.IsPresent);
+            AddAssert("fixed hides gradient type", () => !tintPicker().TypeDropdown.IsPresent);
         }
 
         [Test]
@@ -333,9 +332,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("click gradient tab", () => click(tintPicker().ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString() == "Gradient")));
             AddAssert("gradient written", () => screen.Draft.Value.CursorTint,
                 () => Is.EqualTo(RitsuColour.Gradient(RitsuGradientType.Linear, 0, new Color4[] { Colour4.Red, Colour4.White })));
-            AddStep("switch to dynamic", () => tintPicker().Kind.Value = RitsuColourKind.Dynamic);
-            AddAssert("progression written with the same stops", () => screen.Draft.Value.CursorTint,
-                () => Is.EqualTo(RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new Color4[] { Colour4.Red, Colour4.White })));
             AddStep("switch back to fixed", () => tintPicker().Kind.Value = RitsuColourKind.Fixed);
             AddAssert("fixed red restored", () => screen.Draft.Value.CursorTint, () => Is.EqualTo(RitsuColour.Fixed(Colour4.Red)));
         }
@@ -351,29 +347,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("eight stops and add disabled", () => tintPicker().Stops.Count == 8 && !tintPicker().AddStopButton.Enabled.Value);
             AddRepeatStep("right-click last stop", () => click(tintPicker().Stops.Last(), MouseButton.Right), RitsuColour.MAX_STOPS - RitsuColour.MIN_STOPS + 1);
             AddAssert("two stops remain", () => screen.Draft.Value.CursorTint?.Stops.Count, () => Is.EqualTo(2));
-        }
-
-        [Test]
-        public void UntilFollowsTheSource()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("switch tint to dynamic", () => tintPicker().Kind.Value = RitsuColourKind.Dynamic);
-
-            AddStep("select accuracy", () => tintPicker().SourceDropdown.Current.Value = RitsuColourSource.Accuracy);
-            AddAssert("accuracy range and default", () =>
-            {
-                var slider = (BindableNumber<double>)tintPicker().UntilSlider.Current;
-                return (slider.MinValue, slider.MaxValue, slider.Value, tintPicker().UntilSlider.IsPresent);
-            }, () => Is.EqualTo((0.5, 0.99, 0.9, true)));
-            AddStep("select misses", () => tintPicker().SourceDropdown.Current.Value = RitsuColourSource.Misses);
-            AddAssert("misses range and default", () =>
-            {
-                var slider = (BindableNumber<double>)tintPicker().UntilSlider.Current;
-                return (slider.MinValue, slider.MaxValue, slider.Value, tintPicker().UntilSlider.IsPresent);
-            }, () => Is.EqualTo((1.0, 100.0, 10.0, true)));
-            AddStep("select progression", () => tintPicker().SourceDropdown.Current.Value = RitsuColourSource.Progression);
-            AddAssert("progression hides until", () => !tintPicker().UntilSlider.IsPresent);
         }
 
         [Test]
@@ -470,24 +443,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void GradientStopClickLeavesSimulate()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("set a dynamic colour and a gradient tint", () => editDraft(d =>
-            {
-                d.ApproachCircleColour = accuracyRedToBlue;
-                d.CursorTint = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue });
-            }));
-            AddAssert("simulate is shown", () => screen.SimulateSlider.IsPresent);
-            AddStep("simulate at 0.3", () => screen.SimulateSlider.Current.Value = 0.3);
-            AddStep("click the last gradient stop", () => click(tintPicker().Stops.Last()));
-            AddAssert("gradient stop opens its editor", () => screen.ChildrenOfType<OsuPopover>().Any(p => p.IsPresent));
-            AddAssert("simulate stays at 0.3", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(0.3).Within(1e-9));
-            AddStep("close the picker", () => InputManager.Key(Key.Escape));
-        }
-
-        [Test]
         public void ComboColourOpensThePicker()
         {
             loadWorkshop(() => classic);
@@ -497,9 +452,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("click the second swatch", () => click(comboRow().Swatches[1]));
             AddAssert("picker shows the second colour", () => comboPicker().Stops.Single().Current.Value.ToHex(),
                 () => Is.EqualTo(Colour4.Blue.ToHex()));
-            AddStep("make the second colour dynamic", () => comboPicker().Kind.Value = RitsuColourKind.Dynamic);
+            AddStep("make the second colour a gradient", () => comboPicker().Kind.Value = RitsuColourKind.Gradient);
             AddAssert("only the second colour changed", () => screen.Draft.Value.ComboColours?.Select(c => c.Kind),
-                () => Is.EqualTo(new[] { RitsuColourKind.Fixed, RitsuColourKind.Dynamic, RitsuColourKind.Fixed }));
+                () => Is.EqualTo(new[] { RitsuColourKind.Fixed, RitsuColourKind.Gradient, RitsuColourKind.Fixed }));
             AddAssert("other colours kept", () => screen.Draft.Value.ComboColours?.Select(c => c.Rest.ToHex()),
                 () => Is.EqualTo(new[] { Colour4.Red.ToHex(), Colour4.Blue.ToHex(), Colour4.Green.ToHex() }));
         }
@@ -595,73 +550,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void SimulateShowsOnlyWithDynamicColours()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddAssert("hidden without dynamic colours", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(0));
-            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
-            AddAssert("shown", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(1));
-            AddStep("select sounds", () => screen.SelectedCategory.Value = WorkshopCategory.Sounds);
-            AddAssert("hidden without a simulation", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(0));
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("fixed tint", () => editDraft(d => d.CursorTint = RitsuColour.Fixed(Color4.Red)));
-            AddAssert("hidden again", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(0));
-        }
-
-        [Test]
-        public void SimulateDrivesDynamicColours()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
-            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
-            AddUntilStep("simulated cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
-        }
-
-        [Test]
-        public void SimulateAtZeroLeavesRealSources()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
-            // Autoplay keeps 100 % accuracy: the real source gives the first shade.
-            AddUntilStep("cursor red at 100 %", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
-            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
-            AddUntilStep("cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
-            AddStep("back to 0", () => screen.SimulateSlider.Current.Value = 0);
-            AddUntilStep("cursor red again", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
-        }
-
-        [Test]
-        public void SimulateSurvivesASkinRebuild()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
-            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
-            AddUntilStep("cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
-            AddStep("change another retouch", () => editDraft(d => d.CursorScale = 1.5f));
-            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
-            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddUntilStep("rebuilt cursor still blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
-        }
-
-        [Test]
-        public void EnlargedViewFollowsSimulateAtZero()
-        {
-            loadWorkshop(() => classic);
-            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
-            AddStep("dynamic combo colour over the progression", () => editDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue }) }));
-            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
-            AddUntilStep("slider blue", () => simulatedSliderColour()?.R, () => Is.EqualTo(0).Within(0.02));
-            AddUntilStep("slider held", () => screen.Simulation.Cells[WorkshopCategory.Sliders].Alpha, () => Is.EqualTo(1));
-            AddStep("back to 0", () => screen.SimulateSlider.Current.Value = 0);
-            // The slider is held a quarter of the way through the map, but a still frame's own progression means nothing: 0 is the first shade.
-            AddUntilStep("slider red", () => simulatedSliderColour()?.B, () => Is.EqualTo(0).Within(0.02));
-        }
-
-        [Test]
         public void CursorViewPressesWithGameplayKeys()
         {
             loadWorkshop(() => classic);
@@ -692,26 +580,19 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void PickingAColourShowsIt()
+        public void LegacyDynamicColourBecomesFixedOnEdit()
         {
+            var legacy = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, new[] { Color4.Red, Color4.Blue });
             loadWorkshop(() => classic);
+            AddStep("load a legacy tint", () => editDraft(d => d.CursorTint = legacy));
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddStep("dynamic tint, three colours", () => editDraft(d => d.CursorTint = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Lime, Color4.Blue })));
-            AddUntilStep("three stops shown", () => tintPicker().Stops.Count, () => Is.EqualTo(3));
-            AddStep("click the last colour", () => click(tintPicker().Stops[2]));
-            AddAssert("simulate on the last colour", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(1));
-            AddUntilStep("cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
-            AddStep("close the picker", () => InputManager.Key(Key.Escape));
-            AddStep("click the middle colour", () => click(tintPicker().Stops[1]));
-            AddAssert("simulate on the middle colour", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(0.5));
-            AddUntilStep("cursor green", simulatedCursorColour, () => Is.EqualTo(Color4.Lime));
-            AddStep("close the picker", () => InputManager.Key(Key.Escape));
-            AddStep("click the first colour", () => click(tintPicker().Stops[0]));
-            AddAssert("simulate on the first colour", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(0));
-            AddUntilStep("cursor red", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
-        }
 
-        private static readonly RitsuColour accuracyRedToBlue = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, new[] { Color4.Red, Color4.Blue });
+            AddAssert("picker shows Fixed", () => tintPicker().Kind.Value, () => Is.EqualTo(RitsuColourKind.Fixed));
+            AddAssert("one red swatch", () => tintPicker().Stops.Single().Current.Value, () => Is.EqualTo(Colour4.Red));
+            AddAssert("legacy tint stays in the draft", () => screen.Draft.Value.CursorTint, () => Is.EqualTo(legacy));
+            setTint(Color4.Lime);
+            AddAssert("edited tint is fixed green", () => screen.Draft.Value.CursorTint, () => Is.EqualTo(RitsuColour.Fixed(Color4.Lime)));
+        }
 
         private void editDraft(Action<SkinRetouches> change)
         {
@@ -719,9 +600,6 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             change(draft);
             screen.Draft.Value = draft;
         }
-
-        private Color4? simulatedSliderColour()
-            => screen.Simulation.Cells[WorkshopCategory.Sliders].ChildrenOfType<DrawableSlider>().FirstOrDefault()?.AccentColour.Value;
 
         private Color4? simulatedCursorColour()
             => (Colour4?)screen.Simulation.Cells[WorkshopCategory.Cursor].ChildrenOfType<LegacyCursor>().FirstOrDefault()?.ExpandTarget?.Colour;

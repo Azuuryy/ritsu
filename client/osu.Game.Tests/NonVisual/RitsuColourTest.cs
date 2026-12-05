@@ -62,43 +62,14 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(gradient.At(2), Is.EqualTo(Color4.Blue));
         }
 
-        [Test]
-        public void SourcesHoldAtTheirLimits()
+        [TestCase("""{ "Kind": "Dynamic", "Source": "Accuracy", "Until": 0.9, "Stops": ["#66CCFF", "#FF3344"] }""")]
+        [TestCase("""{ "Kind": "Dynamic", "Source": "Misses", "Until": 10.0, "Stops": ["#66CCFF", "#FF3344"] }""")]
+        [TestCase("""{ "Kind": "Dynamic", "Source": "Progression", "Stops": ["#66CCFF", "#AA66FF", "#FF3344"] }""")]
+        public void LegacyDynamicColourRoundTripsUnchanged(string json)
         {
-            Color4[] stops = { Color4.Red, Color4.Blue };
-            var accuracy = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, stops);
-            var misses = RitsuColour.Dynamic(RitsuColourSource.Misses, 10, stops);
-            var progression = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, stops);
-
-            Assert.That(accuracy.Fraction(new Sources { Accuracy = 1 }), Is.Zero);
-            Assert.That(accuracy.Fraction(new Sources { Accuracy = 0.95 }), Is.EqualTo(0.5).Within(1e-10));
-            Assert.That(accuracy.Fraction(new Sources { Accuracy = 0.8 }), Is.EqualTo(1));
-            Assert.That(misses.Fraction(new Sources { Misses = 0 }), Is.Zero);
-            Assert.That(misses.Fraction(new Sources { Misses = 5 }), Is.EqualTo(0.5));
-            Assert.That(misses.Fraction(new Sources { Misses = 25 }), Is.EqualTo(1));
-            Assert.That(progression.Fraction(new Sources { Progression = 0.75 }), Is.EqualTo(0.75));
-
-            foreach (var colour in new[] { accuracy, misses, progression })
-            {
-                Assert.That(colour.Fraction(null), Is.Zero);
-                Assert.That(colour.Fraction(new Sources { Accuracy = 0.8, Misses = 25, Progression = 1, Simulated = 0.3 }), Is.EqualTo(0.3));
-                Assert.That(colour.Fraction(new Sources { Accuracy = 0.8, Misses = 25, Progression = 1, Simulated = 0 }), Is.Zero);
-            }
-        }
-
-        [Test]
-        public void CurrentIsFirstStopUnlessDynamic()
-        {
-            var sources = new Sources { Progression = 1, Simulated = 1 };
-            Color4[] stops = { Color4.Red, Color4.Blue };
-            var fixedColour = RitsuColour.Fixed(Color4.Red);
-            var gradient = RitsuColour.Gradient(RitsuGradientType.Linear, 90, stops);
-            var dynamicColour = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, stops);
-
-            Assert.That(fixedColour.Current(sources), Is.EqualTo(fixedColour.Rest));
-            Assert.That(gradient.Current(sources), Is.EqualTo(gradient.Rest));
-            Assert.That(dynamicColour.Current(null), Is.EqualTo(dynamicColour.Rest));
-            Assert.That(dynamicColour.Current(sources), Is.EqualTo(Color4.Blue));
+            var colour = readColour(json);
+            Assert.That(colour!.Kind, Is.EqualTo(RitsuColourKind.Dynamic));
+            Assert.That(JToken.DeepEquals(JToken.Parse(json), JToken.Parse(JsonConvert.SerializeObject(colour))), Is.True);
         }
 
         [Test]
@@ -189,16 +160,6 @@ namespace osu.Game.Tests.NonVisual
             var retouches = JsonConvert.DeserializeObject<SkinRetouches>("{\"CursorTint\":" + json + "}")!;
             retouches.Clamp();
             return retouches.CursorTint;
-        }
-
-        private class Sources : IRitsuColourSources
-        {
-            public double Progression { get; init; }
-            public double Accuracy { get; init; }
-            public int Misses { get; init; }
-            public double? Simulated { get; init; }
-            public double Time { get; init; }
-            public osu.Game.Beatmaps.ControlPoints.ControlPointInfo? ControlPoints { get; init; }
         }
     }
 }

@@ -102,24 +102,6 @@ namespace osu.Game.Skinning.Retouches
                 (float)Interpolation.Lerp(from.A, to.A, amount));
         }
 
-        public double Fraction(IRitsuColourSources? sources)
-        {
-            if (sources == null)
-                return 0;
-
-            if (sources.Simulated is double simulated)
-                return clampFraction(simulated);
-
-            return clampFraction(Source switch
-            {
-                RitsuColourSource.Accuracy => (1 - sources.Accuracy) / (1 - Until),
-                RitsuColourSource.Misses => sources.Misses / Until,
-                _ => sources.Progression,
-            });
-        }
-
-        public Color4 Current(IRitsuColourSources? sources) => Kind == RitsuColourKind.Dynamic ? At(Fraction(sources)) : Rest;
-
         private static double clampFraction(double value) => double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
 
         internal RitsuColour WithAngle(float angle) => Angle.Equals(angle) ? this : new RitsuColour(Kind, Stops, Type, angle, Source, Until, Rotation);
@@ -174,6 +156,7 @@ namespace osu.Game.Skinning.Retouches
     {
         Fixed,
         Gradient,
+        // Ritsu: kept for older retouch files. Drawn with the first stop.
         Dynamic,
     }
 

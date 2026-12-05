@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
 using osuTK.Graphics;
 
@@ -47,15 +48,15 @@ namespace osu.Game.Skinning.Retouches
         /// null otherwise. A beatmap's own colours answer that lookup first, and a retouch must not take over from them.
         /// </summary>
         public static RitsuColour? IfShown(RitsuColour? colour, Color4? shown)
-            => colour != null && shown is Color4 s && RitsuColourTracker.Pack(s) == RitsuColourTracker.Pack(colour.Rest) ? colour : null;
+            => colour != null && shown is Color4 s && pack(s) == pack(colour.Rest) ? colour : null;
+
+        private static uint pack(Color4 colour) => (uint)byteOf(colour.R) << 24 | (uint)byteOf(colour.G) << 16 | (uint)byteOf(colour.B) << 8 | byteOf(colour.A);
+
+        private static byte byteOf(float channel) => (byte)Math.Clamp(Math.Round(channel * 255), 0, 255);
 
         /// <summary><paramref name="colour"/> when it is a gradient and is the colour shown (see <see cref="IfShown"/>); null otherwise.</summary>
         public static RitsuColour? GradientIfShown(RitsuColour? colour, Color4? shown)
             => IfShown(colour, shown) is { Kind: RitsuColourKind.Gradient } gradient ? gradient : null;
-
-        /// <summary>A tracker when <paramref name="colour"/> is dynamic and is the colour shown (see <see cref="IfShown"/>); null otherwise.</summary>
-        public static RitsuColourTracker? TrackIfShown(RitsuColour? colour, Color4? shown, IRitsuColourSources? sources)
-            => IfShown(colour, shown) is { Kind: RitsuColourKind.Dynamic } dynamic ? new RitsuColourTracker(dynamic, sources) : null;
 
         /// <summary>The retouched colour of <paramref name="element"/>, or null when nothing retouches it.</summary>
         public static RitsuColour? GetRitsuColour(this ISkin skin, RitsuColourElement element, int comboIndex = 0)

@@ -23,9 +23,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
     {
         private readonly ISkin skin;
 
-        // Ritsu: follows a dynamic slider ball colour (Skin Workshop colours); null otherwise, or when the ball takes the combo colour.
-        private RitsuColourTracker? colourTracker;
-
         [Resolved(CanBeNull = true)]
         private IRitsuColourSources? colourSources { get; set; }
 
@@ -53,7 +50,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             Vector2 maxSize = OsuLegacySkinTransformer.MAX_FOLLOW_CIRCLE_AREA_SIZE;
 
             var ballColour = skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderBall)?.Value ?? Color4.White;
-            colourTracker = RitsuColourElements.TrackIfShown(skin.GetRitsuColour(RitsuColourElement.SliderBall), ballColour, colourSources);
             var ballGradient = RitsuColourElements.GradientIfShown(skin.GetRitsuColour(RitsuColourElement.SliderBall), ballColour);
             ballTextures = skin.GetTextures("sliderb", default, default, true, "", maxSize, out _);
 
@@ -107,7 +103,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 
                 if (skin.GetConfig<SkinConfiguration.LegacySetting, bool>(SkinConfiguration.LegacySetting.AllowSliderBallTint)?.Value == true)
                 {
-                    colourTracker = null;
                     accentColour.BindTo(parentObject.AccentColour);
                     comboGradient.BindTo(parentObject.ComboGradient);
                     accentColour.BindValueChanged(_ => updateTint());
@@ -121,14 +116,6 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         {
             ballAnimation.Colour = comboGradient.Value != null ? Color4.White : accentColour.Value;
             RitsuGradientEffect.Show(ballAnimation, comboGradient.Value, shaders, colourSources);
-        }
-
-        protected override void Update()
-        {
-            base.Update();
-
-            if (colourTracker?.TryAdvance(out var colour) == true)
-                ballAnimation.Colour = colour;
         }
 
         protected override void UpdateAfterChildren()

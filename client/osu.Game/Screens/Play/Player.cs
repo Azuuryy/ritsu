@@ -228,9 +228,8 @@ namespace osu.Game.Screens.Play
 
         private DependencyContainer dependencies;
 
-        // Ritsu: the Skin Workshop's Simulate slider, when this player previews a skin there.
         [Resolved(CanBeNull = true)]
-        private RitsuColourSimulation colourSimulation { get; set; }
+        private RitsuColourClock colourClock { get; set; }
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
@@ -343,10 +342,8 @@ namespace osu.Game.Screens.Play
 
             AddInternal(screenSuspension = new ScreenSuspensionHandler(GameplayClockContainer));
 
-            // Ritsu: the sources dynamic skin colours follow (Skin Workshop colours), read only by elements with a dynamic colour.
-            var colourClock = GameplayClockContainer;
-            dependencies.CacheAs<IRitsuColourSources>(new GameplayColourSources(() => colourClock.CurrentTime, playableBeatmap.HitObjects[0].StartTime,
-                playableBeatmap.HitObjects.Max(h => h.GetEndTime()), ScoreProcessor, colourSimulation, playableBeatmap.ControlPointInfo));
+            var gameplayClock = GameplayClockContainer;
+            dependencies.CacheAs<IRitsuColourSources>(new GameplayColourSources(() => gameplayClock.CurrentTime, playableBeatmap.ControlPointInfo, colourClock));
 
             Score = CreateScore(playableBeatmap);
 

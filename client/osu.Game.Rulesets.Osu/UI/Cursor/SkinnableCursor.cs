@@ -35,12 +35,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         public Color4? PressedColour { get; set; }
 
         /// <summary>
-        /// Ritsu: the whole retouched resting colour. When it is dynamic, <see cref="TintColour"/> follows it each frame.
+        /// Ritsu: the whole retouched resting colour.
         /// </summary>
         public RitsuColour? TintSource { get; set; }
 
         /// <summary>
-        /// Ritsu: the whole retouched pressed colour. When it is dynamic, <see cref="PressedColour"/> follows it each frame.
+        /// Ritsu: the whole retouched pressed colour.
         /// </summary>
         public RitsuColour? PressedSource { get; set; }
 
@@ -62,11 +62,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         // Only an image can draw a gradient; other cursors (Argon) keep showing the gradient's first colour.
         private bool hasGradient => (tintGradient != null || pressedGradient != null) && (ExpandTarget ?? this) is Sprite or TextureAnimation;
 
-        private RitsuColourTracker? tintTracker;
-        private RitsuColourTracker? pressedTracker;
         private bool pressed;
-        private double colourFadeEnd;
-        private bool colourPending;
 
         /// <summary>
         /// Ritsu: the retouched pressed size (Skin Workshop), a multiplier of how much the cursor grows while pressed.
@@ -85,10 +81,6 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             PressedScaleMultiplier = SkinRetouches.Clamp(skinSource?.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorPressedScale)?.Value ?? 1,
                 SkinRetouches.CURSOR_PRESSED_SCALE);
 
-            tintTracker = createTracker(TintSource);
-            pressedTracker = createTracker(PressedSource);
-            advanceColours();
-
             // Ritsu: apply the resting tint once the cursor content exists.
             if (hasGradient)
                 showColour(targetColour);
@@ -100,44 +92,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             base.Update();
 
-            // Ritsu: a dynamic colour moves the cursor's colour directly; a change during a press or release fade is applied when the fade ends.
-            colourPending |= advanceColours();
-
-            if (hasGradient)
-            {
-                var target = targetColour;
-                float amount = blendDuration > 0 ? (float)Interpolation.ApplyEasing(blendEasing, Math.Clamp((Time.Current - blendStart) / blendDuration, 0, 1)) : 1;
-                showColour(RitsuGradientMotion.Blend(blendFrom ?? target, target, amount));
+            if (!hasGradient)
                 return;
-            }
 
-            if (colourPending && Time.Current >= colourFadeEnd)
-            {
-                (ExpandTarget ?? this).Colour = currentColour;
-                colourPending = false;
-            }
-        }
-
-        private RitsuColourTracker? createTracker(RitsuColour? colour) => colour?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(colour, colourSources) : null;
-
-        /// <summary>Updates <see cref="TintColour"/> and <see cref="PressedColour"/> from their dynamic colours; true if either changed.</summary>
-        private bool advanceColours()
-        {
-            bool changed = false;
-
-            if (tintTracker?.TryAdvance(out var tint) == true)
-            {
-                TintColour = tint;
-                changed = true;
-            }
-
-            if (pressedTracker?.TryAdvance(out var pressedColour) == true)
-            {
-                PressedColour = pressedColour;
-                changed = true;
-            }
-
-            return changed;
+            var target = targetColour;
+            float amount = blendDuration > 0 ? (float)Interpolation.ApplyEasing(blendEasing, Math.Clamp((Time.Current - blendStart) / blendDuration, 0, 1)) : 1;
+            showColour(RitsuGradientMotion.Blend(blendFrom ?? target, target, amount));
         }
 
         private Color4 currentColour => (pressed ? PressedColour ?? TintColour : TintColour) ?? Color4.White;
@@ -206,7 +166,6 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             if (!hasColourRetouch)
                 return;
 
-            colourFadeEnd = Time.Current + pressed_colour_duration;
             (ExpandTarget ?? this).FadeColour(currentColour, pressed_colour_duration, Easing.Out);
         }
 
@@ -226,7 +185,6 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             if (!hasColourRetouch)
                 return;
 
-            colourFadeEnd = Time.Current + released_colour_duration;
             (ExpandTarget ?? this).FadeColour(currentColour, released_colour_duration, Easing.OutQuad);
         }
 
