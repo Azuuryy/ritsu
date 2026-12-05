@@ -2,6 +2,16 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop colours, part 2b — 2026-12-05
+
+Checked on the `feat/skin-workshop-retouches` branch (latest code commit `ba1d9ca0f8`), not yet by Nathan in game:
+
+- Automated tests: 289 workshop, library, retouch, skin reader, colour, hit object accent colour, gradient and triangles tests in `osu.Game.Tests` and the 40 cursor tests in `osu.Game.Rulesets.Osu.Tests` pass (`LiveBeatmapSwitchReplacesPlayback` left out as before). The osu!standard Cursor, Slider, HitCircle, Approach, LegacySkin and Spinner tests have 79 failures, the same list as before part 2b.
+- The tests cover the framework hook (an icon takes the gradient, an effect turns off a sprite's opaque interior), the gradient spanning the whole piece rather than each shape, finding a code-drawn piece's shapes, and in the enlarged view: Argon circles, slider heads and reverse arrows, the Argon cursor at rest and pressed, Triangles circles and slider heads with their moving triangles, Argon's hit glow keeping the first colour, and going back to a fixed colour dropping the gradient. Triangles without a gradient keep their own shader.
+- The two new shaders (gradient on a framed shape, gradient triangles) were compiled and drawn once in a real window (Direct3D 11, Windows) by a throwaway test, not kept: one conic gradient across two circles, conic triangles in a round mask, a ring border tinted by a linear gradient, and an icon in a linear gradient looked as expected.
+
+Not confirmed: the look on each style in game, the triangles in motion, the Argon cursor's rings, other renderers (Vulkan, OpenGL), and the cost on a dense map.
+
 ## Skin Workshop: Nathan's first-look changes — 2026-12-05
 
 Nathan checked these in game on 2026-12-05 and had nothing more to change: the library grid, the framing of pictures and cursors, the trail tab and the sound grid.
