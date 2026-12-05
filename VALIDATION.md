@@ -4,6 +4,8 @@ This file records what has actually been verified, by whom and on which build, a
 
 ## Skin Workshop: Nathan's first-look changes — 2026-12-05
 
+Nathan checked these in game on 2026-12-05 and had nothing more to change: the library grid, the framing of pictures and cursors, the trail tab and the sound grid.
+
 After Nathan's first look at colours part 2, on the `feat/skin-workshop-retouches` branch:
 
 - Dynamic colours and **Simulate** removed (done by Codex Sol, checked here): the picker offers Fixed and Gradient; a dynamic colour in an older retouch file is kept as written and drawn in its first colour (tests: the JSON round trip, an element drawing its first colour, the picker's two kinds). Gradients in the enlarged view still turn with the workshop's clock.
