@@ -6,6 +6,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Skinning.Default;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Utils;
 using osuTK.Graphics;
 
@@ -21,6 +22,13 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         protected override Color4 GetBodyAccentColour(ISkinSource skin, Color4 hitObjectAccentColour)
             // legacy skins use a constant value for slider track alpha, regardless of the source colour.
             => (skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderTrackOverride)?.Value ?? hitObjectAccentColour).Opacity(0.7f);
+
+        // Ritsu: Skin Workshop slider colours, drawn like the skin.ini ones.
+        protected override RitsuColour? GetTrackRetouch(ISkinSource skin) => skin.GetRitsuColour(RitsuColourElement.SliderTrack);
+
+        protected override RitsuColour? GetBorderRetouch(ISkinSource skin) => skin.GetRitsuColour(RitsuColourElement.SliderBorder);
+
+        protected override Color4 GetRetouchedTrackColour(Color4 colour) => colour.Opacity(0.7f);
 
         private partial class LegacyDrawableSliderPath : DrawableSliderPath
         {

@@ -24,10 +24,19 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         /// <summary>Ritsu: the Skin Workshop approach circle colour, replacing the combo colour when set.</summary>
         private Color4? retouchColour;
 
+        // Ritsu: follows a dynamic approach circle colour; null otherwise.
+        private RitsuColourTracker? retouchTracker;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
+
         [BackgroundDependencyLoader]
         private void load(TextureStore textures, ISkinSource skin)
         {
             retouchColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.ApproachCircleColour)?.Value;
+
+            var retouched = skin.GetRitsuColour(RitsuColourElement.ApproachCircle);
+            retouchTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
 
             Texture = textures.Get(@"Gameplay/osu/approachcircle").WithMaximumSize(OsuHitObject.OBJECT_DIMENSIONS * 2);
 
@@ -43,6 +52,14 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             accentColour = drawableObject.AccentColour.GetBoundCopy();
             accentColour.BindValueChanged(colour => Colour = retouchColour ?? LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (retouchTracker?.TryAdvance(out var colour) == true)
+                Colour = (retouchColour = colour).Value;
         }
     }
 }

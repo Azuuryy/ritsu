@@ -27,6 +27,12 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         /// <summary>Ritsu: the Skin Workshop approach circle colour, replacing the combo colour when set.</summary>
         private Color4? retouchColour;
 
+        // Ritsu: follows a dynamic approach circle colour; null otherwise.
+        private RitsuColourTracker? retouchTracker;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
+
         /// <summary>Torii: see LegacyMainCirclePiece doc-block — same per-combo variant model, applied to approachcircle.</summary>
         private const int max_combo_variant_slots = 8;
 
@@ -87,6 +93,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             Texture = baseApproachTexture;
 
             retouchColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.ApproachCircleColour)?.Value;
+
+            var retouched = skin.GetRitsuColour(RitsuColourElement.ApproachCircle);
+            retouchTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
         }
 
         protected override void LoadComplete()
@@ -105,6 +114,14 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 comboIndexWithOffsets.BindTo(osuObject.ComboIndexWithOffsetsBindable);
                 comboIndexWithOffsets.BindValueChanged(_ => updateVariantTexture(), true);
             }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (retouchTracker?.TryAdvance(out var colour) == true)
+                Colour = (retouchColour = colour).Value;
         }
 
         /// <summary>

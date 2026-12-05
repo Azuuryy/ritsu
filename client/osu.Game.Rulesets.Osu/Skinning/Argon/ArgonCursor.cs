@@ -86,6 +86,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
         {
             TintColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTint)?.Value;
             PressedColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorPressedColour)?.Value;
+            TintSource = skin.GetRitsuColour(RitsuColourElement.CursorTint);
+            PressedSource = skin.GetRitsuColour(RitsuColourElement.CursorPressed);
         }
     }
 }

@@ -77,10 +77,17 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public WorkshopSettingsPanel SettingsPanel { get; private set; } = null!;
 
+        /// <summary>Ritsu: drives every dynamic colour of the previews while away from 0.</summary>
+        public FormSliderBar<double> SimulateSlider { get; private set; } = null!;
+
         public override string Title => "Skin Workshop";
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
+
+        /// <summary>Ritsu: the Simulate value read by the previews' players for dynamic colours (Skin Workshop colours).</summary>
+        [Cached]
+        public readonly RitsuColourSimulation ColourSimulation = new RitsuColourSimulation();
 
         [Resolved]
         private SkinManager skins { get; set; } = null!;
@@ -242,6 +249,24 @@ namespace osu.Game.Screens.SkinWorkshop
                                             {
                                                 // Kept running while hidden, so its views are ready when a category shows them again.
                                                 new Drawable[] { Simulation = new WorkshopSimulation { RelativeSizeAxes = Axes.Both, AlwaysPresent = true } },
+                                                // Ritsu: shown only while the draft has a dynamic colour (Skin Workshop colours).
+                                                new Drawable[]
+                                                {
+                                                    new Container
+                                                    {
+                                                        RelativeSizeAxes = Axes.X,
+                                                        AutoSizeAxes = Axes.Y,
+                                                        Padding = new MarginPadding { Top = gap },
+                                                        Child = SimulateSlider = new FormSliderBar<double>
+                                                        {
+                                                            Caption = "Simulate",
+                                                            HintText = "Moves every dynamic colour from its first shade (0 %) to its last (100 %), without playing.",
+                                                            Current = ColourSimulation.Value,
+                                                            LabelFormat = v => $"{v:0%}",
+                                                            Alpha = 0,
+                                                        },
+                                                    },
+                                                },
                                                 new[] { Empty() },
                                                 new Drawable[]
                                                 {
@@ -371,10 +396,25 @@ namespace osu.Game.Screens.SkinWorkshop
                 simulationColumn.RowDimensions = new[]
                 {
                     new Dimension(GridSizeMode.Absolute, shows ? simulation_height : 0),
+                    new Dimension(GridSizeMode.AutoSize),
                     new Dimension(GridSizeMode.Absolute, shows ? gap : 0),
                     new Dimension(),
                 };
+                updateSimulateSlider();
             }, true);
+
+            Draft.BindValueChanged(_ => updateSimulateSlider(), true);
+        }
+
+        /// <summary>Ritsu: the Simulate slider is only offered under a shown simulation, and only while the draft has a dynamic colour.</summary>
+        private void updateSimulateSlider()
+        {
+            var d = Draft.Value;
+            var colours = new[] { d.ApproachCircleColour, d.SliderTrack, d.SliderBorder, d.SliderBall, d.SpinnerBackground, d.CursorTint, d.CursorPressedColour, d.CursorTrailColour }
+                .Concat(d.ComboColours ?? Enumerable.Empty<RitsuColour>());
+
+            bool shows = WorkshopSimulation.Shows(SelectedCategory.Value) && colours.Any(c => c?.Kind == RitsuColourKind.Dynamic);
+            SimulateSlider.Alpha = shows ? 1 : 0;
         }
 
         private void onEditedSkinChanged(ValueChangedEvent<Live<SkinInfo>> change)

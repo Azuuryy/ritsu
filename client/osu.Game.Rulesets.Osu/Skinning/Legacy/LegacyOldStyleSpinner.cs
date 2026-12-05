@@ -11,6 +11,7 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -22,6 +23,13 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
     public partial class LegacyOldStyleSpinner : LegacySpinner
     {
         private Sprite disc = null!;
+
+        // Ritsu: follows a dynamic spinner background colour (Skin Workshop colours); null otherwise.
+        private Sprite background = null!;
+        private RitsuColourTracker? backgroundTracker;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
         private Sprite metreSprite = null!;
         private Container metre = null!;
 
@@ -34,9 +42,12 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         {
             spinnerBlink = source.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.SpinnerNoBlink)?.Value != true;
 
+            var retouched = source.GetRitsuColour(RitsuColourElement.SpinnerBackground);
+            backgroundTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
+
             AddRangeInternal(new[]
             {
-                new Sprite
+                background = new Sprite
                 {
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.Centre,
@@ -99,6 +110,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         protected override void Update()
         {
             base.Update();
+
+            if (backgroundTracker?.TryAdvance(out var backgroundColour) == true)
+                background.Colour = backgroundColour;
+
             disc.Rotation = DrawableSpinner.RotationTracker.Rotation;
 
             // careful: need to call this exactly once for all calculations in a frame

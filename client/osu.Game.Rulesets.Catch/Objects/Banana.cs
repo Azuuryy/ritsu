@@ -9,6 +9,7 @@ using osu.Game.Rulesets.Catch.Judgements;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Utils;
 using osuTK.Graphics;
 
@@ -32,6 +33,9 @@ namespace osu.Game.Rulesets.Catch.Objects
 
         // override any external colour changes with banananana
         Color4 IHasComboInformation.GetComboColour(ISkin skin) => getBananaColour();
+
+        // Ritsu: bananas keep their own colours.
+        RitsuColour? IHasComboInformation.GetRitsuComboColour(ISkin skin) => null;
 
         private Color4 getBananaColour()
         {

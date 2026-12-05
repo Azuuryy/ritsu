@@ -13,6 +13,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Colour;
@@ -47,6 +48,7 @@ using osu.Game.Skinning.Retouches;
 using osu.Game.Tests.Beatmaps;
 using osu.Game.Tests.Resources;
 using osu.Game.Users.Drawables;
+using osuTK.Graphics;
 
 namespace osu.Game.Tests.Visual.SkinWorkshop
 {
@@ -647,6 +649,96 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             }));
             AddUntilStep("approach circle enlarged", () => firstCircle()!.ApproachCircle.Size.X, () => Is.EqualTo(1.5f).Within(0.001f));
             AddUntilStep("approach circle red", () => (Colour4)firstCircle()!.ApproachCircle.Drawable.Colour, () => Is.EqualTo(Colour4.Red));
+        }
+
+        [Test]
+        public void DynamicComboColourReachesTheCircle()
+        {
+            openDynamic(d => d.ComboColours = new List<RitsuColour> { redToBlue });
+            // The game's combo colour normalisation changes the brightness, not the mix: as much red as blue, no green.
+            AddUntilStep("circle halfway between red and blue", () => firstCircle()?.AccentColour.Value is Color4 c && Math.Abs(c.R - c.B) < 2f / 255 && c.G < 2f / 255 && c.R > 0.25f);
+        }
+
+        [Test]
+        public void DynamicApproachCircle()
+        {
+            openDynamic(d => d.ApproachCircleColour = redToBlue);
+            AddUntilStep("approach circle at the halfway shade", () => (Color4?)(Colour4?)firstCircle()?.ApproachCircle.Drawable.Colour, () => isHalfway);
+        }
+
+        [Test]
+        public void DynamicCursorTintAndPressedColour()
+        {
+            openDynamic(d =>
+            {
+                d.CursorTint = redToBlue;
+                d.CursorPressedColour = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.White, Color4.Black });
+            });
+            AddUntilStep("cursor at the halfway shade", () => (Color4?)simulationCursorColour(), () => isHalfway);
+            AddStep("press", () => simulationCursor()!.Expand());
+            AddUntilStep("pressed cursor at its halfway grey", () => (Color4?)simulationCursorColour(), () => Is.EqualTo(new Color4(0.5f, 0.5f, 0.5f, 1)).Using(colourComparer));
+            AddStep("release", () => simulationCursor()!.Contract());
+        }
+
+        [Test]
+        public void DynamicTrailColour()
+        {
+            openDynamic(d => d.CursorTrailColour = redToBlue);
+            AddUntilStep("trail at the halfway shade", () => (Color4?)(Colour4?)(simulationTrail()?.Drawable as CursorTrail)?.Colour, () => isHalfway);
+        }
+
+        [Test]
+        public void DynamicSliderColours()
+        {
+            openDynamic(d =>
+            {
+                d.SliderTrack = redToBlue;
+                d.SliderBorder = redToBlue;
+                d.SliderBall = redToBlue;
+                // The classic skin tints the ball with the combo colour, which wins over a ball colour.
+                d.Config["AllowSliderBallTint"] = "0";
+            });
+            AddUntilStep("track at the halfway shade", () => ((SliderBody?)firstSlider()?.Body.Drawable)?.AccentColour.Opacity(1f), () => isHalfway);
+            AddUntilStep("border at the halfway shade", () => ((SliderBody?)firstSlider()?.Body.Drawable)?.BorderColour, () => isHalfway);
+            AddUntilStep("ball at the halfway shade", () => (Color4?)(Colour4?)firstSlider()?.ChildrenOfType<LegacySliderBall>().FirstOrDefault()?
+                                                                          .ChildrenOfType<LegacySkinExtensions.SkinnableTextureAnimation>().Single().Colour, () => isHalfway);
+        }
+
+        [Test]
+        public void FixedAfterDynamicStopsChanging()
+        {
+            openDynamic(d => d.CursorTint = redToBlue);
+            AddUntilStep("cursor at the halfway shade", () => (Color4?)simulationCursorColour(), () => isHalfway);
+            AddStep("tint fixed green", () => setDraft(d => d.CursorTint = RitsuColour.Fixed(Color4.Lime)));
+            AddUntilStep("cursor green", () => (Color4?)simulationCursorColour(), () => Is.EqualTo(Color4.Lime).Using(colourComparer));
+            AddStep("move the simulation", () => workshop.ColourSimulation.Value.Value = 1);
+            AddWaitStep("let frames pass", 3);
+            AddAssert("cursor still green", () => (Color4?)simulationCursorColour(), () => Is.EqualTo(Color4.Lime).Using(colourComparer));
+        }
+
+        [Test]
+        public void NoSimulationShowsTheFirstShade()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("circle shown", () => firstCircle() != null);
+            AddStep("dynamic over misses", () => setDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Dynamic(RitsuColourSource.Misses, 10, new[] { Color4.Red, Color4.Blue }) }));
+            AddUntilStep("circle red", () => firstCircle()?.AccentColour.Value is Color4 c && c.R > 0.25f && c.G < 2f / 255 && c.B < 2f / 255);
+        }
+
+        private static readonly RitsuColour redToBlue = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue });
+
+        private static readonly Comparison<Color4> colourComparer = (a, b) =>
+            Math.Abs(a.R - b.R) <= 1.5f / 255 && Math.Abs(a.G - b.G) <= 1.5f / 255 && Math.Abs(a.B - b.B) <= 1.5f / 255 && Math.Abs(a.A - b.A) <= 1.5f / 255 ? 0 : 1;
+
+        private static NUnit.Framework.Constraints.IResolveConstraint isHalfway => Is.EqualTo(new Color4(0.5f, 0f, 0.5f, 1)).Using(colourComparer);
+
+        /// <summary>Opens the workshop on the still simulation, sets <paramref name="change"/> and holds Simulate halfway.</summary>
+        private void openDynamic(Action<SkinRetouches> change)
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("simulation loaded", () => simulationCursor() != null && firstCircle() != null && firstSlider() != null);
+            AddStep("simulate halfway", () => workshop.ColourSimulation.Value.Value = 0.5);
+            AddStep("set dynamic colours", () => setDraft(change));
         }
 
         [Test]

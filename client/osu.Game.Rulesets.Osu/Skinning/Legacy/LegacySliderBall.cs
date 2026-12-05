@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -20,6 +21,12 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
     public partial class LegacySliderBall : CompositeDrawable
     {
         private readonly ISkin skin;
+
+        // Ritsu: follows a dynamic slider ball colour (Skin Workshop colours); null otherwise, or when the ball takes the combo colour.
+        private RitsuColourTracker? colourTracker;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
 
         [Resolved(canBeNull: true)]
         private DrawableHitObject? parentObject { get; set; }
@@ -45,6 +52,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             Vector2 maxSize = OsuLegacySkinTransformer.MAX_FOLLOW_CIRCLE_AREA_SIZE;
 
             var ballColour = skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderBall)?.Value ?? Color4.White;
+            var retouched = skin.GetRitsuColour(RitsuColourElement.SliderBall);
+            colourTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
             ballTextures = skin.GetTextures("sliderb", default, default, true, "", maxSize, out _);
 
             InternalChildren = new Drawable[]
@@ -90,10 +99,19 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 
                 if (skin.GetConfig<SkinConfiguration.LegacySetting, bool>(SkinConfiguration.LegacySetting.AllowSliderBallTint)?.Value == true)
                 {
+                    colourTracker = null;
                     accentColour.BindTo(parentObject.AccentColour);
                     accentColour.BindValueChanged(a => ballAnimation.Colour = a.NewValue, true);
                 }
             }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (colourTracker?.TryAdvance(out var colour) == true)
+                ballAnimation.Colour = colour;
         }
 
         protected override void UpdateAfterChildren()

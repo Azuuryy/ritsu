@@ -3,6 +3,7 @@
 
 using osu.Framework.Bindables;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Objects.Types
@@ -68,6 +69,12 @@ namespace osu.Game.Rulesets.Objects.Types
         /// </summary>
         /// <param name="skin">The skin to retrieve the combo colour from, if wanted.</param>
         Color4 GetComboColour(ISkin skin) => GetSkinComboColour(this, skin, ComboIndex);
+
+        /// <summary>
+        /// Ritsu: the retouched combo colour with its kind and stops (Skin Workshop colours), at the same index as <see cref="GetComboColour"/>.
+        /// Null when the skin does not retouch combo colours.
+        /// </summary>
+        RitsuColour? GetRitsuComboColour(ISkin skin) => skin.GetRitsuColour(RitsuColourElement.Combo, ComboIndex);
 
         /// <summary>
         /// Retrieves the colour of the combo described by a given <see cref="IHasComboInformation"/> object from a given skin.

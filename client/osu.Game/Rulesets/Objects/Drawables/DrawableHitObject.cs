@@ -26,6 +26,7 @@ using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Objects.Drawables
@@ -159,6 +160,14 @@ namespace osu.Game.Rulesets.Objects.Drawables
         [Resolved(CanBeNull = true)]
         [CanBeNull]
         private GameplayState gameplayState { get; set; }
+
+        // Ritsu: dynamic combo colours (Skin Workshop colours). The tracker exists only while the combo colour is dynamic.
+        [Resolved(CanBeNull = true)]
+        [CanBeNull]
+        private IRitsuColourSources colourSources { get; set; }
+
+        [CanBeNull]
+        private RitsuColourTracker comboColourTracker;
 
         /// <summary>
         /// Whether the initialization logic in <see cref="Playfield" /> has applied.
@@ -577,13 +586,25 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
             Color4 colour = combo.GetComboColour(CurrentSkin);
 
-            // Normalise the combo colour to the given brightness level.
+            // Ritsu: a dynamic combo colour is followed each frame in Update; a fixed one drops the tracker.
+            var ritsuColour = combo.GetRitsuComboColour(CurrentSkin);
+            comboColourTracker = ritsuColour?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(ritsuColour, colourSources) : null;
+
+            if (comboColourTracker?.TryAdvance(out var dynamicColour) == true)
+                colour = dynamicColour;
+
+            AccentColour.Value = normaliseComboColour(colour);
+        }
+
+        // Normalise the combo colour to the given brightness level.
+        private Color4 normaliseComboColour(Color4 colour)
+        {
             if (comboColourBrightness.Value != 0)
             {
                 colour = Interpolation.ValueAt(Math.Abs(comboColourBrightness.Value), colour, new HSPAColour(colour) { P = 0.6f }.ToColor4(), 0, 1);
             }
 
-            AccentColour.Value = colour;
+            return colour;
         }
 
         /// <summary>
@@ -658,6 +679,10 @@ namespace osu.Game.Rulesets.Objects.Drawables
                 samplesLoaded = true;
                 LoadSamples();
             }
+
+            // Ritsu: only applied when the 8-bit colour changed, so pieces following AccentColour are not touched on other frames.
+            if (comboColourTracker?.TryAdvance(out var comboColour) == true)
+                AccentColour.Value = normaliseComboColour(comboColour);
 
             base.Update();
         }

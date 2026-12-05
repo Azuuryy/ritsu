@@ -40,6 +40,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // when the user's skin has no cursor image, `skin` is the classic fallback, which never holds the user's retouches.
             TintColour = skinSource.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTint)?.Value;
             PressedColour = skinSource.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorPressedColour)?.Value;
+            TintSource = skinSource.GetRitsuColour(RitsuColourElement.CursorTint);
+            PressedSource = skinSource.GetRitsuColour(RitsuColourElement.CursorPressed);
 
             InternalChildren = new[]
             {
