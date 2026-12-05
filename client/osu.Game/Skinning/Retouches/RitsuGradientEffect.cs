@@ -146,14 +146,6 @@ namespace osu.Game.Skinning.Retouches
         internal static RitsuGradientUniforms Uniforms(RitsuColour gradient, Vector2 size, float screenRotationDegrees, double turns, Vector2 frameOffset,
                                                        Vector2 frameScale, bool tintBorder)
         {
-            var stops = new Vector4[RitsuColour.MAX_STOPS];
-
-            for (int i = 0; i < stops.Length; i++)
-            {
-                Color4 stop = gradient.Stops[Math.Min(i, gradient.Stops.Count - 1)];
-                stops[i] = new Vector4(stop.R * stop.A, stop.G * stop.A, stop.B * stop.A, stop.A);
-            }
-
             double degrees = gradient.Type switch
             {
                 RitsuGradientType.Linear => gradient.Angle + 360 * turns - screenRotationDegrees,
@@ -163,8 +155,9 @@ namespace osu.Game.Skinning.Retouches
 
             return new RitsuGradientUniforms
             {
-                Stop0 = stops[0], Stop1 = stops[1], Stop2 = stops[2], Stop3 = stops[3],
-                Stop4 = stops[4], Stop5 = stops[5], Stop6 = stops[6], Stop7 = stops[7],
+                // Read in place rather than through an array: turning gradients build these every frame for every shape.
+                Stop0 = stopAt(gradient, 0), Stop1 = stopAt(gradient, 1), Stop2 = stopAt(gradient, 2), Stop3 = stopAt(gradient, 3),
+                Stop4 = stopAt(gradient, 4), Stop5 = stopAt(gradient, 5), Stop6 = stopAt(gradient, 6), Stop7 = stopAt(gradient, 7),
                 StopCount = gradient.Stops.Count,
                 Type = gradient.Type switch
                 {
@@ -178,6 +171,13 @@ namespace osu.Game.Skinning.Retouches
                 FrameScale = frameScale,
                 TintBorder = tintBorder ? 1 : 0,
             };
+        }
+
+        // A stop premultiplied by its alpha; slots past the last stop repeat it.
+        private static Vector4 stopAt(RitsuColour gradient, int index)
+        {
+            Color4 stop = gradient.Stops[Math.Min(index, gradient.Stops.Count - 1)];
+            return new Vector4(stop.R * stop.A, stop.G * stop.A, stop.B * stop.A, stop.A);
         }
     }
 

@@ -114,6 +114,26 @@ namespace osu.Game.Rulesets.Osu.Tests
             AddUntilStep("cursor back to its gradient", () => shapesDraw(rest));
         }
 
+        [Test]
+        public void TestRestingCodeDrawnCursorIsNotRewalkedEachFrame()
+        {
+            var gradient = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { tint, pressed });
+
+            loadCursor("argon", new SkinRetouches { CursorTint = gradient });
+
+            AddUntilStep("cursor draws its gradient", () => shapesDraw(gradient));
+            AddStep("move mouse to cursor area", () => InputManager.MoveMouseTo(cursorContainer));
+            AddWaitStep("let the cursor settle", 3);
+            // A cursor at rest has nothing to change: its shapes are not walked again every frame (final review, part 2b).
+            AddStep("take the effects off", () =>
+            {
+                foreach (var shape in colourTarget.ChildrenOfType<Sprite>())
+                    RitsuGradientEffect.Apply(shape, null);
+            });
+            AddWaitStep("wait a few frames", 3);
+            AddAssert("the cursor left them as they are", () => colourTarget.ChildrenOfType<Sprite>().All(s => RitsuGradientEffect.EffectOf(s) == null));
+        }
+
         private bool shapesDraw(RitsuColour gradient)
         {
             var shapes = colourTarget.ChildrenOfType<Sprite>().ToArray();

@@ -32,6 +32,18 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void UniformsDoNotAllocate()
+        {
+            var gradient = RitsuColour.Gradient(RitsuGradientType.Conic, 0, new[] { Color4.Red, Color4.Blue, Color4.Lime });
+            RitsuGradientEffect.Uniforms(gradient, size, 0, 0.5);
+
+            // Turning gradients recompute their uniforms every frame for every shape (final review, part 2b).
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            RitsuGradientEffect.Uniforms(gradient, size, 0, 0.5);
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        }
+
+        [Test]
         public void LinearFollowsTheScreen()
         {
             var gradient = RitsuColour.Gradient(RitsuGradientType.Linear, 90, new[] { Color4.Red, Color4.Blue });

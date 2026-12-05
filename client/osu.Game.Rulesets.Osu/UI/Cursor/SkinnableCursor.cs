@@ -57,6 +57,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         private double blendDuration;
         private Easing blendEasing;
 
+        // Whether the shown colour is the one the cursor rests on, so nothing is left to redo each frame.
+        private bool settled;
+
         private RitsuColour? tintGradient => TintSource?.Kind == RitsuColourKind.Gradient ? TintSource : null;
         private RitsuColour? pressedGradient => PressedSource?.Kind == RitsuColourKind.Gradient ? PressedSource : null;
         // An image draws a gradient itself; a code-drawn cursor (Argon) draws it over its shapes and rings (colours, part 2b).
@@ -95,9 +98,14 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             if (!hasGradient)
                 return;
 
-            var target = targetColour;
             float amount = blendDuration > 0 ? (float)Interpolation.ApplyEasing(blendEasing, Math.Clamp((Time.Current - blendStart) / blendDuration, 0, 1)) : 1;
+
+            if (amount >= 1 && settled)
+                return;
+
+            var target = targetColour;
             showColour(RitsuGradientMotion.Blend(blendFrom ?? target, target, amount));
+            settled = amount >= 1;
         }
 
         private Color4 currentColour => (pressed ? PressedColour ?? TintColour : TintColour) ?? Color4.White;
@@ -138,6 +146,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             blendStart = Time.Current;
             blendDuration = duration;
             blendEasing = easing;
+            settled = false;
         }
 
         public virtual void Expand()
