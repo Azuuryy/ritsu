@@ -4,8 +4,10 @@
 using System;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Animations;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shaders;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Utils;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
@@ -57,7 +59,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         private RitsuColour? tintGradient => TintSource?.Kind == RitsuColourKind.Gradient ? TintSource : null;
         private RitsuColour? pressedGradient => PressedSource?.Kind == RitsuColourKind.Gradient ? PressedSource : null;
-        private bool hasGradient => tintGradient != null || pressedGradient != null;
+        // Only an image can draw a gradient; other cursors (Argon) keep showing the gradient's first colour.
+        private bool hasGradient => (tintGradient != null || pressedGradient != null) && (ExpandTarget ?? this) is Sprite or TextureAnimation;
 
         private RitsuColourTracker? tintTracker;
         private RitsuColourTracker? pressedTracker;

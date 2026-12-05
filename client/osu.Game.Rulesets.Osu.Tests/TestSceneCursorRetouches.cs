@@ -82,6 +82,15 @@ namespace osu.Game.Rulesets.Osu.Tests
             AddUntilStep("cursor has the tint", () => colourTarget.Colour, () => Is.EqualTo((ColourInfo)tint));
         }
 
+        // Ritsu: the Argon cursor is not an image, so a gradient cannot be drawn on it yet: it keeps the gradient's first colour.
+        [Test]
+        public void TestGradientTintOnArgonShowsFirstColour()
+        {
+            loadCursor(false, new SkinRetouches { CursorTint = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { tint, pressed }) });
+
+            AddUntilStep("cursor has the first colour", () => colourTarget.Colour, () => Is.EqualTo((ColourInfo)tint));
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void TestPressedColourWhileHeld(bool legacy)
