@@ -1,6 +1,6 @@
 # Skin Workshop: colours
 
-Status: design written 2026-12-05, waiting for Nathan's approval; not implemented. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
+Status: approved by Nathan on 2026-12-05; not implemented. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
 
 ## Intent
 
