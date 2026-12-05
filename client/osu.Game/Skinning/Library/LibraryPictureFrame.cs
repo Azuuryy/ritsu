@@ -9,28 +9,16 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace osu.Game.Skinning.Library
 {
     /// <summary>
-    /// Ritsu: frames an element's picture in the Skin Workshop library on its opaque part, so images with wide transparent margins or soft
-    /// glows are not drawn small or off centre.
+    /// Ritsu: frames an element's picture in the Skin Workshop library on what it actually draws, so images with wide transparent margins
+    /// are not drawn small or off centre.
     /// </summary>
     public static class LibraryPictureFrame
     {
-        /// <summary>
-        /// Pixels at or below this alpha (about 25 %) are not counted: the picture is framed on the element's opaque part, so a soft glow
-        /// does not make it look small. Nathan's choice (2026-12-05); a wide glow is cut at the tile's edge.
-        /// </summary>
-        public const byte INVISIBLE_ALPHA = 64;
+        /// <summary>Pixels at or below this alpha (a faint glow's last ring, noise) are not counted as visible.</summary>
+        public const byte INVISIBLE_ALPHA = 8;
 
-        /// <summary>Pixels at or below this alpha (noise, a glow's last ring) never count; used when nothing is more opaque than <see cref="INVISIBLE_ALPHA"/>.</summary>
-        public const byte FAINT_ALPHA = 8;
-
-        /// <summary>
-        /// The opaque part of an image, as fractions of its size; for an image that is only a soft glow (many cursor trails), its faintly
-        /// visible part instead; null when nothing is visible.
-        /// </summary>
+        /// <summary>The visible part of an image, as fractions of its size; null when nothing is visible.</summary>
         public static RectangleF? VisibleArea(ReadOnlySpan<Rgba32> pixels, int width, int height)
-            => areaAbove(pixels, width, height, INVISIBLE_ALPHA) ?? areaAbove(pixels, width, height, FAINT_ALPHA);
-
-        private static RectangleF? areaAbove(ReadOnlySpan<Rgba32> pixels, int width, int height, byte threshold)
         {
             int left = width, top = height, right = -1, bottom = -1;
 
@@ -40,7 +28,7 @@ namespace osu.Game.Skinning.Library
 
                 for (int x = 0; x < width; x++)
                 {
-                    if (row[x].A <= threshold)
+                    if (row[x].A <= INVISIBLE_ALPHA)
                         continue;
 
                     left = Math.Min(left, x);

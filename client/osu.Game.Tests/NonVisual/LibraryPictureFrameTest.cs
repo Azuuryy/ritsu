@@ -36,11 +36,8 @@ namespace osu.Game.Tests.NonVisual
         public void TransparentImageHasNoVisibleArea()
         {
             Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4), 4, 4), Is.Null);
-            // Faint pixels (a soft glow around a cursor, noise) do not count: the picture is framed on the opaque part.
+            // Almost invisible pixels (a faint glow's last ring, noise) do not count.
             Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4, (2, 2, 3)), 4, 4), Is.Null);
-            Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4, (0, 0, 60), (2, 2, 100)), 4, 4), Is.EqualTo(new RectangleF(0.5f, 0.5f, 0.25f, 0.25f)));
-            // An image that is only a soft glow (many cursor trails) is framed on that glow rather than left empty.
-            Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4, (2, 2, 60)), 4, 4), Is.EqualTo(new RectangleF(0.5f, 0.5f, 0.25f, 0.25f)));
         }
 
         [Test]
