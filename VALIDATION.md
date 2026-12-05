@@ -12,7 +12,7 @@ After Nathan's first look at colours part 2, on the `feat/skin-workshop-retouche
 - Library pictures are framed on their visible pixels (`LibraryPictureFrameTest`), and a fully transparent image leaves the picture empty. The grid is centred (`GridIsCentred`, seen failing without the fix).
 - Cursors and cursor trails: Nathan saw framing on the opaque part give truer colours but enlarge and pixelate most cursors, then chose a 64 px frame on the opaque part that never enlarges an image past its pixels (an @2x image counts twice its game size). Checked by `OpaqueAreaLeavesTheGlowOut`, `CursorScaleNeverEnlargesPastTheImage` and `CursorsAreFramedSmall` (other elements still fill the tile). Not checked in game: how real cursors look this way.
 - The cursor trail is its own library tab and element (`TrailIsItsOwnElement`, `TabsFollowTheCategory`); placing a cursor no longer brings its trail.
-- Sounds are a grid of cells (`ArgonHidesImagesAndShowsSounds` checks that every sound is a cell and that an imported one is marked). Not checked in game: its look and width in the 320 px column.
+- Sounds are a grid of cells (`ArgonHidesImagesAndShowsSounds` checks that every sound is a cell and that an imported one is marked). Nathan then saw each cell's button spill over the grid's titles: a button built 40 px high kept that height once made relative to its cell. Fixed in `ca03f21d91`, checked by the same test's "cell buttons fit their cells" step (seen failing before the fix); 138 workshop and library tests pass. Not checked in game after the fix.
 - `Verify.ps1`: "Verified: build and offline checks." Workshop suite: 263 tests pass (fewer than before because the dynamic tests were removed); the 39 osu! cursor tests pass.
 
 ## Skin Workshop colours, part 2 — 2026-12-05
@@ -24,7 +24,7 @@ Checked on the `feat/skin-workshop-retouches` branch (latest code commit `90dfd6
 - The tests cover reading and writing conic gradients and rotations (an invalid rotation is dropped, the gradient kept), turns counted with the beat from the first timing point or per second, blending two gradients, the shader's values (stops, type, angle with the sprite's rotation on screen), and each element drawing its gradient in the enlarged view: hit circle and kiai flash with the tint left white, approach circle (its own or following a gradient combo colour), slider ball (also animated and tinted with the combo colour), and the cursor blending to its pressed gradient and back. Going back to a fixed colour and a pooled circle whose combo colour is fixed drop the gradient, and a beatmap's own colour wins over a gradient.
 - The shader was compiled and drawn once in a real window (Direct3D 11, Windows) by a throwaway test with its own storage, not kept: a turning conic, a 45° linear and a radial gradient looked as expected.
 
-Nathan's first look in game (2026-12-05): the gradient shader draws correctly. On old-style spinners only the background image takes the colour, as designed (the other spinner images keep the skin's colours).
+Nathan validated part 2 on 2026-12-05 and moved on to part 2b. His first look in game: the gradient shader draws correctly. On old-style spinners only the background image takes the colour, as designed (the other spinner images keep the skin's colours).
 
 Not confirmed: the look of each gradient type on each element, rotation during real play, the old-style spinner background (no automated test reaches it), other renderers (Vulkan, OpenGL), and the cost of many turning gradients on a dense map.
 
