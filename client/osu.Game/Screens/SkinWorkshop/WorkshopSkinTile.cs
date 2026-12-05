@@ -12,6 +12,7 @@ using osu.Framework.Audio.Sample;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -244,7 +245,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     case LibraryComponentType.ScoreFont:
                     case LibraryComponentType.ComboFont:
                     case LibraryComponentType.HitCircleNumbers:
-                        var glyphs = new[] { "0", "1", "2", "3" }.Select(glyph => layerSprite(element, glyph)).ToArray();
+                        var glyphs = new[] { "0", "1", "2", "3" }.Select(glyph => framed(element, new[] { glyph })).ToArray();
                         HasContent = glyphs.Any(g => g != null);
                         InternalChild = new FillFlowContainer
                         {
@@ -260,33 +261,64 @@ namespace osu.Game.Screens.SkinWorkshop
                         return;
 
                     default:
-                        var layers = LibraryComponentLayers.For(type).Select(layer => layerSprite(element, layer)).Where(s => s != null).ToArray();
-                        HasContent = layers.Length > 0;
-                        InternalChildren = layers!;
+                        var picture = framed(element, LibraryComponentLayers.For(type));
+                        HasContent = picture != null;
+                        InternalChild = picture ?? Empty();
                         return;
                 }
             }
 
-            /// <summary>A layer's image (its first frame for an animation), fitted to the picture, or null when the skin lacks it.</summary>
-            private static Sprite? layerSprite(WorkshopElementRead element, string layer)
+            /// <summary>
+            /// Ritsu: the layers' images (the first frame of an animation), drawn centred on each other at their own sizes and framed on their
+            /// visible parts, so transparent margins neither shrink nor shift the picture; null when the skin lacks them or they draw nothing.
+            /// </summary>
+            private static Drawable? framed(WorkshopElementRead element, IEnumerable<string> layers)
             {
-                string? framePrefix = SkinRetouchResolver.AnimationPrefix(layer);
-                string[] candidates = framePrefix == null
-                    ? new[] { layer, layer + "@2x" }
-                    : new[] { framePrefix + "0", framePrefix + "0@2x", layer, layer + "@2x" };
+                var parts = new List<(Texture Texture, Vector2 Size, RectangleF Visible)>();
 
-                Texture? texture = candidates.Select(name => element.Textures.GetValueOrDefault(name)).FirstOrDefault(t => t != null);
+                foreach (string layer in layers)
+                {
+                    string? framePrefix = SkinRetouchResolver.AnimationPrefix(layer);
+                    string[] candidates = framePrefix == null
+                        ? new[] { layer, layer + "@2x" }
+                        : new[] { framePrefix + "0", framePrefix + "0@2x", layer, layer + "@2x" };
 
-                if (texture == null)
+                    string? name = candidates.FirstOrDefault(element.Textures.ContainsKey);
+
+                    if (name == null)
+                        continue;
+
+                    var texture = element.Textures[name];
+
+                    // A fully transparent image (often a skin's way to hide an element) draws nothing.
+                    if (element.VisibleAreas.TryGetValue(name, out var visible) && visible == null)
+                        continue;
+
+                    // @2x images are drawn at half their pixel size in game.
+                    float scale = name.EndsWith(@"@2x", StringComparison.Ordinal) ? 0.5f : 1;
+                    parts.Add((texture, new Vector2(texture.Width, texture.Height) * scale, visible ?? new RectangleF(0, 0, 1, 1)));
+                }
+
+                if (LibraryPictureFrame.Frame(parts.Select(p => (p.Size, p.Visible))) is not RectangleF frame || frame.Width <= 0 || frame.Height <= 0)
                     return null;
 
-                return new Sprite
+                return new Container
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
                     FillMode = FillMode.Fit,
-                    Texture = texture,
+                    FillAspectRatio = frame.Width / frame.Height,
+                    Children = parts.Select(part => new Sprite
+                    {
+                        Origin = Anchor.Centre,
+                        RelativeSizeAxes = Axes.Both,
+                        RelativePositionAxes = Axes.Both,
+                        Size = Vector2.Divide(part.Size, frame.Size),
+                        // The layers' shared centre, within the frame.
+                        Position = Vector2.Divide(-frame.TopLeft, frame.Size),
+                        Texture = part.Texture,
+                    }).ToArray(),
                 };
             }
         }

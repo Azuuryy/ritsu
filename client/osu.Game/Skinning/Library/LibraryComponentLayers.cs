@@ -40,7 +40,8 @@ namespace osu.Game.Skinning.Library
             LibraryComponentType.HitCircleNumbers => digits,
             LibraryComponentType.SliderBall => new[] { "sliderb", "sliderfollowcircle", "reversearrow" },
             LibraryComponentType.Spinner => spinner,
-            LibraryComponentType.Cursor => new[] { "cursor", "cursormiddle", "cursortrail" },
+            LibraryComponentType.Cursor => new[] { "cursor", "cursormiddle" },
+            LibraryComponentType.CursorTrail => new[] { "cursortrail" },
             LibraryComponentType.HitJudgements => new[] { "hit0", "hit50", "hit100", "hit100k", "hit300", "hit300k", "hit300g" },
             LibraryComponentType.FollowPoint => new[] { "followpoint" },
             LibraryComponentType.HealthBar => new[] { "scorebar-bg", "scorebar-colour", "scorebar-ki", "scorebar-kidanger", "scorebar-kidanger2", "scorebar-marker" },
@@ -59,7 +60,8 @@ namespace osu.Game.Skinning.Library
             LibraryComponentType.HitCircleNumbers => new[] { "HitCircleOverlap" },
             LibraryComponentType.ScoreFont => new[] { "ScoreOverlap" },
             LibraryComponentType.ComboFont => new[] { "ComboOverlap" },
-            LibraryComponentType.Cursor => new[] { "CursorExpand", "CursorCentre", "CursorRotate", "CursorTrailRotate" },
+            LibraryComponentType.Cursor => new[] { "CursorExpand", "CursorCentre", "CursorRotate" },
+            LibraryComponentType.CursorTrail => new[] { "CursorTrailRotate" },
             LibraryComponentType.SliderBall => new[] { "AllowSliderBallTint", "AnimationFramerate" },
             LibraryComponentType.HitJudgements or LibraryComponentType.FollowPoint or LibraryComponentType.HealthBar => new[] { "AnimationFramerate" },
             _ => Array.Empty<string>(),
@@ -80,6 +82,7 @@ namespace osu.Game.Skinning.Library
             LibraryComponentType.ScoreFont => "Score font",
             LibraryComponentType.ComboFont => "Combo font",
             LibraryComponentType.SoundSet => "Sound set",
+            LibraryComponentType.CursorTrail => "Cursor trail",
             _ => type.ToString(),
         };
     }

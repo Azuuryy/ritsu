@@ -32,6 +32,16 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TrailIsItsOwnElement()
+        {
+            Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.CursorTrail, new[] { "cursortrail@2x.png" }, null, new SkinRetouches()), Is.True);
+            // A skin with only a trail has no cursor of its own, and the other way round.
+            Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.Cursor, new[] { "cursortrail.png" }, null, new SkinRetouches()), Is.False);
+            Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.CursorTrail, new[] { "cursor.png", "cursormiddle.png" }, null, new SkinRetouches()), Is.False);
+            Assert.That(LibraryComponentLayers.ConfigKeys(LibraryComponentType.CursorTrail), Is.EqualTo(new[] { "CursorTrailRotate" }));
+        }
+
+        [Test]
         public void SavedRetouchCounts()
         {
             Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.Cursor, Array.Empty<string>(), null,

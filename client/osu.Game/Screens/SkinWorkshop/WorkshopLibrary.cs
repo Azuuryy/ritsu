@@ -11,6 +11,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Textures;
@@ -43,11 +44,19 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Image files by name without extension (<c>hitcircle@2x</c>, <c>sliderb0</c>, <c>0</c> for a glyph).</summary>
         public readonly IReadOnlyDictionary<string, Texture> Textures;
 
-        public WorkshopElementRead(IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config, IReadOnlyDictionary<string, Texture> textures)
+        /// <summary>
+        /// Ritsu: the visible part of each texture (<see cref="LibraryPictureFrame.VisibleArea"/>), null for a fully transparent one.
+        /// A texture missing here is taken as fully visible.
+        /// </summary>
+        public readonly IReadOnlyDictionary<string, RectangleF?> VisibleAreas;
+
+        public WorkshopElementRead(IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config, IReadOnlyDictionary<string, Texture> textures,
+                                   IReadOnlyDictionary<string, RectangleF?>? visibleAreas = null)
         {
             Files = files;
             Config = config;
             Textures = textures;
+            VisibleAreas = visibleAreas ?? new Dictionary<string, RectangleF?>();
         }
     }
 
@@ -106,7 +115,7 @@ namespace osu.Game.Screens.SkinWorkshop
             WorkshopCategory.Circles => new[] { LibraryComponentType.HitCircle, LibraryComponentType.ApproachCircle, LibraryComponentType.HitCircleNumbers },
             WorkshopCategory.Sliders => new[] { LibraryComponentType.SliderBall },
             WorkshopCategory.Spinners => new[] { LibraryComponentType.Spinner },
-            WorkshopCategory.Cursor => new[] { LibraryComponentType.Cursor },
+            WorkshopCategory.Cursor => new[] { LibraryComponentType.Cursor, LibraryComponentType.CursorTrail },
             WorkshopCategory.Elements => new[] { LibraryComponentType.HitJudgements, LibraryComponentType.FollowPoint },
             WorkshopCategory.Sounds => new[] { LibraryComponentType.SoundSet },
             _ => Array.Empty<LibraryComponentType>(),
@@ -309,7 +318,8 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 var info = entry.Skin.PerformRead(s => s.Detach());
                 var (files, config) = new SkinComponentReader(info, skins.RetouchStore.Load(info.ID), skins, storage).Read(type);
-                result = new WorkshopElementRead(files, config, createTextures(files));
+                var visibleAreas = new Dictionary<string, RectangleF?>();
+                result = new WorkshopElementRead(files, config, createTextures(files, visibleAreas), visibleAreas);
             }
             catch (Exception e)
             {
@@ -361,7 +371,7 @@ namespace osu.Game.Screens.SkinWorkshop
             }
         }
 
-        private IReadOnlyDictionary<string, Texture> createTextures(IReadOnlyDictionary<string, byte[]> files)
+        private IReadOnlyDictionary<string, Texture> createTextures(IReadOnlyDictionary<string, byte[]> files, Dictionary<string, RectangleF?> visibleAreas)
         {
             var textures = new Dictionary<string, Texture>();
 
@@ -374,9 +384,12 @@ namespace osu.Game.Screens.SkinWorkshop
                 try
                 {
                     var upload = new TextureUpload(new MemoryStream(content));
+                    // Read before the upload hands its pixels to the texture.
+                    var visible = LibraryPictureFrame.VisibleArea(upload.Data, upload.Width, upload.Height);
                     var texture = renderer.CreateTexture(upload.Width, upload.Height);
                     texture.SetData(upload);
                     textures[Path.GetFileNameWithoutExtension(file)] = texture;
+                    visibleAreas[Path.GetFileNameWithoutExtension(file)] = visible;
                 }
                 catch (Exception e)
                 {

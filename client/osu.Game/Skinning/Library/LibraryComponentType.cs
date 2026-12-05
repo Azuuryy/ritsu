@@ -19,5 +19,8 @@ namespace osu.Game.Skinning.Library
         ScoreFont,
         ComboFont,
         SoundSet,
+
+        // Ritsu: the cursor trail, apart from the cursor so a skin's cursor and another's trail can be combined.
+        CursorTrail,
     }
 }

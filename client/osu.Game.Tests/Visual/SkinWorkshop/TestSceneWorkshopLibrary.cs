@@ -84,7 +84,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
             AddUntilStep("circle tabs", () => library.TabTitles, () => Is.EqualTo(new[] { "Hit circle", "Approach circle", "Numbers" }));
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
-            AddUntilStep("one cursor tab", () => library.TabTitles, () => Is.EqualTo(new[] { "Cursor" }));
+            AddUntilStep("cursor and trail tabs", () => library.TabTitles, () => Is.EqualTo(new[] { "Cursor", "Cursor trail" }));
             AddUntilStep("cursor selected", () => library.SelectedType.Value, () => Is.EqualTo(LibraryComponentType.Cursor));
         }
 
