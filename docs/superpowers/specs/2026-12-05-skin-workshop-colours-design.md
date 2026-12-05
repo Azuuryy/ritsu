@@ -1,6 +1,6 @@
 # Skin Workshop: colours
 
-Status: approved by Nathan on 2026-12-05. Part 1 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part1.md](../plans/2026-12-05-skin-workshop-colours-part1.md)), awaiting Nathan's check in game; parts 2, 2b, 3 and 4 not implemented. Conic gradients and rotation added to part 2 and approved by Nathan on 2026-12-05. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
+Status: approved by Nathan on 2026-12-05. Part 1 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part1.md](../plans/2026-12-05-skin-workshop-colours-part1.md)), awaiting Nathan's check in game. Conic gradients and rotation added to part 2 and approved by Nathan on 2026-12-05. Part 2 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part2.md](../plans/2026-12-05-skin-workshop-colours-part2.md)), awaiting Nathan's check in game; parts 2b, 3 and 4 not implemented. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
 
 ## Intent
 

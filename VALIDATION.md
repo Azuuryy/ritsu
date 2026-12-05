@@ -2,6 +2,17 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop colours, part 2 — 2026-12-05
+
+Checked on the `feat/skin-workshop-retouches` branch (latest code commit `90dfd6b0eb`):
+
+- `Verify.ps1`: "Verified: build and offline checks."
+- Automated tests: 276 workshop, library, retouch, skin reader, colour, hit object accent colour and gradient tests in `osu.Game.Tests` and the 38 cursor tests in `osu.Game.Rulesets.Osu.Tests` pass (`LiveBeatmapSwitchReplacesPlayback` left out as before). The osu!standard Cursor, Slider, HitCircle, Approach, LegacySkin and Spinner tests have 79 failures, the same list as on the commit before part 2's element wiring.
+- The tests cover reading and writing conic gradients and rotations (an invalid rotation is dropped, the gradient kept), turns counted with the beat from the first timing point or per second, blending two gradients, the shader's values (stops, type, angle with the sprite's rotation on screen), and each element drawing its gradient in the enlarged view: hit circle and kiai flash with the tint left white, approach circle (its own or following a gradient combo colour), slider ball (also animated and tinted with the combo colour), and the cursor blending to its pressed gradient and back. Going back to a fixed colour and a pooled circle whose combo colour is fixed drop the gradient, and a beatmap's own colour wins over a gradient.
+- The shader was compiled and drawn once in a real window (Direct3D 11, Windows) by a throwaway test with its own storage, not kept: a turning conic, a 45° linear and a radial gradient looked as expected.
+
+Not confirmed: anything in game, which is Nathan's check for this part: the look of each gradient type on each element, rotation during real play, the old-style spinner background (no automated test reaches it), other renderers (Vulkan, OpenGL), and the cost of many turning gradients on a dense map.
+
 ## Skin Workshop colours, part 1 — 2026-12-05
 
 Checked on the `feat/skin-workshop-retouches` branch (latest code commit `e006de09f9`, plus the Simulate tests committed with this section):
