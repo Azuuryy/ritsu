@@ -192,6 +192,9 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Whether a player is still loading. The skin is not swapped under it until it is ready.</summary>
         internal virtual bool PlaybackLoading => playback != null && !playback.Player.IsLoaded;
 
+        /// <summary>The gameplay cursor of the current playback, once its playfield is loaded.</summary>
+        protected Drawable? PlaybackCursor => playback?.Player.Playfield?.Cursor?.ActiveCursor;
+
         /// <summary>Whether autoplay's cursor is drawn.</summary>
         protected virtual bool ShowsAutoplayCursor => true;
 

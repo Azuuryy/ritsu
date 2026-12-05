@@ -563,6 +563,36 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void CursorViewPressesWithGameplayKeys()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("red at rest, blue pressed", () => editDraft(d =>
+            {
+                d.CursorTint = Colour4.Red.ToHex();
+                d.CursorPressedColour = Colour4.Blue.ToHex();
+            }));
+            AddStep("hover the cursor view", () => InputManager.MoveMouseTo(screen.Simulation.Cells[WorkshopCategory.Cursor]));
+            AddUntilStep("cursor at rest", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+            AddStep("press an unbound key", () => InputManager.PressKey(Key.A));
+            AddWaitStep("wait", 5);
+            AddAssert("still at rest", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+            AddStep("release it", () => InputManager.ReleaseKey(Key.A));
+            // Z is the first osu! gameplay key by default.
+            AddStep("press Z", () => InputManager.PressKey(Key.Z));
+            AddUntilStep("cursor pressed", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+            AddStep("release Z", () => InputManager.ReleaseKey(Key.Z));
+            AddUntilStep("cursor released", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+            AddStep("press X", () => InputManager.PressKey(Key.X));
+            AddUntilStep("pressed with X", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+            AddStep("release X", () => InputManager.ReleaseKey(Key.X));
+            AddUntilStep("released again", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+            AddStep("hold the left mouse button", () => InputManager.PressButton(MouseButton.Left));
+            AddUntilStep("pressed with the mouse", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+            AddStep("release the mouse button", () => InputManager.ReleaseButton(MouseButton.Left));
+        }
+
+        [Test]
         public void PickingAColourShowsIt()
         {
             loadWorkshop(() => classic);

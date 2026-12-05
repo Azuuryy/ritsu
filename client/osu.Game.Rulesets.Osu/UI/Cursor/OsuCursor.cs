@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -13,6 +14,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.Osu.Skinning;
+using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
@@ -21,7 +23,8 @@ using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Osu.UI.Cursor
 {
-    public partial class OsuCursor : SkinReloadableDrawable
+    // Ritsu: pressable without input for the Skin Workshop's cursor view.
+    public partial class OsuCursor : SkinReloadableDrawable, IRitsuPressableCursor
     {
         public const float SIZE = 28;
 
@@ -144,6 +147,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         }
 
         public void Contract() => skinnableCursor.Contract();
+
+        // Ritsu: the actions that expand the cursor in OsuCursorContainer.
+        public IReadOnlyCollection<int> PressActions { get; } = new[] { (int)OsuAction.LeftButton, (int)OsuAction.RightButton };
 
         /// <summary>
         /// Get the scale applicable to the ActiveCursor based on a beatmap's circle size.

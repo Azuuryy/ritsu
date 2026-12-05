@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,11 +11,15 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
+using osu.Game.Database;
+using osu.Game.Input.Bindings;
 using osu.Game.IO;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.UI;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 
@@ -97,6 +102,13 @@ namespace osu.Game.Screens.SkinWorkshop
             [Resolved]
             private AudioManager audio { get; set; } = null!;
 
+            [Resolved]
+            private RealmAccess realm { get; set; } = null!;
+
+            [Resolved]
+            private RulesetStore rulesets { get; set; } = null!;
+
+
             /// <summary>Whether this element is the one on display.</summary>
             public bool Shown;
 
@@ -131,6 +143,73 @@ namespace osu.Game.Screens.SkinWorkshop
 
                 if (clock != null)
                     clock.Playing = Shown && clock.Held && mouseOver();
+
+                if (category == WorkshopCategory.Cursor)
+                    followGameplayKeys();
+            }
+
+            // Whether the keys pressed the cursor; it is released only after that, so a mouse click (which the game handles) is left alone.
+            private bool keysPressed;
+            private KeyCombination[]? pressBindings;
+
+            // The hovered cursor view presses with the gameplay keys set in the settings. The keys are only read, never taken, so the
+            // workshop keeps its own shortcuts.
+            private void followGameplayKeys()
+            {
+                if (!Shown || PlaybackCursor is not { IsLoaded: true } loaded || loaded is not IRitsuPressableCursor cursor)
+                {
+                    // Read again when shown, so a change made in the settings meanwhile applies.
+                    pressBindings = null;
+                    keysPressed = false;
+                    return;
+                }
+
+                pressBindings ??= readPressBindings(cursor);
+
+                bool pressed = false;
+
+                if (GetContainingInputManager()?.CurrentState is { } state && mouseOver())
+                {
+                    var held = KeyCombination.FromInputState(state);
+
+                    // Nothing held reads as "None", which no binding matches.
+                    pressed = !held.Keys.Contains(InputKey.None) && pressBindings.Any(binding => binding.IsPressed(held, state, KeyCombinationMatchingMode.Any));
+                }
+
+                if (pressed == keysPressed)
+                    return;
+
+                keysPressed = pressed;
+
+                if (pressed)
+                    cursor.Expand();
+                else
+                    cursor.Contract();
+            }
+
+            private KeyCombination[] readPressBindings(IRitsuPressableCursor cursor)
+            {
+                var osu = rulesets.GetRuleset(@"osu")!;
+                var actions = cursor.PressActions;
+
+                var bindings = realm.Run(r => r.All<RealmKeyBinding>()
+                                                .Where(b => b.RulesetName == osu.ShortName && b.Variant == 0)
+                                                .AsEnumerable()
+                                                .Where(b => actions.Contains(b.ActionInt))
+                                                .Select(b => b.KeyCombination)
+                                                .ToArray());
+
+                // Bindings are stored when the ruleset is first set up; until then its defaults apply, as in gameplay.
+                if (bindings.Length == 0)
+                {
+                    bindings = osu.CreateInstance().GetDefaultKeyBindings()
+                                  .Where(b => actions.Contains(Convert.ToInt32(b.Action)))
+                                  .Select(b => b.KeyCombination)
+                                  .ToArray();
+                }
+
+                // Only keys: a click on the workshop's own controls over this view must not press the cursor.
+                return bindings.Where(b => !b.Keys.Any(k => k >= InputKey.FirstMouseButton)).ToArray();
             }
 
             // Positional input reaches this view only for the cursor, so hovering is read from the mouse position.
