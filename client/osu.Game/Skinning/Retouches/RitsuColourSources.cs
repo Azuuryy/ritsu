@@ -2,6 +2,8 @@
 
 using System;
 using osu.Framework.Bindables;
+using osu.Framework.Timing;
+using osu.Game.Beatmaps.ControlPoints;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Skinning.Retouches
@@ -22,6 +24,12 @@ namespace osu.Game.Skinning.Retouches
 
         /// <summary>The workshop's Simulate value, 0 to 1, which replaces every source; null when not simulating.</summary>
         double? Simulated { get; }
+
+        /// <summary>The time gradients turn with, in milliseconds.</summary>
+        double Time { get; }
+
+        /// <summary>The map's timing, for gradients turning with the beat; null outside a map.</summary>
+        ControlPointInfo? ControlPoints { get; }
     }
 
     /// <summary>
@@ -36,6 +44,11 @@ namespace osu.Game.Skinning.Retouches
         /// shows the first shade instead.
         /// </summary>
         public bool AppliesAtZero { get; init; }
+
+        /// <summary>
+        /// The clock rotating gradients turn with instead of the gameplay clock: a still view holds its frame, but its gradients keep turning.
+        /// </summary>
+        public IClock? RotationClock { get; init; }
     }
 
     /// <summary>
@@ -50,8 +63,10 @@ namespace osu.Game.Skinning.Retouches
         private readonly ScoreProcessor scoreProcessor;
         private readonly RitsuColourSimulation? simulation;
 
-        public GameplayColourSources(Func<double> currentTime, double firstStart, double lastEnd, ScoreProcessor scoreProcessor, RitsuColourSimulation? simulation)
+        public GameplayColourSources(Func<double> currentTime, double firstStart, double lastEnd, ScoreProcessor scoreProcessor, RitsuColourSimulation? simulation,
+                                     ControlPointInfo? controlPoints = null)
         {
+            ControlPoints = controlPoints;
             this.currentTime = currentTime;
             this.firstStart = firstStart;
             this.lastEnd = lastEnd;
@@ -76,6 +91,10 @@ namespace osu.Game.Skinning.Retouches
         public double Accuracy => scoreProcessor.Accuracy.Value;
 
         public int Misses => scoreProcessor.Statistics.TryGetValue(HitResult.Miss, out int misses) ? misses : 0;
+
+        public double Time => simulation?.RotationClock?.CurrentTime ?? currentTime();
+
+        public ControlPointInfo? ControlPoints { get; }
 
         public double? Simulated => simulation is { } s && (s.AppliesAtZero || s.Value.Value > 0) ? s.Value.Value : null;
     }

@@ -346,7 +346,7 @@ namespace osu.Game.Screens.Play
             // Ritsu: the sources dynamic skin colours follow (Skin Workshop colours), read only by elements with a dynamic colour.
             var colourClock = GameplayClockContainer;
             dependencies.CacheAs<IRitsuColourSources>(new GameplayColourSources(() => colourClock.CurrentTime, playableBeatmap.HitObjects[0].StartTime,
-                playableBeatmap.HitObjects.Max(h => h.GetEndTime()), ScoreProcessor, colourSimulation));
+                playableBeatmap.HitObjects.Max(h => h.GetEndTime()), ScoreProcessor, colourSimulation, playableBeatmap.ControlPointInfo));
 
             Score = CreateScore(playableBeatmap);
 

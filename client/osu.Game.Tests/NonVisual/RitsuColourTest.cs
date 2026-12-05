@@ -196,6 +196,8 @@ namespace osu.Game.Tests.NonVisual
             public double Accuracy { get; init; }
             public int Misses { get; init; }
             public double? Simulated { get; init; }
+            public double Time { get; init; }
+            public osu.Game.Beatmaps.ControlPoints.ControlPointInfo? ControlPoints { get; init; }
         }
     }
 }

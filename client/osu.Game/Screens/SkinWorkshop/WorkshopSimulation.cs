@@ -62,7 +62,8 @@ namespace osu.Game.Screens.SkinWorkshop
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
             var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
-            var still = new RitsuColourSimulation { AppliesAtZero = true };
+            // Its frame is held, but rotating gradients keep turning with the workshop's clock.
+            var still = new RitsuColourSimulation { AppliesAtZero = true, RotationClock = Clock };
 
             if (parent.Get<RitsuColourSimulation>() is RitsuColourSimulation shared)
                 still.Value.BindTo(shared.Value);

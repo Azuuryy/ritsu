@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using NUnit.Framework;
+using osu.Framework.Timing;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Judgements;
@@ -88,6 +89,17 @@ namespace osu.Game.Tests.NonVisual
             // A still view has no real sources to follow: 0 is the first shade there.
             var still = new RitsuColourSimulation { AppliesAtZero = true };
             Assert.That(sources(0, 1, still).Simulated, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void RotationClockReplacesGameplayTime()
+        {
+            time = 0;
+            var still = new RitsuColourSimulation { AppliesAtZero = true, RotationClock = new ManualClock { CurrentTime = 4200 } };
+            Assert.That(sources(0, 1, still).Time, Is.EqualTo(4200));
+
+            time = 1234;
+            Assert.That(sources(0, 1).Time, Is.EqualTo(1234));
         }
 
         [Test]
