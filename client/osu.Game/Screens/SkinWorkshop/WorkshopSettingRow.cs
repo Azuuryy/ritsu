@@ -5,20 +5,21 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
-using osu.Framework.Extensions;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input.Events;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.Collections;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
-using osu.Game.Overlays;
-using osu.Game.Overlays.Settings;
 using osu.Game.Skinning.Retouches;
 using osuTK;
+using osuTK.Input;
 
 namespace osu.Game.Screens.SkinWorkshop
 {
@@ -190,88 +191,316 @@ namespace osu.Game.Screens.SkinWorkshop
     {
         public const int MAX_COLOURS = 8;
 
-        private FormColourPalette palette = null!;
+        public IReadOnlyList<RitsuColour> Colours { get; private set; } = Array.Empty<RitsuColour>();
+
+        internal IReadOnlyList<OsuClickableContainer> Swatches => swatches;
+        internal RoundedButton AddColourButton { get; private set; } = null!;
+
+        private readonly List<ComboSwatch> swatches = new List<ComboSwatch>();
+        private readonly Bindable<RitsuColour> pickerColour = new Bindable<RitsuColour>(RitsuColour.Fixed(Colour4.White));
+        private FillFlowContainer<Drawable> swatchFlow = null!;
+        private Container pickerHost = null!;
+        private int selectedIndex = -1;
 
         public WorkshopComboColoursRow(Action<Action<SkinRetouches>> edit)
             : base(nameof(SkinRetouches.ComboColours), edit)
         {
         }
 
-        /// <summary>The palette shown by this row.</summary>
-        public BindableList<Colour4> Colours => palette.Colours;
-
-        protected override Drawable CreateControl() => palette = new FormColourPalette
+        protected override Drawable CreateControl()
         {
-            Caption = "Combo colours",
-            HintText = "Up to eight colours, in order. Right-click a colour to remove it.",
-            PaletteHeaderText = "Combo colour",
-        };
+            var control = new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Masking = true,
+                CornerRadius = 7,
+                Children = new Drawable[]
+                {
+                    new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Raised },
+                    new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Padding = new MarginPadding(9),
+                        Spacing = new Vector2(0, 7),
+                        Direction = FillDirection.Vertical,
+                        Children = new Drawable[]
+                        {
+                            new FormFieldCaption
+                            {
+                                Caption = "Combo colours",
+                                Colour = RitsuCollectionStyle.SecondaryText,
+                                TooltipText = "Up to eight colours, in order. Right-click a colour to remove it.",
+                            },
+                            swatchFlow = new FillFlowContainer<Drawable>
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Full,
+                                Spacing = new Vector2(3),
+                                Child = AddColourButton = new RoundedButton
+                                {
+                                    Size = new Vector2(24, 28),
+                                    Text = "+",
+                                    TooltipText = "Add a combo colour",
+                                    BackgroundColour = RitsuCollectionStyle.Control,
+                                    Action = addColour,
+                                },
+                            },
+                            pickerHost = new Container
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Alpha = 0,
+                            },
+                        },
+                    },
+                },
+            };
+            swatchFlow.SetLayoutPosition(AddColourButton, float.MaxValue);
+            return control;
+        }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            palette.CanAdd.Value = palette.Colours.Count < MAX_COLOURS;
-            palette.Colours.BindCollectionChanged((_, _) =>
+            pickerColour.BindValueChanged(e =>
             {
-                palette.CanAdd.Value = palette.Colours.Count < MAX_COLOURS;
-
-                if (Refreshing)
+                if (Refreshing || selectedIndex < 0)
                     return;
 
-                var colours = palette.Colours.Select(colour => RitsuColour.Fixed(colour)).ToList();
-                Edit(d => d.ComboColours = colours.Count > 0 ? colours : null);
+                var updated = Colours.ToList();
+                updated[selectedIndex] = e.NewValue;
+                Edit(d => d.ComboColours = updated);
             });
         }
 
         protected override bool ReadValue(SkinRetouches draft)
         {
             var colours = draft.ComboColours;
-            var shown = palette.Colours.Select(c => c.ToHex()).ToList();
+            var shown = colours?.Take(MAX_COLOURS).ToArray()
+                        ?? Defaults.ComboColours?.Take(MAX_COLOURS).Select(c => RitsuColour.Fixed(c)).ToArray()
+                        ?? Array.Empty<RitsuColour>();
 
-            if (colours == null)
+            if (shown.Length == 0)
+                shown = new[] { RitsuColour.Fixed(Colour4.White) };
+
+            if (!Colours.SequenceEqual(shown))
             {
-                // Ritsu: show the skin's own palette, so colours can be edited or added from it.
-                var skinColours = Defaults.ComboColours?.Take(MAX_COLOURS).ToList() ?? new List<Colour4>();
-
-                if (!shown.SequenceEqual(skinColours.Select(c => c.ToHex()), StringComparer.OrdinalIgnoreCase))
-                {
-                    palette.Colours.Clear();
-                    palette.Colours.AddRange(skinColours);
-                }
-
-                return false;
+                Colours = shown;
+                updateSwatches();
+                if (selectedIndex >= shown.Length)
+                    closePicker();
+                else if (selectedIndex >= 0)
+                    pickerColour.Value = shown[selectedIndex];
             }
 
-            // Rebuilding the palette closes an open colour picker: only do it when the colours really differ.
-            if (!shown.SequenceEqual(colours.Select(colour => ((Colour4)colour.Rest).ToHex()), StringComparer.OrdinalIgnoreCase))
-            {
-                palette.Colours.Clear();
-                palette.Colours.AddRange(colours.Select(colour => (Colour4)colour.Rest).Take(MAX_COLOURS));
-            }
-
-            return true;
+            return colours != null;
         }
 
         protected override void ClearValue(SkinRetouches draft) => draft.ComboColours = null;
+
+        private void updateSwatches()
+        {
+            while (swatches.Count > Colours.Count)
+            {
+                swatchFlow.Remove(swatches[^1], true);
+                swatches.RemoveAt(swatches.Count - 1);
+            }
+
+            for (int i = 0; i < Colours.Count; i++)
+            {
+                if (i == swatches.Count)
+                {
+                    int index = i;
+                    var swatch = new ComboSwatch(() => removeColour(index))
+                    {
+                        Action = () =>
+                        {
+                            if (selectedIndex == index)
+                                closePicker();
+                            else
+                                openPicker(index);
+                        },
+                    };
+                    swatches.Add(swatch);
+                    swatchFlow.Add(swatch);
+                }
+
+                swatches[i].SetColour(Colours[i], Colours.Count > 1);
+            }
+
+            updateSelection();
+            AddColourButton.Enabled.Value = Colours.Count < MAX_COLOURS;
+        }
+
+        private void addColour()
+        {
+            if (Colours.Count >= MAX_COLOURS)
+                return;
+
+            var updated = Colours.Append(RitsuColour.Fixed(Colours[^1].Rest)).ToList();
+            Edit(d => d.ComboColours = updated);
+            openPicker(updated.Count - 1);
+        }
+
+        private void removeColour(int index)
+        {
+            if (Colours.Count <= 1)
+                return;
+
+            if (selectedIndex == index)
+                closePicker();
+            else if (selectedIndex > index)
+                selectedIndex--;
+
+            var updated = Colours.ToList();
+            updated.RemoveAt(index);
+            Edit(d => d.ComboColours = updated);
+        }
+
+        private void openPicker(int index)
+        {
+            closePicker();
+            pickerColour.Value = Colours[index];
+            selectedIndex = index;
+            pickerHost.Child = new WorkshopColourPicker(RitsuColourElement.Combo, pickerColour);
+            pickerHost.Alpha = 1;
+            updateSelection();
+        }
+
+        private void closePicker()
+        {
+            selectedIndex = -1;
+            pickerHost.Clear();
+            pickerHost.Alpha = 0;
+            updateSelection();
+        }
+
+        private void updateSelection()
+        {
+            for (int i = 0; i < swatches.Count; i++)
+                swatches[i].BorderThickness = i == selectedIndex ? 2 : 0;
+        }
+
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (e.Key != Key.Escape || e.Repeat || selectedIndex < 0)
+                return base.OnKeyDown(e);
+
+            closePicker();
+            return true;
+        }
+
+        private partial class ComboSwatch : OsuClickableContainer
+        {
+            private readonly Action remove;
+            private readonly Box firstStop;
+            private readonly FillFlowContainer<Box> strip;
+
+            public ComboSwatch(Action remove)
+            {
+                this.remove = remove;
+                Size = new Vector2(24, 28);
+                Masking = true;
+                CornerRadius = 5;
+
+                Children = new Drawable[]
+                {
+                    firstStop = new Box { RelativeSizeAxes = Axes.Both },
+                    strip = new FillFlowContainer<Box>
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        RelativeSizeAxes = Axes.X,
+                        Height = 6,
+                        Direction = FillDirection.Horizontal,
+                    },
+                };
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(OsuColour colours) => BorderColour = colours.Pink1;
+
+            public void SetColour(RitsuColour colour, bool canRemove)
+            {
+                firstStop.Colour = colour.Rest;
+                TooltipText = $"{colour.Kind} · {colour.Rest.ToHex()}" + (canRemove ? " · Right-click to remove" : string.Empty);
+                strip.Clear();
+
+                if (colour.Kind == RitsuColourKind.Fixed)
+                    return;
+
+                foreach (var stop in colour.Stops)
+                    strip.Add(new Box { RelativeSizeAxes = Axes.Both, Width = 1f / colour.Stops.Count, Colour = stop });
+            }
+
+            protected override bool OnMouseDown(MouseDownEvent e)
+            {
+                if (e.Button != MouseButton.Right)
+                    return base.OnMouseDown(e);
+
+                remove();
+                return true;
+            }
+        }
     }
 
-    /// <summary>
-    /// A form-style colour field: caption above a swatch that opens the client's colour picker.
-    /// </summary>
+    public partial class WorkshopColourRow : WorkshopSettingRow
+    {
+        private readonly LocalisableString caption;
+        private readonly RitsuColourElement element;
+        private readonly Func<SkinRetouches, RitsuColour?> get;
+        private readonly Action<SkinRetouches, RitsuColour?> set;
+        private readonly Func<WorkshopSkinDefaults, Colour4?>? skinValue;
+        private readonly Bindable<RitsuColour> current = new Bindable<RitsuColour>(RitsuColour.Fixed(Colour4.White));
+
+        public WorkshopColourRow(string name, LocalisableString caption, RitsuColourElement element, Func<SkinRetouches, RitsuColour?> get,
+                                 Action<SkinRetouches, RitsuColour?> set, Action<Action<SkinRetouches>> edit, Func<WorkshopSkinDefaults, Colour4?>? skinValue)
+            : base(name, edit)
+        {
+            this.caption = caption;
+            this.element = element;
+            this.get = get;
+            this.set = set;
+            this.skinValue = skinValue;
+        }
+
+        protected override Drawable CreateControl() => new WorkshopColourControl(caption, element, current);
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            current.BindValueChanged(e =>
+            {
+                if (!Refreshing)
+                    Edit(d => set(d, e.NewValue));
+            });
+        }
+
+        protected override bool ReadValue(SkinRetouches draft)
+        {
+            var value = get(draft);
+            current.Value = value ?? RitsuColour.Fixed(skinValue?.Invoke(Defaults) ?? Colour4.White);
+            return value != null;
+        }
+
+        protected override void ClearValue(SkinRetouches draft) => set(draft, null);
+    }
+
     public partial class WorkshopColourControl : CompositeDrawable
     {
         private readonly LocalisableString caption;
-        private readonly Bindable<Colour4> current;
+        private readonly RitsuColourElement element;
+        private readonly Bindable<RitsuColour> current;
 
-        private FormControlBackground background = null!;
-
-        [Resolved]
-        private OverlayColourProvider colourProvider { get; set; } = null!;
-
-        public WorkshopColourControl(LocalisableString caption, Bindable<Colour4> current)
+        public WorkshopColourControl(LocalisableString caption, RitsuColourElement element, Bindable<RitsuColour> current)
         {
             this.caption = caption;
+            this.element = element;
             this.current = current;
 
             RelativeSizeAxes = Axes.X;
@@ -281,9 +510,12 @@ namespace osu.Game.Screens.SkinWorkshop
         [BackgroundDependencyLoader]
         private void load()
         {
+            Masking = true;
+            CornerRadius = 7;
+
             InternalChildren = new Drawable[]
             {
-                background = new FormControlBackground(),
+                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Raised },
                 new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
@@ -293,23 +525,11 @@ namespace osu.Game.Screens.SkinWorkshop
                     Spacing = new Vector2(0, 7),
                     Children = new Drawable[]
                     {
-                        new FormFieldCaption { Caption = caption, Colour = colourProvider.Content2 },
-                        new SettingsColour.ColourControl { Current = current, Height = 32, CornerRadius = 8 },
+                        new FormFieldCaption { Caption = caption, Colour = RitsuCollectionStyle.SecondaryText },
+                        new WorkshopColourPicker(element, current),
                     },
                 },
             };
-        }
-
-        protected override bool OnHover(HoverEvent e)
-        {
-            background.VisualStyle = VisualStyle.Hovered;
-            return base.OnHover(e);
-        }
-
-        protected override void OnHoverLost(HoverLostEvent e)
-        {
-            background.VisualStyle = VisualStyle.Normal;
-            base.OnHoverLost(e);
         }
     }
 }

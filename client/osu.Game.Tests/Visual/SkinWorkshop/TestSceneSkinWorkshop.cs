@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Cursor;
@@ -11,6 +12,7 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Database;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Settings;
@@ -18,6 +20,7 @@ using osu.Game.Screens.Footer;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
+using osuTK.Graphics;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.SkinWorkshop
@@ -290,19 +293,171 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void PickerOffersThreeKinds()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+
+            AddAssert("three kind tabs", () => tintPicker().ChildrenOfType<OsuSpriteText>().Where(t => t.IsPresent)
+                .Select(t => t.Text.ToString()).Where(t => Enum.GetNames<RitsuColourKind>().Contains(t)),
+                () => Is.EqualTo(Enum.GetNames<RitsuColourKind>()));
+            AddAssert("fixed shows one swatch", () => tintPicker().Stops.Count, () => Is.EqualTo(1));
+            AddAssert("fixed hides type and source", () => !tintPicker().TypeDropdown.IsPresent && !tintPicker().SourceDropdown.IsPresent);
+        }
+
+        [Test]
+        public void TrailOffersOnlyAlongObject()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+
+            AddAssert("trail types", () => picker(nameof(SkinRetouches.CursorTrailColour)).TypeDropdown.Items,
+                () => Is.EqualTo(new[] { RitsuGradientType.AlongObject }));
+            AddAssert("tint types", () => tintPicker().TypeDropdown.Items,
+                () => Is.EqualTo(new[] { RitsuGradientType.Linear, RitsuGradientType.Radial }));
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddAssert("track types", () => picker(nameof(SkinRetouches.SliderTrack)).TypeDropdown.Items,
+                () => Is.EqualTo(new[] { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.AlongObject }));
+        }
+
+        [Test]
+        public void SwitchingKindKeepsTheFirstColour()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            setTint(Colour4.Red);
+
+            AddStep("click gradient tab", () => click(tintPicker().ChildrenOfType<OsuSpriteText>().Single(t => t.Text.ToString() == "Gradient")));
+            AddAssert("gradient written", () => screen.Draft.Value.CursorTint,
+                () => Is.EqualTo(RitsuColour.Gradient(RitsuGradientType.Linear, 0, new Color4[] { Colour4.Red, Colour4.White })));
+            AddStep("switch to dynamic", () => tintPicker().Kind.Value = RitsuColourKind.Dynamic);
+            AddAssert("progression written with the same stops", () => screen.Draft.Value.CursorTint,
+                () => Is.EqualTo(RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new Color4[] { Colour4.Red, Colour4.White })));
+            AddStep("switch back to fixed", () => tintPicker().Kind.Value = RitsuColourKind.Fixed);
+            AddAssert("fixed red restored", () => screen.Draft.Value.CursorTint, () => Is.EqualTo(RitsuColour.Fixed(Colour4.Red)));
+        }
+
+        [Test]
+        public void StopsStayBetweenTwoAndEight()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("switch tint to gradient", () => tintPicker().Kind.Value = RitsuColourKind.Gradient);
+
+            AddRepeatStep("add stops", () => tintPicker().AddStopButton.TriggerClick(), RitsuColour.MAX_STOPS - RitsuColour.MIN_STOPS);
+            AddAssert("eight stops and add disabled", () => tintPicker().Stops.Count == 8 && !tintPicker().AddStopButton.Enabled.Value);
+            AddRepeatStep("right-click last stop", () => click(tintPicker().Stops.Last(), MouseButton.Right), RitsuColour.MAX_STOPS - RitsuColour.MIN_STOPS + 1);
+            AddAssert("two stops remain", () => screen.Draft.Value.CursorTint?.Stops.Count, () => Is.EqualTo(2));
+        }
+
+        [Test]
+        public void UntilFollowsTheSource()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("switch tint to dynamic", () => tintPicker().Kind.Value = RitsuColourKind.Dynamic);
+
+            AddStep("select accuracy", () => tintPicker().SourceDropdown.Current.Value = RitsuColourSource.Accuracy);
+            AddAssert("accuracy range and default", () =>
+            {
+                var slider = (BindableNumber<double>)tintPicker().UntilSlider.Current;
+                return (slider.MinValue, slider.MaxValue, slider.Value, tintPicker().UntilSlider.IsPresent);
+            }, () => Is.EqualTo((0.5, 0.99, 0.9, true)));
+            AddStep("select misses", () => tintPicker().SourceDropdown.Current.Value = RitsuColourSource.Misses);
+            AddAssert("misses range and default", () =>
+            {
+                var slider = (BindableNumber<double>)tintPicker().UntilSlider.Current;
+                return (slider.MinValue, slider.MaxValue, slider.Value, tintPicker().UntilSlider.IsPresent);
+            }, () => Is.EqualTo((1.0, 100.0, 10.0, true)));
+            AddStep("select progression", () => tintPicker().SourceDropdown.Current.Value = RitsuColourSource.Progression);
+            AddAssert("progression hides until", () => !tintPicker().UntilSlider.IsPresent);
+        }
+
+        [Test]
+        public void AngleOnlyForLinear()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("switch tint to gradient", () => tintPicker().Kind.Value = RitsuColourKind.Gradient);
+
+            AddAssert("linear shows angle", () => tintPicker().AngleSlider.IsPresent);
+            AddStep("select radial", () => tintPicker().TypeDropdown.Current.Value = RitsuGradientType.Radial);
+            AddAssert("radial hides angle", () => !tintPicker().AngleSlider.IsPresent);
+        }
+
+        [Test]
+        public void ComboColourOpensThePicker()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("set three combo colours", () => setComboPalette(Colour4.Red, Colour4.Blue, Colour4.Green));
+
+            AddStep("click the second swatch", () => click(comboRow().Swatches[1]));
+            AddAssert("picker shows the second colour", () => comboPicker().Stops.Single().Current.Value.ToHex(),
+                () => Is.EqualTo(Colour4.Blue.ToHex()));
+            AddStep("make the second colour dynamic", () => comboPicker().Kind.Value = RitsuColourKind.Dynamic);
+            AddAssert("only the second colour changed", () => screen.Draft.Value.ComboColours?.Select(c => c.Kind),
+                () => Is.EqualTo(new[] { RitsuColourKind.Fixed, RitsuColourKind.Dynamic, RitsuColourKind.Fixed }));
+            AddAssert("other colours kept", () => screen.Draft.Value.ComboColours?.Select(c => c.Rest.ToHex()),
+                () => Is.EqualTo(new[] { Colour4.Red.ToHex(), Colour4.Blue.ToHex(), Colour4.Green.ToHex() }));
+        }
+
+        [Test]
+        public void ComboColoursStayBetweenOneAndEight()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("set one combo colour", () => setComboPalette(Colour4.Red));
+
+            AddRepeatStep("add combo colours", () => comboRow().AddColourButton.TriggerClick(), WorkshopComboColoursRow.MAX_COLOURS - 1);
+            AddAssert("eight colours and add disabled", () => comboRow().Colours.Count == 8 && !comboRow().AddColourButton.Enabled.Value);
+            AddRepeatStep("right-click last swatch", () => click(comboRow().Swatches.Last(), MouseButton.Right), WorkshopComboColoursRow.MAX_COLOURS);
+            AddAssert("last colour cannot be removed", () => screen.Draft.Value.ComboColours, () => Is.EqualTo(new[] { RitsuColour.Fixed(Colour4.Red) }));
+            AddStep("clear combo colours", () => comboRow().ResetButton.TriggerClick());
+            AddAssert("draft palette cleared", () => screen.Draft.Value.ComboColours, () => Is.Null);
+            AddAssert("skin palette restored", () => comboRow().Colours.Select(c => c.Rest.ToHex()),
+                () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.ComboColours!.Select(c => c.ToHex())));
+        }
+
+        [Test]
+        public void UnchangedComboColoursKeepThePickerOpen()
+        {
+            WorkshopColourPicker openPicker = null!;
+            Drawable openSwatch = null!;
+
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("set two combo colours", () => setComboPalette(Colour4.Red, Colour4.Blue));
+            AddStep("open the second colour", () => click(comboRow().Swatches[1]));
+            AddStep("remember picker and swatch", () =>
+            {
+                openPicker = comboPicker();
+                openSwatch = comboRow().Swatches[1];
+            });
+            AddStep("refresh with the same colours and a different circle scale", () =>
+            {
+                var draft = screen.Draft.Value.Clone();
+                draft.CircleScale = 1.25f;
+                screen.Draft.Value = draft;
+            });
+            AddAssert("same picker and swatch remain", () => ReferenceEquals(openPicker, comboPicker()) && ReferenceEquals(openSwatch, comboRow().Swatches[1]));
+        }
+
+        [Test]
         public void UnsetComboColoursShowSkinPalette()
         {
             loadWorkshop(() => classic);
             AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
 
             AddAssert("skin defaults read", () => screen.SettingsPanel.Defaults.Value.ComboColours, () => Is.Not.Null.And.Not.Empty);
-            AddUntilStep("palette shows the skin's colours", () => comboRow().Colours.Select(c => c.ToHex()),
+            AddUntilStep("palette shows the skin's colours", () => comboRow().Colours.Select(c => c.Rest.ToHex()),
                 () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.ComboColours!.Select(c => c.ToHex())));
             AddAssert("draft untouched", () => screen.Draft.Value.ComboColours, () => Is.Null);
             AddAssert("row not marked", () => !comboRow().IsSet);
             AddAssert("no unsaved changes", () => !screen.HasUnsavedChanges.Value);
 
-            AddStep("add a colour", () => comboRow().Colours.Add(Colour4.Purple));
+            AddStep("add a colour", () => comboRow().AddColourButton.TriggerClick());
+            AddStep("set the added colour to purple", () => comboPicker().Stops.Single().Current.Value = Colour4.Purple);
             AddAssert("draft holds the skin's colours plus the new one", () => screen.Draft.Value.ComboColours?.Select(colour => colour.Rest.ToHex()),
                 () => Is.EqualTo(screen.SettingsPanel.Defaults.Value.ComboColours!.Select(c => c.ToHex()).Append(Colour4.Purple.ToHex())));
             AddUntilStep("row marked", () => comboRow().IsSet);
@@ -348,7 +503,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         private WorkshopComboColoursRow comboRow() => (WorkshopComboColoursRow)row(nameof(SkinRetouches.ComboColours));
 
+        private WorkshopColourPicker comboPicker() => comboRow().ChildrenOfType<WorkshopColourPicker>().Single();
+
+        private void setComboPalette(params Colour4[] colours)
+        {
+            var draft = screen.Draft.Value.Clone();
+            draft.ComboColours = colours.Select(c => RitsuColour.Fixed(c)).ToList();
+            screen.Draft.Value = draft;
+        }
+
         private SettingsColour.ColourControl colourControl(string name) => row(name).ChildrenOfType<SettingsColour.ColourControl>().Single();
+
+        private WorkshopColourPicker tintPicker() => picker(nameof(SkinRetouches.CursorTint));
+
+        private WorkshopColourPicker picker(string name) => row(name).ChildrenOfType<WorkshopColourPicker>().Single();
+
+        private void click(Drawable target, MouseButton button = MouseButton.Left)
+        {
+            InputManager.MoveMouseTo(target);
+            InputManager.Click(button);
+        }
 
         private DropdownHeader selectorHeader() => selector().ChildrenOfType<DropdownHeader>().Single();
 

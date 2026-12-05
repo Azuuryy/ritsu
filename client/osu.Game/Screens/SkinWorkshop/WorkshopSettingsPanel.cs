@@ -318,7 +318,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 case WorkshopCategory.Circles:
                     yield return new WorkshopComboColoursRow(edit);
                     yield return slider(nameof(SkinRetouches.CircleScale), "Size", SkinRetouches.OBJECT_SCALE, d => d.CircleScale, (d, v) => d.CircleScale = v, edit);
-                    yield return colour(nameof(SkinRetouches.ApproachCircleColour), "Approach circle", d => d.ApproachCircleColour, (d, v) => d.ApproachCircleColour = v, edit);
+                    yield return colour(nameof(SkinRetouches.ApproachCircleColour), "Approach circle", RitsuColourElement.ApproachCircle, d => d.ApproachCircleColour, (d, v) => d.ApproachCircleColour = v, edit);
                     yield return slider(nameof(SkinRetouches.ApproachCircleScale), "Approach circle size", SkinRetouches.OBJECT_SCALE, d => d.ApproachCircleScale,
                         (d, v) => d.ApproachCircleScale = v, edit);
 
@@ -333,9 +333,9 @@ namespace osu.Game.Screens.SkinWorkshop
                     if (style != WorkshopSkinStyle.Legacy)
                         break;
 
-                    yield return colour(nameof(SkinRetouches.SliderTrack), "Track", d => d.SliderTrack, (d, v) => d.SliderTrack = v, edit, s => s.SliderTrack);
-                    yield return colour(nameof(SkinRetouches.SliderBorder), "Border", d => d.SliderBorder, (d, v) => d.SliderBorder = v, edit, s => s.SliderBorder);
-                    yield return colour(nameof(SkinRetouches.SliderBall), "Ball", d => d.SliderBall, (d, v) => d.SliderBall = v, edit, s => s.SliderBall);
+                    yield return colour(nameof(SkinRetouches.SliderTrack), "Track", RitsuColourElement.SliderTrack, d => d.SliderTrack, (d, v) => d.SliderTrack = v, edit, s => s.SliderTrack);
+                    yield return colour(nameof(SkinRetouches.SliderBorder), "Border", RitsuColourElement.SliderBorder, d => d.SliderBorder, (d, v) => d.SliderBorder = v, edit, s => s.SliderBorder);
+                    yield return colour(nameof(SkinRetouches.SliderBall), "Ball", RitsuColourElement.SliderBall, d => d.SliderBall, (d, v) => d.SliderBall = v, edit, s => s.SliderBall);
 
                     break;
 
@@ -345,13 +345,13 @@ namespace osu.Game.Screens.SkinWorkshop
                     if (style != WorkshopSkinStyle.Legacy)
                         break;
 
-                    yield return colour(nameof(SkinRetouches.SpinnerBackground), "Background", d => d.SpinnerBackground, (d, v) => d.SpinnerBackground = v, edit, s => s.SpinnerBackground);
+                    yield return colour(nameof(SkinRetouches.SpinnerBackground), "Background", RitsuColourElement.SpinnerBackground, d => d.SpinnerBackground, (d, v) => d.SpinnerBackground = v, edit, s => s.SpinnerBackground);
 
                     break;
 
                 case WorkshopCategory.Cursor:
-                    yield return colour(nameof(SkinRetouches.CursorTint), "Tint", d => d.CursorTint, (d, v) => d.CursorTint = v, edit);
-                    yield return colour(nameof(SkinRetouches.CursorPressedColour), "Pressed colour", d => d.CursorPressedColour, (d, v) => d.CursorPressedColour = v, edit);
+                    yield return colour(nameof(SkinRetouches.CursorTint), "Tint", RitsuColourElement.CursorTint, d => d.CursorTint, (d, v) => d.CursorTint = v, edit);
+                    yield return colour(nameof(SkinRetouches.CursorPressedColour), "Pressed colour", RitsuColourElement.CursorPressed, d => d.CursorPressedColour, (d, v) => d.CursorPressedColour = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorScale), "Scale", SkinRetouches.CURSOR_SCALE, d => d.CursorScale, (d, v) => d.CursorScale = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorPressedScale), "Size when pressed", SkinRetouches.CURSOR_PRESSED_SCALE, d => d.CursorPressedScale,
                         (d, v) => d.CursorPressedScale = v, edit);
@@ -361,7 +361,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         (d, v) => d.CursorTrailDensity = v, edit);
                     yield return slider(nameof(SkinRetouches.CursorTrailWidth), "Trail width", SkinRetouches.CURSOR_TRAIL_WIDTH, d => d.CursorTrailWidth,
                         (d, v) => d.CursorTrailWidth = v, edit);
-                    yield return colour(nameof(SkinRetouches.CursorTrailColour), "Trail colour", d => d.CursorTrailColour, (d, v) => d.CursorTrailColour = v, edit);
+                    yield return colour(nameof(SkinRetouches.CursorTrailColour), "Trail colour", RitsuColourElement.CursorTrail, d => d.CursorTrailColour, (d, v) => d.CursorTrailColour = v, edit);
 
                     break;
 
@@ -381,14 +381,10 @@ namespace osu.Game.Screens.SkinWorkshop
         public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit)
             => WorkshopFileTargets.For(category, style).Select(target => new WorkshopFileRow(target, edit));
 
-        private static WorkshopSettingRow colour(string name, LocalisableString caption, Func<SkinRetouches, RitsuColour?> get, Action<SkinRetouches, RitsuColour?> set,
+        private static WorkshopSettingRow colour(string name, LocalisableString caption, RitsuColourElement element,
+                                                 Func<SkinRetouches, RitsuColour?> get, Action<SkinRetouches, RitsuColour?> set,
                                                  Action<Action<SkinRetouches>> edit, Func<WorkshopSkinDefaults, Colour4?>? skinValue = null)
-            => new WorkshopValueRow<Colour4>(name, edit, new Bindable<Colour4>(Colour4.White),
-                current => new WorkshopColourControl(caption, current),
-                d => get(d)?.Rest,
-                (d, v) => set(d, v.HasValue ? RitsuColour.Fixed(v.Value) : null),
-                (a, b) => a.ToHex() == b.ToHex(),
-                skinValue);
+            => new WorkshopColourRow(name, caption, element, get, set, edit, skinValue);
 
         private static WorkshopSettingRow slider(string name, LocalisableString caption, (float Min, float Max) range, Func<SkinRetouches, float?> get, Action<SkinRetouches, float?> set,
                                                  Action<Action<SkinRetouches>> edit)
