@@ -126,7 +126,8 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, spin).Rotation, Is.EqualTo(spin));
             Assert.That(RitsuColour.Gradient(RitsuGradientType.Linear, 0, stops2, spin).Rotation, Is.EqualTo(spin));
             Assert.That(RitsuColour.Gradient(RitsuGradientType.Radial, 0, stops2, spin).Rotation, Is.Null);
-            Assert.That(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, spin with { Turns = 0 }).Rotation, Is.Null);
+            // 0 turns stays a rotation (the picker's slider crosses 0 without closing).
+            Assert.That(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, spin with { Turns = 0 }).Rotation, Is.EqualTo(spin with { Turns = 0 }));
         }
 
         [Test]

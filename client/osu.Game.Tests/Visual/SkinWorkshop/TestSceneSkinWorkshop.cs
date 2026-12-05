@@ -317,7 +317,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("trail types", () => picker(nameof(SkinRetouches.CursorTrailColour)).TypeDropdown.Items,
                 () => Is.EqualTo(new[] { RitsuGradientType.AlongObject }));
             AddAssert("tint types", () => tintPicker().TypeDropdown.Items,
-                () => Is.EqualTo(new[] { RitsuGradientType.Linear, RitsuGradientType.Radial }));
+                () => Is.EqualTo(new[] { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.Conic }));
             AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
             AddAssert("track types", () => picker(nameof(SkinRetouches.SliderTrack)).TypeDropdown.Items,
                 () => Is.EqualTo(new[] { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.AlongObject }));
@@ -377,7 +377,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void AngleOnlyForLinear()
+        public void AngleOnlyForAngledGradients()
         {
             loadWorkshop(() => classic);
             AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
@@ -386,6 +386,105 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("linear shows angle", () => tintPicker().AngleSlider.IsPresent);
             AddStep("select radial", () => tintPicker().TypeDropdown.Current.Value = RitsuGradientType.Radial);
             AddAssert("radial hides angle", () => !tintPicker().AngleSlider.IsPresent);
+        }
+
+
+        [Test]
+        public void ConicOfferedOnShapesOnly()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddAssert("tint offers conic", () => tintPicker().TypeDropdown.Items, () => Does.Contain(RitsuGradientType.Conic));
+
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddAssert("track excludes conic", () => picker(nameof(SkinRetouches.SliderTrack)).TypeDropdown.Items,
+                () => Does.Not.Contain(RitsuGradientType.Conic));
+        }
+
+        [Test]
+        public void RotationControlsFollowType()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddAssert("fixed hides rotation", () => !tintPicker().RotationDropdown.IsPresent);
+            AddStep("switch tint to gradient", () => tintPicker().Kind.Value = RitsuColourKind.Gradient);
+
+            AddAssert("linear shows rotation", () => tintPicker().RotationDropdown.IsPresent);
+            AddStep("select conic", () => tintPicker().TypeDropdown.Current.Value = RitsuGradientType.Conic);
+            AddAssert("conic shows rotation and angle", () => tintPicker().RotationDropdown.IsPresent && tintPicker().AngleSlider.IsPresent);
+            AddStep("turn with the beat", () => tintPicker().RotationDropdown.Current.Value = "With the beat");
+            AddAssert("rotation is set", () => screen.Draft.Value.CursorTint?.Rotation, () => Is.Not.Null);
+
+            AddStep("select radial", () => tintPicker().TypeDropdown.Current.Value = RitsuGradientType.Radial);
+            AddAssert("radial hides rotation", () => !tintPicker().RotationDropdown.IsPresent);
+            AddAssert("radial clears rotation", () => screen.Draft.Value.CursorTint?.Rotation, () => Is.Null);
+
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddStep("switch track to a linear gradient", () => picker(nameof(SkinRetouches.SliderTrack)).Kind.Value = RitsuColourKind.Gradient);
+            AddAssert("linear track hides rotation", () => !picker(nameof(SkinRetouches.SliderTrack)).RotationDropdown.IsPresent);
+        }
+
+        [Test]
+        public void RotationDriveWritesTheDraft()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("switch tint to gradient", () => tintPicker().Kind.Value = RitsuColourKind.Gradient);
+
+            AddAssert("rotation choices", () => tintPicker().RotationDropdown.Items,
+                () => Is.EqualTo(new[] { "None", "With the beat", "Free speed" }));
+            AddAssert("none hides turns", () => !tintPicker().TurnsSlider.IsPresent);
+            AddStep("turn with the beat", () => tintPicker().RotationDropdown.Current.Value = "With the beat");
+            AddAssert("beat default", () => screen.Draft.Value.CursorTint?.Rotation,
+                () => Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.25)));
+            AddAssert("beat slider range and step", turnsSliderRange, () => Is.EqualTo((-1.0, 1.0, 0.05, true)));
+            AddStep("turn at free speed", () => tintPicker().RotationDropdown.Current.Value = "Free speed");
+            AddAssert("speed default", () => screen.Draft.Value.CursorTint?.Rotation,
+                () => Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Speed, 0.5)));
+            AddAssert("speed slider range and step", turnsSliderRange, () => Is.EqualTo((-2.0, 2.0, 0.05, true)));
+            AddStep("set 1.5 turns per second", () => tintPicker().TurnsSlider.Current.Value = 1.5);
+            AddAssert("speed turns written", () => screen.Draft.Value.CursorTint?.Rotation,
+                () => Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Speed, 1.5)));
+            AddStep("slide through 0", () => tintPicker().TurnsSlider.Current.Value = 0);
+            AddAssert("0 turns kept as a rotation", () => screen.Draft.Value.CursorTint?.Rotation,
+                () => Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Speed, 0)));
+            AddAssert("slider still shown", () => tintPicker().TurnsSlider.IsPresent);
+            AddStep("back to 1.5 turns per second", () => tintPicker().TurnsSlider.Current.Value = 1.5);
+
+            AddStep("edit type, angle and stops", () =>
+            {
+                tintPicker().TypeDropdown.Current.Value = RitsuGradientType.Conic;
+                tintPicker().AngleSlider.Current.Value = 90;
+                tintPicker().AddStopButton.TriggerClick();
+                tintPicker().Stops.Last().Current.Value = Colour4.Blue;
+                click(tintPicker().Stops.Last(), MouseButton.Right);
+            });
+            AddAssert("gradient edits reached the draft",
+                () => (screen.Draft.Value.CursorTint?.Type, screen.Draft.Value.CursorTint?.Angle, screen.Draft.Value.CursorTint?.Stops.Count),
+                () => Is.EqualTo((RitsuGradientType.Conic, 90f, 2)));
+            AddAssert("gradient edits preserve rotation", () => screen.Draft.Value.CursorTint?.Rotation,
+                () => Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Speed, 1.5)));
+
+            AddStep("turn off rotation", () => tintPicker().RotationDropdown.Current.Value = "None");
+            AddAssert("none clears rotation", () => screen.Draft.Value.CursorTint?.Rotation, () => Is.Null);
+        }
+
+        [Test]
+        public void GradientStopClickLeavesSimulate()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("set a dynamic colour and a gradient tint", () => editDraft(d =>
+            {
+                d.ApproachCircleColour = accuracyRedToBlue;
+                d.CursorTint = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue });
+            }));
+            AddAssert("simulate is shown", () => screen.SimulateSlider.IsPresent);
+            AddStep("simulate at 0.3", () => screen.SimulateSlider.Current.Value = 0.3);
+            AddStep("click the last gradient stop", () => click(tintPicker().Stops.Last()));
+            AddAssert("gradient stop opens its editor", () => screen.ChildrenOfType<OsuPopover>().Any(p => p.IsPresent));
+            AddAssert("simulate stays at 0.3", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(0.3).Within(1e-9));
+            AddStep("close the picker", () => InputManager.Key(Key.Escape));
         }
 
         [Test]
@@ -648,6 +747,13 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         private SettingsColour.ColourControl colourControl(string name) => row(name).ChildrenOfType<SettingsColour.ColourControl>().Single();
+
+        private (double Min, double Max, double Step, bool Visible) turnsSliderRange()
+        {
+            var slider = tintPicker().TurnsSlider;
+            var current = (BindableNumber<double>)slider.Current;
+            return (current.MinValue, current.MaxValue, current.Precision, slider.IsPresent);
+        }
 
         private WorkshopColourPicker tintPicker() => picker(nameof(SkinRetouches.CursorTint));
 

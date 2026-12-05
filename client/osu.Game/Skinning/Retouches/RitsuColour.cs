@@ -55,7 +55,7 @@ namespace osu.Game.Skinning.Retouches
         public static bool HasAngle(RitsuGradientType type) => type is RitsuGradientType.Linear or RitsuGradientType.Conic;
 
         private static RitsuGradientRotation? keptRotation(RitsuGradientType type, RitsuGradientRotation? rotation)
-            => HasAngle(type) && rotation != null && rotation.Turns != 0 ? rotation : null;
+            => HasAngle(type) ? rotation : null;
 
         public static RitsuColour Dynamic(RitsuColourSource source, double until, IReadOnlyList<Color4> stops) =>
             new RitsuColour(RitsuColourKind.Dynamic, copyStops(stops), source: source, until: source == RitsuColourSource.Progression ? 0 : until);
@@ -126,7 +126,7 @@ namespace osu.Game.Skinning.Retouches
 
         internal RitsuColour WithUntil(double until) => Until.Equals(until) ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, until, Rotation);
 
-        /// <summary>This gradient turning as <paramref name="rotation"/> says; a type without an angle, or 0 turns, keeps no rotation.</summary>
+        /// <summary>This gradient turning as <paramref name="rotation"/> says; a type without an angle keeps no rotation. 0 turns is kept, so the picker's slider can cross 0.</summary>
         internal RitsuColour WithRotation(RitsuGradientRotation? rotation)
         {
             rotation = Kind == RitsuColourKind.Gradient ? keptRotation(Type, rotation) : null;
