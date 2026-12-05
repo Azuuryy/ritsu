@@ -50,11 +50,13 @@ Considered for drawing gradients (the colour model is the same in every approach
 - "Over time" means the progression in the map, not a loop.
 - Combo colours: each colour of the skin's list takes a kind of its own, so combos keep alternating.
 - Linear gradients follow the screen, not the object: two sliders going opposite ways share the gradient's direction. Only "along the object" follows the object's shape.
-- Delivery in four parts, each validated by Nathan in game before the next:
-  1. The colour model, the colour picker with its three kinds, dynamic colours on every element, and the workshop's way to preview them.
-  2. Gradients on images (circles, overlays, approach circle, cursor, slider ball, spinner background).
-  3. The slider track and border (gradient in the thickness and along the length) and the trail (along its length).
-  4. Judgement colours.
+- Code-drawn skins get gradients too (Nathan, 2026-12-05: "Façon 1, en 2b"). Argon and Triangles draw their objects from shapes rather than images. Each code-drawn element declares which of its shapes take the colour, and those shapes get the gradient shader with one frame of reference, the whole object's bounds, so a gradient runs across the object and the style's own shading (darker and lighter parts) stays on top. Rejected: drawing each object off screen and tinting the result, which costs a buffer per visible object and would also tint the style's white parts (border, number).
+- Delivery in five parts, each validated by Nathan in game before the next:
+  - **1.** The colour model, the colour picker with its three kinds, dynamic colours on every element, and the workshop's way to preview them.
+  - **2.** Gradients on images (circles, overlays, approach circle, cursor, slider ball, spinner background).
+  - **2b.** Gradients on Argon and Triangles: circle, slider head and tail, reverse arrow, approach circle, Argon cursor, and the Triangles pieces' animated triangles (their own shader is adapted).
+  - **3.** The slider track and border (gradient in the thickness and along the length) and the trail (along its length).
+  - **4.** Judgement colours.
 
 ## Design
 
@@ -79,7 +81,7 @@ A retouched colour is stored in `retouches.json` as either a hex string (what st
 
 | Colour | Linear / radial | Along the object | Dynamic |
 |---|---|---|---|
-| Combo colours (circle, overlay, slider head and tail, reverse arrow) | shader on the image | not offered (a circle has no length) | yes |
+| Combo colours (circle, overlay, slider head and tail, reverse arrow) | shader on the image (Legacy) or on the shapes that take the colour (Argon, Triangles) | not offered (a circle has no length) | yes |
 | Approach circle | shader | not offered | yes |
 | Cursor tint and pressed colour | shader | not offered | yes |
 | Trail | not offered (parts are tiny) | head to tail | yes |
@@ -124,9 +126,8 @@ The picker offers only the types an element can draw.
 
 ## Calls made while writing (for Nathan to check)
 
-- **Code-drawn pieces.** Argon and Triangles draw their circles (and Argon its cursor) in code, not from images, so the image shader does not reach them. There, a gradient draws its first stop; dynamic and judgement colours work as everywhere. Gradients are for Legacy images in this step.
 - **Pressed colour transitions.** The cursor fades between its tint and its pressed colour. Between two gradients with the same number of stops, each stop fades to its counterpart; otherwise the colour switches halfway through the fade.
-- **Judgement colours on every style.** They are applied in each style's hit animation (Legacy, Argon, Triangles), as a solid colour where the piece is drawn in code.
+- **Judgement colours on every style.** They are applied in each style's hit animation (Legacy, Argon, Triangles), through the same shapes as the combo colour on code-drawn pieces.
 
 ## Left to the builder
 
