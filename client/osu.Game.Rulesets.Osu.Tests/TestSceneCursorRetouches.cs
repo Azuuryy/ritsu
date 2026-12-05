@@ -11,6 +11,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
@@ -82,13 +83,42 @@ namespace osu.Game.Rulesets.Osu.Tests
             AddUntilStep("cursor has the tint", () => colourTarget.Colour, () => Is.EqualTo((ColourInfo)tint));
         }
 
-        // Ritsu: the Argon cursor is not an image, so a gradient cannot be drawn on it yet: it keeps the gradient's first colour.
-        [Test]
-        public void TestGradientTintOnArgonShowsFirstColour()
+        // Ritsu: the code-drawn Argon cursor draws a gradient over their shapes and rings, framed by the cursor (colours, part 2b).
+        [TestCase("argon")]
+        public void TestGradientTintOnCodeDrawnCursor(string style)
         {
-            loadCursor(false, new SkinRetouches { CursorTint = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { tint, pressed }) });
+            var gradient = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { tint, pressed });
 
-            AddUntilStep("cursor has the first colour", () => colourTarget.Colour, () => Is.EqualTo((ColourInfo)tint));
+            loadCursor(style, new SkinRetouches { CursorTint = gradient });
+
+            AddUntilStep("every shape draws the gradient, rings included", () => shapesDraw(gradient));
+            AddAssert("cursor left white", () => colourTarget.Colour, () => Is.EqualTo((ColourInfo)Color4.White));
+            AddAssert("the centre dot keeps its colour", () => cursorContainer.ActiveCursor.ChildrenOfType<SkinnableCursor>().Single().ChildrenOfType<Sprite>()
+                                                                             .Where(s => !colourTarget.ChildrenOfType<Sprite>().Contains(s))
+                                                                             .All(s => RitsuGradientEffect.EffectOf(s) == null));
+        }
+
+        [TestCase("argon")]
+        public void TestPressedGradientOnCodeDrawnCursor(string style)
+        {
+            var rest = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { tint, pressed });
+            var held = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { pressed, tint });
+
+            loadCursor(style, new SkinRetouches { CursorTint = rest, CursorPressedColour = held });
+
+            AddUntilStep("cursor draws its gradient", () => shapesDraw(rest));
+            AddStep("move mouse to cursor area", () => InputManager.MoveMouseTo(cursorContainer));
+            AddStep("press left button", () => InputManager.PressButton(MouseButton.Left));
+            AddUntilStep("cursor draws the pressed gradient", () => shapesDraw(held));
+            AddStep("release left button", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("cursor back to its gradient", () => shapesDraw(rest));
+        }
+
+        private bool shapesDraw(RitsuColour gradient)
+        {
+            var shapes = colourTarget.ChildrenOfType<Sprite>().ToArray();
+            return shapes.Length > 0 && shapes.All(s => RitsuGradientEffect.EffectOf(s) is RitsuGradientEffect effect
+                                                        && effect.Gradient == gradient && effect.Frame == colourTarget && effect.TintBorder);
         }
 
         [TestCase(true)]
@@ -167,9 +197,16 @@ namespace osu.Game.Rulesets.Osu.Tests
 
         private SkinnableDrawable skinTrail => cursorContainer.ChildrenOfType<SkinnableDrawable>().Single(s => s.Drawable is CursorTrail);
 
-        private void loadCursor(bool legacy, SkinRetouches retouches) => AddStep($"load {(legacy ? "legacy" : "argon")} cursor", () =>
+        private void loadCursor(bool legacy, SkinRetouches retouches) => loadCursor(legacy ? "legacy" : "argon", retouches);
+
+        private void loadCursor(string style, SkinRetouches retouches) => AddStep($"load {style} cursor", () =>
         {
-            Skin skin = legacy ? new DefaultLegacySkin(this) : new ArgonSkin(this);
+            Skin skin = style switch
+            {
+                "legacy" => new DefaultLegacySkin(this),
+                "triangles" => new TrianglesSkin(this),
+                _ => new ArgonSkin(this),
+            };
 
             if (retouches != null)
                 skin.Retouches = new SkinRetouchResolver(retouches, retouchStorage, host.Renderer, Audio);

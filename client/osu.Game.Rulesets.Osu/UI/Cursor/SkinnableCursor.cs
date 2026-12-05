@@ -59,8 +59,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         private RitsuColour? tintGradient => TintSource?.Kind == RitsuColourKind.Gradient ? TintSource : null;
         private RitsuColour? pressedGradient => PressedSource?.Kind == RitsuColourKind.Gradient ? PressedSource : null;
-        // Only an image can draw a gradient; other cursors (Argon) keep showing the gradient's first colour.
-        private bool hasGradient => (tintGradient != null || pressedGradient != null) && (ExpandTarget ?? this) is Sprite or TextureAnimation;
+        // An image draws a gradient itself; a code-drawn cursor (Argon) draws it over its shapes and rings (colours, part 2b).
+        private bool hasGradient => tintGradient != null || pressedGradient != null;
 
         private bool pressed;
 
@@ -123,7 +123,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             bool gradient = colour.Kind == RitsuColourKind.Gradient;
 
             target.Colour = gradient ? Color4.White : colour.Rest;
-            RitsuGradientEffect.Show(target, gradient ? colour : null, shaders, colourSources);
+
+            if (target is Sprite or TextureAnimation)
+                RitsuGradientEffect.Show(target, gradient ? colour : null, shaders, colourSources);
+            else
+                RitsuGradientShapes.Show(new[] { target }, target, gradient ? colour : null, shaders, colourSources, tintBorder: true);
+
             shownColour = colour;
         }
 
