@@ -1255,7 +1255,7 @@ index 1acb4bf22..7efaffd01 100644
          protected override void DisplayFrame(Texture content) => textureHolder.Texture = content;
 diff --git a/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs b/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs
 new file mode 100644
-index 000000000..7d1088248
+index 000000000..5c04332e0
 --- /dev/null
 +++ b/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs
 @@ -0,0 +1,31 @@
@@ -1269,7 +1269,7 @@ index 000000000..7d1088248
 +namespace osu.Framework.Graphics.Sprites
 +{
 +    /// <summary>
-+    /// Ritsu: replaces a <see cref="Sprite"/>'s texture shader and binds extra uniforms, so a game can tint sprites in a shader
++    /// Ritsu: replaces a <see cref="Sprite"/>'s (or a <see cref="SpriteIcon"/>'s) texture shader and binds extra uniforms, so a game can tint sprites in a shader
 +    /// (the Skin Workshop's gradients) without replacing the sprites a skin creates.
 +    /// </summary>
 +    public interface ISpriteShaderEffect
@@ -1280,8 +1280,8 @@ index 000000000..7d1088248
 +        /// <summary>Whether the uniforms change every frame; the sprite then refreshes its draw node every frame.</summary>
 +        bool Animated { get; }
 +
-+        /// <summary>Update thread, when the sprite's draw node is refreshed: a snapshot of the uniforms for that draw.</summary>
-+        object CaptureState(Sprite sprite);
++        /// <summary>Update thread, when the drawable's draw node is refreshed: a snapshot of the uniforms for that draw.</summary>
++        object CaptureState(Drawable drawable);
 +
 +        /// <summary>
 +        /// Draw thread: binds <paramref name="state"/> against <paramref name="shader"/>. <paramref name="resources"/> is kept by the draw node
@@ -1338,7 +1338,7 @@ index bcfad11ec..d6de4a58d 100644
          private RectangleF textureRectangle = new RectangleF(0, 0, 1, 1);
  
 diff --git a/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs b/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs
-index ba251780d..038979a43 100644
+index ba251780d..d22052873 100644
 --- a/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs
 +++ b/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs
 @@ -3,10 +3,12 @@
@@ -1366,15 +1366,24 @@ index ba251780d..038979a43 100644
          public SpriteDrawNode(Sprite source)
              : base(source)
          {
-@@ -53,6 +60,21 @@ public override void ApplyState()
+@@ -47,7 +54,12 @@ public override void ApplyState()
+             if (Texture != null)
+                 TextureCoords *= new Vector2(Texture.DisplayWidth, Texture.DisplayHeight);
  
-             if (CanDrawOpaqueInterior)
-                 ConservativeScreenSpaceDrawQuad = Source.ConservativeScreenSpaceDrawQuad;
-+
+-            hasOpaqueInterior = DrawColourInfo.Colour.MinAlpha == 1
 +            shaderEffect = Source.ShaderEffect;
 +            shaderEffectState = shaderEffect?.CaptureState(Source);
-+        }
 +
++            // Ritsu: a shader effect can make an opaque texture translucent, so it never draws in the opaque pass.
++            hasOpaqueInterior = shaderEffect == null
++                                && DrawColourInfo.Colour.MinAlpha == 1
+                                 && DrawColourInfo.Blending == BlendingParameters.Mixture
+                                 && DrawColourInfo.Colour.HasSingleColour;
+ 
+@@ -55,6 +67,18 @@ public override void ApplyState()
+                 ConservativeScreenSpaceDrawQuad = Source.ConservativeScreenSpaceDrawQuad;
+         }
+ 
 +        protected override void BindUniformResources(IShader shader, IRenderer renderer)
 +        {
 +            base.BindUniformResources(shader, renderer);
@@ -1385,6 +1394,94 @@ index ba251780d..038979a43 100644
 +        {
 +            base.Dispose(isDisposing);
 +            shaderEffectResources?.Dispose();
-         }
- 
++        }
++
          protected virtual void Blit(IRenderer renderer)
+         {
+             if (DrawRectangle.Width == 0 || DrawRectangle.Height == 0)
+diff --git a/osu.Framework/Graphics/Sprites/SpriteIcon.cs b/osu.Framework/Graphics/Sprites/SpriteIcon.cs
+index d09c4409b..da803f8e1 100644
+--- a/osu.Framework/Graphics/Sprites/SpriteIcon.cs
++++ b/osu.Framework/Graphics/Sprites/SpriteIcon.cs
+@@ -20,7 +20,42 @@ namespace osu.Framework.Graphics.Sprites
+     /// </summary>
+     public partial class SpriteIcon : Drawable, ITexturedShaderDrawable
+     {
+-        public IShader? TextureShader { get; private set; }
++        public IShader? TextureShader
++        {
++            // Ritsu: a shader effect draws with its own shader.
++            get => shaderEffect?.Shader ?? textureShader;
++            private set => textureShader = value;
++        }
++
++        private IShader? textureShader;
++
++        private ISpriteShaderEffect? shaderEffect;
++
++        /// <summary>
++        /// Ritsu: replaces <see cref="TextureShader"/> and binds extra uniforms while set, as <see cref="Sprite.ShaderEffect"/>; null draws as usual.
++        /// The shadow draws with the effect too.
++        /// </summary>
++        public ISpriteShaderEffect? ShaderEffect
++        {
++            get => shaderEffect;
++            set
++            {
++                if (shaderEffect == value)
++                    return;
++
++                shaderEffect = value;
++                Invalidate(Invalidation.DrawNode);
++            }
++        }
++
++        protected override void Update()
++        {
++            base.Update();
++
++            // Ritsu: an animated effect's uniforms change every frame.
++            if (shaderEffect?.Animated == true)
++                Invalidate(Invalidation.DrawNode);
++        }
+ 
+         private FontStore store = null!;
+ 
+@@ -138,10 +173,18 @@ public SpriteIconDrawNode(SpriteIcon source)
+             private Quad screenSpaceDrawQuad;
+             private Texture? texture;
+ 
++            // Ritsu: the icon's shader effect, its uniforms for this draw, and the resources it keeps between draws.
++            private ISpriteShaderEffect? shaderEffect;
++            private object? shaderEffectState;
++            private IDisposable? shaderEffectResources;
++
+             public override void ApplyState()
+             {
+                 base.ApplyState();
+ 
++                shaderEffect = Source.ShaderEffect;
++                shaderEffectState = shaderEffect?.CaptureState(Source);
++
+                 texture = Source.texture;
+                 if (texture == null)
+                     return;
+@@ -194,6 +237,18 @@ protected override void Draw(IRenderer renderer)
+ 
+                 UnbindTextureShader(renderer);
+             }
++
++            protected override void BindUniformResources(IShader shader, IRenderer renderer)
++            {
++                base.BindUniformResources(shader, renderer);
++                shaderEffect?.Bind(shaderEffectState!, shader, renderer, ref shaderEffectResources);
++            }
++
++            protected override void Dispose(bool isDisposing)
++            {
++                base.Dispose(isDisposing);
++                shaderEffectResources?.Dispose();
++            }
+         }
+     }
+ }

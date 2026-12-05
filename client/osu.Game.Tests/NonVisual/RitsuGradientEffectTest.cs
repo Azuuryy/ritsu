@@ -2,6 +2,7 @@
 
 using System;
 using NUnit.Framework;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Skinning.Retouches;
 using osuTK;
@@ -75,6 +76,32 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(sprite.ShaderEffect, Is.SameAs(second));
             RitsuGradientEffect.Apply(sprite, null);
             Assert.That(sprite.ShaderEffect, Is.Null);
+        }
+
+        private static readonly RitsuColour linear = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue });
+
+        [Test]
+        public void FrameMapsTheShapeIntoThePiece()
+        {
+            // A shape on the right half of a 100x50 piece.
+            var (offset, scale) = RitsuGradientEffect.FrameOf(new Quad(50, 0, 50, 50), new Vector2(100, 50));
+            Assert.That(offset, Is.EqualTo(new Vector2(0.5f, 0)));
+            Assert.That(scale, Is.EqualTo(new Vector2(0.5f, 1)));
+
+            var uniforms = RitsuGradientEffect.Uniforms(linear, new Vector2(100, 50), 0, 0, offset, scale, false);
+            Assert.That((Vector2)uniforms.Size, Is.EqualTo(new Vector2(100, 50)));
+            Assert.That((Vector2)uniforms.FrameOffset, Is.EqualTo(new Vector2(0.5f, 0)));
+            Assert.That((Vector2)uniforms.FrameScale, Is.EqualTo(new Vector2(0.5f, 1)));
+            Assert.That((int)uniforms.TintBorder, Is.Zero);
+            Assert.That((int)RitsuGradientEffect.Uniforms(linear, size, 0, 0, offset, scale, true).TintBorder, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WithoutAFrameTheShapeIsItsOwnFrame()
+        {
+            var uniforms = RitsuGradientEffect.Uniforms(linear, new Vector2(64), 0, 0);
+            Assert.That((Vector2)uniforms.FrameOffset, Is.EqualTo(Vector2.Zero));
+            Assert.That((Vector2)uniforms.FrameScale, Is.EqualTo(Vector2.One));
         }
 
         private class Sources : IRitsuColourSources
