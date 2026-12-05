@@ -135,6 +135,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 ImportButton = new RoundedButton
                 {
                     RelativeSizeAxes = Axes.Both,
+                    // A button is built 40 px high; once relative, that 40 would be 40 times the cell.
+                    Size = Vector2.One,
                     Text = string.Empty,
                     Enabled = { Value = false },
                     Action = chooseFile,

@@ -146,6 +146,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             // Ritsu: sounds are cells of one grid, like the editor's sample settings; a set cell is marked and can be cleared.
             AddAssert("every sound is a cell of the grid", () => screen.SettingsPanel.ChildrenOfType<WorkshopSoundGrid>().Single().ChildrenOfType<WorkshopFileRow>().Count(),
                 () => Is.EqualTo(WorkshopFileTargets.For(WorkshopCategory.Sounds, WorkshopSkinStyle.Argon).Count()));
+            // Ritsu: a cell's button stays inside its cell (a button built at 40 px kept that height as a relative size and covered the titles).
+            AddAssert("cell buttons fit their cells", () => screen.SettingsPanel.ChildrenOfType<WorkshopSoundGrid>().Single().ChildrenOfType<WorkshopFileRow>()
+                .All(cell => cell.ImportButton.DrawHeight == cell.DrawHeight && cell.ImportButton.DrawWidth == cell.DrawWidth));
             AddUntilStep("imported cell marked", () => row("soft-hitclap").Marker.Alpha, () => Is.EqualTo(1));
             AddAssert("other cells unmarked", () => row("soft-hitnormal").Marker.Alpha, () => Is.EqualTo(0));
             AddAssert("sound import leaves the store unchanged", () => !skins.RetouchStore.Load(screen.EditedSkin.Value.ID).Samples.ContainsKey("soft-hitclap"));
