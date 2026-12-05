@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -16,6 +17,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Settings;
+using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.SkinWorkshop;
@@ -546,6 +548,40 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("rebuilt cursor still blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
         }
 
+        [Test]
+        public void EnlargedViewFollowsSimulateAtZero()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddStep("dynamic combo colour over the progression", () => editDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue }) }));
+            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
+            AddUntilStep("slider blue", () => simulatedSliderColour()?.R, () => Is.EqualTo(0).Within(0.02));
+            AddUntilStep("slider held", () => screen.Simulation.Cells[WorkshopCategory.Sliders].Alpha, () => Is.EqualTo(1));
+            AddStep("back to 0", () => screen.SimulateSlider.Current.Value = 0);
+            // The slider is held a quarter of the way through the map, but a still frame's own progression means nothing: 0 is the first shade.
+            AddUntilStep("slider red", () => simulatedSliderColour()?.B, () => Is.EqualTo(0).Within(0.02));
+        }
+
+        [Test]
+        public void PickingAColourShowsIt()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("dynamic tint, three colours", () => editDraft(d => d.CursorTint = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Lime, Color4.Blue })));
+            AddUntilStep("three stops shown", () => tintPicker().Stops.Count, () => Is.EqualTo(3));
+            AddStep("click the last colour", () => click(tintPicker().Stops[2]));
+            AddAssert("simulate on the last colour", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(1));
+            AddUntilStep("cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+            AddStep("close the picker", () => InputManager.Key(Key.Escape));
+            AddStep("click the middle colour", () => click(tintPicker().Stops[1]));
+            AddAssert("simulate on the middle colour", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(0.5));
+            AddUntilStep("cursor green", simulatedCursorColour, () => Is.EqualTo(Color4.Lime));
+            AddStep("close the picker", () => InputManager.Key(Key.Escape));
+            AddStep("click the first colour", () => click(tintPicker().Stops[0]));
+            AddAssert("simulate on the first colour", () => screen.SimulateSlider.Current.Value, () => Is.EqualTo(0));
+            AddUntilStep("cursor red", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+        }
+
         private static readonly RitsuColour accuracyRedToBlue = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, new[] { Color4.Red, Color4.Blue });
 
         private void editDraft(Action<SkinRetouches> change)
@@ -554,6 +590,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             change(draft);
             screen.Draft.Value = draft;
         }
+
+        private Color4? simulatedSliderColour()
+            => screen.Simulation.Cells[WorkshopCategory.Sliders].ChildrenOfType<DrawableSlider>().FirstOrDefault()?.AccentColour.Value;
 
         private Color4? simulatedCursorColour()
             => (Colour4?)screen.Simulation.Cells[WorkshopCategory.Cursor].ChildrenOfType<LegacyCursor>().FirstOrDefault()?.ExpandTarget?.Colour;

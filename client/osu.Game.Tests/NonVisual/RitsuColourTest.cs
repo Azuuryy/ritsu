@@ -82,6 +82,7 @@ namespace osu.Game.Tests.NonVisual
             {
                 Assert.That(colour.Fraction(null), Is.Zero);
                 Assert.That(colour.Fraction(new Sources { Accuracy = 0.8, Misses = 25, Progression = 1, Simulated = 0.3 }), Is.EqualTo(0.3));
+                Assert.That(colour.Fraction(new Sources { Accuracy = 0.8, Misses = 25, Progression = 1, Simulated = 0 }), Is.Zero);
             }
         }
 
@@ -124,7 +125,7 @@ namespace osu.Game.Tests.NonVisual
             public double Progression { get; init; }
             public double Accuracy { get; init; }
             public int Misses { get; init; }
-            public double Simulated { get; init; }
+            public double? Simulated { get; init; }
         }
     }
 }

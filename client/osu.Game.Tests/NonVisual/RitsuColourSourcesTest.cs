@@ -79,10 +79,15 @@ namespace osu.Game.Tests.NonVisual
             var simulation = new RitsuColourSimulation();
             var s = sources(0, 1, simulation);
 
-            Assert.That(s.Simulated, Is.EqualTo(0));
+            // At 0, a gameplay preview follows the real sources.
+            Assert.That(s.Simulated, Is.Null);
             simulation.Value.Value = 0.4;
             Assert.That(s.Simulated, Is.EqualTo(0.4).Within(1e-9));
-            Assert.That(sources(0, 1).Simulated, Is.EqualTo(0));
+            Assert.That(sources(0, 1).Simulated, Is.Null);
+
+            // A still view has no real sources to follow: 0 is the first shade there.
+            var still = new RitsuColourSimulation { AppliesAtZero = true };
+            Assert.That(sources(0, 1, still).Simulated, Is.EqualTo(0));
         }
 
         [Test]

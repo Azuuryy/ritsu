@@ -260,7 +260,7 @@ namespace osu.Game.Screens.SkinWorkshop
                                                         Child = SimulateSlider = new FormSliderBar<double>
                                                         {
                                                             Caption = "Simulate",
-                                                            HintText = "Moves every dynamic colour from its first shade (0 %) to its last (100 %), without playing.",
+                                                            HintText = "Moves every dynamic colour from its first shade (0 %) to its last (100 %), without playing. Picking a colour moves here to it. At 0 %, the gameplay preview follows the map as it plays.",
                                                             Current = ColourSimulation.Value,
                                                             LabelFormat = v => $"{v:0%}",
                                                             Alpha = 0,

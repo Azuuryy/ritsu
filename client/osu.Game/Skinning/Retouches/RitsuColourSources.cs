@@ -20,8 +20,8 @@ namespace osu.Game.Skinning.Retouches
         /// <summary>The number of missed objects.</summary>
         int Misses { get; }
 
-        /// <summary>The workshop's Simulate value, 0 to 1; 0 when not simulating. Above 0, it replaces every source.</summary>
-        double Simulated { get; }
+        /// <summary>The workshop's Simulate value, 0 to 1, which replaces every source; null when not simulating.</summary>
+        double? Simulated { get; }
     }
 
     /// <summary>
@@ -29,7 +29,13 @@ namespace osu.Game.Skinning.Retouches
     /// </summary>
     public class RitsuColourSimulation
     {
-        public readonly BindableDouble Value = new BindableDouble { MinValue = 0, MaxValue = 1, Precision = 0.01 };
+        public readonly BindableDouble Value = new BindableDouble { MinValue = 0, MaxValue = 1, Precision = 0.001 };
+
+        /// <summary>
+        /// Whether 0 is simulated too. A gameplay preview follows its real sources at 0; a still view, whose own progression means nothing,
+        /// shows the first shade instead.
+        /// </summary>
+        public bool AppliesAtZero { get; init; }
     }
 
     /// <summary>
@@ -71,6 +77,6 @@ namespace osu.Game.Skinning.Retouches
 
         public int Misses => scoreProcessor.Statistics.TryGetValue(HitResult.Miss, out int misses) ? misses : 0;
 
-        public double Simulated => simulation?.Value.Value ?? 0;
+        public double? Simulated => simulation is { } s && (s.AppliesAtZero || s.Value.Value > 0) ? s.Value.Value : null;
     }
 }

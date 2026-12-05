@@ -16,6 +16,7 @@ using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 
 namespace osu.Game.Screens.SkinWorkshop
 {
@@ -51,6 +52,19 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Whether <paramref name="category"/> has an element to show.</summary>
         public static bool Shows(WorkshopCategory category) => category is WorkshopCategory.Circles or WorkshopCategory.Sliders
                                                                               or WorkshopCategory.Spinners or WorkshopCategory.Cursor;
+
+        // Ritsu: the enlarged view is a still frame whose own progression means nothing: Simulate applies at 0 too, so 0 shows the first shade.
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            var still = new RitsuColourSimulation { AppliesAtZero = true };
+
+            if (parent.Get<RitsuColourSimulation>() is RitsuColourSimulation shared)
+                still.Value.BindTo(shared.Value);
+
+            dependencies.Cache(still);
+            return dependencies;
+        }
 
         protected override void LoadComplete()
         {

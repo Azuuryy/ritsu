@@ -39,6 +39,10 @@ namespace osu.Game.Screens.SkinWorkshop
         public RoundedButton AddStopButton { get; private set; } = null!;
 
         private readonly Bindable<RitsuColour> current;
+
+        // Ritsu: the workshop's Simulate value, moved to the colour being picked.
+        [Resolved(CanBeNull = true)]
+        private RitsuColourSimulation? simulation { get; set; }
         private readonly IReadOnlyList<RitsuGradientType> types;
         private readonly List<SettingsColour.ColourControl> stops = new List<SettingsColour.ColourControl>();
 
@@ -240,7 +244,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (i == stops.Count)
                 {
                     int index = i;
-                    var swatch = new StopSwatch(() => removeStop(index));
+                    var swatch = new StopSwatch(() => removeStop(index), () => showStop(index));
                     swatch.Current.BindValueChanged(e =>
                     {
                         if (refreshing)
@@ -249,6 +253,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         var updated = current.Value.Stops.ToArray();
                         updated[index] = e.NewValue;
                         setStops(updated);
+                        showStop(index);
                     });
                     stops.Add(swatch);
                     stopFlow.Add(swatch);
@@ -275,6 +280,19 @@ namespace osu.Game.Screens.SkinWorkshop
             var value = current.Value;
             if (value.Stops.Count > RitsuColour.MIN_STOPS)
                 setStops(value.Stops.Where((_, i) => i != index).ToArray());
+        }
+
+        /// <summary>
+        /// Ritsu: the colour just picked or changed is shown on the previews: Simulate moves to that colour's place in a dynamic colour.
+        /// </summary>
+        private void showStop(int index)
+        {
+            var value = current.Value;
+
+            if (simulation == null || value.Kind != RitsuColourKind.Dynamic || value.Stops.Count < 2 || index >= value.Stops.Count)
+                return;
+
+            simulation.Value.Value = index / (double)(value.Stops.Count - 1);
         }
 
         private void setStops(IReadOnlyList<Color4> updated)
@@ -420,11 +438,13 @@ namespace osu.Game.Screens.SkinWorkshop
         private partial class StopSwatch : SettingsColour.ColourControl
         {
             private readonly Action remove;
+            private readonly Action picked;
             private readonly OsuSpriteText hex;
 
-            public StopSwatch(Action remove)
+            public StopSwatch(Action remove, Action picked)
             {
                 this.remove = remove;
+                this.picked = picked;
                 hex = Children.OfType<OsuSpriteText>().Single();
                 CornerRadius = 5;
             }
@@ -449,6 +469,12 @@ namespace osu.Game.Screens.SkinWorkshop
 
                 remove();
                 return true;
+            }
+
+            protected override bool OnClick(ClickEvent e)
+            {
+                picked();
+                return base.OnClick(e);
             }
         }
 

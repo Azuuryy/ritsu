@@ -95,8 +95,8 @@ namespace osu.Game.Skinning.Retouches
             if (sources == null)
                 return 0;
 
-            if (sources.Simulated > 0)
-                return clampFraction(sources.Simulated);
+            if (sources.Simulated is double simulated)
+                return clampFraction(simulated);
 
             return clampFraction(Source switch
             {
