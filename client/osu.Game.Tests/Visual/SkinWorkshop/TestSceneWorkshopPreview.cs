@@ -599,6 +599,27 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void PressedSizeTurnsGrowthOnWhenTheSkinTurnsItOff()
+        {
+            openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
+            AddUntilStep("simulation cursor loaded", () => simulationCursor() != null);
+            AddStep("skin turns growth off", () => setDraft(d => d.Config["CursorExpand"] = "0"));
+            AddStep("press through the game cursor", () => simulationCursorContainer()!.ActiveCursor.Expand());
+            AddWaitStep("let a growth play", 5);
+            AddAssert("cursor does not grow", () => simulationCursor()!.ExpandTarget!.Scale.X, () => Is.EqualTo(1).Within(0.01f));
+            AddStep("release", () => simulationCursorContainer()!.ActiveCursor.Contract());
+
+            AddStep("set a pressed size", () => setDraft(d =>
+            {
+                d.Config["CursorExpand"] = "0";
+                d.CursorPressedScale = 2;
+            }));
+            AddUntilStep("cursor takes the multiplier", () => simulationCursor()?.PressedScaleMultiplier, () => Is.EqualTo(2));
+            AddStep("press through the game cursor", () => simulationCursorContainer()!.ActiveCursor.Expand());
+            AddUntilStep("cursor grows despite the skin", () => simulationCursor()!.ExpandTarget!.Scale.X, () => Is.EqualTo(2.6f).Within(0.01f));
+        }
+
+        [Test]
         public void TrailWidthWidensTheParts()
         {
             openWorkshop(() => new DummyWorkingBeatmap(Audio, null));
