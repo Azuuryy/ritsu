@@ -41,6 +41,9 @@ namespace osu.Game.Screens.SkinWorkshop
         private const float name_height = 20;
         private const float padding = 6;
 
+        /// <summary>The tile's width.</summary>
+        public const float WIDTH = PICTURE_SIZE + padding * 2;
+
         public readonly WorkshopSkinEntry Entry;
 
         /// <summary>Whether this is the skin being retouched.</summary>

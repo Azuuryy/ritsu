@@ -16,6 +16,7 @@ using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Library;
 using osu.Game.Skinning.Retouches;
+using osuTK;
 using osuTK.Input;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -75,6 +76,24 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             loadWorkshop(SkinInfo.CLASSIC_SKIN);
             AddAssert("library shown", () => library.Alpha, () => Is.EqualTo(1));
             AddAssert("gameplay preview hidden", () => screen.PreviewArea.Alpha, () => Is.Zero);
+        }
+
+        // Ritsu: the space left over beside the columns is shared by both sides, not all on the right.
+        [Test]
+        public void GridIsCentred()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddUntilStep("tiles shown", () => library.Tiles.Any());
+            AddStep("narrow the window", () => library.Width = 0.83f);
+            AddUntilStep("grid as wide as its columns, centred", () =>
+            {
+                var grid = library.Grid;
+                float available = grid.Parent!.DrawWidth;
+                int columns = (int)((available + 10) / (WorkshopSkinTile.WIDTH + 10));
+                float expected = columns * (WorkshopSkinTile.WIDTH + 10) - 10;
+                float left = grid.ToSpaceOfOtherDrawable(Vector2.Zero, grid.Parent).X;
+                return Math.Abs(grid.DrawWidth - expected) < 0.5f && Math.Abs(left - (available - grid.DrawWidth) / 2) < 0.5f;
+            });
         }
 
         [Test]

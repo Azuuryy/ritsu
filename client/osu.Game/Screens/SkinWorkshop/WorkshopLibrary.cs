@@ -104,6 +104,8 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>The tiles shown, in order (those the search hides are left out).</summary>
         public IEnumerable<WorkshopSkinTile> Tiles => grid.Where(tile => tile.Alpha > 0);
 
+        internal Drawable Grid => grid;
+
         public IEnumerable<string> TabTitles => tabs.Select(tab => tab.Title);
 
         /// <summary>Whether the grid is replaced by the explanation that a skin drawn in code only takes sound sets.</summary>
@@ -182,7 +184,9 @@ namespace osu.Game.Screens.SkinWorkshop
                                         ScrollbarOverlapsContent = false,
                                         Child = grid = new FillFlowContainer<WorkshopSkinTile>
                                         {
-                                            RelativeSizeAxes = Axes.X,
+                                            // Ritsu: as wide as the columns that fit, centred, so the space left over is shared by both sides.
+                                            Anchor = Anchor.TopCentre,
+                                            Origin = Anchor.TopCentre,
                                             AutoSizeAxes = Axes.Y,
                                             Direction = FillDirection.Full,
                                             Spacing = new Vector2(10),
@@ -209,6 +213,18 @@ namespace osu.Game.Screens.SkinWorkshop
                     },
                 },
             };
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            if (grid.Parent is not Drawable content)
+                return;
+
+            float spacing = grid.Spacing.X;
+            int columns = Math.Max(1, (int)((content.DrawWidth + spacing) / (WorkshopSkinTile.WIDTH + spacing)));
+            grid.Width = columns * (WorkshopSkinTile.WIDTH + spacing) - spacing;
         }
 
         protected override void LoadComplete()
