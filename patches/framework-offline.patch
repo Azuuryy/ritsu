@@ -1217,3 +1217,174 @@ index 7babbf47a..77e33f92c 100644
              {
                  BlurSigma = Sigma,
                  BlurRotation = Rotation,
+diff --git a/osu.Framework/Graphics/Animations/TextureAnimation.cs b/osu.Framework/Graphics/Animations/TextureAnimation.cs
+index 1acb4bf22..7efaffd01 100644
+--- a/osu.Framework/Graphics/Animations/TextureAnimation.cs
++++ b/osu.Framework/Graphics/Animations/TextureAnimation.cs
+@@ -16,6 +16,23 @@ public partial class TextureAnimation : Animation<Texture>
+     {
+         private Sprite textureHolder;
+ 
++        private ISpriteShaderEffect shaderEffect;
++
++        /// <summary>
++        /// Ritsu: the shader effect of the sprite showing the frames (see <see cref="Sprite.ShaderEffect"/>), kept across frames.
++        /// </summary>
++        public ISpriteShaderEffect ShaderEffect
++        {
++            get => shaderEffect;
++            set
++            {
++                shaderEffect = value;
++
++                if (textureHolder != null)
++                    textureHolder.ShaderEffect = value;
++            }
++        }
++
+         public TextureAnimation(bool startAtCurrentTime = true)
+             : base(startAtCurrentTime)
+         {
+@@ -26,6 +43,7 @@ public TextureAnimation(bool startAtCurrentTime = true)
+             RelativeSizeAxes = Axes.Both,
+             Anchor = Anchor.Centre,
+             Origin = Anchor.Centre,
++            ShaderEffect = shaderEffect,
+         };
+ 
+         protected override void DisplayFrame(Texture content) => textureHolder.Texture = content;
+diff --git a/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs b/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs
+new file mode 100644
+index 000000000..7d1088248
+--- /dev/null
++++ b/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs
+@@ -0,0 +1,31 @@
++// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
++// See the LICENCE file in the repository root for full licence text.
++
++using System;
++using osu.Framework.Graphics.Rendering;
++using osu.Framework.Graphics.Shaders;
++
++namespace osu.Framework.Graphics.Sprites
++{
++    /// <summary>
++    /// Ritsu: replaces a <see cref="Sprite"/>'s texture shader and binds extra uniforms, so a game can tint sprites in a shader
++    /// (the Skin Workshop's gradients) without replacing the sprites a skin creates.
++    /// </summary>
++    public interface ISpriteShaderEffect
++    {
++        /// <summary>The shader the sprite draws with while this effect is set.</summary>
++        IShader Shader { get; }
++
++        /// <summary>Whether the uniforms change every frame; the sprite then refreshes its draw node every frame.</summary>
++        bool Animated { get; }
++
++        /// <summary>Update thread, when the sprite's draw node is refreshed: a snapshot of the uniforms for that draw.</summary>
++        object CaptureState(Sprite sprite);
++
++        /// <summary>
++        /// Draw thread: binds <paramref name="state"/> against <paramref name="shader"/>. <paramref name="resources"/> is kept by the draw node
++        /// between draws (for a uniform buffer) and disposed with it.
++        /// </summary>
++        void Bind(object state, IShader shader, IRenderer renderer, ref IDisposable? resources);
++    }
++}
+diff --git a/osu.Framework/Graphics/Sprites/Sprite.cs b/osu.Framework/Graphics/Sprites/Sprite.cs
+index bcfad11ec..d6de4a58d 100644
+--- a/osu.Framework/Graphics/Sprites/Sprite.cs
++++ b/osu.Framework/Graphics/Sprites/Sprite.cs
+@@ -36,7 +36,41 @@ private void load(ShaderManager shaders)
+         /// <remarks>
+         /// This is automatically populated, but may be overridden if required for special cases.
+         /// If overriding, set in a <see cref="BackgroundDependencyLoaderAttribute"/> method or later.</remarks>
+-        public IShader TextureShader { get; protected set; }
++        public IShader TextureShader
++        {
++            // Ritsu: a shader effect draws with its own shader.
++            get => shaderEffect?.Shader ?? textureShader;
++            protected set => textureShader = value;
++        }
++
++        private IShader textureShader;
++
++        private ISpriteShaderEffect shaderEffect;
++
++        /// <summary>
++        /// Ritsu: replaces <see cref="TextureShader"/> and binds extra uniforms while set; null draws as usual.
++        /// </summary>
++        public ISpriteShaderEffect ShaderEffect
++        {
++            get => shaderEffect;
++            set
++            {
++                if (shaderEffect == value)
++                    return;
++
++                shaderEffect = value;
++                Invalidate(Invalidation.DrawNode);
++            }
++        }
++
++        protected override void Update()
++        {
++            base.Update();
++
++            // Ritsu: an animated effect's uniforms change every frame.
++            if (shaderEffect?.Animated == true)
++                Invalidate(Invalidation.DrawNode);
++        }
+ 
+         private RectangleF textureRectangle = new RectangleF(0, 0, 1, 1);
+ 
+diff --git a/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs b/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs
+index ba251780d..038979a43 100644
+--- a/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs
++++ b/osu.Framework/Graphics/Sprites/SpriteDrawNode.cs
+@@ -3,10 +3,12 @@
+ 
+ #nullable disable
+ 
++using System;
+ using osuTK;
+ using osu.Framework.Graphics.Primitives;
+ using osu.Framework.Graphics.Textures;
+ using osu.Framework.Graphics.Rendering;
++using osu.Framework.Graphics.Shaders;
+ 
+ namespace osu.Framework.Graphics.Sprites
+ {
+@@ -29,6 +31,11 @@ public class SpriteDrawNode : TexturedShaderDrawNode
+ 
+         private bool hasOpaqueInterior;
+ 
++        // Ritsu: the sprite's shader effect, its uniforms for this draw, and the resources it keeps between draws.
++        private ISpriteShaderEffect shaderEffect;
++        private object shaderEffectState;
++        private IDisposable shaderEffectResources;
++
+         public SpriteDrawNode(Sprite source)
+             : base(source)
+         {
+@@ -53,6 +60,21 @@ public override void ApplyState()
+ 
+             if (CanDrawOpaqueInterior)
+                 ConservativeScreenSpaceDrawQuad = Source.ConservativeScreenSpaceDrawQuad;
++
++            shaderEffect = Source.ShaderEffect;
++            shaderEffectState = shaderEffect?.CaptureState(Source);
++        }
++
++        protected override void BindUniformResources(IShader shader, IRenderer renderer)
++        {
++            base.BindUniformResources(shader, renderer);
++            shaderEffect?.Bind(shaderEffectState, shader, renderer, ref shaderEffectResources);
++        }
++
++        protected override void Dispose(bool isDisposing)
++        {
++            base.Dispose(isDisposing);
++            shaderEffectResources?.Dispose();
+         }
+ 
+         protected virtual void Blit(IRenderer renderer)
