@@ -149,7 +149,7 @@ namespace osu.Game.Skinning.Retouches
             {
                 case RitsuColourKind.Gradient:
                     float angle = float.IsFinite(colour.Angle) ? colour.Angle % 360 : 0;
-                    return colour.WithAngle(angle < 0 ? (angle + 360) % 360 : angle);
+                    return colour.WithAngle(angle < 0 ? (angle + 360) % 360 : angle).WithRotation(colour.Rotation?.Clamped());
 
                 case RitsuColourKind.Dynamic:
                     return colour.Source switch

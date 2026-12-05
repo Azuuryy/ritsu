@@ -27,7 +27,7 @@ namespace osu.Game.Skinning.Retouches
 
     public static class RitsuColourElements
     {
-        private static readonly RitsuGradientType[] shapes = { RitsuGradientType.Linear, RitsuGradientType.Radial };
+        private static readonly RitsuGradientType[] shapes = { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.Conic };
         private static readonly RitsuGradientType[] trail = { RitsuGradientType.AlongObject };
         private static readonly RitsuGradientType[] slider = { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.AlongObject };
 
@@ -38,6 +38,9 @@ namespace osu.Game.Skinning.Retouches
             RitsuColourElement.SliderTrack or RitsuColourElement.SliderBorder => slider,
             _ => shapes,
         };
+
+        /// <summary>Whether a gradient of this type can turn on this element (spec: linear and conic, on round shapes only).</summary>
+        public static bool Rotates(RitsuColourElement element, RitsuGradientType type) => RitsuColour.HasAngle(type) && GradientTypes(element) == shapes;
 
         /// <summary>
         /// <paramref name="colour"/> when it is the colour the skin chain shows (<paramref name="shown"/>, its <c>Color4</c> answer, is its first stop);

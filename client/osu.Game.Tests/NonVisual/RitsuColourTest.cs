@@ -113,6 +113,76 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(gradient!.Angle, Is.EqualTo(90));
         }
 
+        private static readonly Color4[] stops2 = { Color4.Red, Color4.Blue };
+        private static readonly Color4[] stops3 = { Color4.Red, Color4.Lime, Color4.Blue };
+
+        [Test]
+        public void ConicKeepsItsAngle() => Assert.That(RitsuColour.Gradient(RitsuGradientType.Conic, 45, stops2).Angle, Is.EqualTo(45));
+
+        [Test]
+        public void RotationOnlyOnLinearAndConic()
+        {
+            var spin = new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.25);
+            Assert.That(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, spin).Rotation, Is.EqualTo(spin));
+            Assert.That(RitsuColour.Gradient(RitsuGradientType.Linear, 0, stops2, spin).Rotation, Is.EqualTo(spin));
+            Assert.That(RitsuColour.Gradient(RitsuGradientType.Radial, 0, stops2, spin).Rotation, Is.Null);
+            Assert.That(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, spin with { Turns = 0 }).Rotation, Is.Null);
+        }
+
+        [Test]
+        public void RotationRoundTrips()
+        {
+            var colour = RitsuColour.Gradient(RitsuGradientType.Conic, 30, stops3, new RitsuGradientRotation(RitsuRotationDrive.Speed, -0.5));
+            string json = JsonConvert.SerializeObject(colour);
+            Assert.That(json, Does.Contain("\"Rotation\":{\"Drive\":\"Speed\",\"Turns\":-0.5}"));
+            Assert.That(json, Does.Contain("\"Angle\":30"));
+            Assert.That(readColour(json), Is.EqualTo(colour));
+        }
+
+        [TestCase("""{ "Drive": "Wobble", "Turns": 1 }""")]
+        [TestCase("""{ "Drive": "Beat", "Turns": "fast" }""")]
+        [TestCase("""{ "Drive": "Beat" }""")]
+        [TestCase("\"Beat\"")]
+        public void InvalidRotationIsDropped(string rotation)
+        {
+            var colour = readColour("{ \"Kind\": \"Gradient\", \"Type\": \"Conic\", \"Rotation\": " + rotation + ", \"Stops\": [\"#FF0000\", \"#0000FF\"] }");
+            Assert.That(colour, Is.Not.Null);
+            Assert.That(colour!.Type, Is.EqualTo(RitsuGradientType.Conic));
+            Assert.That(colour.Rotation, Is.Null);
+        }
+
+        [Test]
+        public void RotationTurnsAreClamped()
+        {
+            Assert.That(readColour(conic("Beat", 3))!.Rotation, Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Beat, 1)));
+            Assert.That(readColour(conic("Speed", -9))!.Rotation, Is.EqualTo(new RitsuGradientRotation(RitsuRotationDrive.Speed, -2)));
+        }
+
+        [Test]
+        public void EqualityIncludesRotation()
+        {
+            var slow = RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.25));
+            var fast = RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.5));
+            Assert.That(slow, Is.Not.EqualTo(fast));
+            Assert.That(slow, Is.Not.EqualTo(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2)));
+            Assert.That(slow, Is.EqualTo(RitsuColour.Gradient(RitsuGradientType.Conic, 0, stops2, new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.25))));
+        }
+
+        [Test]
+        public void ConicOnlyOnShapes()
+        {
+            Assert.That(RitsuColourElements.GradientTypes(RitsuColourElement.ApproachCircle), Does.Contain(RitsuGradientType.Conic));
+            Assert.That(RitsuColourElements.GradientTypes(RitsuColourElement.SliderTrack), Does.Not.Contain(RitsuGradientType.Conic));
+            Assert.That(RitsuColourElements.GradientTypes(RitsuColourElement.CursorTrail), Does.Not.Contain(RitsuGradientType.Conic));
+            Assert.That(RitsuColourElements.Rotates(RitsuColourElement.ApproachCircle, RitsuGradientType.Conic), Is.True);
+            Assert.That(RitsuColourElements.Rotates(RitsuColourElement.Combo, RitsuGradientType.Linear), Is.True);
+            Assert.That(RitsuColourElements.Rotates(RitsuColourElement.ApproachCircle, RitsuGradientType.Radial), Is.False);
+            Assert.That(RitsuColourElements.Rotates(RitsuColourElement.SliderTrack, RitsuGradientType.Linear), Is.False);
+        }
+
+        private static string conic(string drive, double turns)
+            => "{ \"Kind\": \"Gradient\", \"Type\": \"Conic\", \"Rotation\": { \"Drive\": \"" + drive + "\", \"Turns\": " + turns.ToString(System.Globalization.CultureInfo.InvariantCulture) + " }, \"Stops\": [\"#FF0000\", \"#0000FF\"] }";
+
         private static RitsuColour? readColour(string json)
         {
             var retouches = JsonConvert.DeserializeObject<SkinRetouches>("{\"CursorTint\":" + json + "}")!;

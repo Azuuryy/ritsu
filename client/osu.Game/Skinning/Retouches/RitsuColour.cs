@@ -28,10 +28,16 @@ namespace osu.Game.Skinning.Retouches
         public float Angle { get; }
         public RitsuColourSource Source { get; }
         public double Until { get; }
+
+        /// <summary>How a linear or conic gradient turns during the map; null when it does not turn.</summary>
+        public RitsuGradientRotation? Rotation { get; }
+
         public Color4 Rest => Stops[0];
 
-        private RitsuColour(RitsuColourKind kind, IReadOnlyList<Color4> stops, RitsuGradientType type = default, float angle = 0, RitsuColourSource source = default, double until = 0)
+        private RitsuColour(RitsuColourKind kind, IReadOnlyList<Color4> stops, RitsuGradientType type = default, float angle = 0, RitsuColourSource source = default, double until = 0,
+                            RitsuGradientRotation? rotation = null)
         {
+            Rotation = rotation;
             Kind = kind;
             Stops = stops;
             Type = type;
@@ -42,8 +48,14 @@ namespace osu.Game.Skinning.Retouches
 
         public static RitsuColour Fixed(Color4 colour) => new RitsuColour(RitsuColourKind.Fixed, Array.AsReadOnly(new[] { colour }));
 
-        public static RitsuColour Gradient(RitsuGradientType type, float angle, IReadOnlyList<Color4> stops) =>
-            new RitsuColour(RitsuColourKind.Gradient, copyStops(stops), type, type == RitsuGradientType.Linear ? angle : 0);
+        public static RitsuColour Gradient(RitsuGradientType type, float angle, IReadOnlyList<Color4> stops, RitsuGradientRotation? rotation = null) =>
+            new RitsuColour(RitsuColourKind.Gradient, copyStops(stops), type, HasAngle(type) ? angle : 0, rotation: keptRotation(type, rotation));
+
+        /// <summary>Whether a gradient of this type has an angle (and can turn).</summary>
+        public static bool HasAngle(RitsuGradientType type) => type is RitsuGradientType.Linear or RitsuGradientType.Conic;
+
+        private static RitsuGradientRotation? keptRotation(RitsuGradientType type, RitsuGradientRotation? rotation)
+            => HasAngle(type) && rotation != null && rotation.Turns != 0 ? rotation : null;
 
         public static RitsuColour Dynamic(RitsuColourSource source, double until, IReadOnlyList<Color4> stops) =>
             new RitsuColour(RitsuColourKind.Dynamic, copyStops(stops), source: source, until: source == RitsuColourSource.Progression ? 0 : until);
@@ -110,9 +122,16 @@ namespace osu.Game.Skinning.Retouches
 
         private static double clampFraction(double value) => double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
 
-        internal RitsuColour WithAngle(float angle) => Angle.Equals(angle) ? this : new RitsuColour(Kind, Stops, Type, angle, Source, Until);
+        internal RitsuColour WithAngle(float angle) => Angle.Equals(angle) ? this : new RitsuColour(Kind, Stops, Type, angle, Source, Until, Rotation);
 
-        internal RitsuColour WithUntil(double until) => Until.Equals(until) ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, until);
+        internal RitsuColour WithUntil(double until) => Until.Equals(until) ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, until, Rotation);
+
+        /// <summary>This gradient turning as <paramref name="rotation"/> says; a type without an angle, or 0 turns, keeps no rotation.</summary>
+        internal RitsuColour WithRotation(RitsuGradientRotation? rotation)
+        {
+            rotation = Kind == RitsuColourKind.Gradient ? keptRotation(Type, rotation) : null;
+            return Rotation == rotation ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, Until, rotation);
+        }
 
         public bool Equals(RitsuColour? other)
         {
@@ -120,7 +139,7 @@ namespace osu.Game.Skinning.Retouches
                 return true;
 
             if (other == null || Kind != other.Kind || Type != other.Type || !Angle.Equals(other.Angle) || Source != other.Source
-                || !Until.Equals(other.Until) || Stops.Count != other.Stops.Count)
+                || !Until.Equals(other.Until) || Rotation != other.Rotation || Stops.Count != other.Stops.Count)
                 return false;
 
             for (int i = 0; i < Stops.Count; i++)
@@ -142,6 +161,7 @@ namespace osu.Game.Skinning.Retouches
             hash.Add(Angle);
             hash.Add(Source);
             hash.Add(Until);
+            hash.Add(Rotation);
 
             foreach (var stop in Stops)
                 hash.Add(stop.ToHex());
@@ -162,6 +182,9 @@ namespace osu.Game.Skinning.Retouches
         Linear,
         Radial,
         AlongObject,
+
+        /// <summary>The colours sweep around the centre, the last one blending back into the first.</summary>
+        Conic,
     }
 
     public enum RitsuColourSource

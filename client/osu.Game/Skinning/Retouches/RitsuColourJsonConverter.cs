@@ -49,10 +49,11 @@ namespace osu.Game.Skinning.Retouches
                         return null;
 
                     double angle = 0;
-                    if (type == RitsuGradientType.Linear && (!tryReadNumber(obj["Angle"], 0, out angle) || !float.IsFinite((float)angle)))
+                    if (RitsuColour.HasAngle(type) && (!tryReadNumber(obj["Angle"], 0, out angle) || !float.IsFinite((float)angle)))
                         return null;
 
-                    return RitsuColour.Gradient(type, (float)angle, colours);
+                    // A rotation that does not read is dropped; the gradient stays.
+                    return RitsuColour.Gradient(type, (float)angle, colours, readRotation(obj["Rotation"]));
 
                 case RitsuColourKind.Dynamic:
                     if (!tryReadName(obj["Source"], out RitsuColourSource source))
@@ -92,8 +93,17 @@ namespace osu.Game.Skinning.Retouches
             {
                 obj["Type"] = value.Type.ToString();
 
-                if (value.Type == RitsuGradientType.Linear)
+                if (RitsuColour.HasAngle(value.Type))
                     obj["Angle"] = value.Angle;
+
+                if (value.Rotation is { } rotation)
+                {
+                    obj["Rotation"] = new JObject
+                    {
+                        ["Drive"] = rotation.Drive.ToString(),
+                        ["Turns"] = rotation.Turns,
+                    };
+                }
             }
             else
             {
@@ -105,6 +115,15 @@ namespace osu.Game.Skinning.Retouches
 
             obj["Stops"] = new JArray(value.Stops.Select(stop => stop.ToHex()));
             obj.WriteTo(writer);
+        }
+
+        private static RitsuGradientRotation? readRotation(JToken? token)
+        {
+            if (token is not JObject rotation || !tryReadName(rotation["Drive"], out RitsuRotationDrive drive) || rotation["Turns"] == null
+                || !tryReadNumber(rotation["Turns"], 0, out double turns))
+                return null;
+
+            return new RitsuGradientRotation(drive, turns);
         }
 
         private static bool tryReadName<T>(JToken? token, out T value)
