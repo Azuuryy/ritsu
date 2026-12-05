@@ -1,6 +1,6 @@
 # Skin Workshop: colours
 
-Status: approved by Nathan on 2026-12-05. Part 1 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part1.md](../plans/2026-12-05-skin-workshop-colours-part1.md)), awaiting Nathan's check in game; parts 2, 2b, 3 and 4 not implemented. Conic gradients and rotation added to part 2 on 2026-12-05, awaiting Nathan's approval. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
+Status: approved by Nathan on 2026-12-05. Part 1 implemented on 2026-12-05 (plan [2026-12-05-skin-workshop-colours-part1.md](../plans/2026-12-05-skin-workshop-colours-part1.md)), awaiting Nathan's check in game; parts 2, 2b, 3 and 4 not implemented. Conic gradients and rotation added to part 2 and approved by Nathan on 2026-12-05. Builds on steps 1 and 2 of the Skin Workshop ([retouches](2026-12-03-skin-workshop-retouches-design.md), [library browser](2026-12-04-skin-workshop-library-browser-design.md)), shipped on `feat/skin-workshop-retouches`.
 
 ## Intent
 
@@ -11,7 +11,10 @@ Every colour the workshop sets today is a single hex value. Nathan wants more st
 - Every colour of the workshop can be one of three kinds:
   - **Fixed**: one colour, as today.
   - **Gradient**: two or more colours, of one of these types: **linear** at an angle, **radial** (centre to edge), **conic** (the colours sweep around the centre, the last one meeting the first), **along the object** (a slider from start to end, the trail from head to tail).
-    - A linear or conic gradient can **rotate** during the map (added 2026-12-05 after Nathan showed glowing VFX rings he wants for replays: "Conique + rotation"). What drives the rotation is open for Nathan, see below.
+    - A linear or conic gradient can **rotate** during the map (added 2026-12-05 after Nathan showed glowing VFX rings he wants for replays: "Conique + rotation"). Nathan chose (2026-12-05, "Beat + vitesse libre") two drives:
+      - **Beat**: a fraction of a turn per beat, from the map's timing points (default a quarter turn per beat).
+      - **Speed**: turns per second, for maps where the beat feels too busy.
+      - The turn is smooth, not a jump on each beat; a negative value turns the other way. Without rotation the gradient stays at its angle.
   - **Dynamic**: a solid colour that glides between two or more shades as a **source** changes during the map:
     - **Progression**: the position in the map, first shade at the start, last at the end.
     - **Accuracy**: the current accuracy, first shade at 100 %, last at a threshold the player sets (default 90 %), held below it.
@@ -140,10 +143,6 @@ The picker offers only the types an element can draw.
 - How the slider path gets a coordinate along its length (a second texture coordinate, or a path shader of its own as for Argon's bar path).
 - The exact picker layout within the approved Ritsu UI rules, shown to Nathan before it is final.
 - The names of classes and files.
-
-## Open for Nathan before the part 2 plan
-
-- **What drives the rotation.** Proposed: **with the beat** (a set fraction of a turn per beat, following the map's timing and kiai), plus **free speed** (turns per second) for maps where the beat feels too busy. A third option, rotation following a source (progression, accuracy, misses), would turn slowly and reads less clearly.
 
 ## Open for Nathan in game
 
