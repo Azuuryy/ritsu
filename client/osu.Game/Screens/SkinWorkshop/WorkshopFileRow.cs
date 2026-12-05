@@ -52,18 +52,29 @@ namespace osu.Game.Screens.SkinWorkshop
         [Resolved]
         private GameHost host { get; set; } = null!;
 
-        public WorkshopFileRow(WorkshopFileTarget target, Action<Action<SkinRetouches>> edit)
+        // Ritsu: a square cell of the sound grid (Sounds), instead of a full row.
+        private readonly bool cell;
+        private SpriteIcon cellIcon = null!;
+
+        public WorkshopFileRow(WorkshopFileTarget target, Action<Action<SkinRetouches>> edit, bool cell = false)
         {
             this.target = target;
             this.edit = edit;
+            this.cell = cell;
 
             RelativeSizeAxes = Axes.X;
-            Height = 48;
+            Height = cell ? 44 : 48;
         }
 
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
         {
+            if (cell)
+            {
+                loadCell(colours);
+                return;
+            }
+
             InternalChildren = new Drawable[]
             {
                 Marker = new Box { Width = 4, RelativeSizeAxes = Axes.Y, Colour = colours.Pink1, Alpha = 0 },
@@ -113,6 +124,53 @@ namespace osu.Game.Screens.SkinWorkshop
             };
         }
 
+        // The whole cell imports; a set file shows a note, and a small cross clears it. The file name is in the tooltip.
+        private void loadCell(OsuColour colours)
+        {
+            sourceText = new OsuSpriteText { Text = "From the skin", Alpha = 0 };
+
+            InternalChildren = new Drawable[]
+            {
+                sourceText,
+                ImportButton = new RoundedButton
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Text = string.Empty,
+                    Enabled = { Value = false },
+                    Action = chooseFile,
+                },
+                cellIcon = new SpriteIcon
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Size = new Vector2(16),
+                    Icon = FontAwesome.Solid.Plus,
+                },
+                Marker = new Box
+                {
+                    Anchor = Anchor.BottomCentre,
+                    Origin = Anchor.BottomCentre,
+                    RelativeSizeAxes = Axes.X,
+                    Width = 0.6f,
+                    Height = 3,
+                    Y = -4,
+                    Colour = colours.Pink1,
+                    Alpha = 0,
+                },
+                ClearButton = new RoundedButton
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    Size = new Vector2(18),
+                    Margin = new MarginPadding(2),
+                    Text = "×",
+                    TooltipText = "Clear",
+                    Alpha = 0,
+                    Action = () => edit(d => target.SetPath(d, null)),
+                },
+            };
+        }
+
         public void Refresh(SkinRetouches draft, bool importing)
         {
             string? path = target.GetPath(draft);
@@ -121,9 +179,26 @@ namespace osu.Game.Screens.SkinWorkshop
             Marker.FadeTo(IsSet ? 1 : 0, 150, Easing.OutQuint);
             ImportButton.Enabled.Value = !importing && this.FindClosestParent<SkinWorkshopScreen>() != null;
             ClearButton.Enabled.Value = IsSet && !importing;
+
+            if (cell)
+                refreshCell();
         }
 
-        internal void ShowImportError() => sourceText.Text = "Could not import file";
+        private void refreshCell()
+        {
+            cellIcon.Icon = IsSet ? FontAwesome.Solid.Music : FontAwesome.Solid.Plus;
+            cellIcon.Colour = IsSet ? Colour4.White : RitsuCollectionStyle.SecondaryText;
+            ClearButton.Alpha = IsSet ? 1 : 0;
+            ImportButton.TooltipText = $"{elementName}: {sourceText.Text}";
+        }
+
+        internal void ShowImportError()
+        {
+            sourceText.Text = "Could not import file";
+
+            if (cell)
+                refreshCell();
+        }
 
         /// <summary>Imports at the time of selection, into the skin edited by the workshop screen this row is on.</summary>
         public void ImportFromPath(string sourcePath)

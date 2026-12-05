@@ -51,7 +51,10 @@ namespace osu.Game.Screens.SkinWorkshop
 
         /// <summary>The rows currently shown.</summary>
         public IEnumerable<WorkshopSettingRow> Rows => rows.OfType<WorkshopSettingRow>();
-        public IEnumerable<WorkshopFileRow> FileRows => rows.OfType<WorkshopFileRow>();
+        public IEnumerable<WorkshopFileRow> FileRows => fileRows;
+
+        // Ritsu: the file rows shown, also those inside the sound grid.
+        private List<WorkshopFileRow> fileRows = new List<WorkshopFileRow>();
 
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
@@ -182,13 +185,21 @@ namespace osu.Game.Screens.SkinWorkshop
 
             rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
 
-            var fileRows = CreateFileRows(Category.Value, Style.Value, edit).ToList();
+            // Ritsu: sounds are cells of a grid, like the editor's sample settings.
+            bool soundGrid = Category.Value == WorkshopCategory.Sounds;
+            fileRows = CreateFileRows(Category.Value, Style.Value, edit, soundGrid).ToList();
 
-            // Files are a section of their own, apart from the values above.
-            if (fileRows.Count > 0)
-                rows.Add(new WorkshopSectionTitle("Files"));
+            if (soundGrid)
+                rows.Add(new WorkshopSoundGrid(fileRows.ToDictionary(row => row.SettingName)));
+            else
+            {
+                // Files are a section of their own, apart from the values above.
+                if (fileRows.Count > 0)
+                    rows.Add(new WorkshopSectionTitle("Files"));
 
-            rows.AddRange(fileRows);
+                rows.AddRange(fileRows);
+            }
+
             refresh();
         }
 
@@ -378,8 +389,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
         // Ritsu: the static row factory keeps the exact image and sound set independently verifiable.
         // File rows edit draft paths only; storage writes occur when an import is chosen.
-        public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit)
-            => WorkshopFileTargets.For(category, style).Select(target => new WorkshopFileRow(target, edit));
+        public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit,
+                                                                 bool cells = false)
+            => WorkshopFileTargets.For(category, style).Select(target => new WorkshopFileRow(target, edit, cells));
 
         private static WorkshopSettingRow colour(string name, LocalisableString caption, RitsuColourElement element,
                                                  Func<SkinRetouches, RitsuColour?> get, Action<SkinRetouches, RitsuColour?> set,

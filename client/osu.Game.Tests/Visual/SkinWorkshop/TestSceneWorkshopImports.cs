@@ -143,6 +143,11 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 row("soft-hitclap").ImportFromPath(path);
             });
             AddUntilStep("sound import reaches the draft", () => screen.Draft.Value.Samples.ContainsKey("soft-hitclap"));
+            // Ritsu: sounds are cells of one grid, like the editor's sample settings; a set cell is marked and can be cleared.
+            AddAssert("every sound is a cell of the grid", () => screen.SettingsPanel.ChildrenOfType<WorkshopSoundGrid>().Single().ChildrenOfType<WorkshopFileRow>().Count(),
+                () => Is.EqualTo(WorkshopFileTargets.For(WorkshopCategory.Sounds, WorkshopSkinStyle.Argon).Count()));
+            AddUntilStep("imported cell marked", () => row("soft-hitclap").Marker.Alpha, () => Is.EqualTo(1));
+            AddAssert("other cells unmarked", () => row("soft-hitnormal").Marker.Alpha, () => Is.EqualTo(0));
             AddAssert("sound import leaves the store unchanged", () => !skins.RetouchStore.Load(screen.EditedSkin.Value.ID).Samples.ContainsKey("soft-hitclap"));
             AddAssert("draft resolves the imported sample", () => screen.EditedSkin.Value.PerformRead(info =>
             {
