@@ -5,6 +5,7 @@ using System;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Utils;
 using osu.Game.Rulesets.Objects.Drawables;
@@ -30,6 +31,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 
         [Resolved(CanBeNull = true)]
         private IRitsuColourSources? colourSources { get; set; }
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
         private Sprite metreSprite = null!;
         private Container metre = null!;
 
@@ -43,8 +48,11 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             spinnerBlink = source.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.SpinnerNoBlink)?.Value != true;
 
             // Only when the retouch is the colour shown: a beatmap skin's own spinner colour wins over it.
-            backgroundTracker = RitsuColourElements.TrackIfShown(source.GetRitsuColour(RitsuColourElement.SpinnerBackground),
-                source.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SpinnerBackground)?.Value, colourSources);
+            var backgroundRetouch = source.GetRitsuColour(RitsuColourElement.SpinnerBackground);
+            var backgroundColour = source.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SpinnerBackground)?.Value;
+            backgroundTracker = RitsuColourElements.TrackIfShown(backgroundRetouch, backgroundColour, colourSources);
+            // A gradient background is drawn by the background image's shader.
+            var backgroundGradient = RitsuColourElements.GradientIfShown(backgroundRetouch, backgroundColour);
 
             AddRangeInternal(new[]
             {
@@ -53,7 +61,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.Centre,
                     Texture = source.GetTexture("spinner-background"),
-                    Colour = source.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SpinnerBackground)?.Value ?? new Color4(100, 100, 100, 255),
+                    Colour = backgroundGradient != null ? Color4.White : backgroundColour ?? new Color4(100, 100, 100, 255),
                     Scale = new Vector2(SPRITE_SCALE),
                     Y = SPINNER_Y_CENTRE,
                 },
@@ -90,6 +98,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                     Y = SPINNER_Y_CENTRE,
                 }
             });
+
+            RitsuGradientEffect.Show(background, backgroundGradient, shaders, colourSources);
         }
 
         protected override void UpdateStateTransforms(DrawableHitObject drawableHitObject, ArmedState state)

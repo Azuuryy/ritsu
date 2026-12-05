@@ -15,6 +15,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
@@ -741,6 +742,118 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("circle shown", () => firstCircle() != null);
             AddStep("dynamic over misses", () => setDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Dynamic(RitsuColourSource.Misses, 10, new[] { Color4.Red, Color4.Blue }) }));
             AddUntilStep("circle red", () => firstCircle()?.AccentColour.Value is Color4 c && c.R > 0.25f && c.G < 2f / 255 && c.B < 2f / 255);
+        }
+
+        private static readonly RitsuColour spinningConic = RitsuColour.Gradient(RitsuGradientType.Conic, 0, new[] { Color4.Red, Color4.Blue },
+            new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.25));
+
+        private static RitsuColour? gradientOf(Drawable? drawable) => (drawable == null ? null : RitsuGradientEffect.EffectOf(drawable) as RitsuGradientEffect)?.Gradient;
+
+        private Sprite? circleSprite() => firstCircle()?.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().FirstOrDefault()?.ChildrenOfType<Sprite>().FirstOrDefault();
+
+        private LegacySkinExtensions.SkinnableTextureAnimation? ballAnimation()
+            => firstSlider()?.ChildrenOfType<LegacySliderBall>().FirstOrDefault()?.ChildrenOfType<LegacySkinExtensions.SkinnableTextureAnimation>().SingleOrDefault();
+
+        [Test]
+        public void GradientComboColourOnCircle()
+        {
+            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            AddUntilStep("circle drawn with the gradient", () => gradientOf(circleSprite()), () => Is.EqualTo(spinningConic));
+            AddAssert("kiai flash too", () => gradientOf(firstCircle()!.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().First().FlashingDrawable), () => Is.EqualTo(spinningConic));
+            AddAssert("tint left white", () => (Color4)firstCircle()!.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().First().Colour, () => Is.EqualTo(Color4.White));
+        }
+
+        [Test]
+        public void GradientOnApproachCircle()
+        {
+            openDynamic(d => d.ApproachCircleColour = spinningConic);
+            AddUntilStep("approach circle drawn with the gradient", () => gradientOf(firstCircle()?.ApproachCircle.Drawable), () => Is.EqualTo(spinningConic));
+            AddAssert("tint left white", () => (Color4)firstCircle()!.ApproachCircle.Drawable.Colour, () => Is.EqualTo(Color4.White));
+        }
+
+        [Test]
+        public void ApproachCircleFollowsAGradientComboColour()
+        {
+            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            AddUntilStep("approach circle takes the combo gradient", () => gradientOf(firstCircle()?.ApproachCircle.Drawable), () => Is.EqualTo(spinningConic));
+        }
+
+        [Test]
+        public void GradientOnSliderBall()
+        {
+            openDynamic(d =>
+            {
+                d.SliderBall = spinningConic;
+                d.Config["AllowSliderBallTint"] = "0";
+            });
+            AddUntilStep("ball drawn with the gradient", () => gradientOf(ballAnimation()), () => Is.EqualTo(spinningConic));
+            AddAssert("ball tint left white", () => (Color4)ballAnimation()!.Colour, () => Is.EqualTo(Color4.White));
+        }
+
+        [Test]
+        public void AnimatedBallKeepsGradient()
+        {
+            openDynamic(d =>
+            {
+                d.SliderBall = spinningConic;
+                d.Config["AllowSliderBallTint"] = "0";
+            });
+            AddUntilStep("the ball's image is drawn with the gradient", () => gradientOf(ballAnimation()?.ChildrenOfType<Sprite>().SingleOrDefault()), () => Is.EqualTo(spinningConic));
+            AddWaitStep("let the animation change frames", 10);
+            AddAssert("still drawn with the gradient", () => gradientOf(ballAnimation()!.ChildrenOfType<Sprite>().Single()), () => Is.EqualTo(spinningConic));
+        }
+
+        [Test]
+        public void GradientOnTintedBall()
+        {
+            // The classic skin tints the ball with the combo colour: a gradient combo colour reaches it.
+            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            AddUntilStep("ball drawn with the combo gradient", () => gradientOf(ballAnimation()), () => Is.EqualTo(spinningConic));
+        }
+
+        [Test]
+        public void GradientCursorFadesOnPress()
+        {
+            var rest = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue });
+            var pressed = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Blue, Color4.Red });
+
+            openDynamic(d =>
+            {
+                d.CursorTint = rest;
+                d.CursorPressedColour = pressed;
+            });
+            AddUntilStep("cursor drawn with its gradient", () => gradientOf(simulationCursor()?.ExpandTarget), () => Is.EqualTo(rest));
+            AddStep("press", () => simulationCursor()!.Expand());
+            AddUntilStep("pressed gradient", () => gradientOf(simulationCursor()?.ExpandTarget), () => Is.EqualTo(pressed));
+            AddStep("release", () => simulationCursor()!.Contract());
+            AddUntilStep("back to its gradient", () => gradientOf(simulationCursor()?.ExpandTarget), () => Is.EqualTo(rest));
+        }
+
+        [Test]
+        public void FixedAfterGradientDropsEffect()
+        {
+            openDynamic(d => d.ComboColours = new List<RitsuColour> { spinningConic });
+            AddUntilStep("circle drawn with the gradient", () => gradientOf(circleSprite()), () => Is.EqualTo(spinningConic));
+            AddStep("combo colour fixed green", () => setDraft(d => d.ComboColours = new List<RitsuColour> { RitsuColour.Fixed(Color4.Lime) }));
+            AddUntilStep("no gradient", () => circleSprite() is Sprite s && s.ShaderEffect == null);
+            // Legacy skins adjust the combo colour a little: the circle is tinted with the colour the object shows, no longer white.
+            AddUntilStep("tinted with the combo colour", () => (Color4)firstCircle()!.CirclePiece.ChildrenOfType<LegacyKiaiFlashingDrawable>().First().Colour,
+                () => Is.EqualTo(firstCircle()!.AccentColour.Value).Using(colourComparer));
+            AddAssert("green", () => firstCircle()!.AccentColour.Value.G > 0.9f && firstCircle()!.AccentColour.Value.R < 0.1f);
+        }
+
+        [Test]
+        public void PooledCircleDropsGradient()
+        {
+            int circleIndex = 0;
+
+            openDynamic(_ => { });
+            AddStep("read the circle's combo", () => circleIndex = firstCircle()!.HitObject.ComboIndex);
+            // Every other entry is a gradient; the circle's own entry is fixed green, so it must not draw one.
+            AddStep("only the circle's entry fixed", () => setDraft(d =>
+                d.ComboColours = Enumerable.Range(0, circleIndex + 2).Select(i => i == circleIndex ? RitsuColour.Fixed(Color4.Lime) : spinningConic).ToList()));
+            AddWaitStep("let frames pass", 3);
+            AddUntilStep("circle not drawn with a gradient", () => circleSprite() is Sprite s && s.ShaderEffect == null);
         }
 
         private static readonly RitsuColour redToBlue = RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue });

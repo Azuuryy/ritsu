@@ -59,6 +59,32 @@ namespace osu.Game.Skinning.Retouches
             shader.BindUniformBlock(@"m_RitsuGradientParameters", buffer);
         }
 
+        /// <summary>
+        /// Draws <paramref name="target"/> (a sprite or a texture animation) tinted by <paramref name="gradient"/>, or as usual when null.
+        /// An effect already showing the same gradient is kept.
+        /// </summary>
+        public static void Show(Drawable target, RitsuColour? gradient, ShaderManager shaders, IRitsuColourSources? sources)
+        {
+            if (gradient == null)
+            {
+                Apply(target, null);
+                return;
+            }
+
+            if (EffectOf(target) is RitsuGradientEffect current && current.Gradient == gradient)
+                return;
+
+            Apply(target, Create(shaders, gradient, sources));
+        }
+
+        /// <summary>The shader effect of a sprite or a texture animation.</summary>
+        public static ISpriteShaderEffect? EffectOf(Drawable target) => target switch
+        {
+            Sprite sprite => sprite.ShaderEffect,
+            TextureAnimation animation => animation.ShaderEffect,
+            _ => null,
+        };
+
         /// <summary>Sets <paramref name="effect"/> on a sprite or a texture animation; other drawables are left alone.</summary>
         public static void Apply(Drawable target, ISpriteShaderEffect? effect)
         {

@@ -7,7 +7,9 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Beatmaps.ControlPoints;
+using osu.Framework.Graphics.Shaders;
 using osu.Game.Graphics.Containers;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Skinning
@@ -65,6 +67,16 @@ namespace osu.Game.Skinning
                 mainSprite.Texture = texture;
             if (FlashingDrawable is Sprite flashSprite)
                 flashSprite.Texture = texture;
+        }
+
+        /// <summary>
+        /// Ritsu: draws both inner images (the main one and the kiai flash) tinted by <paramref name="gradient"/>, or as usual when null
+        /// (Skin Workshop colours).
+        /// </summary>
+        public void ShowGradient(RitsuColour? gradient, ShaderManager shaders, IRitsuColourSources? sources)
+        {
+            RitsuGradientEffect.Show(mainDrawable, gradient, shaders, sources);
+            RitsuGradientEffect.Show(FlashingDrawable, gradient, shaders, sources);
         }
 
         protected override void OnNewBeat(int beatIndex, TimingControlPoint timingPoint, EffectControlPoint effectPoint, ChannelAmplitudes amplitudes)

@@ -135,6 +135,17 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(RitsuColourElements.TrackIfShown(null, Color4.Red, null), Is.Null);
         }
 
+        [Test]
+        public void BeatmapColoursWinOverGradient()
+        {
+            var gradient = RitsuColour.Gradient(RitsuGradientType.Conic, 0, new[] { Color4.Red, Color4.Blue });
+
+            Assert.That(RitsuColourElements.GradientIfShown(gradient, Color4.Red), Is.EqualTo(gradient));
+            // A beatmap's own colour won the lookup: the gradient must not take over.
+            Assert.That(RitsuColourElements.GradientIfShown(gradient, Color4.Green), Is.Null);
+            Assert.That(RitsuColourElements.GradientIfShown(RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue }), Color4.Red), Is.Null);
+        }
+
         private void apply(int index, HitResult result)
             => scoreProcessor.ApplyResult(new JudgementResult(beatmap.HitObjects[index], new OsuJudgement()) { Type = result });
     }

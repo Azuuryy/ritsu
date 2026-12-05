@@ -1,9 +1,12 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shaders;
+using osu.Framework.Utils;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
@@ -42,6 +45,20 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         [Resolved(CanBeNull = true)]
         private IRitsuColourSources? colourSources { get; set; }
 
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        // Ritsu: a gradient colour is drawn by the cursor image's shader; a press or release blends the shown colour towards the other one.
+        private RitsuColour? shownColour;
+        private RitsuColour? blendFrom;
+        private double blendStart;
+        private double blendDuration;
+        private Easing blendEasing;
+
+        private RitsuColour? tintGradient => TintSource?.Kind == RitsuColourKind.Gradient ? TintSource : null;
+        private RitsuColour? pressedGradient => PressedSource?.Kind == RitsuColourKind.Gradient ? PressedSource : null;
+        private bool hasGradient => tintGradient != null || pressedGradient != null;
+
         private RitsuColourTracker? tintTracker;
         private RitsuColourTracker? pressedTracker;
         private bool pressed;
@@ -70,7 +87,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             advanceColours();
 
             // Ritsu: apply the resting tint once the cursor content exists.
-            if (hasColourRetouch)
+            if (hasGradient)
+                showColour(targetColour);
+            else if (hasColourRetouch)
                 (ExpandTarget ?? this).Colour = TintColour ?? Color4.White;
         }
 
@@ -80,6 +99,14 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             // Ritsu: a dynamic colour moves the cursor's colour directly; a change during a press or release fade is applied when the fade ends.
             colourPending |= advanceColours();
+
+            if (hasGradient)
+            {
+                var target = targetColour;
+                float amount = blendDuration > 0 ? (float)Interpolation.ApplyEasing(blendEasing, Math.Clamp((Time.Current - blendStart) / blendDuration, 0, 1)) : 1;
+                showColour(RitsuGradientMotion.Blend(blendFrom ?? target, target, amount));
+                return;
+            }
 
             if (colourPending && Time.Current >= colourFadeEnd)
             {
@@ -112,6 +139,39 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         private Color4 currentColour => (pressed ? PressedColour ?? TintColour : TintColour) ?? Color4.White;
 
+        // The colour the cursor fades to, gradient or not, when one of its colours is a gradient.
+        private RitsuColour targetColour
+        {
+            get
+            {
+                if (pressed && pressedGradient != null)
+                    return pressedGradient;
+
+                if (pressed && PressedColour != null)
+                    return RitsuColour.Fixed(PressedColour.Value);
+
+                return tintGradient ?? RitsuColour.Fixed(TintColour ?? Color4.White);
+            }
+        }
+
+        private void showColour(RitsuColour colour)
+        {
+            var target = ExpandTarget ?? this;
+            bool gradient = colour.Kind == RitsuColourKind.Gradient;
+
+            target.Colour = gradient ? Color4.White : colour.Rest;
+            RitsuGradientEffect.Show(target, gradient ? colour : null, shaders, colourSources);
+            shownColour = colour;
+        }
+
+        private void startBlend(double duration, Easing easing)
+        {
+            blendFrom = shownColour;
+            blendStart = Time.Current;
+            blendDuration = duration;
+            blendEasing = easing;
+        }
+
         public virtual void Expand()
         {
             ExpandTarget?.ScaleTo(released_scale)
@@ -134,6 +194,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             pressed = true;
 
+            if (hasGradient)
+            {
+                startBlend(pressed_colour_duration, Easing.Out);
+                return;
+            }
+
             if (!hasColourRetouch)
                 return;
 
@@ -147,6 +213,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         public void FadeToRestingColour()
         {
             pressed = false;
+
+            if (hasGradient)
+            {
+                startBlend(released_colour_duration, Easing.OutQuad);
+                return;
+            }
 
             if (!hasColourRetouch)
                 return;

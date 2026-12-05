@@ -7,6 +7,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Graphics;
@@ -123,6 +124,15 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         [Resolved]
         private OsuRulesetConfigManager? osuConfig { get; set; }
 
+        // Ritsu: a gradient combo colour is drawn on the circle image (Skin Workshop colours).
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
+
+        private readonly Bindable<RitsuColour?> comboGradient = new Bindable<RitsuColour?>();
+
         public LegacyMainCirclePiece(string? priorityLookupPrefix = null, bool hasNumber = true)
         {
             this.priorityLookupPrefix = priorityLookupPrefix;
@@ -222,6 +232,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             if (drawableOsuObject != null)
             {
                 accentColour.BindTo(drawableOsuObject.AccentColour);
+                comboGradient.BindTo(drawableOsuObject.ComboGradient!);
                 indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
                 // Torii: bind to combo-index-with-offsets so the per-combo variant
                 // texture follows whichever colour slot is active. The bind happens
@@ -404,24 +415,31 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             return fallbackBase;
         }
 
+        private void updateColours()
+        {
+            // Ritsu: a gradient is drawn by the image's shader; the tint stays white so it is not multiplied by the gradient's first stop.
+            var gradient = comboGradient.Value;
+            Color4 objectColour = gradient != null ? Color4.White : accentColour.Value;
+
+            int add = Math.Max(25, 300 - (int)(objectColour.R * 255) - (int)(objectColour.G * 255) - (int)(objectColour.B * 255));
+
+            var kiaiTintColour = new Color4(
+                (byte)Math.Min((byte)(objectColour.R * 255) + add, 255),
+                (byte)Math.Min((byte)(objectColour.G * 255) + add, 255),
+                (byte)Math.Min((byte)(objectColour.B * 255) + add, 255),
+                255);
+
+            CircleSprite.Colour = LegacyColourCompatibility.DisallowZeroAlpha(objectColour);
+            CircleSprite.KiaiGlowColour = LegacyColourCompatibility.DisallowZeroAlpha(kiaiTintColour);
+            CircleSprite.ShowGradient(gradient, shaders, colourSources);
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            accentColour.BindValueChanged(colour =>
-            {
-                Color4 objectColour = colour.NewValue;
-                int add = Math.Max(25, 300 - (int)(objectColour.R * 255) - (int)(objectColour.G * 255) - (int)(objectColour.B * 255));
-
-                var kiaiTintColour = new Color4(
-                    (byte)Math.Min((byte)(objectColour.R * 255) + add, 255),
-                    (byte)Math.Min((byte)(objectColour.G * 255) + add, 255),
-                    (byte)Math.Min((byte)(objectColour.B * 255) + add, 255),
-                    255);
-
-                CircleSprite.Colour = LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue);
-                CircleSprite.KiaiGlowColour = LegacyColourCompatibility.DisallowZeroAlpha(kiaiTintColour);
-            }, true);
+            accentColour.BindValueChanged(_ => updateColours());
+            comboGradient.BindValueChanged(_ => updateColours(), true);
 
             if (showNumber)
             {

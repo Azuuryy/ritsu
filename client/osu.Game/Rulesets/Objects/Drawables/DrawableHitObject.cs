@@ -170,6 +170,12 @@ namespace osu.Game.Rulesets.Objects.Drawables
         private RitsuColourTracker comboColourTracker;
 
         /// <summary>
+        /// Ritsu: the retouched combo colour when it is a gradient shown on this object (Skin Workshop colours); null otherwise.
+        /// <see cref="AccentColour"/> then holds its first stop, and pieces drawing the combo colour on an image draw the gradient instead.
+        /// </summary>
+        public readonly Bindable<RitsuColour> ComboGradient = new Bindable<RitsuColour>();
+
+        /// <summary>
         /// Whether the initialization logic in <see cref="Playfield" /> has applied.
         /// </summary>
         internal bool IsInitialized;
@@ -588,7 +594,9 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
             // Ritsu: a dynamic combo colour is followed each frame in Update; a fixed one drops the tracker.
             // Only when the retouch is the colour shown: a beatmap's own combo colours win over it.
-            comboColourTracker = RitsuColourElements.TrackIfShown(combo.GetRitsuComboColour(CurrentSkin), colour, colourSources);
+            var retouched = combo.GetRitsuComboColour(CurrentSkin);
+            comboColourTracker = RitsuColourElements.TrackIfShown(retouched, colour, colourSources);
+            ComboGradient.Value = RitsuColourElements.GradientIfShown(retouched, colour);
 
             if (comboColourTracker?.TryAdvance(out var dynamicColour) == true)
                 colour = dynamicColour;

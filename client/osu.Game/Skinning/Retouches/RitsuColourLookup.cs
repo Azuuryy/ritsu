@@ -49,6 +49,10 @@ namespace osu.Game.Skinning.Retouches
         public static RitsuColour? IfShown(RitsuColour? colour, Color4? shown)
             => colour != null && shown is Color4 s && RitsuColourTracker.Pack(s) == RitsuColourTracker.Pack(colour.Rest) ? colour : null;
 
+        /// <summary><paramref name="colour"/> when it is a gradient and is the colour shown (see <see cref="IfShown"/>); null otherwise.</summary>
+        public static RitsuColour? GradientIfShown(RitsuColour? colour, Color4? shown)
+            => IfShown(colour, shown) is { Kind: RitsuColourKind.Gradient } gradient ? gradient : null;
+
         /// <summary>A tracker when <paramref name="colour"/> is dynamic and is the colour shown (see <see cref="IfShown"/>); null otherwise.</summary>
         public static RitsuColourTracker? TrackIfShown(RitsuColour? colour, Color4? shown, IRitsuColourSources? sources)
             => IfShown(colour, shown) is { Kind: RitsuColourKind.Dynamic } dynamic ? new RitsuColourTracker(dynamic, sources) : null;

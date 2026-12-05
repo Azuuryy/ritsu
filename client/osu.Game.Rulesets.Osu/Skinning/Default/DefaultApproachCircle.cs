@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -27,6 +28,13 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         // Ritsu: follows a dynamic approach circle colour; null otherwise.
         private RitsuColourTracker? retouchTracker;
 
+        // Ritsu: gradients on the approach circle image (Skin Workshop colours).
+        private RitsuColour? retouchGradient;
+        private readonly Bindable<RitsuColour?> comboGradient = new Bindable<RitsuColour?>();
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
         [Resolved(CanBeNull = true)]
         private IRitsuColourSources? colourSources { get; set; }
 
@@ -37,6 +45,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             var retouched = skin.GetRitsuColour(RitsuColourElement.ApproachCircle);
             retouchTracker = retouched?.Kind == RitsuColourKind.Dynamic ? new RitsuColourTracker(retouched, colourSources) : null;
+            retouchGradient = retouched?.Kind == RitsuColourKind.Gradient ? retouched : null;
 
             Texture = textures.Get(@"Gameplay/osu/approachcircle").WithMaximumSize(OsuHitObject.OBJECT_DIMENSIONS * 2);
 
@@ -51,7 +60,18 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
             base.LoadComplete();
 
             accentColour = drawableObject.AccentColour.GetBoundCopy();
-            accentColour.BindValueChanged(colour => Colour = retouchColour ?? LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
+            accentColour.BindValueChanged(_ => updateColour());
+            comboGradient.BindTo(drawableObject.ComboGradient);
+            comboGradient.BindValueChanged(_ => updateColour(), true);
+        }
+
+        // Ritsu: a gradient retouch, or a gradient combo colour when the approach circle follows the combo colour, is drawn by the shader.
+        private void updateColour()
+        {
+            var gradient = retouchGradient ?? (retouchColour == null ? comboGradient.Value : null);
+
+            Colour = gradient != null ? Color4.White : retouchColour ?? LegacyColourCompatibility.DisallowZeroAlpha(accentColour.Value);
+            RitsuGradientEffect.Show(this, gradient, shaders, colourSources);
         }
 
         protected override void Update()
