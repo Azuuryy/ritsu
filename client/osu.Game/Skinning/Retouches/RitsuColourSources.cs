@@ -1,0 +1,76 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System;
+using osu.Framework.Bindables;
+using osu.Game.Rulesets.Scoring;
+
+namespace osu.Game.Skinning.Retouches
+{
+    /// <summary>
+    /// Ritsu: the values a dynamic <see cref="RitsuColour"/> follows during a map (Skin Workshop colours).
+    /// </summary>
+    public interface IRitsuColourSources
+    {
+        /// <summary>The position in the map, 0 at the first object's start, 1 at the last object's end.</summary>
+        double Progression { get; }
+
+        /// <summary>The current accuracy, 0 to 1.</summary>
+        double Accuracy { get; }
+
+        /// <summary>The number of missed objects.</summary>
+        int Misses { get; }
+
+        /// <summary>The workshop's Simulate value, 0 to 1; 0 when not simulating. Above 0, it replaces every source.</summary>
+        double Simulated { get; }
+    }
+
+    /// <summary>
+    /// Ritsu: the workshop's Simulate slider, shared with the players of its previews.
+    /// </summary>
+    public class RitsuColourSimulation
+    {
+        public readonly BindableDouble Value = new BindableDouble { MinValue = 0, MaxValue = 1, Precision = 0.01 };
+    }
+
+    /// <summary>
+    /// Ritsu: the colour sources of a player: its clock between the first and last objects, and its score processor.
+    /// Values are read when asked, so nothing runs for colours that are not dynamic.
+    /// </summary>
+    public class GameplayColourSources : IRitsuColourSources
+    {
+        private readonly Func<double> currentTime;
+        private readonly double firstStart;
+        private readonly double lastEnd;
+        private readonly ScoreProcessor scoreProcessor;
+        private readonly RitsuColourSimulation? simulation;
+
+        public GameplayColourSources(Func<double> currentTime, double firstStart, double lastEnd, ScoreProcessor scoreProcessor, RitsuColourSimulation? simulation)
+        {
+            this.currentTime = currentTime;
+            this.firstStart = firstStart;
+            this.lastEnd = lastEnd;
+            this.scoreProcessor = scoreProcessor;
+            this.simulation = simulation;
+        }
+
+        public double Progression
+        {
+            get
+            {
+                double time = currentTime();
+
+                // A map whose first object starts where the last one ends (a single circle) jumps from 0 to 1 at that object.
+                if (lastEnd <= firstStart)
+                    return time < firstStart ? 0 : 1;
+
+                return Math.Clamp((time - firstStart) / (lastEnd - firstStart), 0, 1);
+            }
+        }
+
+        public double Accuracy => scoreProcessor.Accuracy.Value;
+
+        public int Misses => scoreProcessor.Statistics.TryGetValue(HitResult.Miss, out int misses) ? misses : 0;
+
+        public double Simulated => simulation?.Value.Value ?? 0;
+    }
+}

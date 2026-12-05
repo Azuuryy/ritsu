@@ -104,6 +104,58 @@ namespace osu.Game.Tests.Skins
         }
 
         [Test]
+        public void RitsuLookupGivesTheWholeColour()
+        {
+            var tint = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, new[] { Color4.Red, Color4.Blue });
+            createResolver(() => new SkinRetouches { CursorTint = tint });
+
+            AddAssert("whole colour answered", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.CursorTint), out var value), Is.True);
+                return value!.Value;
+            }, () => Is.EqualTo(tint));
+
+            AddAssert("colour lookup gives the first stop", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTint, out var value), Is.True);
+                return value!.Value;
+            }, () => Is.EqualTo(Color4.Red));
+
+            AddAssert("unset element not answered", () => current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.SliderBall), out _),
+                () => Is.False);
+        }
+
+        [Test]
+        public void ComboLookupWrapsLikeTheColourList()
+        {
+            createResolver(() => new SkinRetouches { ComboColours = new() { "#FF0000", "#00FF00", "#0000FF" } });
+
+            AddAssert("index 4 gives the second colour", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.Combo, 4), out var value), Is.True);
+                return value!.Value.Rest;
+            }, () => Is.EqualTo(new Color4(0, 255, 0, 255)));
+        }
+
+        [Test]
+        public void SkinWithoutRetouchesHasNoRitsuColour()
+        {
+            AddAssert("no built-in skin answers", () =>
+            {
+                var builtIn = new Skin[] { skins.DefaultClassicSkin, new ArgonSkin(skins), new TrianglesSkin(skins) };
+                bool any = false;
+
+                foreach (var skin in builtIn)
+                {
+                    foreach (var element in Enum.GetValues<RitsuColourElement>())
+                        any |= skin.GetRitsuColour(element) != null;
+                }
+
+                return any;
+            }, () => Is.False);
+        }
+
+        [Test]
         public void UnsetLookupNotAnswered()
         {
             createResolver(() => new SkinRetouches());

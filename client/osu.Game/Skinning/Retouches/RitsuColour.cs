@@ -170,12 +170,4 @@ namespace osu.Game.Skinning.Retouches
         Accuracy,
         Misses,
     }
-
-    public interface IRitsuColourSources
-    {
-        double Progression { get; }
-        double Accuracy { get; }
-        int Misses { get; }
-        double Simulated { get; }
-    }
 }

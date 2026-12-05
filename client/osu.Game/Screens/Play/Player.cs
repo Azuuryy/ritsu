@@ -41,6 +41,7 @@ using osu.Game.Scoring;
 using osu.Game.Scoring.Legacy;
 using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Users;
 using osu.Game.Utils;
 using osuTK.Graphics;
@@ -227,6 +228,10 @@ namespace osu.Game.Screens.Play
 
         private DependencyContainer dependencies;
 
+        // Ritsu: the Skin Workshop's Simulate slider, when this player previews a skin there.
+        [Resolved(CanBeNull = true)]
+        private RitsuColourSimulation colourSimulation { get; set; }
+
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
@@ -337,6 +342,11 @@ namespace osu.Game.Screens.Play
             };
 
             AddInternal(screenSuspension = new ScreenSuspensionHandler(GameplayClockContainer));
+
+            // Ritsu: the sources dynamic skin colours follow (Skin Workshop colours), read only by elements with a dynamic colour.
+            var colourClock = GameplayClockContainer;
+            dependencies.CacheAs<IRitsuColourSources>(new GameplayColourSources(() => colourClock.CurrentTime, playableBeatmap.HitObjects[0].StartTime,
+                playableBeatmap.HitObjects.Max(h => h.GetEndTime()), ScoreProcessor, colourSimulation));
 
             Score = CreateScore(playableBeatmap);
 

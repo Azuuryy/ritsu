@@ -114,6 +114,24 @@ namespace osu.Game.Skinning.Retouches
 
                     return answer(new Bindable<Color4>(comboColours[index]), out value);
 
+                // Ritsu: the whole retouched colour, with its kind and stops (Skin Workshop colours).
+                case RitsuColourLookup colourLookup:
+                    RitsuColour? retouched = colourLookup.Element switch
+                    {
+                        RitsuColourElement.Combo => comboColour(colourLookup.ComboIndex),
+                        RitsuColourElement.ApproachCircle => Retouches.ApproachCircleColour,
+                        RitsuColourElement.CursorTint => Retouches.CursorTint,
+                        RitsuColourElement.CursorPressed => Retouches.CursorPressedColour,
+                        RitsuColourElement.CursorTrail => Retouches.CursorTrailColour,
+                        RitsuColourElement.SliderTrack => Retouches.SliderTrack,
+                        RitsuColourElement.SliderBorder => Retouches.SliderBorder,
+                        RitsuColourElement.SliderBall => Retouches.SliderBall,
+                        RitsuColourElement.SpinnerBackground => Retouches.SpinnerBackground,
+                        _ => null,
+                    };
+
+                    return retouched != null && answer(new Bindable<RitsuColour>(retouched), out value);
+
                 case SkinCustomColourLookup customLookup:
                     RitsuColour? colour = customLookup.Lookup.ToString() switch
                     {
@@ -415,6 +433,18 @@ namespace osu.Game.Skinning.Retouches
             }
 
             Logger.Log(message, level: LogLevel.Important);
+        }
+
+        /// <summary>The retouched combo colour at <paramref name="index"/>, wrapped like <see cref="SkinComboColourLookup"/>.</summary>
+        private RitsuColour? comboColour(int index)
+        {
+            var colours = Retouches.ComboColours?.Where(colour => colour != null).ToList();
+
+            if (colours == null || colours.Count == 0)
+                return null;
+
+            index %= colours.Count;
+            return colours[index < 0 ? index + colours.Count : index];
         }
 
         private static bool answerColour<TValue>(RitsuColour? colour, out IBindable<TValue>? value)

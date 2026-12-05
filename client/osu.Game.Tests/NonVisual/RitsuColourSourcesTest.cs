@@ -1,0 +1,111 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System.Collections.Generic;
+using NUnit.Framework;
+using osu.Game.Beatmaps;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Judgements;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Osu.Judgements;
+using osu.Game.Rulesets.Osu.Objects;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Skinning.Retouches;
+using osu.Game.Tests.Beatmaps;
+using osuTK.Graphics;
+
+namespace osu.Game.Tests.NonVisual
+{
+    [TestFixture]
+    public class RitsuColourSourcesTest
+    {
+        private ScoreProcessor scoreProcessor = null!;
+        private IBeatmap beatmap = null!;
+        private double time;
+
+        [SetUp]
+        public void SetUp()
+        {
+            time = 0;
+            scoreProcessor = new ScoreProcessor(new OsuRuleset());
+            beatmap = new TestBeatmap(new RulesetInfo())
+            {
+                HitObjects = new List<HitObject> { new HitCircle(), new HitCircle(), new HitCircle(), new HitCircle() }
+            };
+            scoreProcessor.ApplyBeatmap(beatmap);
+        }
+
+        private GameplayColourSources sources(double firstStart, double lastEnd, RitsuColourSimulation? simulation = null)
+            => new GameplayColourSources(() => time, firstStart, lastEnd, scoreProcessor, simulation);
+
+        [Test]
+        public void ProgressionFollowsTheClock()
+        {
+            var s = sources(1000, 3000);
+
+            time = 0;
+            Assert.That(s.Progression, Is.EqualTo(0));
+            time = 2000;
+            Assert.That(s.Progression, Is.EqualTo(0.5).Within(1e-9));
+            time = 5000;
+            Assert.That(s.Progression, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ProgressionOfASingleObjectMap()
+        {
+            var s = sources(1000, 1000);
+
+            time = 999;
+            Assert.That(s.Progression, Is.EqualTo(0));
+            time = 1000;
+            Assert.That(s.Progression, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void MissesCountOnlyMisses()
+        {
+            apply(0, HitResult.Great);
+            apply(1, HitResult.Miss);
+            apply(2, HitResult.Miss);
+            scoreProcessor.ApplyResult(new JudgementResult(new SliderTick(), new SliderTickJudgement()) { Type = HitResult.LargeTickMiss });
+
+            Assert.That(sources(0, 1).Misses, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SimulationIsReadLive()
+        {
+            var simulation = new RitsuColourSimulation();
+            var s = sources(0, 1, simulation);
+
+            Assert.That(s.Simulated, Is.EqualTo(0));
+            simulation.Value.Value = 0.4;
+            Assert.That(s.Simulated, Is.EqualTo(0.4).Within(1e-9));
+            Assert.That(sources(0, 1).Simulated, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TrackerReportsOnlyChanges()
+        {
+            var tracker = new RitsuColourTracker(RitsuColour.Dynamic(RitsuColourSource.Progression, 0, new[] { Color4.Red, Color4.Blue }), sources(0, 100000));
+
+            time = 0;
+            Assert.That(tracker.TryAdvance(out var first), Is.True);
+            Assert.That(first, Is.EqualTo(Color4.Red));
+            Assert.That(tracker.TryAdvance(out _), Is.False);
+
+            // 1/100000 of the way: well under one 8-bit step.
+            time = 1;
+            Assert.That(tracker.TryAdvance(out _), Is.False);
+
+            time = 50000;
+            Assert.That(tracker.TryAdvance(out var half), Is.True);
+            Assert.That(half.R, Is.EqualTo(0.5f).Within(1 / 255f));
+            Assert.That(half.B, Is.EqualTo(0.5f).Within(1 / 255f));
+        }
+
+        private void apply(int index, HitResult result)
+            => scoreProcessor.ApplyResult(new JudgementResult(beatmap.HitObjects[index], new OsuJudgement()) { Type = result });
+    }
+}
