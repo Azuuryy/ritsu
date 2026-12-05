@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
@@ -31,6 +32,21 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             new RitsuGradientRotation(RitsuRotationDrive.Beat, 0.25));
 
         protected SkinWorkshopScreen Workshop { get; private set; } = null!;
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        // Leaving the workshop with unsaved edits asks first: drop them so the next test starts on a fresh screen.
+        public override void TearDownSteps()
+        {
+            AddStep("discard unsaved edits", () =>
+            {
+                if (Workshop?.IsCurrentScreen() == true)
+                    Workshop.Draft.Value = skins.RetouchStore.Load(Workshop.EditedSkin.Value.ID);
+            });
+
+            base.TearDownSteps();
+        }
 
         protected static RitsuColour? GradientOf(Drawable? drawable) => (drawable == null ? null : RitsuGradientEffect.EffectOf(drawable) as RitsuGradientEffect)?.Gradient;
 

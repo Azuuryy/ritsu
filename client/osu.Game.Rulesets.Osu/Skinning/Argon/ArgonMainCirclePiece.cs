@@ -9,6 +9,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
@@ -17,6 +18,7 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Skinning.Default;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -42,6 +44,15 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
         private readonly OsuSpriteText number;
 
         private readonly IBindable<Color4> accentColour = new Bindable<Color4>();
+
+        // Ritsu: a gradient combo colour (Skin Workshop colours, part 2b), drawn as one gradient over the coloured shapes.
+        private readonly IBindable<RitsuColour> comboGradient = new Bindable<RitsuColour>();
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
         private readonly IBindable<int> indexInCurrentCombo = new Bindable<int>();
         private readonly FlashPiece flash;
         private readonly Container kiaiContainer;
@@ -118,6 +129,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
             var drawableOsuObject = (DrawableOsuHitObject)drawableObject;
 
             accentColour.BindTo(drawableObject.AccentColour);
+            comboGradient.BindTo(drawableObject.ComboGradient);
             indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
 
             configHitLighting = config.GetBindable<bool>(OsuSetting.HitLighting);
@@ -132,30 +144,40 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
             else
                 indexInCurrentCombo.BindValueChanged(index => number.Text = (index.NewValue + 1).ToString(), true);
 
-            accentColour.BindValueChanged(colour =>
-            {
-                // A colour transform is applied.
-                // Without removing transforms first, when it is rewound it may apply an old colour.
-                outerGradient.ClearTransforms(targetMember: nameof(Colour));
-                outerGradient.Colour = ColourInfo.GradientVertical(colour.NewValue, colour.NewValue.Darken(0.1f));
-
-                kiaiContainer.Colour = colour.NewValue;
-                outerFill.Colour = innerFill.Colour = colour.NewValue.Darken(4);
-                innerGradient.Colour = ColourInfo.GradientVertical(colour.NewValue.Darken(0.5f), colour.NewValue.Darken(0.6f));
-                flash.Colour = colour.NewValue;
-
-                // Accent colour may be changed many times during a paused gameplay state.
-                // Schedule the change to avoid transforms piling up.
-                Scheduler.AddOnce(() =>
-                {
-                    ApplyTransformsAt(double.MinValue, true);
-                    ClearTransformsAfter(double.MinValue, true);
-
-                    updateStateTransforms(drawableObject, drawableObject.State.Value);
-                });
-            }, true);
+            accentColour.BindValueChanged(_ => updateColour());
+            comboGradient.BindValueChanged(_ => updateColour(), true);
 
             drawableObject.ApplyCustomUpdateState += updateStateTransforms;
+        }
+
+        private void updateColour()
+        {
+            // Ritsu: with a gradient, the shapes keep the style's shading in white and the gradient gives them its colours.
+            var gradient = comboGradient.Value;
+            Color4 colour = gradient != null ? Color4.White : accentColour.Value;
+
+            // A colour transform is applied.
+            // Without removing transforms first, when it is rewound it may apply an old colour.
+            outerGradient.ClearTransforms(targetMember: nameof(Colour));
+            outerGradient.Colour = ColourInfo.GradientVertical(colour, colour.Darken(0.1f));
+
+            kiaiContainer.Colour = colour;
+            outerFill.Colour = innerFill.Colour = colour.Darken(4);
+            innerGradient.Colour = ColourInfo.GradientVertical(colour.Darken(0.5f), colour.Darken(0.6f));
+            // The hit flash is a glow, which a shader cannot colour: it keeps the gradient's first colour.
+            flash.Colour = accentColour.Value;
+
+            RitsuGradientShapes.Show(new Drawable[] { outerFill, outerGradient, innerGradient, innerFill, kiaiContainer }, this, gradient, shaders, colourSources);
+
+            // Accent colour may be changed many times during a paused gameplay state.
+            // Schedule the change to avoid transforms piling up.
+            Scheduler.AddOnce(() =>
+            {
+                ApplyTransformsAt(double.MinValue, true);
+                ClearTransformsAfter(double.MinValue, true);
+
+                updateStateTransforms(drawableObject, drawableObject.State.Value);
+            });
         }
 
         private void updateStateTransforms(DrawableHitObject drawableHitObject, ArmedState state)
