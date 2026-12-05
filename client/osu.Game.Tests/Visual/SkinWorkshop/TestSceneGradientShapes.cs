@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Skinning.Retouches;
 using osuTK;
@@ -104,6 +105,29 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("every shape framed by the piece", () => RitsuGradientShapes.In(piece).All(s => (RitsuGradientEffect.EffectOf(s) as RitsuGradientEffect)?.Frame == piece));
             AddStep("no gradient", () => RitsuGradientShapes.Show(new[] { piece }, piece, null, shaders, null));
             AddAssert("no shape has an effect", () => RitsuGradientShapes.In(piece).All(s => RitsuGradientEffect.EffectOf(s) == null));
+        }
+
+        [Test]
+        public void TrianglesWithoutGradientKeepTheirShader()
+        {
+            Triangles triangles = null!;
+
+            AddStep("load triangles", () => Child = triangles = new Triangles { Size = new Vector2(100) });
+            AddUntilStep("triangles loaded", () => triangles.IsLoaded);
+            AddAssert("use the usual shader", () => !triangles.DrawsGradient);
+        }
+
+        [Test]
+        public void TrianglesDrawTheirGradient()
+        {
+            Triangles triangles = null!;
+
+            AddStep("load triangles", () => Child = triangles = new Triangles { Size = new Vector2(100) });
+            AddUntilStep("triangles loaded", () => triangles.IsLoaded);
+            AddStep("set a gradient", () => triangles.Gradient = conic);
+            AddAssert("use the gradient shader", () => triangles.DrawsGradient);
+            AddStep("clear the gradient", () => triangles.Gradient = null);
+            AddAssert("use the usual shader again", () => !triangles.DrawsGradient);
         }
 
         private static bool probe(Sprite sprite)
