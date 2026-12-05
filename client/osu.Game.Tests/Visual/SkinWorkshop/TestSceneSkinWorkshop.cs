@@ -16,6 +16,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Settings;
+using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
@@ -491,6 +492,71 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("menu open", () => selector().ChildrenOfType<Menu>().Any(m => m.State == MenuState.Open));
             AddAssert("header did not move", () => selectorHeader().ScreenSpaceDrawQuad.TopLeft.Y, () => Is.EqualTo(headerY).Within(0.5f));
         }
+
+        [Test]
+        public void SimulateShowsOnlyWithDynamicColours()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddAssert("hidden without dynamic colours", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(0));
+            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
+            AddAssert("shown", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(1));
+            AddStep("select sounds", () => screen.SelectedCategory.Value = WorkshopCategory.Sounds);
+            AddAssert("hidden without a simulation", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(0));
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("fixed tint", () => editDraft(d => d.CursorTint = RitsuColour.Fixed(Color4.Red)));
+            AddAssert("hidden again", () => screen.SimulateSlider.Alpha, () => Is.EqualTo(0));
+        }
+
+        [Test]
+        public void SimulateDrivesDynamicColours()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
+            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
+            AddUntilStep("simulated cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+        }
+
+        [Test]
+        public void SimulateAtZeroLeavesRealSources()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
+            // Autoplay keeps 100 % accuracy: the real source gives the first shade.
+            AddUntilStep("cursor red at 100 %", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
+            AddUntilStep("cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+            AddStep("back to 0", () => screen.SimulateSlider.Current.Value = 0);
+            AddUntilStep("cursor red again", simulatedCursorColour, () => Is.EqualTo(Color4.Red));
+        }
+
+        [Test]
+        public void SimulateSurvivesASkinRebuild()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddStep("dynamic tint", () => editDraft(d => d.CursorTint = accuracyRedToBlue));
+            AddStep("simulate fully", () => screen.SimulateSlider.Current.Value = 1);
+            AddUntilStep("cursor blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+            AddStep("change another retouch", () => editDraft(d => d.CursorScale = 1.5f));
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("rebuilt cursor still blue", simulatedCursorColour, () => Is.EqualTo(Color4.Blue));
+        }
+
+        private static readonly RitsuColour accuracyRedToBlue = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, new[] { Color4.Red, Color4.Blue });
+
+        private void editDraft(Action<SkinRetouches> change)
+        {
+            var draft = screen.Draft.Value.Clone();
+            change(draft);
+            screen.Draft.Value = draft;
+        }
+
+        private Color4? simulatedCursorColour()
+            => (Colour4?)screen.Simulation.Cells[WorkshopCategory.Cursor].ChildrenOfType<LegacyCursor>().FirstOrDefault()?.ExpandTarget?.Colour;
 
         private void loadWorkshop(Func<Live<SkinInfo>> current)
         {

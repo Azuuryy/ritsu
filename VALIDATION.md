@@ -2,6 +2,16 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop colours, part 1 — 2026-12-05
+
+Checked on the `feat/skin-workshop-retouches` branch (latest code commit `e006de09f9`, plus the Simulate tests committed with this section):
+
+- `Verify.ps1`: "Verified: build and offline checks."
+- Automated tests: 226 workshop, library, retouch, skin reader and colour tests in `osu.Game.Tests` and 38 cursor tests in `osu.Game.Rulesets.Osu.Tests` pass (`LiveBeatmapSwitchReplacesPlayback` left out as before). The osu!standard Slider, HitCircle, Approach and LegacySkin tests have the same 57 failures as before this part.
+- The tests cover reading and writing each kind of colour (a fixed colour stays a hex string), old retouch files with an unreadable combo colour, the limits of each source, progression on a one-object map, the miss count, the resolver's answers, each element following a dynamic colour in the enlarged view (combo colour, approach circle, cursor at rest and pressed, trail, slider track, border and ball), going back to a fixed colour, the picker's kinds, types per element, stop and limit bounds, combo colours each with a kind, and **Simulate** (shown only with a dynamic colour, driving the colours, 0 leaving the real sources, kept across a skin rebuild). Each new element test was seen failing with the colour tracking disabled.
+
+Not confirmed: anything in game, which is Nathan's check for this part: the picker's look, each source on each element during real play (including replays), the spinner background (only drawn by old-style Legacy spinners, which the classic skin does not use, so no automated test reaches it), and the cost of dynamic colours on a long, dense map.
+
 ## Skin Workshop library and new retouches — 2026-12-05
 
 Checked on the `feat/skin-workshop-retouches` branch (latest code commit `bffe1b4601`):
