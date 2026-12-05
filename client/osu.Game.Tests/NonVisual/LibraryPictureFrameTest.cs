@@ -57,6 +57,29 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void OpaqueAreaLeavesTheGlowOut()
+        {
+            // Cursors are framed on their opaque part (about 25 % alpha and above), so a soft glow does not make them look small.
+            Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4, (0, 0, 60), (2, 2, 100)), 4, 4, opaque: true), Is.EqualTo(new RectangleF(0.5f, 0.5f, 0.25f, 0.25f)));
+            // Without it, the glow counts.
+            Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4, (0, 0, 60), (2, 2, 100)), 4, 4), Is.EqualTo(new RectangleF(0, 0, 0.75f, 0.75f)));
+            // An image that is only a soft glow (many cursor trails) is framed on that glow rather than left empty.
+            Assert.That(LibraryPictureFrame.VisibleArea(pixels(4, 4, (2, 2, 60)), 4, 4, opaque: true), Is.EqualTo(new RectangleF(0.5f, 0.5f, 0.25f, 0.25f)));
+        }
+
+        [Test]
+        public void CursorScaleNeverEnlargesPastTheImage()
+        {
+            // A 128 px opaque part of a 1x image is reduced to the 64 px frame.
+            Assert.That(LibraryPictureFrame.CursorScale(new RectangleF(-64, -64, 128, 128), 1), Is.EqualTo(0.5f));
+            // A 20 px one stays at its own size instead of being enlarged to 64.
+            Assert.That(LibraryPictureFrame.CursorScale(new RectangleF(-10, -10, 20, 20), 1), Is.EqualTo(1));
+            // An @2x image has twice the pixels of its size in game, so it can be drawn up to twice as large.
+            Assert.That(LibraryPictureFrame.CursorScale(new RectangleF(-10, -10, 20, 20), 2), Is.EqualTo(2));
+            Assert.That(LibraryPictureFrame.CursorScale(new RectangleF(-20, -20, 40, 40), 2), Is.EqualTo(1.6f));
+        }
+
+        [Test]
         public void NoVisibleLayerHasNoFrame()
         {
             Assert.That(LibraryPictureFrame.Frame(System.Array.Empty<(Vector2, RectangleF)>()), Is.Null);

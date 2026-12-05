@@ -96,6 +96,28 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             });
         }
 
+        // Ritsu: cursors are framed small (64 px in a 96 px tile) so they are not enlarged past their pixels; other elements fill the tile.
+        [Test]
+        public void CursorsAreFramedSmall()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddUntilStep("classic cursor drawn", () => library.Tiles.FirstOrDefault() is WorkshopSkinTile tile && tile.Loaded && tile.HasPicture);
+            AddAssert("within 64 px", () => pictureSize(library.Tiles.First()), () => Is.LessThanOrEqualTo(LibraryPictureFrame.CURSOR_SIZE + 0.5f));
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("classic circle drawn", () => library.Tiles.FirstOrDefault() is WorkshopSkinTile tile && tile.Loaded && tile.HasPicture
+                                                                                         && library.SelectedType.Value == LibraryComponentType.HitCircle);
+            AddAssert("fills the tile", () => pictureSize(library.Tiles.First()), () => Is.EqualTo(WorkshopSkinTile.PICTURE_SIZE).Within(0.5f));
+        }
+
+        // The larger side of the frame holding a tile's layers.
+        private static float pictureSize(WorkshopSkinTile tile)
+        {
+            // The tile's background is a Box, also a Sprite.
+            var frame = tile.ChildrenOfType<osu.Framework.Graphics.Sprites.Sprite>().First(s => s is not osu.Framework.Graphics.Shapes.Box).Parent!;
+            return Math.Max(frame.DrawWidth, frame.DrawHeight);
+        }
+
         [Test]
         public void TabsFollowTheCategory()
         {

@@ -67,6 +67,12 @@ namespace osu.Game.Skinning.Library
             _ => Array.Empty<string>(),
         };
     
+        /// <summary>
+        /// Ritsu: whether the library frames <paramref name="type"/> like a cursor: on its opaque part, small, never enlarged past its pixels,
+        /// so soft glows neither shrink it nor is it pixelated.
+        /// </summary>
+        public static bool FramedAsCursor(LibraryComponentType type) => type is LibraryComponentType.Cursor or LibraryComponentType.CursorTrail;
+
         /// <summary>The element's name in the workshop library.</summary>
         public static string TitleOf(LibraryComponentType type) => type switch
         {

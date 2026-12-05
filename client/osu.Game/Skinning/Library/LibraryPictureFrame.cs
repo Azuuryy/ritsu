@@ -17,8 +17,27 @@ namespace osu.Game.Skinning.Library
         /// <summary>Pixels at or below this alpha (a faint glow's last ring, noise) are not counted as visible.</summary>
         public const byte INVISIBLE_ALPHA = 8;
 
-        /// <summary>The visible part of an image, as fractions of its size; null when nothing is visible.</summary>
-        public static RectangleF? VisibleArea(ReadOnlySpan<Rgba32> pixels, int width, int height)
+        /// <summary>For cursors, pixels at or below this alpha (about 25 %, a soft glow) are left out of the frame.</summary>
+        public const byte GLOW_ALPHA = 64;
+
+        /// <summary>The size cursors are framed to, in a 96 px tile: most fit without being enlarged, and part of their glow still shows.</summary>
+        public const float CURSOR_SIZE = 64;
+
+        /// <summary>
+        /// The visible part of an image, as fractions of its size; null when nothing is visible. With <paramref name="opaque"/>, its opaque
+        /// part, leaving a soft glow out, or the glow itself for an image that is nothing else (many cursor trails).
+        /// </summary>
+        public static RectangleF? VisibleArea(ReadOnlySpan<Rgba32> pixels, int width, int height, bool opaque = false)
+            => (opaque ? areaAbove(pixels, width, height, GLOW_ALPHA) : null) ?? areaAbove(pixels, width, height, INVISIBLE_ALPHA);
+
+        /// <summary>
+        /// The scale a cursor's <paramref name="frame"/> (in game units) is drawn at: fitted to <see cref="CURSOR_SIZE"/>, but never larger than
+        /// the image's own pixels allow (<paramref name="pixelsPerUnit"/>: 1 for an image, 2 for an @2x one), so it stays sharp.
+        /// </summary>
+        public static float CursorScale(RectangleF frame, float pixelsPerUnit)
+            => Math.Min(CURSOR_SIZE / Math.Max(frame.Width, frame.Height), pixelsPerUnit);
+
+        private static RectangleF? areaAbove(ReadOnlySpan<Rgba32> pixels, int width, int height, byte threshold)
         {
             int left = width, top = height, right = -1, bottom = -1;
 
@@ -28,7 +47,7 @@ namespace osu.Game.Skinning.Library
 
                 for (int x = 0; x < width; x++)
                 {
-                    if (row[x].A <= INVISIBLE_ALPHA)
+                    if (row[x].A <= threshold)
                         continue;
 
                     left = Math.Min(left, x);

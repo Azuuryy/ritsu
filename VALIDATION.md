@@ -7,7 +7,8 @@ This file records what has actually been verified, by whom and on which build, a
 After Nathan's first look at colours part 2, on the `feat/skin-workshop-retouches` branch:
 
 - Dynamic colours and **Simulate** removed (done by Codex Sol, checked here): the picker offers Fixed and Gradient; a dynamic colour in an older retouch file is kept as written and drawn in its first colour (tests: the JSON round trip, an element drawing its first colour, the picker's two kinds). Gradients in the enlarged view still turn with the workshop's clock.
-- Library pictures are framed on their visible pixels (`LibraryPictureFrameTest`), and a fully transparent image leaves the picture empty. Not checked in game: how real skins look framed this way.
+- Library pictures are framed on their visible pixels (`LibraryPictureFrameTest`), and a fully transparent image leaves the picture empty. The grid is centred (`GridIsCentred`, seen failing without the fix).
+- Cursors and cursor trails: Nathan saw framing on the opaque part give truer colours but enlarge and pixelate most cursors, then chose a 64 px frame on the opaque part that never enlarges an image past its pixels (an @2x image counts twice its game size). Checked by `OpaqueAreaLeavesTheGlowOut`, `CursorScaleNeverEnlargesPastTheImage` and `CursorsAreFramedSmall` (other elements still fill the tile). Not checked in game: how real cursors look this way.
 - The cursor trail is its own library tab and element (`TrailIsItsOwnElement`, `TabsFollowTheCategory`); placing a cursor no longer brings its trail.
 - Sounds are a grid of cells (`ArgonHidesImagesAndShowsSounds` checks that every sound is a cell and that an imported one is marked). Not checked in game: its look and width in the 320 px column.
 - `Verify.ps1`: "Verified: build and offline checks." Workshop suite: 263 tests pass (fewer than before because the dynamic tests were removed); the 39 osu! cursor tests pass.

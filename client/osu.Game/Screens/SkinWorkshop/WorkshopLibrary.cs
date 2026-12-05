@@ -335,7 +335,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 var info = entry.Skin.PerformRead(s => s.Detach());
                 var (files, config) = new SkinComponentReader(info, skins.RetouchStore.Load(info.ID), skins, storage).Read(type);
                 var visibleAreas = new Dictionary<string, RectangleF?>();
-                result = new WorkshopElementRead(files, config, createTextures(files, visibleAreas), visibleAreas);
+                result = new WorkshopElementRead(files, config, createTextures(files, visibleAreas, LibraryComponentLayers.FramedAsCursor(type)), visibleAreas);
             }
             catch (Exception e)
             {
@@ -387,7 +387,7 @@ namespace osu.Game.Screens.SkinWorkshop
             }
         }
 
-        private IReadOnlyDictionary<string, Texture> createTextures(IReadOnlyDictionary<string, byte[]> files, Dictionary<string, RectangleF?> visibleAreas)
+        private IReadOnlyDictionary<string, Texture> createTextures(IReadOnlyDictionary<string, byte[]> files, Dictionary<string, RectangleF?> visibleAreas, bool opaque)
         {
             var textures = new Dictionary<string, Texture>();
 
@@ -401,7 +401,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 {
                     var upload = new TextureUpload(new MemoryStream(content));
                     // Read before the upload hands its pixels to the texture.
-                    var visible = LibraryPictureFrame.VisibleArea(upload.Data, upload.Width, upload.Height);
+                    var visible = LibraryPictureFrame.VisibleArea(upload.Data, upload.Width, upload.Height, opaque);
                     var texture = renderer.CreateTexture(upload.Width, upload.Height);
                     texture.SetData(upload);
                     textures[Path.GetFileNameWithoutExtension(file)] = texture;

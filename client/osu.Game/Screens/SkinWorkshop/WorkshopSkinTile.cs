@@ -264,7 +264,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         return;
 
                     default:
-                        var picture = framed(element, LibraryComponentLayers.For(type));
+                        var picture = framed(element, LibraryComponentLayers.For(type), LibraryComponentLayers.FramedAsCursor(type));
                         HasContent = picture != null;
                         InternalChild = picture ?? Empty();
                         return;
@@ -275,7 +275,7 @@ namespace osu.Game.Screens.SkinWorkshop
             /// Ritsu: the layers' images (the first frame of an animation), drawn centred on each other at their own sizes and framed on their
             /// visible parts, so transparent margins neither shrink nor shift the picture; null when the skin lacks them or they draw nothing.
             /// </summary>
-            private static Drawable? framed(WorkshopElementRead element, IEnumerable<string> layers)
+            private static Drawable? framed(WorkshopElementRead element, IEnumerable<string> layers, bool asCursor = false)
             {
                 var parts = new List<(Texture Texture, Vector2 Size, RectangleF Visible)>();
 
@@ -305,7 +305,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (LibraryPictureFrame.Frame(parts.Select(p => (p.Size, p.Visible))) is not RectangleF frame || frame.Width <= 0 || frame.Height <= 0)
                     return null;
 
-                return new Container
+                var container = new Container
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
@@ -323,6 +323,17 @@ namespace osu.Game.Screens.SkinWorkshop
                         Texture = part.Texture,
                     }).ToArray(),
                 };
+
+                if (asCursor)
+                {
+                    // A cursor keeps an absolute size: framed to 64 px, never past what its least detailed layer's pixels allow.
+                    float pixelsPerUnit = parts.Min(part => part.Texture.Width / part.Size.X);
+                    container.RelativeSizeAxes = Axes.None;
+                    container.FillMode = FillMode.Stretch;
+                    container.Size = frame.Size * LibraryPictureFrame.CursorScale(frame, pixelsPerUnit);
+                }
+
+                return container;
             }
         }
     }
