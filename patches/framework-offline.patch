@@ -1486,7 +1486,7 @@ index d09c4409b..da803f8e1 100644
      }
  }
 diff --git a/osu.Framework/Graphics/Lines/Path.cs b/osu.Framework/Graphics/Lines/Path.cs
-index e7aff3da6..f7059ea53 100644
+index e7aff3da6..e5d801184 100644
 --- a/osu.Framework/Graphics/Lines/Path.cs
 +++ b/osu.Framework/Graphics/Lines/Path.cs
 @@ -8,6 +8,7 @@
@@ -1510,7 +1510,7 @@ index e7aff3da6..f7059ea53 100644
          private IShader pathShader;
  
          [Resolved]
-@@ -36,8 +41,51 @@ public Path()
+@@ -36,8 +41,52 @@ public Path()
          [BackgroundDependencyLoader]
          private void load(ShaderManager shaders)
          {
@@ -1522,7 +1522,8 @@ index e7aff3da6..f7059ea53 100644
 +
 +        /// <summary>
 +        /// Ritsu: whether the prepass also writes each pixel's position in the path's bounds and its progress along the path,
-+        /// for a <see cref="ShaderEffect"/> drawing a gradient. Such a path renders to an RGBA8 buffer instead of R16F.
++        /// for a <see cref="ShaderEffect"/> drawing a gradient. Such a path renders to an RGBA8 buffer instead of R16F, with a depth buffer
++        /// so the values of a pixel all come from the branch nearest to it (the later one on a tie).
 +        /// </summary>
 +        public bool WritesGradientCoordinates { get; init; }
 +
@@ -1564,7 +1565,7 @@ index e7aff3da6..f7059ea53 100644
          }
  
          private readonly List<Vector2> vertices = new List<Vector2>();
-@@ -315,9 +363,11 @@ protected override bool OnInvalidate(Invalidation invalidation, InvalidationSour
+@@ -315,9 +364,13 @@ protected override bool OnInvalidate(Invalidation invalidation, InvalidationSour
              return result;
          }
  
@@ -1572,13 +1573,15 @@ index e7aff3da6..f7059ea53 100644
 +        private BufferedDrawNodeSharedData sharedData;
  
 -        protected override DrawNode CreateDrawNode() => new PathBufferedDrawNode(this, new PathDrawNode(this), sharedData);
-+        // Ritsu: gradient coordinates need four channels; other paths keep their single R16F channel.
++        // Ritsu: gradient coordinates need four channels and a depth buffer choosing the nearest branch; other paths keep their single R16F channel.
 +        protected override DrawNode CreateDrawNode() => new PathBufferedDrawNode(this, new PathDrawNode(this),
-+            sharedData ??= new BufferedDrawNodeSharedData(WritesGradientCoordinates ? TexturePixelFormat.R8G8B8A8Float : TexturePixelFormat.R16Float, clipToRootNode: true));
++            sharedData ??= WritesGradientCoordinates
++                ? new BufferedDrawNodeSharedData(TexturePixelFormat.R8G8B8A8Float, new[] { RenderBufferFormat.D16 }, clipToRootNode: true)
++                : new BufferedDrawNodeSharedData(TexturePixelFormat.R16Float, clipToRootNode: true));
  
          private class PathBufferedDrawNode : BufferedDrawNode
          {
-@@ -333,10 +383,17 @@ public PathBufferedDrawNode(Path source, PathDrawNode child, BufferedDrawNodeSha
+@@ -333,10 +386,17 @@ public PathBufferedDrawNode(Path source, PathDrawNode child, BufferedDrawNodeSha
              private Vector4 textureRect;
              private IUniformBuffer<PathTextureParameters> parametersBuffer;
  
@@ -1596,7 +1599,7 @@ index e7aff3da6..f7059ea53 100644
                  texture = Source.Texture;
  
                  var rect = texture.GetTextureRect();
-@@ -355,6 +412,17 @@ protected override void BindUniformResources(IShader shader, IRenderer renderer)
+@@ -355,6 +415,17 @@ protected override void BindUniformResources(IShader shader, IRenderer renderer)
                  shader.BindUniformBlock("m_PathTextureParameters", parametersBuffer);
  
                  texture?.Bind(1);
@@ -1614,7 +1617,7 @@ index e7aff3da6..f7059ea53 100644
              }
  
              [StructLayout(LayoutKind.Sequential, Pack = 1)]
-@@ -373,7 +441,7 @@ protected override void Dispose(bool isDisposing)
+@@ -373,7 +444,7 @@ protected override void Dispose(bool isDisposing)
              texture?.Dispose();
              texture = null;
  
@@ -1624,9 +1627,18 @@ index e7aff3da6..f7059ea53 100644
      }
  }
 diff --git a/osu.Framework/Graphics/Lines/Path.DrawNode.cs b/osu.Framework/Graphics/Lines/Path.DrawNode.cs
-index aacf5129b..be0f83a97 100644
+index aacf5129b..a0f0078a7 100644
 --- a/osu.Framework/Graphics/Lines/Path.DrawNode.cs
 +++ b/osu.Framework/Graphics/Lines/Path.DrawNode.cs
+@@ -19,7 +19,7 @@ public partial class Path
+     {
+         private class PathDrawNode : DrawNode
+         {
+-            private const float precision = 0.01f; // Smallest allowed segment length. Used for segment reduction algorithm.
++            private const float precision = PathSegmentMerger.PRECISION;
+ 
+             protected new Path Source => (Path)base.Source;
+ 
 @@ -27,6 +27,11 @@ private class PathDrawNode : DrawNode
  
              private float radius;
@@ -1639,7 +1651,7 @@ index aacf5129b..be0f83a97 100644
              private IUniformBuffer<PathParameters>? parametersBuffer;
  
              private IVertexBatch<PathVertex>? quadBatch;
-@@ -45,8 +50,35 @@ public override void ApplyState()
+@@ -45,9 +50,34 @@ public override void ApplyState()
  
                  radius = Source.PathRadius;
                  pathShader = Source.pathShader;
@@ -1652,6 +1664,7 @@ index aacf5129b..be0f83a97 100644
 +                    computeProgress(Source.ProgressRange);
              }
  
+-            protected override void Draw(IRenderer renderer)
 +            // The progress of each vertex (segment boundaries), by length along the path between the range's ends.
 +            private void computeProgress(Vector2 range)
 +            {
@@ -1670,12 +1683,45 @@ index aacf5129b..be0f83a97 100644
 +                }
 +            }
 +
-+            private float progressAt(int vertex) => writesCoordinates ? progress[vertex] : 0;
-+
-             protected override void Draw(IRenderer renderer)
++                        protected override void Draw(IRenderer renderer)
              {
                  base.Draw(renderer);
-@@ -77,6 +109,7 @@ protected override void Draw(IRenderer renderer)
+ 
+@@ -61,15 +91,25 @@ protected override void Draw(IRenderer renderer)
+ 
+                 renderer.PushLocalMatrix(DrawInfo.Matrix);
+ 
+-                renderer.SetBlend(new BlendingParameters
++                // Ritsu: gradient coordinates come from the branch nearest to the pixel, all four together: the prepass writes depth from
++                // the distance, and the depth test keeps the nearest branch (the later one on a tie) instead of the highest value per channel.
++                if (writesCoordinates)
++                {
++                    renderer.PushDepthInfo(new DepthInfo(depthTest: true, writeDepth: true, function: BufferTestFunction.LessThanOrEqual));
++                    renderer.SetBlend(BlendingParameters.None);
++                }
++                else
+                 {
+-                    Source = BlendingType.One,
+-                    Destination = BlendingType.One,
+-                    SourceAlpha = BlendingType.One,
+-                    DestinationAlpha = BlendingType.One,
+-                    RGBEquation = BlendingEquation.Max,
+-                    AlphaEquation = BlendingEquation.Max,
+-                });
++                    renderer.SetBlend(new BlendingParameters
++                    {
++                        Source = BlendingType.One,
++                        Destination = BlendingType.One,
++                        SourceAlpha = BlendingType.One,
++                        DestinationAlpha = BlendingType.One,
++                        RGBEquation = BlendingEquation.Max,
++                        AlphaEquation = BlendingEquation.Max,
++                    });
++                }
+ 
+                 pathShader.Bind();
+ 
+@@ -77,6 +117,7 @@ protected override void Draw(IRenderer renderer)
                  parametersBuffer.Data = new PathParameters
                  {
                      Radius = radius,
@@ -1683,16 +1729,40 @@ index aacf5129b..be0f83a97 100644
                  };
                  pathShader.BindUniformBlock("m_PathParameters", parametersBuffer);
  
-@@ -94,7 +127,7 @@ protected override void Draw(IRenderer renderer)
+@@ -84,6 +125,9 @@ protected override void Draw(IRenderer renderer)
+ 
+                 pathShader.Unbind();
+ 
++                if (writesCoordinates)
++                    renderer.PopDepthInfo();
++
+                 renderer.PopLocalMatrix();
+             }
+ 
+@@ -94,7 +138,7 @@ protected override void Draw(IRenderer renderer)
              /// <param name="prevSegmentDirection">Direction of a previous segment. Used to compute angle between segments.</param>
              /// <param name="location">Position of the segment's start point relative to the previous segment.</param>
              /// <param name="endCap">Whether end cap of this segment must be drawn.</param>
 -            private void drawSegment(Line segmentToDraw, Vector2 prevSegmentDirection, SegmentStartLocation location, bool endCap)
-+            private void drawSegment(Line segmentToDraw, Vector2 segmentProgress, Vector2 prevSegmentDirection, SegmentStartLocation location, bool endCap)
++            private void drawSegment(Line segmentToDraw, Vector2 segmentProgress, Vector2 prevSegmentDirection, PathSegmentStartLocation location, bool endCap)
              {
                  Vector2 dir = segmentToDraw.Direction;
                  float lengthSquared = dir.X * dir.X + dir.Y * dir.Y;
-@@ -129,10 +162,10 @@ private void drawSegment(Line segmentToDraw, Vector2 prevSegmentDirection, Segme
+@@ -109,11 +153,11 @@ private void drawSegment(Line segmentToDraw, Vector2 prevSegmentDirection, Segme
+                 Vector2 startOffset = capOffset;
+ 
+                 // Segment starts from "inside" the previous one, the cap will be covered by the previous segment anyway.
+-                if (location == SegmentStartLocation.Inside)
++                if (location == PathSegmentStartLocation.Inside)
+                 {
+                     startOffset = Vector2.Zero;
+                 }
+-                else if (location == SegmentStartLocation.End) // Segment starts at the end of the previous one
++                else if (location == PathSegmentStartLocation.End) // Segment starts at the end of the previous one
+                 {
+                     Vector2 dir2 = -prevSegmentDirection;
+                     Vector2.Dot(ref dir, ref dir2, out float dot);
+@@ -129,76 +173,23 @@ private void drawSegment(Line segmentToDraw, Vector2 prevSegmentDirection, Segme
  
                  Debug.Assert(quadBatch != null);
                  // Clockwise order: topLeft, topRight, bottomRight, bottomLeft.
@@ -1706,58 +1776,91 @@ index aacf5129b..be0f83a97 100644
 +                quadBatch.Add(new PathVertex(segmentToDraw.StartPoint - thicknessOffset - startOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint, segmentProgress));
              }
  
++            private readonly List<MergedPathSegment> mergedSegments = new List<MergedPathSegment>();
++
              private void updateVertexBuffer()
-@@ -140,6 +173,7 @@ private void updateVertexBuffer()
+             {
                  Debug.Assert(segments.Count > 0);
  
-                 Line segmentToDraw = segments[0];
-+                Vector2 segmentProgress = new Vector2(progressAt(0), progressAt(1));
+-                Line segmentToDraw = segments[0];
+-
+-                // location of the current segment relative to the previous one.
+-                SegmentStartLocation location = SegmentStartLocation.Outside;
+-                SegmentStartLocation nextLocation = SegmentStartLocation.End;
+-
+-                // We initialize "fake" initial segment before the 0'th one
+-                // so that on first drawSegment() call with current SegmentStartLocation parameters path start cap will be added.
+-                Vector2 lastSegmentDirection = segmentToDraw.Direction;
++                // Ritsu: the segment reduction lives in PathSegmentMerger so it can be tested (Skin Workshop gradients on slider bodies).
++                PathSegmentMerger.Merge(segments, writesCoordinates ? progress : null, mergedSegments);
  
-                 // location of the current segment relative to the previous one.
-                 SegmentStartLocation location = SegmentStartLocation.Outside;
-@@ -160,6 +194,7 @@ private void updateVertexBuffer()
-                     if (lengthSquared < precision)
-                     {
-                         segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
-+                        segmentProgress.Y = progressAt(i + 1);
-                         continue;
-                     }
- 
-@@ -177,28 +212,31 @@ private void updateVertexBuffer()
-                         if (dot < 0)
-                         {
-                             segmentToDraw = new Line(nextVertex, segmentToDraw.EndPoint);
-+                            segmentProgress.X = progressAt(i + 1);
-                             location = SegmentStartLocation.Outside;
-                         }
-                         else if (dot > lengthSquared) // new vertex is located in front of the end point, expand segment forward
-                         {
-                             segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
-+                            segmentProgress.Y = progressAt(i + 1);
-                             nextLocation = SegmentStartLocation.End;
-                         }
-                     }
-                     else // Otherwise draw the expanded segment
-                     {
-                         // if next segment starts inside the current one, nothing will be connected to the end of the current segment - end cap is required.
+-                // This loop tries to merge consecutive path segments which are located within the same line.
+-                for (int i = 1; i < segments.Count; i++)
+-                {
+-                    Vector2 dir = segmentToDraw.Direction;
+-                    float lengthSquared = dir.X * dir.X + dir.Y * dir.Y;
+-                    Vector2 nextVertex = segments[i].EndPoint;
+-
+-                    // If segment is too short, connect it to the next vertex directly.
+-                    if (lengthSquared < precision)
+-                    {
+-                        segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
+-                        continue;
+-                    }
+-
+-                    Vector2 dir2 = nextVertex - segmentToDraw.StartPoint;
+-                    Vector2.PerpDot(ref dir, ref dir2, out float pDot);
+-
+-                    // Expand segment if next vertex is located within a line passing through it (distance from the next vertex to the segment is less than precision)
+-                    if (pDot * pDot / lengthSquared < precision * precision)
+-                    {
+-                        nextLocation = SegmentStartLocation.Inside;
+-
+-                        Vector2.Dot(ref dir, ref dir2, out float dot);
+-
+-                        // new vertex is located behind the segment start point, expand segment backwards
+-                        if (dot < 0)
+-                        {
+-                            segmentToDraw = new Line(nextVertex, segmentToDraw.EndPoint);
+-                            location = SegmentStartLocation.Outside;
+-                        }
+-                        else if (dot > lengthSquared) // new vertex is located in front of the end point, expand segment forward
+-                        {
+-                            segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
+-                            nextLocation = SegmentStartLocation.End;
+-                        }
+-                    }
+-                    else // Otherwise draw the expanded segment
+-                    {
+-                        // if next segment starts inside the current one, nothing will be connected to the end of the current segment - end cap is required.
 -                        drawSegment(segmentToDraw, lastSegmentDirection, location, nextLocation == SegmentStartLocation.Inside);
-+                        drawSegment(segmentToDraw, segmentProgress, lastSegmentDirection, location, nextLocation == SegmentStartLocation.Inside);
- 
-                         lastSegmentDirection = dir;
-                         segmentToDraw = segments[i];
-+                        segmentProgress = new Vector2(progressAt(i), progressAt(i + 1));
-                         location = nextLocation;
-                         nextLocation = SegmentStartLocation.End;
-                     }
-                 }
- 
-                 // Finish drawing last segment
+-
+-                        lastSegmentDirection = dir;
+-                        segmentToDraw = segments[i];
+-                        location = nextLocation;
+-                        nextLocation = SegmentStartLocation.End;
+-                    }
+-                }
+-
+-                // Finish drawing last segment
 -                drawSegment(segmentToDraw, lastSegmentDirection, location, true);
-+                drawSegment(segmentToDraw, segmentProgress, lastSegmentDirection, location, true);
++                foreach (var segment in mergedSegments)
++                    drawSegment(segment.Line, segment.Progress, segment.PreviousDirection, segment.Location, segment.EndCap);
              }
  
              protected override void Dispose(bool isDisposing)
-@@ -219,7 +257,10 @@ private enum SegmentStartLocation
+@@ -208,18 +199,14 @@ protected override void Dispose(bool isDisposing)
+                 quadBatch?.Dispose();
+             }
+ 
+-            private enum SegmentStartLocation
+-            {
+-                Inside,
+-                End,
+-                Outside
+-            }
+-
+             [StructLayout(LayoutKind.Sequential, Pack = 1)]
              private record struct PathParameters
              {
                  public UniformFloat Radius;
@@ -1769,7 +1872,7 @@ index aacf5129b..be0f83a97 100644
              }
  
              [StructLayout(LayoutKind.Sequential)]
-@@ -234,17 +275,23 @@ private record struct PathParameters
+@@ -234,17 +221,23 @@ private record struct PathParameters
                  [VertexMember(2, VertexAttribPointerType.Float)]
                  public readonly Vector2 EndPos;
  
@@ -1821,12 +1924,13 @@ index fe0d3d057..0e2a86687 100644
  
 diff --git a/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs b/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs
 new file mode 100644
-index 000000000..c939b21e4
+index 000000000..d07f0eef1
 --- /dev/null
 +++ b/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,46 @@
 +// Ritsu: like sh_PathPrepass.fs, but also writes the pixel's position in the path's bounds and its progress along the path,
-+// for a shader effect drawing a gradient on the path (Skin Workshop gradients on slider bodies).
++// for a shader effect drawing a gradient on the path (Skin Workshop gradients on slider bodies). Drawn with a depth test instead of
++// the highest value per channel, so all four values come from the branch nearest to the pixel.
 +
 +#ifndef PATH_PREPASS_COORDINATES_FS
 +#define PATH_PREPASS_COORDINATES_FS
@@ -1851,14 +1955,213 @@ index 000000000..c939b21e4
 +{
 +    highp vec2 dir = v_EndPos - v_StartPos;
 +    highp float lengthSquared = dot(dir, dir);
-+    // Not clamped: a segment's caps reach past its ends, where the progress keeps running so a cap never wins over the neighbouring
-+    // segment (the prepass keeps the highest value) with a flat patch at a joint.
-+    highp float along = lengthSquared < 0.000001 ? 0.0 : dot(v_Position - v_StartPos, dir) / lengthSquared;
++    // The progress of the segment's point nearest to the pixel, so it runs on continuously from one branch to the next at a joint.
++    highp float along = lengthSquared < 0.000001 ? 0.0 : clamp(dot(v_Position - v_StartPos, dir) / lengthSquared, 0.0, 1.0);
++
++    highp float distance = clamp(1.0 - dstToLine(v_StartPos, v_EndPos, v_Position) / radius, 0.0, 1.0);
++
++    // Outside this segment's coverage: leave the pixel to the branches covering it.
++    if (distance <= 0.0)
++        discard;
++
++    // The depth test keeps the branch nearest to the pixel, so its distance, position and progress are written together.
++    gl_FragDepth = 1.0 - distance;
 +
 +    o_Colour = vec4(
-+        clamp(1.0 - dstToLine(v_StartPos, v_EndPos, v_Position) / radius, 0.0, 1.0),
++        distance,
 +        clamp(v_Position / max(size, vec2(0.0001)), 0.0, 1.0),
 +        clamp(mix(v_Progress.x, v_Progress.y, along), 0.0, 1.0));
 +}
 +
 +#endif
+diff --git a/osu.Framework/Graphics/Lines/PathSegmentMerger.cs b/osu.Framework/Graphics/Lines/PathSegmentMerger.cs
+new file mode 100644
+index 000000000..e4a641825
+--- /dev/null
++++ b/osu.Framework/Graphics/Lines/PathSegmentMerger.cs
+@@ -0,0 +1,114 @@
++﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
++// See the LICENCE file in the repository root for full licence text.
++
++using System.Collections.Generic;
++using osu.Framework.Graphics.Primitives;
++using osuTK;
++
++namespace osu.Framework.Graphics.Lines
++{
++    /// <summary>Position of a segment's start point relative to the previous segment.</summary>
++    internal enum PathSegmentStartLocation
++    {
++        Inside,
++        End,
++        Outside
++    }
++
++    /// <summary>A segment to draw, after consecutive segments within the same line were merged.</summary>
++    internal readonly record struct MergedPathSegment(Line Line, Vector2 Progress, Vector2 PreviousDirection, PathSegmentStartLocation Location, bool EndCap);
++
++    /// <summary>
++    /// Ritsu: the segment reduction of <see cref="Path"/>'s draw node, moved out of it unchanged so it can be tested
++    /// (Skin Workshop gradients on slider bodies).
++    /// </summary>
++    internal static class PathSegmentMerger
++    {
++        internal const float PRECISION = 0.01f; // Smallest allowed segment length. Used for segment reduction algorithm.
++
++        /// <summary>
++        /// Merges consecutive segments located within the same line.
++        /// </summary>
++        /// <param name="segments">The path's segments.</param>
++        /// <param name="progress">The progress of each vertex along the path, or null when the path writes no gradient coordinates.</param>
++        /// <param name="output">Receives the segments to draw.</param>
++        internal static void Merge(IReadOnlyList<Line> segments, IReadOnlyList<float>? progress, List<MergedPathSegment> output)
++        {
++            output.Clear();
++
++            if (segments.Count == 0)
++                return;
++
++            float progressAt(int vertex) => progress?[vertex] ?? 0;
++
++            Line segmentToDraw = segments[0];
++            Vector2 segmentProgress = new Vector2(progressAt(0), progressAt(1));
++
++            // location of the current segment relative to the previous one.
++            PathSegmentStartLocation location = PathSegmentStartLocation.Outside;
++            PathSegmentStartLocation nextLocation = PathSegmentStartLocation.End;
++
++            // We initialize "fake" initial segment before the 0'th one
++            // so that on first drawSegment() call with current SegmentStartLocation parameters path start cap will be added.
++            Vector2 lastSegmentDirection = segmentToDraw.Direction;
++
++            // This loop tries to merge consecutive path segments which are located within the same line.
++            for (int i = 1; i < segments.Count; i++)
++            {
++                Vector2 dir = segmentToDraw.Direction;
++                float lengthSquared = dir.X * dir.X + dir.Y * dir.Y;
++                Vector2 nextVertex = segments[i].EndPoint;
++
++                // If segment is too short, connect it to the next vertex directly.
++                if (lengthSquared < PRECISION)
++                {
++                    segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
++                    segmentProgress.Y = progressAt(i + 1);
++                    continue;
++                }
++
++                Vector2 dir2 = nextVertex - segmentToDraw.StartPoint;
++                Vector2.PerpDot(ref dir, ref dir2, out float pDot);
++                Vector2.Dot(ref dir, ref dir2, out float dot);
++
++                // Ritsu: with gradient coordinates, only a segment going on forward merges. A segment turning back along the same line
++                // keeps its own progress, so the part drawn last keeps its colour where the two overlap.
++                bool turnsBack = progress != null && dot <= lengthSquared;
++
++                // Expand segment if next vertex is located within a line passing through it (distance from the next vertex to the segment is less than precision)
++                if (pDot * pDot / lengthSquared < PRECISION * PRECISION && !turnsBack)
++                {
++                    nextLocation = PathSegmentStartLocation.Inside;
++
++                    // new vertex is located behind the segment start point, expand segment backwards
++                    if (dot < 0)
++                    {
++                        segmentToDraw = new Line(nextVertex, segmentToDraw.EndPoint);
++                        segmentProgress.X = progressAt(i + 1);
++                        location = PathSegmentStartLocation.Outside;
++                    }
++                    else if (dot > lengthSquared) // new vertex is located in front of the end point, expand segment forward
++                    {
++                        segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
++                        segmentProgress.Y = progressAt(i + 1);
++                        nextLocation = PathSegmentStartLocation.End;
++                    }
++                }
++                else // Otherwise draw the expanded segment
++                {
++                    // if next segment starts inside the current one, nothing will be connected to the end of the current segment - end cap is required.
++                    output.Add(new MergedPathSegment(segmentToDraw, segmentProgress, lastSegmentDirection, location, nextLocation == PathSegmentStartLocation.Inside));
++
++                    lastSegmentDirection = dir;
++                    segmentToDraw = segments[i];
++                    segmentProgress = new Vector2(progressAt(i), progressAt(i + 1));
++                    location = nextLocation;
++                    nextLocation = PathSegmentStartLocation.End;
++                }
++            }
++
++            // Finish drawing last segment
++            output.Add(new MergedPathSegment(segmentToDraw, segmentProgress, lastSegmentDirection, location, true));
++        }
++    }
++}
+diff --git a/osu.Framework.Tests/Graphics/PathSegmentMergerTest.cs b/osu.Framework.Tests/Graphics/PathSegmentMergerTest.cs
+new file mode 100644
+index 000000000..8295f7892
+--- /dev/null
++++ b/osu.Framework.Tests/Graphics/PathSegmentMergerTest.cs
+@@ -0,0 +1,65 @@
++﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
++// See the LICENCE file in the repository root for full licence text.
++
++using System.Collections.Generic;
++using NUnit.Framework;
++using osu.Framework.Graphics.Lines;
++using osu.Framework.Graphics.Primitives;
++using osuTK;
++
++namespace osu.Framework.Tests.Graphics
++{
++    // Ritsu: the segment reduction of paths drawing gradient coordinates (Skin Workshop gradients on slider bodies).
++    [TestFixture]
++    public class PathSegmentMergerTest
++    {
++        private static readonly Line[] u_turn = { new Line(Vector2.Zero, new Vector2(100, 0)), new Line(new Vector2(100, 0), new Vector2(20, 0)) };
++
++        [Test]
++        public void UTurnKeepsItsReturnWithCoordinates()
++        {
++            var output = new List<MergedPathSegment>();
++            PathSegmentMerger.Merge(u_turn, new[] { 0f, 100f / 180, 1f }, output);
++
++            Assert.That(output, Has.Count.EqualTo(2));
++            Assert.That(output[1].Line.StartPoint, Is.EqualTo(new Vector2(100, 0)));
++            Assert.That(output[1].Line.EndPoint, Is.EqualTo(new Vector2(20, 0)));
++            Assert.That(output[1].Progress, Is.EqualTo(new Vector2(100f / 180, 1f)));
++            Assert.That(output[1].Location, Is.EqualTo(PathSegmentStartLocation.End));
++        }
++
++        [Test]
++        public void BackwardsPastTheStartKeepsItsReturnWithCoordinates()
++        {
++            var output = new List<MergedPathSegment>();
++            PathSegmentMerger.Merge(new[] { new Line(Vector2.Zero, new Vector2(100, 0)), new Line(new Vector2(100, 0), new Vector2(-50, 0)) },
++                new[] { 0f, 0.4f, 1f }, output);
++
++            Assert.That(output, Has.Count.EqualTo(2));
++            Assert.That(output[0].Progress, Is.EqualTo(new Vector2(0, 0.4f)));
++            Assert.That(output[1].Progress, Is.EqualTo(new Vector2(0.4f, 1f)));
++        }
++
++        [Test]
++        public void UTurnStillMergesWithoutCoordinates()
++        {
++            var output = new List<MergedPathSegment>();
++            PathSegmentMerger.Merge(u_turn, null, output);
++
++            Assert.That(output, Has.Count.EqualTo(1));
++            Assert.That(output[0].Line.EndPoint, Is.EqualTo(new Vector2(100, 0)));
++        }
++
++        [Test]
++        public void StraightContinuationMergesWithCoordinates()
++        {
++            var output = new List<MergedPathSegment>();
++            PathSegmentMerger.Merge(new[] { new Line(Vector2.Zero, new Vector2(50, 0)), new Line(new Vector2(50, 0), new Vector2(100, 0)) },
++                new[] { 0f, 0.5f, 1f }, output);
++
++            Assert.That(output, Has.Count.EqualTo(1));
++            Assert.That(output[0].Line.EndPoint, Is.EqualTo(new Vector2(100, 0)));
++            Assert.That(output[0].Progress, Is.EqualTo(new Vector2(0, 1)));
++        }
++    }
++}

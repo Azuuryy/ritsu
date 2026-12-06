@@ -63,6 +63,27 @@ namespace osu.Game.Rulesets.Osu.Tests
             });
         }
 
+        [Test]
+        public void SaturatedTrailEndsOnTheLastStop()
+        {
+            const float fade_clock = 10;
+
+            // Every slot live: the oldest part still shown has half its life left, and it takes the last stop.
+            var parts = new CursorTrail.TrailPart[CursorTrail.MAX_SPRITES];
+            for (int i = 0; i < parts.Length; i++)
+                parts[i] = new CursorTrail.TrailPart { Time = fade_clock + 0.5f + 0.5f * i / (parts.Length - 1) };
+
+            float oldest = CursorTrail.OldestRemaining(parts, fade_clock);
+            Assert.That(oldest, Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(CursorTrail.PartColour(gradient, fade_clock + 1, fade_clock, oldest), Is.EqualTo(Color4.Red));
+            Assert.That(CursorTrail.PartColour(gradient, fade_clock + 0.5f, fade_clock, oldest), Is.EqualTo(Color4.Blue));
+            Assert.That(CursorTrail.PartColour(gradient, fade_clock + 0.75f, fade_clock, oldest), Is.EqualTo(new Color4(0.5f, 0, 0.5f, 1)));
+
+            // A free slot: the trail is not cut, and its parts keep the colour of their age.
+            parts[0].InvalidationID = -1;
+            Assert.That(CursorTrail.OldestRemaining(parts, fade_clock), Is.Zero);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void TrailTakesTheGradient(bool legacy)

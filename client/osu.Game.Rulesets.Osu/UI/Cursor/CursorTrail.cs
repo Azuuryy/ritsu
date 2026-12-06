@@ -30,7 +30,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
     [DrawVisualiserHidden]
     public partial class CursorTrail : Drawable, IRequireHighFrequencyMousePosition
     {
-        private const int max_sprites = 2048;
+        internal const int MAX_SPRITES = 2048;
+
+        private const int max_sprites = MAX_SPRITES;
 
         /// <summary>
         /// An exponentiating factor to ease the trail fade.
@@ -179,7 +181,34 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 Colour = trailColour.Value;
         }
 
-        internal static Color4 PartColour(RitsuColour gradient, float partTime, float fadeClock) => gradient.At(1 - Math.Clamp(partTime - fadeClock, 0, 1));
+        /// <summary>
+        /// The colour of a trail part: the gradient's first stop at birth, its last stop at <paramref name="oldest"/>, the life left to the
+        /// oldest part shown (0 unless every slot is taken and the trail is cut before its parts fade).
+        /// </summary>
+        internal static Color4 PartColour(RitsuColour gradient, float partTime, float fadeClock, float oldest = 0)
+        {
+            float age = 1 - Math.Clamp(partTime - fadeClock, 0, 1);
+            return gradient.At(Math.Clamp(age / Math.Max(1 - oldest, 1e-4f), 0, 1));
+        }
+
+        /// <summary>
+        /// The life left to the oldest part shown when every slot holds a live part (the trail is cut before its parts fade), so the gradient
+        /// still reaches its last stop; 0 otherwise.
+        /// </summary>
+        internal static float OldestRemaining(TrailPart[] parts, float fadeClock)
+        {
+            float oldest = 1;
+
+            foreach (var part in parts)
+            {
+                if (part.InvalidationID == -1 || fadeClock - part.Time >= 1)
+                    return 0;
+
+                oldest = Math.Min(oldest, part.Time - fadeClock);
+            }
+
+            return Math.Clamp(oldest, 0, 1);
+        }
 
         public override bool IsPresent => true;
 
@@ -282,7 +311,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         protected override DrawNode CreateDrawNode() => new TrailDrawNode(this);
 
-        private struct TrailPart
+        internal struct TrailPart
         {
             public Vector2 Position;
             public float Time;
@@ -370,6 +399,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 var drawColour = DrawColourInfo.Colour;
                 var corners = (drawColour.BottomLeft.Linear, drawColour.BottomRight.Linear, drawColour.TopRight.Linear, drawColour.TopLeft.Linear);
 
+                // Ritsu: a trail cut before its parts fade still ends on the gradient's last stop.
+                float oldest = gradient is null ? 0 : OldestRemaining(parts, time);
+
                 foreach (var part in parts)
                 {
                     if (part.InvalidationID == -1)
@@ -382,7 +414,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
                     if (gradient is RitsuColour trailGradient)
                     {
-                        Color4 tint = PartColour(trailGradient, part.Time, time).ToLinear();
+                        Color4 tint = PartColour(trailGradient, part.Time, time, oldest).ToLinear();
                         bottomLeft = Color4Extensions.Multiply(bottomLeft, tint);
                         bottomRight = Color4Extensions.Multiply(bottomRight, tint);
                         topRight = Color4Extensions.Multiply(topRight, tint);
