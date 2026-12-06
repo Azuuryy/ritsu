@@ -74,6 +74,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private bool keptEdited;
 
         private Container blueprintLayer = null!;
+        private Container libraryLayer = null!;
         private Player? target;
         private RitsuInterfaceChangeHandler? changeHandler;
         private IEditorChangeHandler? beginChangeHandler;
@@ -106,6 +107,7 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 Preview = new WorkshopHudPreview(),
                 blueprintLayer = new Container { RelativeSizeAxes = Axes.Both },
+                libraryLayer = new Container { RelativeSizeAxes = Axes.Both },
             };
 
             Preview.EditedSkin.BindTo(EditedSkin);
@@ -121,7 +123,35 @@ namespace osu.Game.Screens.SkinWorkshop
                 Session?.SetComparing(c.NewValue);
                 SelectedComponents.Clear();
                 blueprintLayer.FadeTo(c.NewValue ? 0 : 1, 100, Easing.OutQuint);
+
+                if (c.NewValue)
+                    ShowLibrary.Value = false;
             });
+
+            ShowLibrary.BindValueChanged(_ => updateLibrary());
+        }
+
+        // The component library covers the preview while it is shown; it borrows the screen HUD's dependencies to list what can be placed there.
+        private void updateLibrary()
+        {
+            libraryLayer.Clear();
+
+            if (!ShowLibrary.Value)
+                return;
+
+            if (Session == null || Comparing.Value || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer hud)
+            {
+                ShowLibrary.Value = false;
+                return;
+            }
+
+            var library = new WorkshopComponentLibrary(hud);
+            library.Picked += type =>
+            {
+                ShowLibrary.Value = false;
+                Place(type);
+            };
+            libraryLayer.Child = library;
         }
 
         private IEnumerable<SkinnableContainer> zones()
@@ -170,6 +200,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
             blueprintLayer.Child = new SkinBlueprintContainer(zones().Cast<ISerialisableDrawableContainer>().ToArray()) { RelativeSizeAxes = Axes.Both };
 
+            if (ShowLibrary.Value)
+                updateLibrary();
+
             SessionChanged?.Invoke();
         }
 
@@ -183,6 +216,7 @@ namespace osu.Game.Screens.SkinWorkshop
             changeHandler?.Dispose();
             changeHandler = null;
             blueprintLayer.Clear();
+            ShowLibrary.Value = false;
             target = null;
             SelectedComponents.Clear();
             SessionChanged?.Invoke();

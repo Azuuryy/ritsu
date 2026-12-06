@@ -412,6 +412,43 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("the box has its blueprint", () => editor.ChildrenOfType<SkinBlueprint>().Any(b => b.Item is BigBlackBox));
         }
 
+        [Test]
+        public void PickingAComponentPlacesItInTheCurrentLayer()
+        {
+            string layer = null!;
+
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("add a layer and make it current", () =>
+            {
+                layer = editor.Session!.AddLayer().ID;
+                editor.Session.SetCurrentLayer(layer);
+            });
+            waitReload();
+
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the library is shown", () => library()?.Tiles.Any(t => t.ComponentType == typeof(BigBlackBox)) == true);
+
+            AddStep("click the box tile", () =>
+            {
+                InputManager.MoveMouseTo(library()!.Tiles.First(t => t.ComponentType == typeof(BigBlackBox)));
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("back to the preview", () => library(), () => Is.Null);
+            AddAssert("library toggle off", () => editor.ShowLibrary.Value, () => Is.False);
+            AddUntilStep("a box on the screen", () => zone(RitsuInterfaceZone.RulesetHud).Components.OfType<BigBlackBox>().Count(), () => Is.EqualTo(1));
+            AddAssert("it is selected", () => editor.SelectedComponents.SingleOrDefault(), () => Is.SameAs(box()));
+            AddAssert("saved in the current layer", () =>
+            {
+                editor.Session!.Capture();
+                return editor.Session.Draft!.Layers.Single(l => l.ID == layer).Readable().Count(e => e.info.Type == typeof(BigBlackBox));
+            }, () => Is.EqualTo(1));
+        }
+
+        private WorkshopComponentLibrary? library() => editor.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault(l => l.IsPresent);
+
         private void selectBox() => AddStep("select the box", () =>
         {
             editor.SelectedComponents.Clear();
