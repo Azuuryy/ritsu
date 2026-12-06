@@ -57,6 +57,15 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 {
                     Keywords = [@"cursor", @"gameplay", @"skin", @"torii"],
                 },
+                // Ritsu: a skin's own HUD layout takes over the player's interface when on (Skin Workshop interfaces, part 1).
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Skin interfaces override the current interface when they exist",
+                    Current = config.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride),
+                })
+                {
+                    Keywords = [@"skin", @"hud", @"layout", @"interface", @"workshop"],
+                },
                 new SettingsItemV2(new FormSliderBar<float>
                 {
                     Caption = UserInterfaceStrings.Parallax,

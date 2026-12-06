@@ -362,6 +362,8 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ToriiSkipBreaksEnabled, true);
             SetDefault(OsuSetting.RitsuPlaytimeMode, Offline.RitsuPlaytimeMode.MapLength);
             SetDefault(OsuSetting.RitsuSkipBreakToEnd, false);
+            // Ritsu: off, so the player's interface wins over a skin's own layout (Skin Workshop interfaces, part 1).
+            SetDefault(OsuSetting.RitsuSkinInterfacesOverride, false);
             SetDefault(OsuSetting.RitsuLiveStars, true);
             SetDefault(OsuSetting.RitsuPerformanceWorkerPriority, Beatmaps.PerfectPerformanceWorkerPriority.Low);
             SetDefault(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueProvider.Automatic);
@@ -804,6 +806,7 @@ namespace osu.Game.Configuration
         ToriiAppliedDifficultyVersions,
         ToriiSeenRealmDifficultyVersions,
         RitsuSkipBreakToEnd,
+        RitsuSkinInterfacesOverride,
         RitsuLiveStars,
         RitsuPerformanceWorkerPriority,
         RitsuCatalogueProvider,

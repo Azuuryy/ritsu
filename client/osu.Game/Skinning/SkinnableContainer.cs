@@ -4,9 +4,11 @@
 using System;
 using System.Linq;
 using System.Threading;
+using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Skinning
 {
@@ -48,10 +50,28 @@ namespace osu.Game.Skinning
             Lookup = lookup;
         }
 
+        // Ritsu: the active interface version answers gameplay zones before the skin (Skin Workshop interfaces, part 1).
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayouts? interfaces { get; set; }
+
+        private IBindable<int>? interfaceRevision;
+
         public void Reload() => Reload((
-                CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
+                interfaces?.CreateLayout(Lookup, CurrentSkin)
+                ?? CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
                 ?? CurrentSkin.GetDrawableComponent(Lookup))
             as Container);
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (interfaces != null && RitsuInterfaceZones.For(Lookup) != null)
+            {
+                interfaceRevision = interfaces.Revision.GetBoundCopy();
+                interfaceRevision.BindValueChanged(_ => Scheduler.AddOnce(Reload));
+            }
+        }
 
         public void Reload(Container? componentsContainer)
         {

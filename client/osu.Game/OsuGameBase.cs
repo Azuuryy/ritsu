@@ -362,6 +362,11 @@ namespace osu.Game
             {
                 var libraryStorage = Storage is OsuStorage osuStorage ? Host.GetStorage(osuStorage.DefaultStoragePath) : Storage;
                 dependencies.Cache(new Library.RitsuLibrary(libraryStorage));
+
+                // Ritsu: interfaces live in Ritsu's own data, like the library, never in a linked folder (Skin Workshop interfaces, part 1).
+                var interfaceStore = new Skinning.Interfaces.RitsuInterfaceStore(libraryStorage);
+                dependencies.Cache(interfaceStore);
+                dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceLayouts(interfaceStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride)));
             }
             if (API is Offline.OfflineAPIProvider)
                 largeStore.AddTextureSource(Host.CreateTextureLoaderStore(new StorageBackedResourceStore(ritsuProfiles.AvatarStorage)));
