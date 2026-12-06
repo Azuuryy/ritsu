@@ -15,6 +15,16 @@ namespace osu.Game.Screens.InterfaceWorkshop
     {
         protected override bool LocksScreenAspect => false;
 
+        protected override bool ShowsHints => false;
+
+        // The game's music stays as the player left it: the preview neither resumes, loops nor adjusts it.
+        public override bool? ApplyModTrackAdjustments => null;
+
+        public WorkshopSongSelect()
+        {
+            ControlGlobalMusic = false;
+        }
+
         protected override void OnStart()
         {
         }

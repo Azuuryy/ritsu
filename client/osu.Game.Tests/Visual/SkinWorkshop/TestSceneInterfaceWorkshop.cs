@@ -14,6 +14,7 @@ using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Overlays.Toolbar;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.InterfaceWorkshop;
@@ -76,6 +77,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddStep("clear Song Select interfaces", () =>
             {
+                Stack.Padding = new MarginPadding { Top = Toolbar.HEIGHT };
                 foreach (var version in store.Versions.ToList())
                     store.Delete(version.ID);
                 store.ActiveID = null;
@@ -140,6 +142,28 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("each shown component has a frame", () => frames().Length, () => Is.EqualTo(preview.Slots.Values.Count(s => s.ShownByDefault.Value)));
         }
 
+        [Resolved]
+        private Configuration.OsuConfigManager config { get; set; } = null!;
+
+        [Test]
+        public void PreviewLeavesTheGameAlone()
+        {
+            int visits = 0;
+
+            AddStep("pause the music", () => MusicController.Stop());
+            AddStep("note the visits", () => visits = config.Get<int>(Configuration.OsuSetting.ToriiSongSelectViews));
+            openWorkshop();
+            AddWaitStep("let the preview settle", 5);
+
+            AddAssert("music still paused", () => MusicController.IsPlaying, () => Is.False);
+            AddAssert("no visit counted", () => config.Get<int>(Configuration.OsuSetting.ToriiSongSelectViews), () => Is.EqualTo(visits));
+            AddAssert("the game's leaderboards untouched", () => leaderboards.CurrentCriteria, () => Is.Null);
+
+            AddStep("leave the workshop", () => screen.Exit());
+            AddUntilStep("left", () => !screen.IsCurrentScreen());
+            AddAssert("music still paused", () => MusicController.IsPlaying, () => Is.False);
+        }
+
         [Test]
         public void PreviewChangesNothing()
         {
@@ -147,6 +171,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             RulesetInfo ruleset = null!;
             int files = 0;
 
+            // The game moves to the next track when one ends; that is the game's doing, not the preview's.
+            AddStep("pause the music", () => MusicController.Stop());
             openWorkshop();
             AddStep("note the game's state", () =>
             {
@@ -179,6 +205,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             openWorkshop();
             AddUntilStep("leaderboard on its place", () => offsetOf(RitsuSongSelectComponents.LEADERBOARD).Length < 1);
+            waitUntilSettled(RitsuSongSelectComponents.LEADERBOARD);
             AddStep("select the leaderboard", () =>
             {
                 InputManager.MoveMouseTo(start = frameOf(RitsuSongSelectComponents.LEADERBOARD).ScreenSpaceDrawQuad.Centre);
@@ -197,6 +224,123 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("save", () => InputManager.Keys(PlatformAction.Save));
             AddUntilStep("saved with the frame", () => store.Active?.Layers.SelectMany(l => l.Readable()).Any(e => e.info.Type == typeof(RitsuMainComponent)) == true);
             AddUntilStep("the versions list shows the Song Select version", () => screen.Panel.Versions.Rows.Any(r => r.Version.ID == store.ActiveID));
+        }
+
+        // Song Select slides its components in as it arrives: a drag measured against a place still moving would be off.
+        private void waitUntilSettled(string id)
+        {
+            Vector2 last = Vector2.Zero;
+            int still = 0;
+
+            AddUntilStep($"{id} has stopped moving", () =>
+            {
+                var place = preview.Slots[id].DefaultScreenBounds.TopLeft;
+                still = place == last ? still + 1 : 0;
+                last = place;
+                return still >= 10;
+            });
+        }
+
+        [Test]
+        public void UntouchedFrameFollowsDefaultAfterSaveAndResize()
+        {
+            const string id = RitsuSongSelectComponents.SEARCH;
+            SoloSongSelect songSelect = null!;
+            Vector2 defaultBefore = Vector2.Zero;
+
+            openWorkshop();
+            AddUntilStep("search frame on its default", () => offsetOf(id).Length < 1);
+            AddStep("save the untouched frames", () => editor.Save());
+            AddUntilStep("search frame saved", () => store.Active?.Layers.SelectMany(l => l.Readable()).Any(e => e.info.Type == typeof(RitsuMainComponent)) == true);
+            AddStep("leave the workshop", () => screen.Exit());
+            AddUntilStep("workshop closed", () => Stack.CurrentScreen == null);
+
+            AddStep("reload Song Select with the saved interface", () => LoadScreen(songSelect = new SoloSongSelect()));
+            AddUntilStep("saved search frame loaded", () => songSelect.Slots.TryGetValue(id, out var search) && search.Driver is RitsuMainComponent);
+            AddStep("measure the default search position in frame space", () =>
+            {
+                var search = songSelect.Slots[id];
+                defaultBefore = search.Driver!.Parent!.ToLocalSpace(search.DefaultScreenBounds.TopLeft);
+            });
+            AddStep("narrow Song Select", () => Stack.Padding = new MarginPadding { Top = Toolbar.HEIGHT, Right = 300 });
+            AddUntilStep("search default moved within the layout", () =>
+            {
+                var search = songSelect.Slots[id];
+                return Vector2.Distance(defaultBefore, search.Driver!.Parent!.ToLocalSpace(search.DefaultScreenBounds.TopLeft)) > 5;
+            });
+            AddAssert("saved frame is still at the resized default", () =>
+            {
+                var search = songSelect.Slots[id];
+                assertNear(search.Driver!.ScreenSpaceDrawQuad.AABBFloat, search.DefaultScreenBounds);
+                return true;
+            });
+        }
+
+        [Test]
+        public void HiddenLayerKeepsItsFrame()
+        {
+            const string id = RitsuSongSelectComponents.SEARCH;
+            string layerID = null!;
+
+            openWorkshop();
+            AddStep("add a layer for search", () =>
+            {
+                layerID = editor.Session!.AddLayer()!.ID;
+            });
+            AddUntilStep("new layer loaded", () => !editor.Session!.ReloadPending);
+            AddStep("move search to the new layer", () => editor.Session!.MoveToLayer(new[] { frameOf(id) }, layerID));
+            AddUntilStep("search is on the new layer", () => !editor.Session!.ReloadPending && RitsuInterfaceLayouts.LayerOf(frameOf(id)) == layerID);
+            AddStep("select the other layer and hide the search layer", () =>
+            {
+                var session = editor.Session!;
+                session.SetCurrentLayer(session.Draft!.Layers.Single(l => l.ID != layerID).ID);
+                session.SetHidden(layerID, true);
+            });
+            AddUntilStep("hidden layer loaded", () => !editor.Session!.ReloadPending);
+            AddWaitStep("let the editor update", 5);
+            AddAssert("no replacement search frame", () => frames().Count(f => f.ComponentID.Value == id), () => Is.Zero);
+            AddUntilStep("search is hidden", () => !slot(id).PartOf(RitsuComponentVersion.Lazer)!.IsPresent);
+            AddStep("save while the layer is hidden", () => editor.Save());
+            AddUntilStep("hidden layer saved", () => store.Active?.Layers.Any(l => l.ID == layerID && l.Hidden) == true);
+            AddAssert("only the hidden layer owns a search frame", () =>
+                store.Active!.Layers.Where(l => l.Readable().Any(e => e.info.Type == typeof(RitsuMainComponent)
+                    && e.info.Settings["component_id"].ToString() == id)).Select(l => l.ID).ToArray(), () => Is.EqualTo(new[] { layerID }));
+            AddUntilStep("saved layout reloaded", () => !editor.Session!.ReloadPending);
+            AddStep("show the search layer again", () => editor.Session!.SetHidden(layerID, false));
+            AddUntilStep("search frame back on its own layer", () => !editor.Session!.ReloadPending && RitsuInterfaceLayouts.LayerOf(frameOf(id)) == layerID);
+            AddUntilStep("search is visible again", () => slot(id).PartOf(RitsuComponentVersion.Lazer)!.IsPresent);
+        }
+
+        [Test]
+        public void SetVersionRespectsTheFramesLayerLock()
+        {
+            const string id = RitsuSongSelectComponents.SEARCH;
+            string frameLayer = null!;
+            string otherLayer = null!;
+            bool changed = false;
+
+            openWorkshop();
+            AddStep("choose a new layer", () =>
+            {
+                frameLayer = RitsuInterfaceLayouts.LayerOf(frameOf(id))!;
+                otherLayer = editor.Session!.AddLayer()!.ID;
+            });
+            AddUntilStep("new layer loaded", () => !editor.Session!.ReloadPending && editor.Session.CurrentLayer == otherLayer);
+            AddStep("lock the search layer", () => editor.Session!.SetLocked(frameLayer, true));
+            AddStep("try to change the locked search frame", () => changed = editor.SetVersion(id, RitsuComponentVersion.Stable));
+            AddAssert("version change is refused", () => changed, () => Is.False);
+            AddAssert("search still uses Lazer", () => frameOf(id).Version.Value, () => Is.EqualTo(RitsuComponentVersion.Lazer));
+            AddStep("undo the lock", () => editor.RestoreState(-1));
+            AddUntilStep("one undo unlocks the search layer", () => !editor.Session!.ReloadPending && !editor.Session.IsLocked(frameOf(id)));
+
+            AddStep("lock the current layer while search is unlocked", () =>
+            {
+                editor.Session!.SetCurrentLayer(otherLayer);
+                editor.Session.SetLocked(otherLayer, true);
+            });
+            AddStep("change the unlocked search frame", () => changed = editor.SetVersion(id, RitsuComponentVersion.Stable));
+            AddAssert("version change is accepted", () => changed);
+            AddAssert("search now uses Stable", () => frameOf(id).Version.Value, () => Is.EqualTo(RitsuComponentVersion.Stable));
         }
 
         [Test]

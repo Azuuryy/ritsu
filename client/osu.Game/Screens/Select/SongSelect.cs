@@ -175,6 +175,9 @@ namespace osu.Game.Screens.Select
         /// <summary>Ritsu: whether this screen shapes the game's window in the stable style. A preview of the screen leaves the window alone (Interface Workshop, part 1a).</summary>
         protected virtual bool LocksScreenAspect => true;
 
+        /// <summary>Ritsu: whether arriving here counts a visit and may offer hints. A preview of the screen does neither (Interface Workshop, part 1a).</summary>
+        protected virtual bool ShowsHints => true;
+
         private void setAspectLock(float? aspect)
         {
             if (LocksScreenAspect)
@@ -590,7 +593,8 @@ namespace osu.Game.Screens.Select
         // (SourceChanged es un callback de manager de larga vida; no debe tocar una screen ya disposeada).
         private void onSkinChangedWhileLegacy()
         {
-            if (!legacyUi.Value || !this.IsCurrentScreen())
+            // Ritsu: any component may show its stable version, and a hidden one may be shown later (Interface Workshop, part 1a).
+            if (!this.IsCurrentScreen())
                 return;
 
             // diferimos un frame: en este momento SourceChanged esta iterando SU lista de handlers, que
@@ -633,8 +637,12 @@ namespace osu.Game.Screens.Select
                 RelativeSizeAxes = Axes.Both,
                 // hoverear la leaderboard vuelve el carousel a la seleccion (como el modo normal).
                 HoverScrollRequested = () => carousel.ScrollToSelection(),
+                // Ritsu: in use whenever its slot shows the stable version, whatever the option says (Interface Workshop, part 1a).
+                ActiveSource = stableLeaderboardShown,
             },
         };
+
+        private readonly Bindable<bool> stableLeaderboardShown = new Bindable<bool>();
 
         private PopoverContainer createLegacySongSelectTop() => new PopoverContainer
         {
@@ -741,6 +749,8 @@ namespace osu.Game.Screens.Select
             // torii: cambiar de skin con el stable activo reconstruye el chrome legacy (sino las texturas
             // viejas quedan cacheadas). el delegate apunta a este screen (no a un local) asi no lo barre el GC.
             skinSource.SourceChanged += onSkinChangedWhileLegacy;
+
+            slots[RitsuSongSelectComponents.LEADERBOARD].Version.BindValueChanged(v => stableLeaderboardShown.Value = v.NewValue == RitsuComponentVersion.Stable, true);
 
             modSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(modSelectOverlay);
 
@@ -1115,6 +1125,9 @@ namespace osu.Game.Screens.Select
         /// </summary>
         private void maybeShowToolbarHints()
         {
+            if (!ShowsHints)
+                return;
+
             if (legacyUi.Value)
             {
                 if (!gameConfig.Get<bool>(OsuSetting.ToriiStableDisclaimerSeen))
@@ -1256,7 +1269,8 @@ namespace osu.Game.Screens.Select
                 detailsArea.Show();
 
                 // In legacy UI mode the filter bar + wedges stay hidden (see updateLegacyChrome).
-                if (!legacyUi.Value)
+                // Ritsu: the search's slot says which version is shown (Interface Workshop, part 1a).
+                if (slots[RitsuSongSelectComponents.SEARCH].Version.Value == RitsuComponentVersion.Lazer)
                     FilterControl.Show();
             }
         }
@@ -1345,7 +1359,7 @@ namespace osu.Game.Screens.Select
 
             if (count == 0)
             {
-                if (noResultsPlaceholder.State.Value == Visibility.Hidden)
+                if (noResultsPlaceholder.State.Value == Visibility.Hidden && ControlGlobalMusic)
                 {
                     // Duck audio temporarily when the no results placeholder becomes visible.
                     //

@@ -8,6 +8,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
+using osu.Game.Online.Leaderboards;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Footer;
@@ -54,11 +55,15 @@ namespace osu.Game.Screens.InterfaceWorkshop
                     AlwaysPresent = true,
                     Children = new Drawable[] { logo = new OsuLogo(), footer = new ScreenFooter() },
                 },
+                leaderboards,
             };
         }
 
         private readonly OsuLogo logo;
         private readonly ScreenFooter footer;
+
+        // Its own leaderboards: a request replaces the game's criteria and subscriptions.
+        private readonly LeaderboardManager leaderboards = new LeaderboardManager();
 
         [BackgroundDependencyLoader]
         private void load(BeatmapManager beatmaps, IBindable<WorkingBeatmap> gameBeatmap, IBindable<RulesetInfo> gameRuleset, IBindable<IReadOnlyList<Mod>> gameMods)
@@ -81,6 +86,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             dependencies.CacheAs<IBindable<IReadOnlyList<Mod>>>(mods);
             dependencies.CacheAs(logo);
             dependencies.CacheAs(footer);
+            dependencies.CacheAs(leaderboards);
             return dependencies;
         }
 

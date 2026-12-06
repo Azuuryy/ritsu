@@ -169,6 +169,20 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void HiddenFrameOwnsItsComponentBeforeAVisibleDuplicate()
+        {
+            AddAssert("the visible duplicate is skipped", () =>
+            {
+                var hidden = new RitsuInterfaceLayer { Hidden = true };
+                var visible = new RitsuInterfaceLayer();
+                hidden.Add(new SerialisedDrawableInfo(RitsuMainComponent.For(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Lazer)), false);
+                visible.Add(new SerialisedDrawableInfo(RitsuMainComponent.For(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Stable)), false);
+
+                return RitsuInterfaceLayouts.Build(new List<RitsuInterfaceLayer> { hidden, visible }, false).OfType<RitsuMainComponent>().Count();
+            }, () => Is.Zero);
+        }
+
+        [Test]
         public void FrameIsNotAGenericComponent()
         {
             AddAssert("not listed", () => !SerialisedDrawableInfo.GetAllAvailableDrawables().Contains(typeof(RitsuMainComponent)));

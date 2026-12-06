@@ -10,6 +10,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Configuration;
+using osu.Game.Database;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Online;
 using osu.Game.Overlays.Toolbar;
@@ -31,6 +32,9 @@ namespace osu.Game.Tests.Visual.SongSelect
         private readonly TestSceneUserPanel.TestUserStatisticsProvider statisticsProvider = new TestSceneUserPanel.TestUserStatisticsProvider();
 
         private RitsuInterfaceLayoutSet interfaces = null!;
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
 
         private RitsuInterfaceStore store => interfaces.SongSelect.Store;
 
@@ -81,6 +85,43 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             var s = slot(id);
             return s.DrawableOf(s.Version.Value)!.ScreenSpaceDrawQuad.AABBFloat.TopLeft - s.DefaultScreenBounds.TopLeft;
+        }
+
+        private LegacyLeaderboard stableLeaderboard => slot(RitsuSongSelectComponents.LEADERBOARD).PartOf(RitsuComponentVersion.Stable)!.ChildrenOfType<LegacyLeaderboard>().Single();
+
+        [Test]
+        public void StableLeaderboardFromInterfaceFetches()
+        {
+            ImportBeatmapForRuleset(0);
+            saveInterface("stable leaderboard", frame(RitsuSongSelectComponents.LEADERBOARD, RitsuComponentVersion.Stable));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.LEADERBOARD);
+            AddUntilStep("stable leaderboard active", () => stableLeaderboard.IsActive);
+        }
+
+        [Test]
+        public void LazerLeaderboardFromInterfaceLeavesStableIdle()
+        {
+            setStable(true);
+            ImportBeatmapForRuleset(0);
+            saveInterface("lazer leaderboard", frame(RitsuSongSelectComponents.LEADERBOARD, RitsuComponentVersion.Lazer));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.LEADERBOARD);
+            AddAssert("stable leaderboard idle", () => !stableLeaderboard.IsActive);
+        }
+
+        [Test]
+        public void SkinChangeRebuildsStableFromInterface()
+        {
+            Drawable? before = null;
+
+            saveInterface("stable search", frame(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Stable));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.SEARCH);
+            AddUntilStep("stable search loaded", () => slot(RitsuSongSelectComponents.SEARCH).DrawableOf(RitsuComponentVersion.Stable) is Drawable d && d.IsLoaded);
+            AddStep("note the stable search", () => before = slot(RitsuSongSelectComponents.SEARCH).DrawableOf(RitsuComponentVersion.Stable));
+            AddStep("change skin", () => skins.CurrentSkinInfo.Value = DefaultLegacySkin.CreateInfo().ToLiveUnmanaged());
+            AddUntilStep("stable search rebuilt", () => slot(RitsuSongSelectComponents.SEARCH).DrawableOf(RitsuComponentVersion.Stable) is Drawable d && d != before && d.IsLoaded);
         }
 
         private void waitForFrame(string id) => AddUntilStep($"{id} frame drives its slot", () => SongSelect.ChildrenOfType<RitsuMainComponent>().Any(f => f.ComponentID.Value == id && f.Slot != null));

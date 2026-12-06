@@ -81,28 +81,27 @@ namespace osu.Game.Screens.InterfaceWorkshop
         /// </summary>
         public override bool SetVersion(string componentID, RitsuComponentVersion version)
         {
-            if (!CanPlace(out var target) || AttachedPreview is not Screens.Select.SongSelect songSelect
-                || !songSelect.Slots.TryGetValue(componentID, out var slot) || !RitsuSongSelectComponents.VersionsOf(componentID).Contains(version))
+            if (Session is not { ReloadPending: false } session || Comparing.Value || PlacementTarget is not { ComponentsLoaded: true } target
+                || AttachedPreview is not Screens.Select.SongSelect songSelect
+                || !songSelect.Slots.ContainsKey(componentID) || !RitsuSongSelectComponents.VersionsOf(componentID).Contains(version))
                 return false;
 
             var frame = target.Components.OfType<RitsuMainComponent>().FirstOrDefault(f => f.ComponentID.Value == componentID);
+
+            if (frame == null ? !CanPlace(out _) || storedFrameIDs().Contains(componentID) : session.IsLocked(frame))
+                return false;
 
             BeginChange();
 
             if (frame == null)
                 // A new frame sits where the screen puts its version.
                 target.Add(frame = RitsuMainComponent.For(componentID, version));
-            else if (frame.Parent is Drawable parent)
+            else
             {
-                var bounds = slot.DefaultScreenBoundsOf(version);
-
                 frame.Version.Value = version;
-                frame.Anchor = Anchor.TopLeft;
-                frame.Origin = Anchor.TopLeft;
                 frame.Scale = Vector2.One;
                 frame.Rotation = 0;
-                frame.Position = parent.ToLocalSpace(bounds.TopLeft);
-                frame.Size = parent.ToLocalSpace(bounds.BottomRight) - parent.ToLocalSpace(bounds.TopLeft);
+                frame.ResetToDefaultPlace();
             }
 
             EndChange();
@@ -150,12 +149,23 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             var framed = target.Components.OfType<RitsuMainComponent>().Select(f => f.ComponentID.Value).ToHashSet();
 
-            foreach (var (id, slot) in songSelect.Slots)
+            var missing = songSelect.Slots.Where(kv => kv.Value.ShownByDefault.Value && kv.Value.Driver is not RitsuHiddenMainComponent
+                                                      && !framed.Contains(kv.Key)).ToArray();
+            if (missing.Length == 0)
+                return;
+
+            framed.UnionWith(storedFrameIDs());
+
+            foreach (var (id, slot) in missing)
             {
-                if (!framed.Contains(id) && slot.ShownByDefault.Value)
+                if (!framed.Contains(id))
                     target.Add(RitsuMainComponent.For(id, slot.Version.Value));
             }
         }
+
+        private IEnumerable<string> storedFrameIDs()
+            => Session?.Draft?.Layers.SelectMany(l => l.Readable()).Where(e => !e.followsPlayfield)
+                      .Select(e => RitsuMainComponent.StoredComponentID(e.info)).OfType<string>() ?? Enumerable.Empty<string>();
 
         /// <summary>Leaves the preview's Song Select and gives the draft back to the game; call before removing the editor.</summary>
         public override void Stop()

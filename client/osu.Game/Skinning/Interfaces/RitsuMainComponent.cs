@@ -22,6 +22,19 @@ namespace osu.Game.Skinning.Interfaces
         [SettingSource("Version", HideInSettings = true)]
         public Bindable<RitsuComponentVersion> Version { get; } = new Bindable<RitsuComponentVersion>();
 
+        [SettingSource("Follows default", HideInSettings = true)]
+        public Bindable<bool?> FollowsDefault
+        {
+            get
+            {
+                if (followsDefault.Value == true && (UsesFixedAnchor || Anchor != Anchor.TopLeft || Origin != Anchor.TopLeft
+                    || placed is Vector2 last && Position != last))
+                    followsDefault.Value = false;
+
+                return followsDefault;
+            }
+        }
+
         public bool UsesFixedAnchor { get; set; }
 
         public bool IsEditable => true;
@@ -31,9 +44,8 @@ namespace osu.Game.Skinning.Interfaces
 
         private RitsuMainComponentSlot? slot;
 
-        // A frame never sized yet (new, or saved before it reached its screen) sits on its component, where the screen puts it (which moves
-        // while the screen animates), until something else moves the frame.
-        private bool followsDefault;
+        // Ritsu: null keeps the size-based placement of older interface files.
+        private readonly Bindable<bool?> followsDefault = new Bindable<bool?>();
         private Vector2? placed;
 
         public static RitsuMainComponent For(string id, RitsuComponentVersion version)
@@ -41,7 +53,21 @@ namespace osu.Game.Skinning.Interfaces
             var frame = new RitsuMainComponent();
             frame.ComponentID.Value = id;
             frame.Version.Value = version;
+            frame.followsDefault.Value = true;
             return frame;
+        }
+
+        internal static string? StoredComponentID(SerialisedDrawableInfo info)
+            => info.Type == typeof(RitsuMainComponent) && info.Settings.TryGetValue("component_id", out var value) ? value?.ToString() : null;
+
+        internal void ResetToDefaultPlace()
+        {
+            UsesFixedAnchor = false;
+            Anchor = Anchor.TopLeft;
+            Origin = Anchor.TopLeft;
+            followsDefault.Value = true;
+            placed = null;
+            updatePlacement();
         }
 
         public string DisplayName => RitsuSongSelectComponents.NameOf(ComponentID.Value);
@@ -59,7 +85,7 @@ namespace osu.Game.Skinning.Interfaces
                 return;
 
             slot = found;
-            followsDefault = Size == Vector2.Zero;
+            followsDefault.Value ??= Size == Vector2.Zero;
             Version.BindValueChanged(v => found.Version.Value = found.Offered(v.NewValue), true);
         }
 
@@ -67,23 +93,67 @@ namespace osu.Game.Skinning.Interfaces
         {
             base.Update();
 
+            updatePlacement();
+        }
+
+        private void updatePlacement()
+        {
             if (slot == null || Parent == null)
                 return;
 
             var bounds = slot.DefaultScreenBounds;
             Size = Parent.ToLocalSpace(bounds.BottomRight) - Parent.ToLocalSpace(bounds.TopLeft);
 
-            if (followsDefault && placed is Vector2 last && Position != last)
-                followsDefault = false;
-
-            if (followsDefault)
-            {
-                Anchor = Anchor.TopLeft;
-                Origin = Anchor.TopLeft;
+            if (FollowsDefault.Value == true)
                 Position = (placed = Parent.ToLocalSpace(bounds.TopLeft)).Value;
-            }
 
             slot.Drive(ScreenSpaceDrawQuad.AABBFloat.TopLeft - bounds.TopLeft, Scale);
+        }
+    }
+
+    /// <summary>Ritsu: keeps a hidden layer's component out of the screen and its frame out of the editor.</summary>
+    internal partial class RitsuHiddenMainComponent : Component
+    {
+        private readonly string componentID;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuMainComponentHost? host { get; set; }
+
+        private RitsuMainComponentSlot? slot;
+
+        public RitsuHiddenMainComponent(string componentID)
+        {
+            this.componentID = componentID;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            var found = host?.SlotFor(componentID);
+            if (found?.Claim(this) == true)
+            {
+                slot = found;
+                hideParts();
+            }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            hideParts();
+        }
+
+        private void hideParts()
+        {
+            if (slot == null)
+                return;
+
+            foreach (var version in slot.Versions)
+            {
+                if (slot.PartOf(version) is { IsPresent: true } part)
+                    part.Hide();
+            }
         }
     }
 }

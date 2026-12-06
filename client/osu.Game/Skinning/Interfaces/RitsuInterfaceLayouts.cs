@@ -126,20 +126,25 @@ namespace osu.Game.Skinning.Interfaces
 
             foreach (var layer in layers)
             {
-                if (layer.Hidden)
-                    continue;
-
                 foreach (var (info, followsPlayfield) in layer.Readable())
                 {
                     if (followsPlayfield != playfield)
                         continue;
 
-                    var drawable = info.CreateInstance();
-
-                    // Ritsu: a hand-edited file may hold the same component twice; the first frame keeps it (Interface Workshop, part 1a).
-                    if (drawable is RitsuMainComponent frame && !mainComponents.Add(frame.ComponentID.Value))
+                    // Ritsu: the first frame owns the component, even when its layer is hidden (Interface Workshop, part 1a).
+                    string? componentID = RitsuMainComponent.StoredComponentID(info);
+                    if (componentID != null && !mainComponents.Add(componentID))
                         continue;
 
+                    if (layer.Hidden)
+                    {
+                        if (componentID != null)
+                            yield return new RitsuHiddenMainComponent(componentID);
+
+                        continue;
+                    }
+
+                    var drawable = info.CreateInstance();
                     drawable.Depth = depth--;
                     SetLayer(drawable, layer.ID);
                     yield return drawable;
