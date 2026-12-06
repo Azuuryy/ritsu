@@ -24,6 +24,9 @@ namespace osu.Game.Screens.SkinWorkshop
         Keys,
         Progress,
         Other,
+
+        /// <summary>Ritsu: the screen's own components, one tile per version (Interface Workshop, part 1a). Shown on screens that have them.</summary>
+        Components,
     }
 
     public abstract record WorkshopInterfaceEntry(string Name);
@@ -33,6 +36,10 @@ namespace osu.Game.Screens.SkinWorkshop
     public sealed record CodeEntry(Live<SkinInfo> Skin, SerialisedDrawableInfo Info) : WorkshopInterfaceEntry(Skin.PerformRead(s => s.Name));
 
     public sealed record LegacyEntry(WorkshopSkinEntry Skin, Type Component, LibraryComponentType ImageSet) : WorkshopInterfaceEntry(Skin.Name);
+
+    /// <summary>Ritsu: one version of one of a screen's own components (Interface Workshop, part 1a).</summary>
+    public sealed record MainComponentEntry(string ComponentID, RitsuComponentVersion Version)
+        : WorkshopInterfaceEntry($"{RitsuSongSelectComponents.NameOf(ComponentID)} — {Version}");
 
     public static class WorkshopInterfaceCatalogue
     {

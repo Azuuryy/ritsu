@@ -73,7 +73,8 @@ namespace osu.Game.Tests.Visual.UserInterface
         [TestCase(Key.L, Key.L)]
         [TestCase(Key.E)]
         [TestCase(Key.B)]
-        [TestCase(Key.W)]
+        [TestCase(Key.W, Key.W)]
+        [TestCase(Key.W, Key.I)]
         [TestCase(Key.Q)]
         [TestCase(Key.O)]
         public void TestShortcutKeys(params Key[] keys)
@@ -101,6 +102,11 @@ namespace osu.Game.Tests.Visual.UserInterface
                     case Key.E:
                     case Key.B:
                         buttons.OnEditBeatmap = action;
+                        break;
+
+                    // Ritsu: W opens the workshops; W again or I picks one.
+                    case Key.W when keys.Last() == Key.I:
+                        buttons.OnInterfaceWorkshop = action;
                         break;
 
                     case Key.W:

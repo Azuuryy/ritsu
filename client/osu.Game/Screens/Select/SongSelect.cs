@@ -172,6 +172,15 @@ namespace osu.Game.Screens.Select
         /// <summary>Ritsu: whether a saved Song Select interface lays out this screen (Interface Workshop, part 1a).</summary>
         internal bool UsesInterface => interfaceSet?.SongSelect.Shown is { Layers.Count: > 0 };
 
+        /// <summary>Ritsu: whether this screen shapes the game's window in the stable style. A preview of the screen leaves the window alone (Interface Workshop, part 1a).</summary>
+        protected virtual bool LocksScreenAspect => true;
+
+        private void setAspectLock(float? aspect)
+        {
+            if (LocksScreenAspect)
+                (game as OsuGame)?.SetLegacyScreenAspectLock(aspect);
+        }
+
         /// <summary>Puts one version of a component in its slot; the part takes the content's place and sizing.</summary>
         private RitsuSlotPart slotted(string id, RitsuComponentVersion version, Drawable content, Drawable? outline = null)
         {
@@ -574,7 +583,7 @@ namespace osu.Game.Screens.Select
             // back button) se achica uniforme y centrado, con el fondo dimmeado del screen-scaling en
             // los costados. al salir de legacy se limpia (null) y vuelve a full screen.
             // Ritsu: a saved interface places each component itself, so the screen keeps its own shape (Interface Workshop, part 1a).
-            (game as OsuGame)?.SetLegacyScreenAspectLock(legacy && !UsesInterface ? 1366f / 768f : null);
+            setAspectLock(legacy && !UsesInterface ? 1366f / 768f : null);
         }
 
         // torii: el skin cambio. solo reconstruimos si el stable esta activo y seguimos en pantalla
@@ -1092,7 +1101,7 @@ namespace osu.Game.Screens.Select
             Beatmap.BindValueChanged(updateVariousState, true);
 
             // torii: re-aplicar el letterbox legacy al llegar (puede haber quedado limpio al irnos).
-            (game as OsuGame)?.SetLegacyScreenAspectLock(legacyUi.Value && !UsesInterface ? 1366f / 768f : null);
+            setAspectLock(legacyUi.Value && !UsesInterface ? 1366f / 768f : null);
 
             maybeShowToolbarHints();
         }
@@ -1160,7 +1169,7 @@ namespace osu.Game.Screens.Select
         {
             carousel.SuspendPerformanceCalculations();
             // torii: soltar el letterbox legacy asi el resto del juego no queda achicado.
-            (game as OsuGame)?.SetLegacyScreenAspectLock(null);
+            setAspectLock(null);
 
             restoreBackground();
 

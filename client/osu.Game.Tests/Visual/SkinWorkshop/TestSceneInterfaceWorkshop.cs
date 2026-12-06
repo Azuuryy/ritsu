@@ -1,0 +1,365 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
+using osu.Framework.Input;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osu.Game.Beatmaps;
+using osu.Game.Database;
+using osu.Game.Online.Leaderboards;
+using osu.Game.Overlays;
+using osu.Game.Overlays.Notifications;
+using osu.Game.Rulesets;
+using osu.Game.Screens.Footer;
+using osu.Game.Screens.InterfaceWorkshop;
+using osu.Game.Screens.SkinWorkshop;
+using osu.Game.Screens.Select;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
+using osu.Game.Tests.Resources;
+using osuTK;
+using osuTK.Input;
+
+namespace osu.Game.Tests.Visual.SkinWorkshop
+{
+    /// <summary>Ritsu: the Interface Workshop and its Song Select category (part 1a).</summary>
+    public partial class TestSceneInterfaceWorkshop : ScreenTestScene
+    {
+        [Cached(typeof(INotificationOverlay))]
+        private readonly INotificationOverlay notifications = new NotificationOverlay();
+
+        [Cached]
+        private readonly LeaderboardManager leaderboards = new LeaderboardManager();
+
+        // The game provides the beatmap store the carousel lists; the test brings its own.
+        [Cached(typeof(BeatmapStore))]
+        private readonly RealmDetachedBeatmapStore beatmapStore = new RealmDetachedBeatmapStore();
+
+        [Resolved]
+        private RitsuInterfaceLayoutSet interfaces { get; set; } = null!;
+
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private RulesetStore rulesets { get; set; } = null!;
+
+        [Resolved]
+        private osu.Framework.Platform.Storage storage { get; set; } = null!;
+
+        private InterfaceWorkshopScreen screen = null!;
+
+        private WorkshopSongSelectEditor editor => screen.Editor!;
+
+        private RitsuInterfaceStore store => interfaces.SongSelect.Store;
+
+        private Screens.Select.SongSelect preview => editor.Preview.SongSelect;
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            Add(leaderboards);
+            Add(beatmapStore);
+            Add((Drawable)notifications);
+        }
+
+        public override void SetUpSteps()
+        {
+            // A failed test skips its tear down: its unsaved changes would hold the screen open.
+            dropUnsavedChanges();
+            base.SetUpSteps();
+
+            AddStep("clear Song Select interfaces", () =>
+            {
+                foreach (var version in store.Versions.ToList())
+                    store.Delete(version.ID);
+                store.ActiveID = null;
+                interfaces.SongSelect.Draft = null;
+            });
+            AddStep("import a beatmap", () => beatmaps.Import(TestResources.CreateTestBeatmapSetInfo(3, rulesets.AvailableRulesets.Take(1).ToArray())));
+        }
+
+        // As the game does (OsuGame), the current screen may handle Back itself.
+        protected override void BackButtonPressed()
+        {
+            if (Stack.CurrentScreen is Screens.OsuScreen current && current.OnBackButton())
+                return;
+
+            base.BackButtonPressed();
+        }
+
+        public override void TearDownSteps()
+        {
+            dropUnsavedChanges();
+            base.TearDownSteps();
+        }
+
+        private void dropUnsavedChanges() => AddStep("drop unsaved changes", () =>
+        {
+            if (screen?.IsCurrentScreen() == true)
+                screen.Editor?.Discard();
+
+            DialogOverlay.CurrentDialog?.Hide();
+        });
+
+        private void openWorkshop()
+        {
+            AddStep("open the interface workshop", () => LoadScreen(screen = new InterfaceWorkshopScreen()));
+            AddUntilStep("the editor is ready", () => screen.IsCurrentScreen() && screen.Editor?.Session is { ReloadPending: false }
+                                                      && frames().Any());
+        }
+
+        private RitsuMainComponent[] frames() => editor.Preview.ChildrenOfType<RitsuMainComponent>().ToArray();
+
+        private RitsuMainComponent frameOf(string id) => frames().Single(f => f.ComponentID.Value == id);
+
+        private RitsuMainComponentSlot slot(string id) => preview.Slots[id];
+
+        /// <summary>How far the shown version of a component is from where the screen puts it, in screen space.</summary>
+        private Vector2 offsetOf(string id)
+        {
+            var s = slot(id);
+            return s.DrawableOf(s.Version.Value)!.ScreenSpaceDrawQuad.AABBFloat.TopLeft - s.DefaultScreenBounds.TopLeft;
+        }
+
+        private int songSelectFiles() => storage.GetStorageForDirectory("ritsu/interfaces/song-select").GetFiles(".").Count();
+
+        [Test]
+        public void OpensOnSongSelect()
+        {
+            openWorkshop();
+
+            AddAssert("the category is Song Select", () => screen.SelectedCategory.Value, () => Is.EqualTo(InterfaceWorkshopCategory.SongSelect));
+            AddAssert("the preview runs a workshop Song Select", () => editor.Preview.SongSelect.IsCurrentScreen());
+            AddAssert("every component has a slot", () => RitsuSongSelectComponents.All.All(id => preview.Slots.ContainsKey(id)));
+            AddAssert("each shown component has a frame", () => frames().Length, () => Is.EqualTo(preview.Slots.Values.Count(s => s.ShownByDefault.Value)));
+        }
+
+        [Test]
+        public void PreviewChangesNothing()
+        {
+            WorkingBeatmap beatmap = null!;
+            RulesetInfo ruleset = null!;
+            int files = 0;
+
+            openWorkshop();
+            AddStep("note the game's state", () =>
+            {
+                beatmap = Beatmap.Value;
+                ruleset = Ruleset.Value;
+                files = songSelectFiles();
+            });
+
+            foreach (string id in new[] { RitsuSongSelectComponents.SEARCH, RitsuSongSelectComponents.BEATMAP_LIST, RitsuSongSelectComponents.LEADERBOARD })
+            {
+                AddStep($"click {id}", () =>
+                {
+                    InputManager.MoveMouseTo(frameOf(id).ScreenSpaceDrawQuad.Centre);
+                    InputManager.Click(MouseButton.Left);
+                });
+            }
+
+            AddAssert("same beatmap", () => Beatmap.Value, () => Is.SameAs(beatmap));
+            AddAssert("same ruleset", () => Ruleset.Value, () => Is.EqualTo(ruleset));
+            AddAssert("no mods", () => SelectedMods.Value, () => Is.Empty);
+            AddAssert("no screen pushed", () => Stack.CurrentScreen, () => Is.SameAs(screen));
+            AddAssert("the preview is still Song Select", () => editor.Preview.SongSelect.IsCurrentScreen());
+            AddAssert("nothing saved", songSelectFiles, () => Is.EqualTo(files));
+        }
+
+        [Test]
+        public void DraggingMovesAComponent()
+        {
+            Vector2 start = Vector2.Zero;
+
+            openWorkshop();
+            AddUntilStep("leaderboard on its place", () => offsetOf(RitsuSongSelectComponents.LEADERBOARD).Length < 1);
+            AddStep("select the leaderboard", () =>
+            {
+                InputManager.MoveMouseTo(start = frameOf(RitsuSongSelectComponents.LEADERBOARD).ScreenSpaceDrawQuad.Centre);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("selected", () => editor.SelectedComponents.SingleOrDefault() is RitsuMainComponent { ComponentID.Value: RitsuSongSelectComponents.LEADERBOARD });
+            AddStep("drag 100 px right", () =>
+            {
+                InputManager.PressButton(MouseButton.Left);
+                InputManager.MoveMouseTo(start + new Vector2(50, 0));
+                InputManager.MoveMouseTo(start + new Vector2(100, 0));
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+            AddUntilStep("moved 100 px", () => offsetOf(RitsuSongSelectComponents.LEADERBOARD), () => Is.EqualTo(new Vector2(100, 0)).Using(new Vector2Tolerance(2)));
+
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("saved with the frame", () => store.Active?.Layers.SelectMany(l => l.Readable()).Any(e => e.info.Type == typeof(RitsuMainComponent)) == true);
+            AddUntilStep("the versions list shows the Song Select version", () => screen.Panel.Versions.Rows.Any(r => r.Version.ID == store.ActiveID));
+        }
+
+        [Test]
+        public void DraftNotShownOutsideWorkshop()
+        {
+            openWorkshop();
+            AddStep("move the leaderboard", () => frameOf(RitsuSongSelectComponents.LEADERBOARD).X += 150);
+            AddStep("drop the changes", () => editor.Discard());
+            AddStep("leave", () => screen.Exit());
+            AddUntilStep("left", () => !screen.IsCurrentScreen() && Stack.CurrentScreen == null);
+            AddAssert("no draft left", () => interfaces.SongSelect.Draft, () => Is.Null);
+
+            SoloSongSelect songSelect = null!;
+            AddStep("open Song Select", () => LoadScreen(songSelect = new SoloSongSelect()));
+            AddUntilStep("loaded", () => songSelect.IsCurrentScreen() && songSelect.IsLoaded);
+            AddAssert("no frame drives the leaderboard", () => songSelect.Slots[RitsuSongSelectComponents.LEADERBOARD].Driver, () => Is.Null);
+            AddAssert("no frame on Song Select", () => !songSelect.ChildrenOfType<RitsuMainComponent>().Any());
+        }
+
+        [Test]
+        public void FullPreviewHasNoButtons()
+        {
+            openWorkshop();
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("full preview", () => screen.FullPreview.Value);
+            AddUntilStep("the footer hides", () => ScreenFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("only the screen is shown", () => editor.Parent is Container holder && holder.Children.Count == 1 && holder.Child == editor
+                                                         && !editor.ChildrenOfType<ScreenFooterButton>().Any());
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("back to the workshop", () => !screen.FullPreview.Value && screen.IsCurrentScreen());
+        }
+
+        private WorkshopComponentLibrary? library() => editor.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault(l => l.IsPresent);
+
+        private WorkshopComponentLibrary.EntryTile tile(string name) => library()!.Tiles.Single(t => t.Entry.Name == name);
+
+        private void selectFrame(string id) => AddStep($"select the {id} frame", () =>
+        {
+            InputManager.MoveMouseTo(frameOf(id).ScreenSpaceDrawQuad.Centre);
+            InputManager.Click(MouseButton.Left);
+        });
+
+        private void waitSelected(string id) => AddUntilStep($"{id} frame selected", () => editor.SelectedComponents.SingleOrDefault() is RitsuMainComponent f && f.ComponentID.Value == id);
+
+        private void pickTile(string name)
+        {
+            AddStep("show the library", () => InputManager.Key(Key.Tab));
+            AddUntilStep("components listed", () => library()?.Listed == true && library()!.Tiles.Any());
+            AddStep($"click {name}", () =>
+            {
+                InputManager.MoveMouseTo(tile(name));
+                InputManager.Click(MouseButton.Left);
+            });
+        }
+
+        private static void assertNear(RectangleF actual, RectangleF expected)
+        {
+            Assert.That(actual.X, Is.EqualTo(expected.X).Within(2));
+            Assert.That(actual.Y, Is.EqualTo(expected.Y).Within(2));
+            Assert.That(actual.Width, Is.EqualTo(expected.Width).Within(2));
+            Assert.That(actual.Height, Is.EqualTo(expected.Height).Within(2));
+        }
+
+        [Test]
+        public void PickingAVersionReplacesIt()
+        {
+            openWorkshop();
+            pickTile("Search \u2014 Stable");
+
+            AddUntilStep("one stable search frame", () => frames().Count(f => f.ComponentID.Value == RitsuSongSelectComponents.SEARCH) == 1
+                                                         && frameOf(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Stable);
+            AddUntilStep("the slot shows stable", () => slot(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Stable);
+            AddAssert("the frame sits on the stable default", () =>
+            {
+                assertNear(frameOf(RitsuSongSelectComponents.SEARCH).ScreenSpaceDrawQuad.AABBFloat,
+                    slot(RitsuSongSelectComponents.SEARCH).DefaultScreenBoundsOf(RitsuComponentVersion.Stable));
+                return true;
+            });
+        }
+
+        [Test]
+        public void UndoRestoresVersionAndPlace()
+        {
+            RectangleF before = RectangleF.Empty;
+
+            openWorkshop();
+            AddUntilStep("search on its place", () => offsetOf(RitsuSongSelectComponents.SEARCH).Length < 1);
+            AddStep("note the lazer frame", () => before = frameOf(RitsuSongSelectComponents.SEARCH).ScreenSpaceDrawQuad.AABBFloat);
+            pickTile("Search \u2014 Stable");
+            AddUntilStep("stable", () => frameOf(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Stable);
+
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("lazer again", () => frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.SEARCH && f.Version.Value == RitsuComponentVersion.Lazer)
+                                              && slot(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Lazer);
+            AddUntilStep("at its previous place", () => Vector2.Distance(frameOf(RitsuSongSelectComponents.SEARCH).ScreenSpaceDrawQuad.AABBFloat.TopLeft, before.TopLeft) < 2);
+
+            AddStep("redo", () => InputManager.Keys(PlatformAction.Redo));
+            AddUntilStep("stable again", () => frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.SEARCH && f.Version.Value == RitsuComponentVersion.Stable));
+        }
+
+        [Test]
+        public void NeverTwice()
+        {
+            openWorkshop();
+            selectFrame(RitsuSongSelectComponents.SEARCH);
+            waitSelected(RitsuSongSelectComponents.SEARCH);
+            AddStep("copy and paste", () =>
+            {
+                InputManager.Keys(PlatformAction.Copy);
+                InputManager.Keys(PlatformAction.Paste);
+            });
+            AddWaitStep("let the paste land", 5);
+            AddAssert("one search frame", () => frames().Count(f => f.ComponentID.Value == RitsuSongSelectComponents.SEARCH), () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void DeleteIsRefused()
+        {
+            openWorkshop();
+            selectFrame(RitsuSongSelectComponents.LEADERBOARD);
+            waitSelected(RitsuSongSelectComponents.LEADERBOARD);
+            AddStep("press Delete", () => InputManager.Key(Key.Delete));
+            AddWaitStep("let it settle", 5);
+            AddAssert("the frame remains", () => frames().Count(f => f.ComponentID.Value == RitsuSongSelectComponents.LEADERBOARD), () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SelectedVersionTileIsMarked()
+        {
+            openWorkshop();
+            selectFrame(RitsuSongSelectComponents.LEADERBOARD);
+            waitSelected(RitsuSongSelectComponents.LEADERBOARD);
+            AddStep("show the library", () => InputManager.Key(Key.Tab));
+            AddUntilStep("components listed", () => library()?.Listed == true);
+            AddAssert("the lazer leaderboard tile is marked", () => tile("Leaderboard \u2014 Lazer").Marked);
+            AddAssert("no other tile is marked", () => library()!.Tiles.Count(t => t.Marked), () => Is.EqualTo(1));
+            AddAssert("Components is the only tab", () => library()!.TabTitles, () => Is.EqualTo(new[] { "Components" }));
+        }
+
+        [Test]
+        public void VersionRowSwitchesTheVersion()
+        {
+            openWorkshop();
+            selectFrame(RitsuSongSelectComponents.SEARCH);
+            waitSelected(RitsuSongSelectComponents.SEARCH);
+            AddUntilStep("the Version row shows", () => screen.Panel.Element.VersionChoice.Alpha == 1 && screen.Panel.Element.VersionChoice.Options.Count() == 2);
+            AddStep("click stable", () =>
+            {
+                InputManager.MoveMouseTo(screen.Panel.Element.VersionChoice.Options.Last());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("stable", () => frameOf(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Stable);
+        }
+
+        private class Vector2Tolerance : System.Collections.Generic.IEqualityComparer<Vector2>
+        {
+            private readonly float tolerance;
+
+            public Vector2Tolerance(float tolerance) => this.tolerance = tolerance;
+
+            public bool Equals(Vector2 x, Vector2 y) => Vector2.Distance(x, y) <= tolerance;
+
+            public int GetHashCode(Vector2 obj) => 0;
+        }
+    }
+}

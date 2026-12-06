@@ -15,6 +15,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osuTK;
 
 namespace osu.Game.Screens.SkinWorkshop
@@ -138,6 +139,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
             public FollowsSwitch Follows { get; private set; } = null!;
 
+            /// <summary>The version of one of the screen's own components, shown first when its frame is selected.</summary>
+            public VersionSwitch VersionChoice { get; private set; } = null!;
+
             /// <summary>Where the element is anchored; null for the closest point.</summary>
             public PositionGrid AnchorChoice { get; private set; } = null!;
 
@@ -187,6 +191,7 @@ namespace osu.Game.Screens.SkinWorkshop
                             Spacing = new Vector2(0, 10),
                             Children = new Drawable[]
                             {
+                                VersionChoice = new VersionSwitch(),
                                 Follows = new FollowsSwitch(),
                                 new FillFlowContainer
                                 {
@@ -211,6 +216,11 @@ namespace osu.Game.Screens.SkinWorkshop
                 };
 
                 title.Text = "Element";
+                VersionChoice.Changed = version =>
+                {
+                    if (Shown is RitsuMainComponent frame)
+                        editor?.SetVersion(frame.ComponentID.Value, version);
+                };
                 Follows.Changed = follows =>
                 {
                     if (Shown != null)
@@ -249,12 +259,21 @@ namespace osu.Game.Screens.SkinWorkshop
                 bool shown = element != null && owner?.Session != null;
                 content.Alpha = shown ? 1 : 0;
                 hint.Alpha = shown ? 0 : 1;
-                summary.Text = shown ? element!.GetType().Name : string.Empty;
+                summary.Text = !shown ? string.Empty : element is RitsuMainComponent frame ? frame.DisplayName : element!.GetType().Name;
 
                 if (!shown)
                     return;
 
                 Follows.Current.Value = owner!.Session!.FollowsPlayfield(element!);
+                Follows.Alpha = owner.HasPlayfield ? 1 : 0;
+
+                if (element is RitsuMainComponent shownFrame)
+                {
+                    VersionChoice.Alpha = 1;
+                    VersionChoice.Show(RitsuSongSelectComponents.VersionsOf(shownFrame.ComponentID.Value), shownFrame.Version.Value);
+                }
+                else
+                    VersionChoice.Alpha = 0;
 
                 showing = true;
                 AnchorChoice.Current.Value = element is ISerialisableDrawable { UsesFixedAnchor: true } ? element.Anchor : null;
@@ -419,6 +438,83 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         /// <summary>"Follows: the screen / the playfield", a two-way switch.</summary>
+        /// <summary>Ritsu: the versions of one of a screen's own components, the shown one in pink (Interface Workshop, part 1a).</summary>
+        public partial class VersionSwitch : CompositeDrawable
+        {
+            /// <summary>Called when the player picks another version.</summary>
+            public System.Action<RitsuComponentVersion>? Changed;
+
+            private FillFlowContainer options = null!;
+
+            [Resolved]
+            private OsuColour colours { get; set; } = null!;
+
+            public VersionSwitch()
+            {
+                RelativeSizeAxes = Axes.X;
+                Height = 26;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                InternalChild = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(12, 0),
+                    Children = new Drawable[]
+                    {
+                        new OsuSpriteText
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Text = "Version",
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                        },
+                        options = new FillFlowContainer
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(12, 0),
+                        },
+                    },
+                };
+            }
+
+            /// <summary>The version buttons, in order (tests).</summary>
+            public IEnumerable<OsuClickableContainer> Options => options.OfType<OsuClickableContainer>();
+
+            public void Show(IReadOnlyList<RitsuComponentVersion> versions, RitsuComponentVersion shown)
+            {
+                options.Clear();
+
+                foreach (var version in versions)
+                {
+                    options.Add(new OsuClickableContainer
+                    {
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        AutoSizeAxes = Axes.Both,
+                        Child = new OsuSpriteText
+                        {
+                            Text = version == RitsuComponentVersion.Lazer ? "lazer" : "stable",
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                            Colour = version == shown ? colours.Pink1 : RitsuCollectionStyle.SecondaryText,
+                        },
+                        Action = () =>
+                        {
+                            if (version != shown)
+                                Changed?.Invoke(version);
+                        },
+                        TooltipText = versions.Count > 1 ? $"Show the {version.ToString().ToLowerInvariant()} version, where the screen puts it" : "The only version of this component",
+                    });
+                }
+            }
+        }
+
         public partial class FollowsSwitch : CompositeDrawable
         {
             /// <summary>True when the element follows the playfield.</summary>

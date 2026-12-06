@@ -1,0 +1,24 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
+using osu.Game.Input.Bindings;
+using osu.Game.Screens.Select;
+
+namespace osu.Game.Screens.InterfaceWorkshop
+{
+    /// <summary>
+    /// Ritsu: Song Select as the Interface Workshop shows it (part 1a). It reads the installed beatmaps and shows them; it never starts a
+    /// play, opens another screen, deletes, edits, downloads or changes data, and leaves the game's window alone.
+    /// </summary>
+    public partial class WorkshopSongSelect : SoloSongSelect
+    {
+        protected override bool LocksScreenAspect => false;
+
+        protected override void OnStart()
+        {
+        }
+
+        public override bool OnPressed(KeyBindingPressEvent<GlobalAction> e) => false;
+    }
+}

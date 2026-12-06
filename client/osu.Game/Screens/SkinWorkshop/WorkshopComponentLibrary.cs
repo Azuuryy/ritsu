@@ -65,15 +65,22 @@ namespace osu.Game.Screens.SkinWorkshop
         private SkinManager skins { get; set; } = null!;
 
         private readonly SkinnableContainer dependencySource;
+        private readonly IReadOnlyList<MainComponentEntry>? mainComponents;
+        private readonly WorkshopInterfaceTab[] shownTabs;
         private readonly List<Type> available = new List<Type>();
         private readonly List<WorkshopLibrary.TabButton<WorkshopInterfaceTab>> tabs = new List<WorkshopLibrary.TabButton<WorkshopInterfaceTab>>();
         private SearchTextBox searchBox = null!;
         private FillFlowContainer<EntryTile> grid = null!;
         private int listVersion;
 
-        public WorkshopComponentLibrary(SkinnableContainer dependencySource)
+        /// <param name="mainComponents">Ritsu: the screen's own components, listed in a Components tab instead of the gameplay tabs (Interface Workshop, part 1a).</param>
+        public WorkshopComponentLibrary(SkinnableContainer dependencySource, IReadOnlyList<MainComponentEntry>? mainComponents = null)
         {
             this.dependencySource = dependencySource;
+            this.mainComponents = mainComponents;
+            shownTabs = mainComponents != null
+                ? new[] { WorkshopInterfaceTab.Components }
+                : Enum.GetValues<WorkshopInterfaceTab>().Where(t => t != WorkshopInterfaceTab.Components).ToArray();
             RelativeSizeAxes = Axes.Both;
         }
 
@@ -107,8 +114,8 @@ namespace osu.Game.Screens.SkinWorkshop
                                     {
                                         RelativeSizeAxes = Axes.Both,
                                         Padding = new MarginPadding { Right = search_width + 10 },
-                                        ColumnDimensions = Enum.GetValues<WorkshopInterfaceTab>().Select(_ => new Dimension()).ToArray(),
-                                        Content = new[] { Enum.GetValues<WorkshopInterfaceTab>().Select(createTab).ToArray() },
+                                        ColumnDimensions = shownTabs.Select(_ => new Dimension()).ToArray(),
+                                        Content = new[] { shownTabs.Select(createTab).ToArray() },
                                     },
                                     searchBox = new SearchTextBox
                                     {
@@ -173,7 +180,13 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             base.LoadComplete();
 
-            SelectedTab.BindValueChanged(_ => reloadList(), true);
+            SelectedTab.BindValueChanged(t =>
+            {
+                if (!shownTabs.Contains(t.NewValue))
+                    SelectedTab.Value = shownTabs[0];
+                else
+                    reloadList();
+            }, true);
             MarkedKey.BindValueChanged(_ => applyMarks());
             Search.BindValueChanged(_ => applySearch());
         }
@@ -190,6 +203,15 @@ namespace osu.Game.Screens.SkinWorkshop
 
             Listed = false;
             grid.Clear();
+
+            if (tab == WorkshopInterfaceTab.Components)
+            {
+                grid.ChildrenEnumerable = (mainComponents ?? Array.Empty<MainComponentEntry>()).Select(entry => new EntryTile(entry, dependencySource, pick));
+                Listed = true;
+                applyMarks();
+                applySearch();
+                return;
+            }
 
             Task.Run(() =>
             {
@@ -249,6 +271,9 @@ namespace osu.Game.Screens.SkinWorkshop
         /// </summary>
         public static string KeyOf(Drawable element, RitsuInterfacePieceStore? pieces)
         {
+            if (element is RitsuMainComponent frame)
+                return mainKey(frame.ComponentID.Value, frame.Version.Value);
+
             if (element is RitsuSkinPiece piece)
             {
                 var record = pieces?.Get(piece.PieceID.Value);
@@ -264,6 +289,9 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 case LegacyEntry legacy:
                     return pieceKey(legacy.Skin.Skin.ID, legacy.ImageSet);
+
+                case MainComponentEntry main:
+                    return mainKey(main.ComponentID, main.Version);
 
                 case CodeEntry code:
                     return typeKey(code.Info.Type, code.Info.Settings);
@@ -284,6 +312,8 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         private static string pieceKey(Guid skin, LibraryComponentType imageSet) => $"piece:{skin}:{imageSet}";
+
+        private static string mainKey(string componentID, RitsuComponentVersion version) => $"main:{componentID}:{version}";
 
         private static string typeKey(Type type, Dictionary<string, object> settings) => $"type:{type.FullName}:{JsonConvert.SerializeObject(settings)}";
 
@@ -325,6 +355,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     GenericEntry generic => generic.Component,
                     CodeEntry code => code.Info.Type,
                     LegacyEntry legacy => legacy.Component,
+                    MainComponentEntry => typeof(RitsuMainComponent),
                     _ => typeof(Drawable),
                 };
                 Key = KeyOf(entry);

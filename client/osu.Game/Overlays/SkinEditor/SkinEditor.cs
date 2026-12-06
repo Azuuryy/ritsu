@@ -665,7 +665,11 @@ namespace osu.Game.Overlays.SkinEditor
 
         protected void Copy()
         {
-            clipboardContent.Value = JsonConvert.SerializeObject(SelectedComponents.Cast<Drawable>().Select(s => s.CreateSerialisedInfo()).ToArray());
+            // Ritsu: a screen's own component has one frame; it is never copied (Interface Workshop, part 1a).
+            var copied = SelectedComponents.Cast<Drawable>().Where(d => d is not RitsuMainComponent).ToArray();
+
+            if (copied.Length > 0)
+                clipboardContent.Value = JsonConvert.SerializeObject(copied.Select(s => s.CreateSerialisedInfo()).ToArray());
         }
 
         protected void Clone()
@@ -798,7 +802,8 @@ namespace osu.Game.Overlays.SkinEditor
         {
             beginEdit();
 
-            foreach (var item in items)
+            // Ritsu: a screen's own component keeps its frame (Interface Workshop, part 1a).
+            foreach (var item in items.Where(i => i is not RitsuMainComponent))
                 availableTargets.FirstOrDefault(t => t.Components.Contains(item))?.Remove(item, true);
 
             changeHandler?.EndChange();

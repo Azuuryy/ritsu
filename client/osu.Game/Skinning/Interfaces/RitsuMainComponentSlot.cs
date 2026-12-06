@@ -104,6 +104,9 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>The component's outline in screen space where the screen puts it, as if no frame moved it.</summary>
         public RectangleF DefaultScreenBounds => current?.DefaultScreenBounds ?? RectangleF.Empty;
 
+        /// <summary>Where the screen puts <paramref name="version"/>, in screen space, whether it is shown or not.</summary>
+        public RectangleF DefaultScreenBoundsOf(RitsuComponentVersion version) => PartOf(version)?.DefaultScreenBounds ?? RectangleF.Empty;
+
         /// <summary>Lets <paramref name="frame"/> drive this slot. Refused while another frame drives it.</summary>
         public bool Claim(Drawable frame)
         {

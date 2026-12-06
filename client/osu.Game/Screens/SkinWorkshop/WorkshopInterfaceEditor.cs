@@ -31,6 +31,12 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public abstract string DefaultName { get; }
 
+        /// <summary>Whether the screen has a playfield elements can follow.</summary>
+        public virtual bool HasPlayfield => true;
+
+        /// <summary>Shows another version of one of the screen's own components, on screens that have them.</summary>
+        public virtual bool SetVersion(string componentID, RitsuComponentVersion version) => false;
+
         protected virtual SkinnableContainer? PlacementTarget => Targets().FirstOrDefault();
 
         protected Drawable? AttachedPreview { get; private set; }
@@ -412,7 +418,8 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             BeginChange();
 
-            foreach (var item in items)
+            // A screen's own component keeps its frame.
+            foreach (var item in items.Where(i => i is not RitsuMainComponent))
                 Targets().FirstOrDefault(t => t.Components.Contains(item))?.Remove(item, true);
 
             EndChange();
@@ -460,8 +467,11 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void copy()
         {
-            if (SelectedComponents.Count > 0)
-                clipboard.Content.Value = JsonConvert.SerializeObject(SelectedComponents.Cast<Drawable>().Select(s => s.CreateSerialisedInfo()).ToArray());
+            // A screen's own component has one frame; it is never copied.
+            var copied = SelectedComponents.Cast<Drawable>().Where(d => d is not RitsuMainComponent).ToArray();
+
+            if (copied.Length > 0)
+                clipboard.Content.Value = JsonConvert.SerializeObject(copied.Select(s => s.CreateSerialisedInfo()).ToArray());
         }
 
         private void paste()
@@ -486,7 +496,7 @@ namespace osu.Game.Screens.SkinWorkshop
             BeginChange();
             SelectedComponents.Clear();
 
-            foreach (var component in infos.Select(i => i.CreateInstance()).OfType<ISerialisableDrawable>())
+            foreach (var component in infos.Where(i => i.Type != typeof(RitsuMainComponent)).Select(i => i.CreateInstance()).OfType<ISerialisableDrawable>())
             {
                 try
                 {

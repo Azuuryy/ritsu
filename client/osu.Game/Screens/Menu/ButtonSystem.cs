@@ -49,6 +49,9 @@ namespace osu.Game.Screens.Menu
 
         // Ritsu: the Skin Workshop takes the place of the beatmap listing button.
         public Action? OnSkinWorkshop;
+
+        // Ritsu: the Interface Workshop sits next to the Skin Workshop, under the same entry (Interface Workshop, part 1a).
+        public Action? OnInterfaceWorkshop;
         public Action? OnSolo;
         public Action? OnSettings;
         public Action? OnMultiplayer;
@@ -175,12 +178,26 @@ namespace osu.Game.Screens.Menu
             // buttonsMulti.Add(new MainMenuButton(ButtonSystemStrings.QuickPlay, @"button-daily-select", FontAwesome.Solid.Bolt, new Color4(94, 63, 186, 255), onQuickPlay, Key.Q));
             buttonsMulti.ForEach(b => b.VisibleState = ButtonSystemState.Multi);
 
-            buttonsEdit.Add(new MainMenuButton(EditorStrings.BeatmapEditor.ToLower(), @"button-default-select", OsuIcon.Beatmap, new Color4(238, 170, 0, 255), (_, _) => OnEditBeatmap?.Invoke(), Key.B,
-                Key.E)
+            // Ritsu: offline, the edit menu is not reached ("edit beatmap" opens the editor directly); its place holds the two workshops.
+            if (Offline.RitsuOffline.Enabled)
             {
-                Padding = new MarginPadding { Left = WEDGE_WIDTH },
-            });
-            buttonsEdit.Add(new MainMenuButton(SkinEditorStrings.SkinEditor.ToLower(), @"button-default-select", OsuIcon.SkinB, new Color4(220, 160, 0, 255), (_, _) => OnEditSkin?.Invoke(), Key.S));
+                buttonsEdit.Add(new MainMenuButton(@"skin workshop", @"button-default-select", OsuIcon.SkinB, new Color4(165, 204, 0, 255), (_, _) => OnSkinWorkshop?.Invoke(), Key.W,
+                    Key.S)
+                {
+                    Padding = new MarginPadding { Left = WEDGE_WIDTH },
+                });
+                buttonsEdit.Add(new MainMenuButton(@"interface workshop", @"button-default-select", FontAwesome.Solid.ObjectGroup, new Color4(140, 180, 0, 255),
+                    (_, _) => OnInterfaceWorkshop?.Invoke(), Key.I));
+            }
+            else
+            {
+                buttonsEdit.Add(new MainMenuButton(EditorStrings.BeatmapEditor.ToLower(), @"button-default-select", OsuIcon.Beatmap, new Color4(238, 170, 0, 255), (_, _) => OnEditBeatmap?.Invoke(), Key.B,
+                    Key.E)
+                {
+                    Padding = new MarginPadding { Left = WEDGE_WIDTH },
+                });
+                buttonsEdit.Add(new MainMenuButton(SkinEditorStrings.SkinEditor.ToLower(), @"button-default-select", OsuIcon.SkinB, new Color4(220, 160, 0, 255), (_, _) => OnEditSkin?.Invoke(), Key.S));
+            }
 
             // torii: generar un mapa desde una cancion suelta, sin tener que buscar un
             // mapa que ya tenga ese audio.
@@ -204,7 +221,7 @@ namespace osu.Game.Screens.Menu
             {
                 buttonsTopLevel.Add(new MainMenuButton(@"edit beatmap", @"button-play-select", OsuIcon.EditCircle, new Color4(238, 170, 0, 255), (_, _) => OnEditBeatmap?.Invoke(), Key.E,
                     Key.B));
-                buttonsTopLevel.Add(new MainMenuButton(@"skin workshop", @"button-default-select", OsuIcon.SkinB, new Color4(165, 204, 0, 255), (_, _) => OnSkinWorkshop?.Invoke(), Key.W));
+                buttonsTopLevel.Add(new MainMenuButton(@"workshop", @"button-default-select", OsuIcon.SkinB, new Color4(165, 204, 0, 255), (_, _) => State = ButtonSystemState.Edit, Key.W));
             }
             else
             {
