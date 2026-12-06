@@ -469,6 +469,64 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void DraggingNearTheScreenEdgeSnapsToIt()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            dragBoxLeftEdgeTo(4);
+            AddAssert("a guide is shown while dragging", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().SnapGuides.Any());
+            AddAssert("the screen and the playfield are outlined", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().ZoneOutlines.Count(), () => Is.EqualTo(2));
+            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+
+            AddAssert("its left edge is on the screen's edge", () => box().ScreenSpaceDrawQuad.AABBFloat.Left - screenLeft(), () => Is.EqualTo(0).Within(0.5f));
+            AddAssert("no guide left", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().SnapGuides.Any(), () => Is.False);
+            AddAssert("no outline left", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().ZoneOutlines.Any(), () => Is.False);
+
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("back in the middle", () => box().Position, () => Is.EqualTo(Vector2.Zero));
+        }
+
+        [Test]
+        public void AltTurnsSnappingOff()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("hold Alt", () => InputManager.PressKey(Key.AltLeft));
+            dragBoxLeftEdgeTo(4);
+            AddStep("release", () =>
+            {
+                InputManager.ReleaseButton(MouseButton.Left);
+                InputManager.ReleaseKey(Key.AltLeft);
+            });
+
+            AddAssert("it stays where it was dropped", () => box().ScreenSpaceDrawQuad.AABBFloat.Left - screenLeft(), () => Is.EqualTo(4).Within(0.5f));
+        }
+
+        private float screenLeft() => zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.AABBFloat.Left;
+
+        // Drags the box so that its left edge ends <paramref name="gap"/> screen pixels right of the screen's edge, without releasing.
+        private void dragBoxLeftEdgeTo(float gap)
+        {
+            Vector2 target = Vector2.Zero;
+
+            AddStep("press on the box", () =>
+            {
+                var quad = box().ScreenSpaceDrawQuad;
+                target = quad.Centre + new Vector2(screenLeft() + gap - quad.AABBFloat.Left, 0);
+                InputManager.MoveMouseTo(quad.Centre);
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag halfway", () => InputManager.MoveMouseTo((box().ScreenSpaceDrawQuad.Centre + target) / 2));
+            AddStep("drag near the edge", () => InputManager.MoveMouseTo(target));
+        }
+
+        [Test]
         public void UnsavedRetouchesAndInterfaceAskOnce()
         {
             openWorkshop();
