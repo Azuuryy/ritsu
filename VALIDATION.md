@@ -2,6 +2,16 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop colours, part 3 — 2026-12-06
+
+Checked on the `feat/skin-workshop-retouches` branch, not yet by Nathan in game:
+
+- Automated tests: 309 workshop, library, retouch, skin reader, colour, hit object accent colour, gradient, triangles and slider track tests in `osu.Game.Tests` and the osu! cursor and trail tests in `osu.Game.Rulesets.Osu.Tests` pass (`LiveBeatmapSwitchReplacesPlayback` left out as before). The osu!standard Cursor, Slider, HitCircle, Approach, LegacySkin and Spinner tests have 79 failures, the same count as before part 3.
+- The tests cover the framework hook (a path's final pass takes the effect's shader and uniforms; a path without one keeps the framework's), the shader's values (both gradients, the bands, the along-the-object type, linear on screen), the Legacy track and border drawing their gradients in the enlarged view, the track following a gradient combo colour but not a conic one, fixed colours keeping the framework path, the gradient staying on the whole slider while it snakes, a pooled slider switching between gradient and fixed colours, a beatmap's own track colour winning, and the trail's colour from head to tail whatever its length (the trail tests were written by Codex Sol and rerun here).
+- The path shaders were compiled and drawn once in a real window (Direct3D 11, Windows) by a throwaway test, not kept: along the object, linear, radial border, a slider crossing itself (the later part on top) and a half-drawn slider looked as expected, with edges as smooth as a path without gradient. That check first showed a flat patch at each corner of a gradient along the object; fixed, it leaves a faint crease along each corner.
+
+Not confirmed: the look in game on real sliders and trails, the corner crease on sharp sliders, other renderers (Vulkan, OpenGL), and the cost on a dense map.
+
 ## Skin Workshop colours, part 2b — 2026-12-05
 
 Checked on the `feat/skin-workshop-retouches` branch. Nathan validated part 2b in game on 2026-12-06 and moved on.
