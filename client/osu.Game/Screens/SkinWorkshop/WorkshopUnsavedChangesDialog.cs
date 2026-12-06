@@ -12,9 +12,18 @@ namespace osu.Game.Screens.SkinWorkshop
     public partial class WorkshopUnsavedChangesDialog : PopupDialog
     {
         public WorkshopUnsavedChangesDialog(string skinName, Action save, Action discard, Action cancel)
+            : this("Save your retouches?", $"The retouches of \"{skinName}\" have unsaved changes.", save, discard, cancel)
         {
-            HeaderText = "Save your retouches?";
-            BodyText = $"The retouches of \"{skinName}\" have unsaved changes.";
+        }
+
+        /// <summary>Ritsu: asked before the Gameplay tab leaves an interface version with unsaved changes.</summary>
+        public static WorkshopUnsavedChangesDialog ForInterface(string versionName, Action save, Action discard, Action cancel)
+            => new WorkshopUnsavedChangesDialog("Save your interface?", $"The interface \"{versionName}\" has unsaved changes.", save, discard, cancel);
+
+        private WorkshopUnsavedChangesDialog(string header, string body, Action save, Action discard, Action cancel)
+        {
+            HeaderText = header;
+            BodyText = body;
             Icon = FontAwesome.Regular.Save;
 
             Buttons = new PopupDialogButton[]

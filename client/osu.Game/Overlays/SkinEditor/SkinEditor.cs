@@ -100,6 +100,12 @@ namespace osu.Game.Overlays.SkinEditor
         [Resolved(CanBeNull = true)]
         private RitsuInterfaceLayouts? interfaceLayouts { get; set; }
 
+        /// <summary>
+        /// Ritsu: set when the editor sits inside the Skin Workshop's Gameplay tab. The scene library, "Open Skin Workshop" and "Exit"
+        /// are hidden there, since they would leave the workshop.
+        /// </summary>
+        public bool Embedded { get; init; }
+
         /// <summary>Ritsu: the interface version being edited while the target screen has gameplay zones.</summary>
         public RitsuInterfaceEditSession? InterfaceSession { get; private set; }
 
@@ -133,6 +139,31 @@ namespace osu.Game.Overlays.SkinEditor
         public SkinEditor(Drawable targetScreen)
         {
             UpdateTargetScreen(targetScreen);
+        }
+
+        private OsuMenuItem[] createFileMenuItems()
+        {
+            var items = new List<OsuMenuItem>
+            {
+                new EditorMenuItem(Web.CommonStrings.ButtonsSave, MenuItemType.Standard, () => Save()) { Hotkey = new Hotkey(PlatformAction.Save) },
+                new EditorMenuItem(CommonStrings.Export, MenuItemType.Standard, () => skins.ExportCurrentSkin()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
+                new EditorMenuItem(EditorStrings.EditExternally, MenuItemType.Standard, () => _ = editExternally()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
+            };
+
+            // Ritsu: retouch the current skin without changing its files; not offered from inside the workshop.
+            if (!Embedded)
+                items.Add(new EditorMenuItem("Open Skin Workshop", MenuItemType.Standard, openSkinWorkshop));
+
+            items.Add(new OsuMenuItemSpacer());
+            items.Add(new EditorMenuItem(CommonStrings.RevertToDefault, MenuItemType.Destructive, () => dialogOverlay?.Push(new RevertConfirmDialog(revert))));
+
+            if (!Embedded)
+            {
+                items.Add(new OsuMenuItemSpacer());
+                items.Add(new EditorMenuItem(CommonStrings.Exit, MenuItemType.Standard, () => skinEditorOverlay?.Hide()));
+            }
+
+            return items.ToArray();
         }
 
         [BackgroundDependencyLoader]
@@ -177,18 +208,7 @@ namespace osu.Game.Overlays.SkinEditor
                                             {
                                                 new MenuItem(CommonStrings.MenuBarFile)
                                                 {
-                                                    Items = new OsuMenuItem[]
-                                                    {
-                                                        new EditorMenuItem(Web.CommonStrings.ButtonsSave, MenuItemType.Standard, () => Save()) { Hotkey = new Hotkey(PlatformAction.Save) },
-                                                        new EditorMenuItem(CommonStrings.Export, MenuItemType.Standard, () => skins.ExportCurrentSkin()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
-                                                        new EditorMenuItem(EditorStrings.EditExternally, MenuItemType.Standard, () => _ = editExternally()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
-                                                        // Ritsu: retouch the current skin without changing its files.
-                                                        new EditorMenuItem("Open Skin Workshop", MenuItemType.Standard, openSkinWorkshop),
-                                                        new OsuMenuItemSpacer(),
-                                                        new EditorMenuItem(CommonStrings.RevertToDefault, MenuItemType.Destructive, () => dialogOverlay?.Push(new RevertConfirmDialog(revert))),
-                                                        new OsuMenuItemSpacer(),
-                                                        new EditorMenuItem(CommonStrings.Exit, MenuItemType.Standard, () => skinEditorOverlay?.Hide()),
-                                                    },
+                                                    Items = createFileMenuItems(),
                                                 },
                                                 new MenuItem(CommonStrings.MenuBarEdit)
                                                 {
@@ -219,10 +239,13 @@ namespace osu.Game.Overlays.SkinEditor
                             },
                             new Drawable[]
                             {
-                                new SkinEditorSceneLibrary
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                },
+                                // Ritsu: the workshop's Gameplay tab has no scenes to switch to.
+                                Embedded
+                                    ? Empty()
+                                    : new SkinEditorSceneLibrary
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                    },
                             },
                             new Drawable[]
                             {

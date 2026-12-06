@@ -18,6 +18,7 @@ using osu.Framework.Threading;
 using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -26,6 +27,7 @@ using osu.Game.Overlays;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Screens.Footer;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Input;
@@ -62,6 +64,22 @@ namespace osu.Game.Screens.SkinWorkshop
 
         /// <summary>The style of <see cref="EditedSkin"/>, which decides the categories and controls shown.</summary>
         public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
+
+        /// <summary>Ritsu: the tab shown. Leaving Gameplay with unsaved interface changes asks first, and stays if the player cancels.</summary>
+        public readonly Bindable<WorkshopTab> Tab = new Bindable<WorkshopTab>();
+
+        /// <summary>Ritsu: the Gameplay tab, editing interface versions (Skin Workshop interfaces, part 1). Null without the interface store.</summary>
+        public WorkshopGameplayTab GameplayTab { get; private set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceStore? interfaceStore { get; set; }
+
+        private Container body = null!;
+        private Drawable retouchesBody = null!;
+        private bool tabReverting;
+        private bool tabConfirmed;
+        private bool interfaceExitConfirmed;
+        private bool lastInterfaceUnsaved;
 
         // Ritsu: the centre region renders the selected skin in gameplay.
         public WorkshopPreview PreviewArea { get; private set; } = null!;
@@ -151,7 +169,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 Icon = FontAwesome.Solid.Save,
                 AccentColour = colours.Pink1,
                 TooltipText = "Save the retouches of this skin (Ctrl+S)",
-                Action = Save,
+                Action = saveShown,
             };
 
             gameplayButton = new ScreenFooterButton
@@ -193,13 +211,13 @@ namespace osu.Game.Screens.SkinWorkshop
                 {
                     TargetDrawSize = new Vector2(1280, 620),
                     Strategy = DrawSizePreservationStrategy.Minimum,
-                    Child = new Container
+                    Child = body = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
                         Padding = new MarginPadding { Horizontal = 30, Vertical = 16 },
                         Children = new Drawable[]
                         {
-                            new GridContainer
+                            retouchesBody = new GridContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Padding = new MarginPadding { Top = 36 + gap },
@@ -275,7 +293,7 @@ namespace osu.Game.Screens.SkinWorkshop
                                 {
                                     new[]
                                     {
-                                        WorkshopCategoryList.CreateHeader(out _, out var headerTitle, out _, colours, FontAwesome.Solid.PaintBrush),
+                                        createHeader(out var headerTitle),
                                         Empty(),
                                         // Ritsu: the row keeps a fixed height, so the selector stays in place and its menu only grows downwards.
                                         selectorRow = new Container
@@ -312,7 +330,100 @@ namespace osu.Game.Screens.SkinWorkshop
                 },
             });
 
-            headerTitle.Text = "Skin Workshop";
+            headerTitle.Text = interfaceStore == null ? "Skin Workshop" : string.Empty;
+
+            // Ritsu: behind the header, whose selector menu opens above it.
+            if (interfaceStore != null)
+                body.Add(new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Padding = new MarginPadding { Top = 36 + gap },
+                    Depth = 1,
+                    Child = GameplayTab = new WorkshopGameplayTab { RelativeSizeAxes = Axes.Both, Alpha = 0 },
+                });
+        }
+
+        // Ritsu: the header names the workshop, or holds its tabs when interfaces are available.
+        private Drawable createHeader(out OsuSpriteText headerTitle)
+        {
+            var header = WorkshopCategoryList.CreateHeader(out _, out headerTitle, out _, colours, FontAwesome.Solid.PaintBrush);
+
+            if (interfaceStore == null)
+                return header;
+
+            return new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    header,
+                    new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.Y,
+                        AutoSizeAxes = Axes.X,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(14, 0),
+                        X = 44,
+                        Children = new Drawable[]
+                        {
+                            new TabButton(WorkshopTab.Retouches, "Retouches", Tab),
+                            new TabButton(WorkshopTab.Gameplay, "Gameplay", Tab),
+                        },
+                    },
+                },
+            };
+        }
+
+        private void onTabChanged(ValueChangedEvent<WorkshopTab> change)
+        {
+            if (tabReverting)
+                return;
+
+            if (change.OldValue == WorkshopTab.Gameplay && !tabConfirmed && GameplayTab.HasUnsavedChanges)
+            {
+                var target = change.NewValue;
+
+                // Undo the change until the player decides; scheduled, like the skin selector.
+                Schedule(() =>
+                {
+                    tabReverting = true;
+                    Tab.Value = WorkshopTab.Gameplay;
+                    tabReverting = false;
+
+                    GameplayTab.ConfirmLeave(() => switchTab(target));
+                });
+                return;
+            }
+
+            bool gameplay = change.NewValue == WorkshopTab.Gameplay;
+            retouchesBody.FadeTo(gameplay ? 0 : 1, 150, Easing.OutQuint);
+            GameplayTab.FadeTo(gameplay ? 1 : 0, 150, Easing.OutQuint);
+            GameplayTab.SetShown(gameplay);
+            updateFooterState();
+        }
+
+        private void switchTab(WorkshopTab target)
+        {
+            tabConfirmed = true;
+
+            try
+            {
+                Tab.Value = target;
+            }
+            finally
+            {
+                tabConfirmed = false;
+            }
+        }
+
+        private bool onGameplayTab => Tab.Value == WorkshopTab.Gameplay && interfaceStore != null;
+
+        private void saveShown()
+        {
+            if (onGameplayTab)
+                GameplayTab.Save();
+            else
+                Save();
         }
 
         protected override void Update()
@@ -321,6 +432,15 @@ namespace osu.Game.Screens.SkinWorkshop
 
             // Centre the header in its row; the open menu hangs below it and never moves it.
             selector.Y = (selectorRow.DrawHeight - selector.HeaderHeight) / 2;
+
+            // Ritsu: the interface draft has no bindable; follow it here for the footer.
+            bool interfaceUnsaved = interfaceStore != null && GameplayTab.HasUnsavedChanges;
+
+            if (interfaceUnsaved != lastInterfaceUnsaved)
+            {
+                lastInterfaceUnsaved = interfaceUnsaved;
+                updateFooterState();
+            }
         }
 
         protected override void LoadComplete()
@@ -351,6 +471,14 @@ namespace osu.Game.Screens.SkinWorkshop
                 updateFooterState();
             });
             EditedSkin.BindValueChanged(onEditedSkinChanged);
+
+            if (interfaceStore != null)
+            {
+                GameplayTab.EditedSkin.BindTo(EditedSkin);
+                GameplayTab.Draft.BindTo(Draft);
+                GameplayTab.ComparingOriginal.BindTo(ComparingOriginal);
+                Tab.BindValueChanged(onTabChanged);
+            }
 
             loadSkin();
 
@@ -485,6 +613,33 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void updateFooterState()
         {
+            // Ritsu: on the Gameplay tab, the footer saves the interface; the retouch actions wait for the Retouches tab.
+            if (onGameplayTab)
+            {
+                bool unsaved = GameplayTab.HasUnsavedChanges;
+
+                if (saveState != null)
+                {
+                    saveState.Text = unsaved ? "Unsaved changes" : interfaceStore!.Active == null ? "No interface" : "Saved";
+                    saveState.Colour = unsaved ? colours.Pink1 : RitsuCollectionStyle.SecondaryText;
+                }
+
+                if (saveButton != null)
+                    saveButton.Enabled.Value = unsaved;
+                if (resetButton != null)
+                    resetButton.Enabled.Value = false;
+                if (compareButton != null)
+                    compareButton.Enabled.Value = false;
+                if (gameplayButton != null)
+                    gameplayButton.Enabled.Value = false;
+                return;
+            }
+
+            if (compareButton != null)
+                compareButton.Enabled.Value = true;
+            if (gameplayButton != null)
+                gameplayButton.Enabled.Value = true;
+
             if (saveState != null)
             {
                 saveState.Text = HasUnsavedChanges.Value ? "Unsaved changes" : Draft.Value.IsEmpty ? "No retouches" : "Saved";
@@ -576,7 +731,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
                 if (e.ControlPressed && e.Key == Key.S)
                 {
-                    press(saveButton, Save);
+                    press(saveButton, saveShown);
                     return true;
                 }
             }
@@ -609,6 +764,18 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            // Ritsu: unsaved interface changes are asked about first, then unsaved retouches.
+            if (!interfaceExitConfirmed && interfaceStore != null && GameplayTab.HasUnsavedChanges && dialogOverlay != null)
+            {
+                GameplayTab.ConfirmLeave(() =>
+                {
+                    interfaceExitConfirmed = true;
+                    if (this.IsCurrentScreen())
+                        this.Exit();
+                });
+                return true;
+            }
+
             if (!exitConfirmed && HasUnsavedChanges.Value && dialogOverlay != null)
             {
                 if (dialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog existing)
@@ -634,6 +801,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
             PreviewArea.Stop();
             Simulation.Stop();
+            if (interfaceStore != null)
+                GameplayTab.SetShown(false);
             return false;
         }
 
@@ -642,6 +811,39 @@ namespace osu.Game.Screens.SkinWorkshop
             exitConfirmed = true;
             if (this.IsCurrentScreen())
                 this.Exit();
+        }
+
+        /// <summary>Ritsu: a tab of the header; the shown one in pink.</summary>
+        private partial class TabButton : OsuClickableContainer
+        {
+            private readonly WorkshopTab tab;
+            private readonly Bindable<WorkshopTab> current = new Bindable<WorkshopTab>();
+            private readonly OsuSpriteText text;
+
+            [Resolved]
+            private OsuColour colours { get; set; } = null!;
+
+            public TabButton(WorkshopTab tab, string label, Bindable<WorkshopTab> current)
+            {
+                this.tab = tab;
+                this.current.BindTo(current);
+                RelativeSizeAxes = Axes.Y;
+                AutoSizeAxes = Axes.X;
+                Child = text = new OsuSpriteText
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    Text = label,
+                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                };
+                Action = () => this.current.Value = tab;
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                current.BindValueChanged(c => text.FadeColour(c.NewValue == tab ? colours.Pink1 : RitsuCollectionStyle.SecondaryText, 150, Easing.OutQuint), true);
+            }
         }
 
         private partial class SkinSelector : ShearedDropdown<Live<SkinInfo>>

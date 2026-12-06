@@ -35,6 +35,7 @@ using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.UI;
 using osu.Game.Scoring;
 using osu.Game.Screens.Play;
+using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
@@ -198,6 +199,12 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Whether autoplay's cursor is drawn.</summary>
         protected virtual bool ShowsAutoplayCursor => true;
 
+        /// <summary>Ritsu: whether the HUD and the gameplay layouts are shown (the Gameplay tab, Skin Workshop interfaces part 1).</summary>
+        protected virtual bool ShowsHud => false;
+
+        /// <summary>The player of the current playback, if any.</summary>
+        internal Player? PlaybackPlayer => playback?.Player;
+
         /// <summary>Asks for the played beatmap to be chosen again, once per frame at most.</summary>
         protected void UpdateSource() => Scheduler.AddOnce(updateBeatmap);
 
@@ -256,7 +263,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 applySkin();
             // Ritsu: retain the private beatmap while following the active music.
             var next = new PreviewPlayback(beatmap, CreatePlaybackBeatmap(beatmap), ruleset, UsesAutoplay(beatmap) ? auto.CreateScoreFromReplayData : null,
-                CreateClock(beatmap), GetZoom(beatmap), ShowsAutoplayCursor);
+                CreateClock(beatmap), GetZoom(beatmap), ShowsAutoplayCursor, ShowsHud);
             if (!IsAudible(beatmap))
                 next.Mute();
             playback = next;
@@ -350,7 +357,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
             // Ritsu: give the player a read-only clock separate from its private track.
             public PreviewPlayback(WorkingBeatmap source, WorkingBeatmap previewBeatmap, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore,
-                                   IPreviewClock clock, float zoom, bool showsAutoplayCursor)
+                                   IPreviewClock clock, float zoom, bool showsAutoplayCursor, bool showsHud = false)
             {
                 Source = source;
                 this.ruleset = new Bindable<RulesetInfo>(ruleset);
@@ -358,7 +365,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 beatmap = new Bindable<WorkingBeatmap>(previewBeatmap);
 
                 this.zoom = zoom;
-                Player = new EndlessPlayer(createScore, clock, showsAutoplayCursor);
+                Player = new EndlessPlayer(createScore, clock, showsAutoplayCursor, showsHud);
                 RelativeSizeAxes = Axes.Both;
                 Child = audioContainer = new AudioContainer
                 {
@@ -368,7 +375,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         RelativeSizeAxes = Axes.Both,
                         TargetDrawSize = new Vector2(1024, 768),
                         Strategy = DrawSizePreservationStrategy.Minimum,
-                        Child = new SkinProvidingContainer(new PreviewHudSkin())
+                        Child = new SkinProvidingContainer(showsHud ? null : new PreviewHudSkin())
                         {
                             // Ritsu: laid out at full size, then enlarged around the playfield centre; the preview's mask crops the rest.
                             Child = zoomed = new Container
@@ -498,7 +505,13 @@ namespace osu.Game.Screens.SkinWorkshop
             /// <param name="createScore">The autoplay score, or null for the mouse to play.</param>
             private readonly bool showsAutoplayCursor;
 
-            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore, IPreviewClock musicClock, bool showsAutoplayCursor)
+            private readonly bool showsHud;
+
+            // Ritsu: the HUD's leaderboard shows no one in a preview.
+            [Cached(typeof(IGameplayLeaderboardProvider))]
+            private readonly EmptyGameplayLeaderboardProvider leaderboardProvider = new EmptyGameplayLeaderboardProvider();
+
+            public EndlessPlayer(Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore, IPreviewClock musicClock, bool showsAutoplayCursor, bool showsHud = false)
                 : base(new PlayerConfiguration
                 {
                     AllowPause = false,
@@ -511,6 +524,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 this.createScore = createScore;
                 this.musicClock = musicClock;
                 this.showsAutoplayCursor = showsAutoplayCursor;
+                this.showsHud = showsHud;
             }
 
             // Ritsu: a mouse-played preview keeps an empty score: nothing is recorded, imported or tied to a profile.
@@ -548,7 +562,7 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 base.OnEntering(e);
 
-                if (LoadedBeatmapSuccessfully)
+                if (LoadedBeatmapSuccessfully && !showsHud)
                     HUDOverlay.ShowHud.Value = false;
             }
 

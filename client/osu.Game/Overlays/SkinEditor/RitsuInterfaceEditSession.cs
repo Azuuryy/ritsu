@@ -97,7 +97,9 @@ namespace osu.Game.Overlays.SkinEditor
                 container.OnComponentsLoaded -= onComponentsLoaded;
             watched.Clear();
 
-            layouts.Draft = null;
+            // Another session may already show its own draft: only take back this one's.
+            if (Draft != null && ReferenceEquals(layouts.Draft, Draft))
+                layouts.Draft = null;
         }
 
         /// <summary>The layer new elements of <paramref name="zone"/> go to: the one chosen, else the front one.</summary>
