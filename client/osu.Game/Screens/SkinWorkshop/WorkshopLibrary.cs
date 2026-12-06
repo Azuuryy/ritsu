@@ -535,12 +535,30 @@ namespace osu.Game.Screens.SkinWorkshop
             private OsuSpriteText text = null!;
             private bool active;
 
-            public TabButton(T key, string title)
+            private readonly bool compact;
+
+            /// <param name="compact">Fills the width it is given (tabs sharing a row), with a smaller title cut with "…" when too narrow.</param>
+            public TabButton(T key, string title, bool compact = false)
             {
                 Key = key;
                 Title = title;
-                AutoSizeAxes = Axes.X;
-                RelativeSizeAxes = Axes.Y;
+                this.compact = compact;
+
+                if (compact)
+                    RelativeSizeAxes = Axes.Both;
+                else
+                {
+                    AutoSizeAxes = Axes.X;
+                    RelativeSizeAxes = Axes.Y;
+                }
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+
+                if (compact)
+                    text.MaxWidth = Math.Max(0, DrawWidth - 16);
             }
 
             [BackgroundDependencyLoader]
@@ -562,15 +580,15 @@ namespace osu.Game.Screens.SkinWorkshop
                         Colour = colours.Pink1,
                         Alpha = 0,
                     },
-                    text = new OsuSpriteText
+                    text = (compact ? new TruncatingSpriteText() : new OsuSpriteText()).With(t =>
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Shear = -OsuGame.SHEAR,
-                        Text = Title,
-                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                        Margin = new MarginPadding { Horizontal = 18 },
-                    },
+                        t.Anchor = Anchor.Centre;
+                        t.Origin = Anchor.Centre;
+                        t.Shear = -OsuGame.SHEAR;
+                        t.Text = Title;
+                        t.Font = OsuFont.GetFont(size: compact ? 13 : 14, weight: FontWeight.SemiBold);
+                        t.Margin = new MarginPadding { Horizontal = compact ? 0 : 18 };
+                    }),
                 };
 
                 updateState();

@@ -51,6 +51,13 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public IEnumerable<string> TabTitles => tabs.Select(tab => tab.Title);
 
+        /// <summary>The tab buttons, in order (tests).</summary>
+        internal IReadOnlyList<Drawable> TabButtons => tabs;
+
+        internal Drawable SearchBox => searchBox;
+
+        private const float search_width = 160;
+
         /// <summary>Whether the selected tab's entries are listed.</summary>
         public bool Listed { get; private set; }
 
@@ -59,7 +66,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private readonly SkinnableContainer dependencySource;
         private readonly List<Type> available = new List<Type>();
-        private FillFlowContainer<WorkshopLibrary.TabButton<WorkshopInterfaceTab>> tabs = null!;
+        private readonly List<WorkshopLibrary.TabButton<WorkshopInterfaceTab>> tabs = new List<WorkshopLibrary.TabButton<WorkshopInterfaceTab>>();
+        private SearchTextBox searchBox = null!;
         private FillFlowContainer<EntryTile> grid = null!;
         private int listVersion;
 
@@ -94,23 +102,19 @@ namespace osu.Game.Screens.SkinWorkshop
                                 Margin = new MarginPadding { Bottom = 12 },
                                 Children = new Drawable[]
                                 {
-                                    tabs = new FillFlowContainer<WorkshopLibrary.TabButton<WorkshopInterfaceTab>>
+                                    // All the tabs share the row left of the search, equally, so none slides under it.
+                                    new GridContainer
                                     {
-                                        AutoSizeAxes = Axes.X,
-                                        RelativeSizeAxes = Axes.Y,
-                                        Direction = FillDirection.Horizontal,
-                                        Spacing = new Vector2(6, 0),
-                                        ChildrenEnumerable = Enum.GetValues<WorkshopInterfaceTab>().Select(tab =>
-                                            new WorkshopLibrary.TabButton<WorkshopInterfaceTab>(tab, WorkshopInterfaceCatalogue.Title(tab))
-                                            {
-                                                Action = () => SelectedTab.Value = tab,
-                                            }),
+                                        RelativeSizeAxes = Axes.Both,
+                                        Padding = new MarginPadding { Right = search_width + 10 },
+                                        ColumnDimensions = Enum.GetValues<WorkshopInterfaceTab>().Select(_ => new Dimension()).ToArray(),
+                                        Content = new[] { Enum.GetValues<WorkshopInterfaceTab>().Select(createTab).ToArray() },
                                     },
-                                    new SearchTextBox
+                                    searchBox = new SearchTextBox
                                     {
                                         Anchor = Anchor.CentreRight,
                                         Origin = Anchor.CentreRight,
-                                        Width = 220,
+                                        Width = search_width,
                                         HoldFocus = false,
                                         PlaceholderText = "Search",
                                         Current = Search,
@@ -147,6 +151,22 @@ namespace osu.Game.Screens.SkinWorkshop
 
             foreach (var type in types.Concat(SerialisedDrawableInfo.GetAllAvailableDrawables()).Distinct())
                 SkinComponentToolbox.TryAddComponent(type, component => available.Add(component.GetType()));
+        }
+
+        private Drawable createTab(WorkshopInterfaceTab tab)
+        {
+            var button = new WorkshopLibrary.TabButton<WorkshopInterfaceTab>(tab, WorkshopInterfaceCatalogue.Title(tab), compact: true)
+            {
+                Action = () => SelectedTab.Value = tab,
+            };
+            tabs.Add(button);
+
+            return new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Right = 4 },
+                Child = button,
+            };
         }
 
         protected override void LoadComplete()

@@ -57,6 +57,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("no score counter there", () => library.Tiles.Any(tile => tile.ComponentType == typeof(ArgonScoreCounter)), () => Is.False);
         }
 
+        [TestCase(1f)]
+        [TestCase(0.45f)]
+        public void AllTabsFitBeforeTheSearch(float width)
+        {
+            AddStep("set the library's width", () => library.Width = width);
+            AddUntilStep("every tab ends before the search", () => library.TabButtons.All(tab => tab.ScreenSpaceDrawQuad.TopRight.X <= library.SearchBox.ScreenSpaceDrawQuad.TopLeft.X));
+            AddAssert("eight tabs", () => library.TabButtons.Count, () => Is.EqualTo(8));
+        }
+
         [Test]
         public void SearchFilters()
         {
