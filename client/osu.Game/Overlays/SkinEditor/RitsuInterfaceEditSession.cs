@@ -476,6 +476,43 @@ namespace osu.Game.Overlays.SkinEditor
             Show(Draft);
         }
 
+        /// <summary>
+        /// Moves <paramref name="moved"/> to <paramref name="target"/>'s place, as in a list drawn front first: moving back in its
+        /// own layer puts it just behind the target, anything else just in front of it, in the target's layer.
+        /// </summary>
+        public void MoveElement(Drawable moved, Drawable target)
+        {
+            if (moved == target || IsLocked(moved) || IsLocked(target) || RitsuInterfaceLayouts.LayerOf(target) is not string targetLayer)
+                return;
+
+            Edited = true;
+            Capture();
+
+            if (Draft == null || !elementOf.TryGetValue(moved, out var element) || !elementOf.TryGetValue(target, out var targetElement)
+                || layerHolding(element) is not RitsuInterfaceLayer from || layerHolding(targetElement) is not RitsuInterfaceLayer)
+                return;
+
+            bool backwards = from.ID == targetLayer && from.Elements.IndexOf(element) > from.Elements.IndexOf(targetElement);
+
+            if (from.ID != targetLayer)
+            {
+                RitsuInterfaceLayouts.SetLayer(moved, targetLayer);
+                Capture();
+
+                if (!elementOf.TryGetValue(moved, out element) || !elementOf.TryGetValue(target, out targetElement))
+                    return;
+            }
+
+            if (layerHolding(targetElement) is not RitsuInterfaceLayer to)
+                return;
+
+            to.Elements.Remove(element);
+            int index = to.Elements.IndexOf(targetElement);
+            to.Elements.Insert(backwards ? index : index + 1, element);
+
+            Show(Draft);
+        }
+
         /// <summary>Draws elements last in their layer.</summary>
         public void BringToFront(IEnumerable<Drawable> drawables) => reorder(drawables, toFront: true);
 

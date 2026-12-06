@@ -32,6 +32,7 @@ namespace osu.Game.Overlays.SkinEditor
         private readonly BindableList<ISerialisableDrawable> selection;
         private readonly HashSet<string?> expanded = new HashSet<string?>();
         private readonly List<LayerRow> rows = new List<LayerRow>();
+        private readonly List<ElementRow> elementRows = new List<ElementRow>();
         private readonly FillFlowContainer content = verticalFlow(2);
         private readonly FillFlowContainer list = verticalFlow(2);
         private readonly Container dragGhost;
@@ -39,6 +40,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         private (IBindableList<ISerialisableDrawable> Components, bool FollowsPlayfield)[] sources = Array.Empty<(IBindableList<ISerialisableDrawable>, bool)>();
         private LayerRow? dropTarget;
+        private ElementRow? elementDropTarget;
         private bool choosingCurrentLayer;
 
         [Resolved]
@@ -112,6 +114,7 @@ namespace osu.Game.Overlays.SkinEditor
         {
             finishDrag();
             rows.Clear();
+            elementRows.Clear();
             list.Clear();
 
             var layers = session.Draft?.Layers;
@@ -159,7 +162,7 @@ namespace osu.Game.Overlays.SkinEditor
             if (layer?.Hidden == true)
             {
                 foreach (var (info, followsPlayfield) in layer.Readable().Reverse())
-                    elements.Add(elementRow(info.Type!.Name, row.ID, followsPlayfield, null));
+                    elements.Add(addElementRow(new ElementRow(this, info.Type!.Name, row.ID, followsPlayfield, null, null)));
             }
             else
             {
@@ -174,25 +177,75 @@ namespace osu.Game.Overlays.SkinEditor
                         selection.Clear();
                         selection.Add(item);
                     } : null;
-                    elements.Add(elementRow(item.GetType().Name, row.ID, followsPlayfield, select));
+                    elements.Add(addElementRow(new ElementRow(this, item.GetType().Name, row.ID, followsPlayfield, select, select != null ? drawable : null)));
                 }
             }
 
             list.Add(elements);
         }
 
-        private static Drawable elementRow(string name, string layerID, bool followsPlayfield, Action? select)
+        private ElementRow addElementRow(ElementRow row)
         {
-            var row = new OsuAnimatedButton
+            elementRows.Add(row);
+            return row;
+        }
+
+        private void dragElement(ElementRow source, Vector2 screenPosition)
+        {
+            dragLabel.Text = source.Label;
+            Vector2 position = ToLocalSpace(screenPosition) + new Vector2(10, 8);
+            position.X = Math.Clamp(position.X, 0, Math.Max(0, DrawWidth - dragGhost.Width));
+            dragGhost.Position = position;
+            dragGhost.Show();
+
+            var target = elementRows.FirstOrDefault(row => row != source && row.Item != null && row.ReceivePositionalInputAt(screenPosition));
+
+            if (elementDropTarget != target)
             {
-                Name = $"{name} ({layerID})",
-                RelativeSizeAxes = Axes.X,
-                Height = 23,
-                Enabled = { Value = select != null },
-                Action = select,
+                elementDropTarget?.ShowDropTarget(false);
+                elementDropTarget = target;
+                elementDropTarget?.ShowDropTarget(true);
+            }
+        }
+
+        private void dropElement(ElementRow source, Vector2 screenPosition)
+        {
+            dragElement(source, screenPosition);
+            var target = elementDropTarget;
+            finishDrag();
+
+            if (target?.Item != null && source.Item != null && !session.ReloadPending)
+                session.MoveElement(source.Item, target.Item);
+        }
+
+        /// <summary>An element in an open layer. Dragged onto another element, it takes that element's place in the drawing order.</summary>
+        private partial class ElementRow : OsuAnimatedButton
+        {
+            /// <summary>The element, when it can be selected and moved.</summary>
+            public readonly Drawable? Item;
+
+            public readonly string Label;
+
+            private readonly RitsuLayersSection section;
+            private readonly Box background;
+
+            public ElementRow(RitsuLayersSection section, string name, string layerID, bool followsPlayfield, Action? select, Drawable? item)
+            {
+                this.section = section;
+                Item = item;
+                Label = name;
+                Name = $"{name} ({layerID})";
+                RelativeSizeAxes = Axes.X;
+                Height = 23;
+                Enabled.Value = select != null;
+                Action = select;
+
+                if (item != null)
+                    TooltipText = "Drag onto another element to reorder";
+
                 Children = new Drawable[]
                 {
-                    new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface },
+                    background = new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface },
                     new TruncatingSpriteText
                     {
                         RelativeSizeAxes = Axes.X,
@@ -203,25 +256,32 @@ namespace osu.Game.Overlays.SkinEditor
                         Font = OsuFont.GetFont(size: 13),
                         Colour = RitsuCollectionStyle.SecondaryText,
                     },
-                },
-            };
+                };
 
-            if (followsPlayfield)
-            {
-                row.Add(new SpriteIconWithTooltip
+                if (followsPlayfield)
                 {
-                    Name = "Playfield mark",
-                    TooltipText = "Follows the playfield: drawn under the HUD",
-                    Icon = FontAwesome.Solid.Crosshairs,
-                    Size = new Vector2(12),
-                    Anchor = Anchor.CentreRight,
-                    Origin = Anchor.CentreRight,
-                    X = -6,
-                    Colour = RitsuCollectionStyle.SecondaryText,
-                });
+                    Add(new SpriteIconWithTooltip
+                    {
+                        Name = "Playfield mark",
+                        TooltipText = "Follows the playfield: drawn under the HUD",
+                        Icon = FontAwesome.Solid.Crosshairs,
+                        Size = new Vector2(12),
+                        Anchor = Anchor.CentreRight,
+                        Origin = Anchor.CentreRight,
+                        X = -6,
+                        Colour = RitsuCollectionStyle.SecondaryText,
+                    });
+                }
             }
 
-            return row;
+            public void ShowDropTarget(bool shown) => background.FadeColour(shown ? RitsuCollectionStyle.DropTarget : RitsuCollectionStyle.Surface, 100, Easing.OutQuint);
+
+            protected override bool OnDragStart(DragStartEvent e) =>
+                e.Button == MouseButton.Left && Item != null && !section.session.ReloadPending;
+
+            protected override void OnDrag(DragEvent e) => section.dragElement(this, e.ScreenSpaceMousePosition);
+
+            protected override void OnDragEnd(DragEndEvent e) => section.dropElement(this, e.ScreenSpaceMousePosition);
         }
 
         private Drawable createHeader() => new Container
@@ -416,6 +476,8 @@ namespace osu.Game.Overlays.SkinEditor
         private void finishDrag()
         {
             dropTarget = null;
+            elementDropTarget?.ShowDropTarget(false);
+            elementDropTarget = null;
             dragGhost.Hide();
         }
 

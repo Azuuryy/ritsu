@@ -181,6 +181,50 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void DragReordersElementsInALayer()
+        {
+            addBox(() => hud, -40);
+            addBox(() => hud, 40);
+            AddStep("apply the drawing order", () => session.Show(session.Draft));
+            waitForReload();
+            click("expand the layer", () => control("Expand layer", layers[0].ID));
+            AddAssert("the right box starts in front", () => boxAt(40).Depth < boxAt(-40).Depth);
+            dragElement(() => elementRows(layers[0].ID)[0], () => elementRows(layers[0].ID)[1]);
+            waitForReload();
+            AddAssert("the right box is now behind", () => boxAt(40).Depth > boxAt(-40).Depth);
+        }
+
+        [Test]
+        public void DragMovesAnElementInFrontOfAnotherLayersElement()
+        {
+            addBox(() => hud, -40);
+            addFrontLayer();
+            addBox(() => hud, 40);
+            AddStep("apply the drawing order", () => session.Show(session.Draft));
+            waitForReload();
+            click("expand the front layer", () => control("Expand layer", layers[1].ID));
+            click("expand the back layer", () => control("Expand layer", layers[0].ID));
+            dragElement(() => elementRows(layers[0].ID)[0], () => elementRows(layers[1].ID)[0]);
+            waitForReload();
+            AddAssert("the left box moved to the front layer", () => RitsuInterfaceLayouts.LayerOf(boxAt(-40)), () => Is.EqualTo(layers[1].ID));
+            AddAssert("it is drawn in front of the right box", () => boxAt(-40).Depth < boxAt(40).Depth);
+        }
+
+        private Drawable[] elementRows(string id) => section.ChildrenOfType<Drawable>().Where(d => d.Name == $"BigBlackBox ({id})")
+                                                           .OrderBy(d => d.ScreenSpaceDrawQuad.Centre.Y).ToArray();
+
+        private void dragElement(Func<Drawable> source, Func<Drawable> target)
+        {
+            AddStep("grab the element", () =>
+            {
+                InputManager.MoveMouseTo(source().ScreenSpaceDrawQuad.Centre);
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag over the other element", () => InputManager.MoveMouseTo(target().ScreenSpaceDrawQuad.Centre));
+            AddStep("drop the element", () => InputManager.ReleaseButton(MouseButton.Left));
+        }
+
+        [Test]
         public void DoubleClickRenames()
         {
             addFrontLayer();
