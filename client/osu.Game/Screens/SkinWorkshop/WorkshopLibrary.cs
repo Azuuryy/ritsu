@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -49,6 +50,16 @@ namespace osu.Game.Screens.SkinWorkshop
         /// A texture missing here is taken as fully visible.
         /// </summary>
         public readonly IReadOnlyDictionary<string, RectangleF?> VisibleAreas;
+
+        private IReadOnlyDictionary<string, string>? layers;
+
+        /// <summary>Ritsu: each layer (its name without resolution or extension) and a hash of the file drawn for it, the high resolution one first.</summary>
+        public IReadOnlyDictionary<string, string> Layers => layers ??= LayersOf(Files);
+
+        public static IReadOnlyDictionary<string, string> LayersOf(IReadOnlyDictionary<string, byte[]> files)
+            => files.Select(f => (Name: Path.GetFileNameWithoutExtension(f.Key), f.Value))
+                    .GroupBy(f => f.Name.EndsWith("@2x", StringComparison.Ordinal) ? f.Name[..^3] : f.Name)
+                    .ToDictionary(g => g.Key, g => Convert.ToHexString(SHA256.HashData(g.OrderByDescending(f => f.Name.EndsWith("@2x", StringComparison.Ordinal)).First().Value)));
 
         public WorkshopElementRead(IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config, IReadOnlyDictionary<string, Texture> textures,
                                    IReadOnlyDictionary<string, RectangleF?>? visibleAreas = null)
@@ -100,6 +111,11 @@ namespace osu.Game.Screens.SkinWorkshop
         private FillFlowContainer<WorkshopSkinTile> grid = null!;
         private OsuTextFlowContainer explanation = null!;
         private int listVersion;
+
+        // What the skin being retouched draws for the selected element, with the draft and as saved: tiles drawing the same are marked.
+        private IReadOnlyDictionary<string, string>? currentLayers;
+        private IReadOnlyDictionary<string, string>? savedLayers;
+        private int markVersion;
 
         /// <summary>The tiles shown, in order (those the search hides are left out).</summary>
         public IEnumerable<WorkshopSkinTile> Tiles => grid.Where(tile => tile.Alpha > 0);
@@ -246,6 +262,7 @@ namespace osu.Game.Screens.SkinWorkshop
             });
             Style.BindValueChanged(_ => reloadList());
             EditedSkin.BindValueChanged(_ => reloadList());
+            Draft.BindValueChanged(_ => queueMarks());
             Search.BindValueChanged(_ => applySearch());
             reloadList();
         }
@@ -265,6 +282,8 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             if (!IsLoaded)
                 return;
+
+            queueMarks();
 
             int version = ++listVersion;
             grid.Clear();
@@ -288,10 +307,72 @@ namespace osu.Game.Screens.SkinWorkshop
                     return;
                 }
 
-                grid.ChildrenEnumerable = task.GetResultSafely().Select(entry => new WorkshopSkinTile(entry, type, entry.Skin.ID == edited, Read, Place));
+                grid.ChildrenEnumerable = task.GetResultSafely().Select(entry => new WorkshopSkinTile(entry, type, entry.Skin.ID == edited, Read, Place, markTile));
                 applySearch();
             }));
         }
+
+        private void queueMarks() => Scheduler.AddOnce(updateMarks);
+
+        // Reads what the skin being retouched draws now (with the draft) and as saved, off the update thread, then marks the tiles.
+        private void updateMarks()
+        {
+            int version = ++markVersion;
+
+            if (SelectedType.Value is not LibraryComponentType type || EditedSkin.Value is not Live<SkinInfo> target)
+            {
+                currentLayers = savedLayers = null;
+                applyMarks();
+                return;
+            }
+
+            var draft = Draft.Value.Clone();
+
+            Task.Run(() =>
+            {
+                var info = target.PerformRead(s => s.Detach());
+                var current = WorkshopElementRead.LayersOf(new SkinComponentReader(info, draft, skins, storage).Read(type).Files);
+                var saved = WorkshopElementRead.LayersOf(new SkinComponentReader(info, skins.RetouchStore.Load(info.ID), skins, storage).Read(type).Files);
+                return (current, saved);
+            }).ContinueWith(task => Schedule(() =>
+            {
+                if (version != markVersion || disposed)
+                    return;
+
+                if (task.Exception != null)
+                {
+                    Logger.Error(task.Exception, "Ritsu: could not read the element of the skin being retouched for the workshop library.");
+                    return;
+                }
+
+                (currentLayers, savedLayers) = task.GetResultSafely();
+                applyMarks();
+            }));
+        }
+
+        private void applyMarks()
+        {
+            foreach (var tile in grid)
+                markTile(tile);
+        }
+
+        // A tile is current when every layer it brings is what the skin draws now; saved, when it is what the saved retouches draw instead.
+        private void markTile(WorkshopSkinTile tile)
+        {
+            if (!tile.Loaded || SelectedType.Value is not LibraryComponentType type)
+            {
+                tile.Mark = WorkshopTileMark.None;
+                return;
+            }
+
+            var layers = Read(tile.Entry, type).Layers;
+            tile.Mark = drawsAll(currentLayers, layers) ? WorkshopTileMark.Current
+                : drawsAll(savedLayers, layers) ? WorkshopTileMark.Saved
+                : WorkshopTileMark.None;
+        }
+
+        private static bool drawsAll(IReadOnlyDictionary<string, string>? drawn, IReadOnlyDictionary<string, string> layers)
+            => drawn != null && layers.Count > 0 && layers.All(layer => drawn.TryGetValue(layer.Key, out string? hash) && hash == layer.Value);
 
         private void applySearch()
         {

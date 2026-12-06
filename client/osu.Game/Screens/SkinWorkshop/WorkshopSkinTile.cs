@@ -30,6 +30,18 @@ using osuTK;
 
 namespace osu.Game.Screens.SkinWorkshop
 {
+    /// <summary>Ritsu: how a library tile relates to the skin being retouched.</summary>
+    public enum WorkshopTileMark
+    {
+        None,
+
+        /// <summary>The skin draws this tile's element now, with the unsaved changes.</summary>
+        Current,
+
+        /// <summary>The saved retouches draw this tile's element, but the unsaved changes draw another.</summary>
+        Saved,
+    }
+
     /// <summary>
     /// Ritsu: one skin in the Skin Workshop library: the element as that skin draws it, and the skin's name. Its files are read only when
     /// the tile scrolls into view. A click places the element on the skin being retouched; a sound set plays its hit sound on hover.
@@ -58,6 +70,23 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly LibraryComponentType type;
         private readonly Func<WorkshopSkinEntry, LibraryComponentType, WorkshopElementRead> read;
         private readonly Action<WorkshopSkinEntry> place;
+        private readonly Action<WorkshopSkinTile>? loaded;
+        private WorkshopTileMark mark;
+        private OsuColour colours = null!;
+
+        /// <summary>Ritsu: drawn as a pink border when current, a blue one when saved.</summary>
+        public WorkshopTileMark Mark
+        {
+            get => mark;
+            set
+            {
+                if (mark == value)
+                    return;
+
+                mark = value;
+                updateMark();
+            }
+        }
 
         /// <summary>The sound played to preview a sound set.</summary>
         private const string preview_sample = "normal-hitnormal";
@@ -69,8 +98,10 @@ namespace osu.Game.Screens.SkinWorkshop
         private ISampleStore? previewSamples;
 
         public WorkshopSkinTile(WorkshopSkinEntry entry, LibraryComponentType type, bool isEditedSkin,
-                                Func<WorkshopSkinEntry, LibraryComponentType, WorkshopElementRead> read, Action<WorkshopSkinEntry> place)
+                                Func<WorkshopSkinEntry, LibraryComponentType, WorkshopElementRead> read, Action<WorkshopSkinEntry> place,
+                                Action<WorkshopSkinTile>? loaded = null)
         {
+            this.loaded = loaded;
             Entry = entry;
             IsEditedSkin = isEditedSkin;
             this.type = type;
@@ -84,14 +115,10 @@ namespace osu.Game.Screens.SkinWorkshop
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
         {
+            this.colours = colours;
             Masking = true;
             CornerRadius = 6;
-
-            if (IsEditedSkin)
-            {
-                BorderThickness = 2;
-                BorderColour = colours.Pink1;
-            }
+            updateMark();
 
             DelayedLoadWrapper picture;
 
@@ -127,11 +154,21 @@ namespace osu.Game.Screens.SkinWorkshop
                 HasPicture = ((Picture)content).HasContent;
                 Loaded = true;
                 content.FadeInFromZero(200, Easing.OutQuint);
+                loaded?.Invoke(this);
             };
 
             TooltipText = IsEditedSkin
                 ? $"{Entry.Name} (the skin you are retouching, as saved). Click to place its {LibraryComponentLayers.TitleOf(type).ToLowerInvariant()}"
                 : $"{Entry.Name}. Click to place its {LibraryComponentLayers.TitleOf(type).ToLowerInvariant()} on this skin";
+        }
+
+        private void updateMark()
+        {
+            if (colours == null)
+                return;
+
+            BorderThickness = mark == WorkshopTileMark.None ? 0 : 2;
+            BorderColour = mark == WorkshopTileMark.Saved ? colours.Blue1 : colours.Pink1;
         }
 
         public virtual MenuItem[] ContextMenuItems => type == LibraryComponentType.SoundSet

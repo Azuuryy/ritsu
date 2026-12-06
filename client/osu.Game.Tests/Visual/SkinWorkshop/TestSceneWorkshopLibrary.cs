@@ -53,7 +53,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             {
                 run = Guid.NewGuid().ToString("N")[..6];
                 alpha = import($"Library Alpha {run}", "hitcircle@2x.png", "approachcircle.png", "cursor.png");
-                beta = import($"Library Beta {run}", "hitcircle.png");
+                beta = import($"Library Beta {run}", new Rgba32(80, 160, 220, 255), "hitcircle.png");
                 foreach (var id in new[] { alpha.ID, beta.ID, SkinInfo.CLASSIC_SKIN })
                     skins.RetouchStore.Save(id, new SkinRetouches());
             });
@@ -178,6 +178,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("alpha's tile loaded", () => tileOf(alpha)?.Loaded == true);
             AddStep("click alpha's own tile", () => tileOf(alpha)!.TriggerClick());
             AddUntilStep("its hit circle placed on its draft", () => screen.Draft.Value.Images.Keys, () => Does.Contain("hitcircle"));
+        }
+
+        [Test]
+        public void CurrentAndSavedElementsAreMarked()
+        {
+            loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("tiles loaded", () => tileOf(alpha)?.Loaded == true && tileOf(beta)?.Loaded == true
+                                               && library.Tiles.SingleOrDefault(t => t.IsEditedSkin)?.Loaded == true);
+            AddUntilStep("the skin's own element is current", () => library.Tiles.Single(t => t.IsEditedSkin).Mark, () => Is.EqualTo(WorkshopTileMark.Current));
+            AddAssert("alpha is not marked", () => tileOf(alpha)!.Mark, () => Is.EqualTo(WorkshopTileMark.None));
+
+            AddStep("place alpha's", () => tileOf(alpha)!.TriggerClick());
+            AddUntilStep("alpha's is current", () => tileOf(alpha)!.Mark, () => Is.EqualTo(WorkshopTileMark.Current));
+            AddUntilStep("the saved one is marked as saved", () => library.Tiles.Single(t => t.IsEditedSkin).Mark, () => Is.EqualTo(WorkshopTileMark.Saved));
+            AddAssert("beta is not marked", () => tileOf(beta)!.Mark, () => Is.EqualTo(WorkshopTileMark.None));
+
+            AddStep("place the skin's own again", () => library.Tiles.Single(t => t.IsEditedSkin).TriggerClick());
+            AddUntilStep("it is current again", () => library.Tiles.Single(t => t.IsEditedSkin).Mark, () => Is.EqualTo(WorkshopTileMark.Current));
+            AddUntilStep("alpha is no longer marked", () => tileOf(alpha)!.Mark, () => Is.EqualTo(WorkshopTileMark.None));
         }
 
         [Test]
@@ -314,7 +334,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("wait for workshop", () => screen.IsCurrentScreen() && screen.IsLoaded);
         }
 
-        private Live<SkinInfo> import(string name, params string[] images)
+        private Live<SkinInfo> import(string name, params string[] images) => import(name, new Rgba32(200, 80, 120, 255), images);
+
+        private Live<SkinInfo> import(string name, Rgba32 colour, params string[] images)
         {
             var stream = new MemoryStream();
 
@@ -326,7 +348,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 foreach (string file in images)
                 {
                     using var entry = zip.CreateEntry(file).Open();
-                    using var picture = new Image<Rgba32>(16, 16, new Rgba32(200, 80, 120, 255));
+                    using var picture = new Image<Rgba32>(16, 16, colour);
                     picture.SaveAsPng(entry);
                 }
             }
