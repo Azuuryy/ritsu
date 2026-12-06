@@ -8,8 +8,10 @@ using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
 using osu.Framework.Platform;
@@ -25,6 +27,7 @@ using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Configuration;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
+using osu.Game.Rulesets.Osu.Skinning.Legacy;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Retouches;
@@ -168,6 +171,63 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             loadCircle(new SkinRetouches { Judgement300Colour = great });
             AddAssert("a spinner never takes a judgement colour", () => new TestSpinner().Colour(HitResult.Great), () => Is.Null);
         }
+
+        [Test]
+        public void LegacyOverlayAndNumberTakeTheJudgementColour()
+        {
+            loadCircle(new SkinRetouches { Judgement300Colour = great });
+            judge(() => circle, HitResult.Great);
+
+            AddAssert("overlay in the 300 colour", () => overlay().Colour, () => Is.EqualTo((ColourInfo)blue));
+            AddAssert("overlay draws no gradient", () => RitsuGradientEffect.EffectOf(overlay()), () => Is.Null);
+            AddAssert("number in the 300 colour", () => number().Colour, () => Is.EqualTo((ColourInfo)blue));
+        }
+
+        [Test]
+        public void LegacyOverlayAndNumberTakeAGradientJudgementColour()
+        {
+            loadCircle(new SkinRetouches { Judgement300Colour = linear });
+            judge(() => circle, HitResult.Great);
+
+            AddAssert("overlay shown white", () => overlay().Colour, () => Is.EqualTo((ColourInfo)Color4.White));
+            AddAssert("overlay draws the 300 gradient", () => RitsuGradientEffect.EffectOf(overlay()) is RitsuGradientEffect e && linear.Equals(e.Gradient));
+            AddAssert("number in the gradient's first stop", () => number().Colour, () => Is.EqualTo((ColourInfo)linear.Rest));
+        }
+
+        [Test]
+        public void RevertClearsLegacyOverlay()
+        {
+            loadCircle(new SkinRetouches { Judgement300Colour = linear });
+            judge(() => circle, HitResult.Great);
+            AddAssert("overlay draws the gradient", () => RitsuGradientEffect.EffectOf(overlay()) != null);
+
+            AddStep("revert the result", () =>
+            {
+                circle.Entry!.OnRevertResult();
+                circle.Entry.Result!.Reset();
+            });
+            AddAssert("overlay white again", () => overlay().Colour, () => Is.EqualTo((ColourInfo)Color4.White));
+            AddAssert("overlay draws no gradient", () => RitsuGradientEffect.EffectOf(overlay()), () => Is.Null);
+            AddAssert("number white again", () => number().Colour, () => Is.EqualTo((ColourInfo)Color4.White));
+        }
+
+        [Test]
+        public void JudgementColourKeepsTheVariantTexture()
+        {
+            Texture? before = null;
+            loadCircle(new SkinRetouches { Judgement300Colour = great });
+            AddStep("remember the circle's texture", () => before = circleTexture());
+            judge(() => circle, HitResult.Great);
+            AddAssert("same texture", () => circleTexture(), () => Is.SameAs(before));
+        }
+
+        private LegacyMainCirclePiece piece() => circle.ChildrenOfType<LegacyMainCirclePiece>().Single();
+
+        private Sprite overlay() => (Sprite)typeof(LegacyMainCirclePiece).GetField("OverlaySprite", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(piece())!;
+
+        private Drawable number() => piece().ChildrenOfType<SkinnableSpriteText>().Single();
+
+        private Texture? circleTexture() => piece().ChildrenOfType<Sprite>().First().Texture;
 
         private static readonly MethodInfo apply_result = typeof(DrawableHitObject).GetMethod("ApplyResult", BindingFlags.NonPublic | BindingFlags.Instance, new[] { typeof(HitResult) })!;
 

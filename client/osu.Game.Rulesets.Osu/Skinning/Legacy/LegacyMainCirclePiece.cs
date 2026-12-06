@@ -44,6 +44,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         private SkinnableSpriteText hitCircleText = null!;
 
         private readonly Bindable<Color4> accentColour = new Bindable<Color4>();
+
+        // Ritsu: the judged object's colour, taken by the overlay and the number while they animate (Skin Workshop colours, part 4).
+        private readonly IBindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
         private readonly IBindable<int> indexInCurrentCombo = new Bindable<int>();
 
         /// <summary>
@@ -233,6 +236,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             {
                 accentColour.BindTo(drawableOsuObject.AccentColour);
                 comboGradient.BindTo(drawableOsuObject.ComboGradient!);
+                judgementColour.BindTo(drawableOsuObject.JudgementColour);
                 indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
                 // Torii: bind to combo-index-with-offsets so the per-combo variant
                 // texture follows whichever colour slot is active. The bind happens
@@ -434,12 +438,29 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             CircleSprite.ShowGradient(gradient, shaders, colourSources);
         }
 
+        /// <summary>
+        /// Ritsu: the overlay and the number are white on a Legacy circle; once judged they take the judgement colour (the overlay its
+        /// gradient, the number its first stop) and go back to white when it is cleared.
+        /// </summary>
+        private void updateJudgementColour()
+        {
+            var colour = judgementColour.Value;
+            var gradient = colour?.Kind == RitsuColourKind.Gradient ? colour : null;
+
+            OverlaySprite.Colour = gradient != null || colour == null ? Color4.White : colour.Rest;
+            RitsuGradientEffect.Show(OverlaySprite, gradient, shaders, colourSources);
+
+            if (showNumber)
+                hitCircleText.Colour = colour?.Rest ?? Color4.White;
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
             accentColour.BindValueChanged(_ => updateColours());
             comboGradient.BindValueChanged(_ => updateColours(), true);
+            judgementColour.BindValueChanged(_ => updateJudgementColour(), true);
 
             if (showNumber)
             {
