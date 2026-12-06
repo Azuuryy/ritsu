@@ -168,6 +168,14 @@ namespace osu.Game.Rulesets.Objects.Drawables
         public readonly Bindable<RitsuColour> ComboGradient = new Bindable<RitsuColour>();
 
         /// <summary>
+        /// Ritsu: the colour of this object's judgement, shown in place of its combo colour once judged (Skin Workshop colours, part 4);
+        /// null before a result, after a revert, or when the skin sets none for the result.
+        /// </summary>
+        public IBindable<RitsuColour> JudgementColour => judgementColour;
+
+        private readonly Bindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
+
+        /// <summary>
         /// Whether the initialization logic in <see cref="Playfield" /> has applied.
         /// </summary>
         internal bool IsInitialized;
@@ -328,6 +336,8 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
         private void updateStateFromResult()
         {
+            updateJudgementColour();
+
             if (Result.IsHit)
                 UpdateState(ArmedState.Hit, true);
             else if (Result.HasResult)
@@ -412,6 +422,8 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
         private void onRevertResult()
         {
+            // Ritsu: the result is still set while it is being reverted; the object goes back to its combo colour.
+            updateJudgementColour(reverted: true);
             UpdateState(ArmedState.Idle);
             OnRevertResult?.Invoke(this, Result);
         }
@@ -570,7 +582,7 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
         private void skinChanged()
         {
-            UpdateComboColour();
+            updateJudgementColour();
 
             ApplySkin(CurrentSkin, true);
 
@@ -578,8 +590,25 @@ namespace osu.Game.Rulesets.Objects.Drawables
                 UpdateState(State.Value, true);
         }
 
+        /// <summary>Ritsu: the colour this object takes once judged with <paramref name="result"/>; null to keep its combo colour.</summary>
+        protected virtual RitsuColour GetJudgementColour(HitResult result) => null;
+
+        private void updateJudgementColour(bool reverted = false)
+        {
+            judgementColour.Value = !reverted && Result?.HasResult == true ? GetJudgementColour(Result.Type) : null;
+            UpdateComboColour();
+        }
+
         protected void UpdateComboColour()
         {
+            // Ritsu: a judgement colour replaces the combo colour until the object is gone or its result reverted.
+            if (judgementColour.Value is RitsuColour judged)
+            {
+                ComboGradient.Value = judged.Kind == RitsuColourKind.Gradient ? judged : null;
+                AccentColour.Value = judged.Rest;
+                return;
+            }
+
             if (!(HitObject is IHasComboInformation combo)) return;
 
             Color4 colour = combo.GetComboColour(CurrentSkin);
@@ -758,6 +787,9 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
             Result.RawTime = Time.Current;
             Result.GameplayRate = (Clock as IGameplayClock)?.GetTrueGameplayRate() ?? Clock.Rate;
+
+            // Ritsu: before the state's transforms, which read the colours.
+            updateJudgementColour();
 
             if (Result.HasResult)
                 UpdateState(Result.IsHit ? ArmedState.Hit : ArmedState.Miss);

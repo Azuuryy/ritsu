@@ -31,6 +31,9 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
     {
         public OsuAction? HitAction => HitArea.HitAction;
         protected virtual OsuSkinComponents CirclePieceComponent => OsuSkinComponents.HitCircle;
+
+        // Ritsu: a circle and a slider head take the colour of their judgement (Skin Workshop colours, part 4).
+        protected override bool TakesJudgementColour => true;
         protected virtual Drawable CreateDefaultCirclePiece() => new MainCirclePiece();
 
         public SkinnableDrawable ApproachCircle { get; private set; } = null!;

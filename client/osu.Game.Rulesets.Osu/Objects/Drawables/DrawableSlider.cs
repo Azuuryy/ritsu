@@ -20,6 +20,7 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Judgements;
 using osu.Game.Rulesets.Osu.Skinning.Default;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Skinning;
 using osuTK;
 using osu.Game.Rulesets.Osu.Skinning;
@@ -145,9 +146,26 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             AccentColour.BindValueChanged(colour =>
             {
                 foreach (var drawableHitObject in NestedHitObjects)
+                {
+                    // Ritsu: a slider head judged before the slider keeps the colour of its own judgement (Skin Workshop colours, part 4).
+                    if (drawableHitObject.JudgementColour.Value != null)
+                        continue;
+
                     drawableHitObject.AccentColour.Value = colour.NewValue;
+                }
             }, true);
         }
+
+        // Ritsu: the slider's body and ball take the colour of its final judgement (Skin Workshop colours, part 4). Without classic slider
+        // behaviour the slider itself is only hit or missed: hit takes the 300 colour.
+        protected override bool TakesJudgementColour => true;
+
+        protected override RitsuColour GetJudgementColour(HitResult result) => base.GetJudgementColour(result switch
+        {
+            HitResult.IgnoreHit => HitResult.Great,
+            HitResult.IgnoreMiss => HitResult.Miss,
+            _ => result,
+        });
 
         protected override JudgementResult CreateResult(Judgement judgement) => new OsuSliderJudgementResult(HitObject, judgement);
 
