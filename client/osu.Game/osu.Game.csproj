@@ -65,6 +65,7 @@
     <EmbeddedResource Include="Textures\Ritsu\logo.png" />
     <EmbeddedResource Include="Shaders\sh_RitsuRecolourTexture.fs" />
     <EmbeddedResource Include="Shaders\sh_RitsuGradientTexture.fs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuGradientPath.fs" />
     <EmbeddedResource Include="Shaders\sh_RitsuGradientTriangle.vs" />
     <EmbeddedResource Include="Shaders\sh_RitsuGradientTriangle.fs" />
     <EmbeddedResource Include="Textures\Ritsu\collection-set-*.png" />

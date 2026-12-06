@@ -163,6 +163,8 @@ namespace osu.Game.Skinning.Retouches
                 {
                     RitsuGradientType.Radial => 1,
                     RitsuGradientType.Conic => 2,
+                    // Ritsu: slider paths only (part 3); sprites are never offered it.
+                    RitsuGradientType.AlongObject => 3,
                     _ => 0,
                 },
                 Angle = (float)(degrees % 360 * Math.PI / 180),
