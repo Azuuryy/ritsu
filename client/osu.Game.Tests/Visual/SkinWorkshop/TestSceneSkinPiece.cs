@@ -204,38 +204,18 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Test]
         public void PasteOutsideTheInterfaceSkipsPieces()
         {
-            Container screen = null!;
-            SkinnableContainer songSelect = null!;
-            SkinEditor other = null!;
+            SerialisedDrawableInfo[] clipboard = null!;
 
-            AddStep("close the gameplay editor", () =>
+            AddStep("copy a piece and a box", () =>
             {
-                Remove(menu, true);
-                Remove(editor, true);
+                var piece = RitsuSkinPiece.For(pieces.Get(createPiece("Red"))!);
+                clipboard = JsonConvert.DeserializeObject<SerialisedDrawableInfo[]>(
+                    JsonConvert.SerializeObject(new[] { piece.CreateSerialisedInfo(), new BigBlackBox().CreateSerialisedInfo() }))!;
             });
-            AddStep("show a song select container", () => Add(screen = new Container
-            {
-                RelativeSizeAxes = Axes.Both,
-                Child = songSelect = new SkinnableContainer(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.SongSelect)),
-            }));
-            AddUntilStep("it loads", () => songSelect.ComponentsLoaded);
-            AddStep("edit it", () => LoadComponentAsync(other = new SkinEditor(screen), Add));
-            AddUntilStep("wait for the editor", () => other.IsLoaded);
-            AddStep("put a piece and a box in the clipboard", () =>
-            {
-                string id = createPiece("Red");
-                var piece = RitsuSkinPiece.For(pieces.Get(id)!);
-                Clipboard.Content.Value = JsonConvert.SerializeObject(new[] { piece.CreateSerialisedInfo(), new BigBlackBox().CreateSerialisedInfo() });
-            });
-            AddStep("target song select", () => other.SelectedTarget.Value = songSelect.Lookup);
-            AddStep("paste", () => InputManager.Keys(PlatformAction.Paste));
-            AddUntilStep("the box is pasted", () => songSelect.Components.OfType<BigBlackBox>().Count(), () => Is.EqualTo(1));
-            AddAssert("the piece is not", () => songSelect.Components.OfType<RitsuSkinPiece>(), () => Is.Empty);
-            AddStep("close it", () =>
-            {
-                Remove(other, true);
-                Remove(screen, true);
-            });
+            AddAssert("outside the interface only the box is pasted", () => SkinEditor.Pastable(clipboard, false).Select(i => i.Type),
+                () => Is.EqualTo(new[] { typeof(BigBlackBox) }));
+            AddAssert("in the interface both are", () => SkinEditor.Pastable(clipboard, true).Select(i => i.Type),
+                () => Is.EqualTo(new[] { typeof(RitsuSkinPiece), typeof(BigBlackBox) }));
         }
 
         [Test]

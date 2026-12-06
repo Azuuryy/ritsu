@@ -21,6 +21,7 @@ using osu.Game.Screens.Edit;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
+using osu.Game.Skinning.Library;
 using osu.Game.Skinning.Retouches;
 using osuTK;
 
@@ -73,6 +74,20 @@ namespace osu.Game.Screens.SkinWorkshop
 
         [Resolved]
         private IDialogOverlay? dialogOverlay { get; set; }
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        [Resolved]
+        private osu.Framework.Platform.Storage storage { get; set; } = null!;
+
+        [Resolved]
+        private RitsuInterfacePieceStore? pieces { get; set; }
+
+        /// <summary>The component library's tab, kept while the workshop is open.</summary>
+        public readonly Bindable<WorkshopInterfaceTab> LibraryTab = new Bindable<WorkshopInterfaceTab>();
+
+        private WorkshopComponentLibrary? library;
 
         private EditorClipboard clipboard = null!;
 
@@ -160,6 +175,7 @@ namespace osu.Game.Screens.SkinWorkshop
             });
 
             ShowLibrary.BindValueChanged(_ => updateLibrary());
+            SelectedComponents.BindCollectionChanged((_, _) => updateMarkedKey());
 
             Previewing.BindValueChanged(p =>
             {
@@ -174,6 +190,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private void updateLibrary()
         {
             libraryLayer.Clear();
+            library = null;
 
             if (!ShowLibrary.Value)
                 return;
@@ -184,13 +201,26 @@ namespace osu.Game.Screens.SkinWorkshop
                 return;
             }
 
-            var library = new WorkshopComponentLibrary(hud);
-            library.Picked += type =>
+            library = new WorkshopComponentLibrary(hud);
+            library.SelectedTab.BindTo(LibraryTab);
+            library.Picked += entry =>
             {
                 ShowLibrary.Value = false;
-                Place(type);
+                Place(entry);
             };
             libraryLayer.Child = library;
+            updateMarkedKey();
+        }
+
+        // The library marks the tile of the one selected element.
+        private void updateMarkedKey()
+        {
+            if (library == null)
+                return;
+
+            library.MarkedKey.Value = SelectedComponents.Count == 1 && SelectedComponents[0] is Drawable selected
+                ? WorkshopComponentLibrary.KeyOf(selected, pieces)
+                : null;
         }
 
         private static Box edgeShade(Anchor side) => new Box
@@ -455,13 +485,87 @@ namespace osu.Game.Screens.SkinWorkshop
         #region Editing
 
         /// <summary>Adds a new element of <paramref name="type"/> at the centre of the screen, in the current layer, and selects it.</summary>
-        public bool Place(Type type)
+        public bool Place(Type type) => canPlace(out _) && Activator.CreateInstance(type) is ISerialisableDrawable component && Place(component);
+
+        /// <summary>
+        /// Adds what a library entry places: a generic component, a code-drawn skin's component with its settings, or a legacy skin's element
+        /// copied as a <see cref="RitsuSkinPiece"/> (its files go to Ritsu's interface storage; the skin is only read).
+        /// </summary>
+        public bool Place(WorkshopInterfaceEntry entry)
         {
-            if (Session == null || Comparing.Value || Session.CurrentLayerLocked
-                || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer hud)
+            if (!canPlace(out _))
                 return false;
 
-            if (Activator.CreateInstance(type) is not ISerialisableDrawable component)
+            ISerialisableDrawable? component;
+
+            try
+            {
+                component = entry switch
+                {
+                    GenericEntry generic => Activator.CreateInstance(generic.Component) as ISerialisableDrawable,
+                    CodeEntry code => CreateFromInfo(code.Info) as ISerialisableDrawable,
+                    LegacyEntry legacy => createPiece(legacy),
+                    _ => null,
+                };
+            }
+            catch (Exception e)
+            {
+                osu.Framework.Logging.Logger.Error(e, $"Ritsu: could not place {entry.Name}.");
+                return false;
+            }
+
+            return component != null && Place(component);
+        }
+
+        /// <summary>A code-drawn skin's component with its settings, without the place it had in that skin.</summary>
+        public static Drawable CreateFromInfo(SerialisedDrawableInfo info)
+        {
+            var drawable = info.CreateInstance();
+            drawable.Position = Vector2.Zero;
+            drawable.Rotation = 0;
+            drawable.Scale = Vector2.One;
+            drawable.Anchor = Anchor.Centre;
+            drawable.Origin = Anchor.Centre;
+            return drawable;
+        }
+
+        /// <summary>A legacy skin's element files (with saved retouches) and the skin.ini values a piece keeps, its Version included.</summary>
+        public static (IReadOnlyDictionary<string, byte[]> Files, IReadOnlyDictionary<string, string> Config) ReadPiece(LegacyEntry entry, SkinManager skins,
+                                                                                                                     osu.Framework.Platform.Storage storage)
+        {
+            var info = entry.Skin.Skin.PerformRead(s => s.Detach());
+            var reader = new SkinComponentReader(info, skins.RetouchStore.Load(info.ID), skins, storage);
+            var (files, config) = reader.Read(entry.ImageSet);
+
+            return (files, new Dictionary<string, string>(config) { ["Version"] = reader.Version });
+        }
+
+        private RitsuSkinPiece? createPiece(LegacyEntry entry)
+        {
+            if (pieces == null)
+                return null;
+
+            var (files, config) = ReadPiece(entry, skins, storage);
+            string id = pieces.Create(entry.Component, entry.ImageSet, entry.Skin.Skin.ID, entry.Skin.Name, RitsuPieceSkin.Normalise(entry.ImageSet, files), config);
+            return pieces.Get(id) is RitsuInterfacePiece piece ? RitsuSkinPiece.For(piece) : null;
+        }
+
+        private bool canPlace(out SkinnableContainer hud)
+        {
+            hud = null!;
+
+            if (Session == null || Comparing.Value || Session.CurrentLayerLocked
+                || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer found)
+                return false;
+
+            hud = found;
+            return true;
+        }
+
+        /// <summary>Adds <paramref name="component"/> at the centre of the screen, in the current layer, and selects it.</summary>
+        public bool Place(ISerialisableDrawable component)
+        {
+            if (!canPlace(out var hud))
                 return false;
 
             var drawable = (Drawable)component;

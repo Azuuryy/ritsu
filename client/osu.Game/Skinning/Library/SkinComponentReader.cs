@@ -30,13 +30,19 @@ namespace osu.Game.Skinning.Library
         private readonly IResourceStore<byte[]>? defaultFiles;
         private readonly Dictionary<string, string> skinConfig;
 
+        /// <summary>
+        /// Ritsu: the skin.ini <c>Version</c> as a skin.ini line would write it (<c>latest</c>, or a number); a skin without skin.ini counts as latest,
+        /// as <see cref="LegacySkin"/> does. Copied pieces keep it, since some legacy elements are drawn differently by version.
+        /// </summary>
+        public string Version { get; }
+
         public SkinComponentReader(SkinInfo skin, SkinRetouches retouches, IStorageResourceProvider resources, Storage gameStorage)
         {
             this.retouches = retouches;
             retouchStorage = new SkinRetouchStore(gameStorage).GetSkinStorage(skin.ID);
             skinFiles = new RealmBackedResourceStore<SkinInfo>(skin.ToLive(resources.RealmAccess), resources.Files, null);
             defaultFiles = skin.ID == SkinInfo.CLASSIC_SKIN ? new NamespacedResourceStore<byte[]>(resources.Resources, "Skins/Legacy") : null;
-            skinConfig = readConfig(skinFiles);
+            (skinConfig, Version) = readConfig(skinFiles);
         }
 
         /// <summary>
@@ -175,14 +181,20 @@ namespace osu.Game.Skinning.Library
             : skinConfig.TryGetValue(key, out string? own) ? own
             : null;
 
-        private static Dictionary<string, string> readConfig(IResourceStore<byte[]> store)
+        private static (Dictionary<string, string>, string) readConfig(IResourceStore<byte[]> store)
         {
             var stream = store.GetStream(@"skin.ini");
             if (stream == null)
-                return new Dictionary<string, string>();
+                return (new Dictionary<string, string>(), "latest");
 
             using (var reader = new LineBufferedReader(stream))
-                return new LegacySkinDecoder().Decode(reader).ConfigDictionary;
+            {
+                var configuration = new LegacySkinDecoder().Decode(reader);
+                string version = configuration.IsLatestVersion || configuration.LegacyVersion == null
+                    ? "latest"
+                    : configuration.LegacyVersion.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return (configuration.ConfigDictionary, version);
+            }
         }
     }
 }

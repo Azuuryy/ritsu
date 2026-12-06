@@ -3,33 +3,65 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Framework.Logging;
+using osu.Framework.Platform;
 using osu.Game.Collections;
+using osu.Game.Extensions;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
+using osu.Game.Skinning.Library;
 using osuTK;
 
 namespace osu.Game.Screens.SkinWorkshop
 {
+    /// <summary>
+    /// Ritsu: the Gameplay category's library. One tab per kind of interface element; each lists the generic components (drawn by the active skin),
+    /// then the code-drawn skins' own, then every legacy skin's version, placed as a copied <see cref="RitsuSkinPiece"/>.
+    /// </summary>
     public partial class WorkshopComponentLibrary : CompositeDrawable
     {
-        public event Action<Type>? Picked;
+        public event Action<WorkshopInterfaceEntry>? Picked;
 
-        public IEnumerable<ComponentTile> Tiles => grid.Where(tile => tile.IsPresent);
+        /// <summary>The tab shown. The editor keeps it while the workshop is open.</summary>
+        public readonly Bindable<WorkshopInterfaceTab> SelectedTab = new Bindable<WorkshopInterfaceTab>();
+
+        /// <summary>The selected element's key (<see cref="KeyOf(Drawable, RitsuInterfacePieceStore?)"/>): the tile with the same key is marked.</summary>
+        public readonly Bindable<string?> MarkedKey = new Bindable<string?>();
+
+        /// <summary>Filters the tiles by name, ignoring case.</summary>
+        public readonly Bindable<string> Search = new Bindable<string>(string.Empty);
+
+        /// <summary>The tiles shown, in order (those the search hides are left out).</summary>
+        public IEnumerable<EntryTile> Tiles => grid.Where(tile => tile.Alpha > 0);
+
+        public IEnumerable<string> TabTitles => tabs.Select(tab => tab.Title);
+
+        /// <summary>Whether the selected tab's entries are listed.</summary>
+        public bool Listed { get; private set; }
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
 
         private readonly SkinnableContainer dependencySource;
-        private readonly Bindable<string> search = new Bindable<string>(string.Empty);
-        private FillFlowContainer<ComponentTile> grid = null!;
+        private readonly List<Type> available = new List<Type>();
+        private FillFlowContainer<WorkshopLibrary.TabButton<WorkshopInterfaceTab>> tabs = null!;
+        private FillFlowContainer<EntryTile> grid = null!;
+        private int listVersion;
 
         public WorkshopComponentLibrary(SkinnableContainer dependencySource)
         {
@@ -60,14 +92,29 @@ namespace osu.Game.Screens.SkinWorkshop
                                 RelativeSizeAxes = Axes.X,
                                 Height = 36,
                                 Margin = new MarginPadding { Bottom = 12 },
-                                Child = new SearchTextBox
+                                Children = new Drawable[]
                                 {
-                                    Anchor = Anchor.CentreRight,
-                                    Origin = Anchor.CentreRight,
-                                    Width = 220,
-                                    HoldFocus = false,
-                                    PlaceholderText = "Search components",
-                                    Current = search,
+                                    tabs = new FillFlowContainer<WorkshopLibrary.TabButton<WorkshopInterfaceTab>>
+                                    {
+                                        AutoSizeAxes = Axes.X,
+                                        RelativeSizeAxes = Axes.Y,
+                                        Direction = FillDirection.Horizontal,
+                                        Spacing = new Vector2(6, 0),
+                                        ChildrenEnumerable = Enum.GetValues<WorkshopInterfaceTab>().Select(tab =>
+                                            new WorkshopLibrary.TabButton<WorkshopInterfaceTab>(tab, WorkshopInterfaceCatalogue.Title(tab))
+                                            {
+                                                Action = () => SelectedTab.Value = tab,
+                                            }),
+                                    },
+                                    new SearchTextBox
+                                    {
+                                        Anchor = Anchor.CentreRight,
+                                        Origin = Anchor.CentreRight,
+                                        Width = 220,
+                                        HoldFocus = false,
+                                        PlaceholderText = "Search",
+                                        Current = Search,
+                                    },
                                 },
                             },
                         },
@@ -77,7 +124,7 @@ namespace osu.Game.Screens.SkinWorkshop
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 ScrollbarOverlapsContent = false,
-                                Child = grid = new FillFlowContainer<ComponentTile>
+                                Child = grid = new FillFlowContainer<EntryTile>
                                 {
                                     Anchor = Anchor.TopCentre,
                                     Origin = Anchor.TopCentre,
@@ -91,27 +138,76 @@ namespace osu.Game.Screens.SkinWorkshop
                 },
             };
 
+            // The same components the in-game toolbox offers for this screen.
             var ruleset = dependencySource.Lookup.Ruleset;
             IEnumerable<Type> types = SerialisedDrawableInfo.GetAllToriiSkinComponents(ruleset);
 
             if (ruleset != null)
                 types = types.Concat(SerialisedDrawableInfo.GetAllAvailableDrawables(ruleset));
 
-            foreach (var type in types.Concat(SerialisedDrawableInfo.GetAllAvailableDrawables()))
-                SkinComponentToolbox.TryAddComponent(type, addComponent);
-
-            search.BindValueChanged(_ => applySearch(), true);
+            foreach (var type in types.Concat(SerialisedDrawableInfo.GetAllAvailableDrawables()).Distinct())
+                SkinComponentToolbox.TryAddComponent(type, component => available.Add(component.GetType()));
         }
 
-        private void addComponent(Drawable component)
-            => grid.Add(new ComponentTile(component, dependencySource, type => Picked?.Invoke(type)));
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            SelectedTab.BindValueChanged(_ => reloadList(), true);
+            MarkedKey.BindValueChanged(_ => applyMarks());
+            Search.BindValueChanged(_ => applySearch());
+        }
+
+        /// <summary>Lists the tab's entries off the update thread (code-drawn skins build their default HUD to read it), then shows them.</summary>
+        private void reloadList()
+        {
+            foreach (var button in tabs)
+                button.Active = button.Key == SelectedTab.Value;
+
+            int version = ++listVersion;
+            var tab = SelectedTab.Value;
+            var types = available.ToArray();
+
+            Listed = false;
+            grid.Clear();
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    return WorkshopInterfaceCatalogue.EntriesFor(tab, types, skins);
+                }
+                catch (Exception e)
+                {
+                    Logger.Error(e, "Ritsu: could not list the interface library.");
+                    return Array.Empty<WorkshopInterfaceEntry>();
+                }
+            }).ContinueWith(task => Schedule(() =>
+            {
+                if (version != listVersion)
+                    return;
+
+                grid.ChildrenEnumerable = task.GetResultSafely().Select(entry => new EntryTile(entry, dependencySource, pick));
+                Listed = true;
+                applyMarks();
+                applySearch();
+            }));
+        }
+
+        private void pick(WorkshopInterfaceEntry entry) => Picked?.Invoke(entry);
+
+        private void applyMarks()
+        {
+            foreach (var tile in grid)
+                tile.Marked = MarkedKey.Value != null && tile.Key == MarkedKey.Value;
+        }
 
         private void applySearch()
         {
-            string query = search.Value.Trim();
+            string query = Search.Value.Trim();
 
             foreach (var tile in grid)
-                tile.Alpha = tile.ComponentType.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                tile.Alpha = tile.Entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         }
 
         protected override void UpdateAfterChildren()
@@ -126,24 +222,98 @@ namespace osu.Game.Screens.SkinWorkshop
             grid.Width = columns * (WorkshopSkinTile.WIDTH + spacing) - spacing;
         }
 
-        public partial class ComponentTile : OsuClickableContainer
+        #region Keys
+
+        /// <summary>
+        /// What marks a placed element's tile: the source skin and image set of a piece, else the type and settings.
+        /// </summary>
+        public static string KeyOf(Drawable element, RitsuInterfacePieceStore? pieces)
+        {
+            if (element is RitsuSkinPiece piece)
+            {
+                var record = pieces?.Get(piece.PieceID.Value);
+                return record == null ? $"piece:{piece.PieceID.Value}" : pieceKey(record.SourceSkinID, record.ImageSet);
+            }
+
+            return typeKey(element.GetType(), element.CreateSerialisedInfo().Settings);
+        }
+
+        public static string KeyOf(WorkshopInterfaceEntry entry)
+        {
+            switch (entry)
+            {
+                case LegacyEntry legacy:
+                    return pieceKey(legacy.Skin.Skin.ID, legacy.ImageSet);
+
+                case CodeEntry code:
+                    return typeKey(code.Info.Type, code.Info.Settings);
+
+                case GenericEntry generic:
+                    try
+                    {
+                        return typeKey(generic.Component, ((Drawable)Activator.CreateInstance(generic.Component)!).CreateSerialisedInfo().Settings);
+                    }
+                    catch
+                    {
+                        return typeKey(generic.Component, new Dictionary<string, object>());
+                    }
+
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static string pieceKey(Guid skin, LibraryComponentType imageSet) => $"piece:{skin}:{imageSet}";
+
+        private static string typeKey(Type type, Dictionary<string, object> settings) => $"type:{type.FullName}:{JsonConvert.SerializeObject(settings)}";
+
+        #endregion
+
+        /// <summary>A tile: the entry's picture and name. Pictures are made when the tile scrolls into view.</summary>
+        public partial class EntryTile : OsuClickableContainer
         {
             private const float padding = 6;
             private const float name_height = 20;
 
+            public readonly WorkshopInterfaceEntry Entry;
+
+            /// <summary>What the tile places: the component type.</summary>
             public Type ComponentType { get; }
 
-            private readonly SkinComponentToolbox.ComponentPreview preview;
+            public string Key { get; }
+
+            private bool marked;
+
+            /// <summary>Drawn as a pink border: the selected element is this tile's.</summary>
+            public bool Marked
+            {
+                get => marked;
+                set
+                {
+                    marked = value;
+                    BorderThickness = value ? 2 : 0;
+                }
+            }
+
             private readonly Box background;
 
-            internal ComponentTile(Drawable component, SkinnableContainer dependencySource, Action<Type> pick)
+            internal EntryTile(WorkshopInterfaceEntry entry, SkinnableContainer dependencySource, Action<WorkshopInterfaceEntry> pick)
             {
-                ComponentType = component.GetType();
+                Entry = entry;
+                ComponentType = entry switch
+                {
+                    GenericEntry generic => generic.Component,
+                    CodeEntry code => code.Info.Type,
+                    LegacyEntry legacy => legacy.Component,
+                    _ => typeof(Drawable),
+                };
+                Key = KeyOf(entry);
+
                 Size = new Vector2(WorkshopSkinTile.WIDTH, WorkshopSkinTile.PICTURE_SIZE + padding * 2 + name_height);
                 Masking = true;
                 CornerRadius = 6;
-                TooltipText = ComponentType.Name;
-                Action = () => pick(ComponentType);
+                TooltipText = entry.Name;
+                Action = () => pick(entry);
 
                 Children = new Drawable[]
                 {
@@ -155,7 +325,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         Y = padding,
                         Size = new Vector2(WorkshopSkinTile.PICTURE_SIZE),
                         Masking = true,
-                        Child = preview = new SkinComponentToolbox.ComponentPreview(component, dependencySource, cacheSkinEditor: false),
+                        Child = new DelayedLoadWrapper(() => new Picture(entry, dependencySource), 50) { RelativeSizeAxes = Axes.Both },
                     },
                     new TruncatingSpriteText
                     {
@@ -164,23 +334,17 @@ namespace osu.Game.Screens.SkinWorkshop
                         RelativeSizeAxes = Axes.X,
                         Padding = new MarginPadding { Horizontal = padding },
                         Y = -4,
-                        Text = ComponentType.Name,
+                        Text = entry.Name,
                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
                         Colour = RitsuCollectionStyle.SecondaryText,
                     },
                 };
             }
 
-            protected override void LoadComplete()
+            [BackgroundDependencyLoader]
+            private void load(OsuColour colours)
             {
-                base.LoadComplete();
-                preview.CentreComponent();
-            }
-
-            protected override void UpdateAfterChildren()
-            {
-                base.UpdateAfterChildren();
-                preview.FitComponent();
+                BorderColour = colours.Pink1;
             }
 
             protected override bool OnHover(HoverEvent e)
@@ -193,6 +357,87 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 background.FadeColour(RitsuCollectionStyle.Raised, 150, Easing.OutQuint);
                 base.OnHoverLost(e);
+            }
+        }
+
+        /// <summary>The entry drawn with the screen HUD's dependencies; a legacy entry inside a skin of its own files.</summary>
+        private partial class Picture : CompositeDrawable
+        {
+            private readonly WorkshopInterfaceEntry entry;
+            private readonly SkinnableContainer dependencySource;
+            private SkinComponentToolbox.ComponentPreview? preview;
+            private RitsuPieceSkin? pieceSkin;
+
+            public Picture(WorkshopInterfaceEntry entry, SkinnableContainer dependencySource)
+            {
+                this.entry = entry;
+                this.dependencySource = dependencySource;
+                RelativeSizeAxes = Axes.Both;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(SkinManager skins, Storage storage)
+            {
+                // A component this screen cannot provide for (a code-drawn skin's player name needs the online API) leaves the picture empty.
+                try
+                {
+                    if (createComponent(skins, storage) is Drawable component)
+                        InternalChild = preview = new SkinComponentToolbox.ComponentPreview(component, dependencySource, cacheSkinEditor: false);
+                }
+                catch (Exception e)
+                {
+                    Logger.Log($"Ritsu: the library could not draw {entry.Name} ({e.Message}).");
+                    preview = null;
+                }
+            }
+
+            private Drawable? createComponent(SkinManager skins, Storage storage)
+            {
+                switch (entry)
+                {
+                    case GenericEntry generic:
+                        return (Drawable)Activator.CreateInstance(generic.Component)!;
+
+                    case CodeEntry code:
+                        return WorkshopGameplayEditor.CreateFromInfo(code.Info);
+
+                    case LegacyEntry legacy:
+                        var (files, config) = WorkshopGameplayEditor.ReadPiece(legacy, skins, storage);
+
+                        var store = new Dictionary<string, byte[]>(RitsuPieceSkin.Normalise(legacy.ImageSet, files))
+                        {
+                            ["skin.ini"] = RitsuInterfacePieceStore.SkinIni(legacy.Skin.Name, config),
+                        };
+
+                        pieceSkin = new RitsuPieceSkin(legacy.Skin.Name, new WorkshopSkinTile.MemoryByteStore(store), skins);
+                        return new SkinProvidingContainer(pieceSkin)
+                        {
+                            RelativeSizeAxes = Axes.None,
+                            AutoSizeAxes = Axes.Both,
+                            Child = (Drawable)Activator.CreateInstance(legacy.Component)!,
+                        };
+
+                    default:
+                        return null;
+                }
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                preview?.CentreComponent();
+            }
+
+            protected override void UpdateAfterChildren()
+            {
+                base.UpdateAfterChildren();
+                preview?.FitComponent();
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                base.Dispose(isDisposing);
+                pieceSkin?.Dispose();
             }
         }
     }

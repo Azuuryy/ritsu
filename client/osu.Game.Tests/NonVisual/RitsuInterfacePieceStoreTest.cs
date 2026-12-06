@@ -64,6 +64,18 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void EqualFilesFromTwoSkinsAreTwoPieces()
+        {
+            string fromFirst = store.Create(typeof(LegacyHealthDisplay), LibraryComponentType.HealthBar, Guid.NewGuid(), "WhiteCat",
+                new Dictionary<string, byte[]> { ["scorebar-bg.png"] = a }, new Dictionary<string, string>());
+            string fromSecond = store.Create(typeof(LegacyHealthDisplay), LibraryComponentType.HealthBar, Guid.NewGuid(), "WhiteCat copy",
+                new Dictionary<string, byte[]> { ["scorebar-bg.png"] = a }, new Dictionary<string, string>());
+
+            Assert.That(fromSecond, Is.Not.EqualTo(fromFirst));
+            Assert.That(store.Get(fromSecond)!.SourceName, Is.EqualTo("WhiteCat copy"));
+        }
+
+        [Test]
         public void GlyphsTakeTheDefaultPrefix()
         {
             var files = RitsuPieceSkin.Normalise(LibraryComponentType.ComboFont, new Dictionary<string, byte[]> { ["0@2x.png"] = a, ["x.png"] = b });

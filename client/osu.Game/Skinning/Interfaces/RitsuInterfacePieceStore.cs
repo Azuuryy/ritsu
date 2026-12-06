@@ -26,7 +26,7 @@ namespace osu.Game.Skinning.Interfaces
 
     /// <summary>
     /// Ritsu: copies of skins' interface elements, in Ritsu's own data, shared by profiles like the interface versions. A piece is a folder holding
-    /// the images, a <c>skin.ini</c> with the values that change how they are drawn, and <c>piece.json</c>. Equal copies share one folder. Nothing is
+    /// the images, a <c>skin.ini</c> with the values that change how they are drawn, and <c>piece.json</c>. Equal copies from the same skin share one folder. Nothing is
     /// ever deleted here, and skins are never written.
     /// </summary>
     public class RitsuInterfacePieceStore
@@ -46,7 +46,7 @@ namespace osu.Game.Skinning.Interfaces
         public string Create(Type component, LibraryComponentType imageSet, Guid sourceSkinID, string sourceName, IReadOnlyDictionary<string, byte[]> files,
                              IReadOnlyDictionary<string, string> config)
         {
-            string id = idOf(component, imageSet, files, config);
+            string id = idOf(component, imageSet, sourceSkinID, sourceName, files, config);
 
             if (storage.Exists($"{id}/{record_file}"))
                 return id;
@@ -59,14 +59,8 @@ namespace osu.Game.Skinning.Interfaces
                 stream.Write(content);
             }
 
-            var ini = new StringBuilder("[General]\n");
-            ini.Append($"Name: {singleLine(sourceName)}\n");
-
-            foreach (var (key, value) in config.OrderBy(c => c.Key, StringComparer.Ordinal))
-                ini.Append($"{singleLine(key)}: {singleLine(value)}\n");
-
             using (var stream = folder.CreateFileSafely(configuration_file))
-                stream.Write(Encoding.UTF8.GetBytes(ini.ToString()));
+                stream.Write(SkinIni(sourceName, config));
 
             // Written last: a folder without it is an unfinished copy and is written again.
             var record = new RitsuInterfacePiece(id, $"{component.FullName}, {component.Assembly.GetName().Name}", imageSet, sourceSkinID, singleLine(sourceName));
@@ -102,6 +96,18 @@ namespace osu.Game.Skinning.Interfaces
         public IResourceStore<byte[]>? FilesOf(string id)
             => isValid(id) && storage.Exists($"{id}/{record_file}") ? new StorageBackedResourceStore(storage.GetStorageForDirectory(id)) : null;
 
+        /// <summary>The <c>skin.ini</c> of a piece: its source's name and the values that change how its files are drawn.</summary>
+        public static byte[] SkinIni(string sourceName, IReadOnlyDictionary<string, string> config)
+        {
+            var ini = new StringBuilder("[General]\n");
+            ini.Append($"Name: {singleLine(sourceName)}\n");
+
+            foreach (var (key, value) in config.OrderBy(c => c.Key, StringComparer.Ordinal))
+                ini.Append($"{singleLine(key)}: {singleLine(value)}\n");
+
+            return Encoding.UTF8.GetBytes(ini.ToString());
+        }
+
         private void report(string id, string problem)
         {
             lock (reported)
@@ -116,7 +122,9 @@ namespace osu.Game.Skinning.Interfaces
 
         private static string singleLine(string text) => text.Replace('\r', ' ').Replace('\n', ' ');
 
-        private static string idOf(Type component, LibraryComponentType imageSet, IReadOnlyDictionary<string, byte[]> files, IReadOnlyDictionary<string, string> config)
+        // The source is part of the id: equal files from two skins are two pieces, each naming and marking its own skin.
+        private static string idOf(Type component, LibraryComponentType imageSet, Guid sourceSkinID, string sourceName, IReadOnlyDictionary<string, byte[]> files,
+                                   IReadOnlyDictionary<string, string> config)
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
@@ -124,6 +132,8 @@ namespace osu.Game.Skinning.Interfaces
 
             add(component.FullName ?? component.Name);
             add(imageSet.ToString());
+            add(sourceSkinID.ToString());
+            add(sourceName);
 
             foreach (var (name, content) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
             {

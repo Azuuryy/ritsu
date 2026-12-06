@@ -690,10 +690,9 @@ namespace osu.Game.Overlays.SkinEditor
             if (drawableInfo == null)
                 return;
 
-            // Ritsu: a skin piece lives only in the gameplay interface; it is never written into a skin's layout.
             bool interfaceTarget = getTarget(selectedTarget.Value) is SkinnableContainer pasteTarget && isInterfaceZone(pasteTarget);
 
-            var instances = drawableInfo.Where(d => interfaceTarget || d.Type != typeof(RitsuSkinPiece))
+            var instances = Pastable(drawableInfo, interfaceTarget)
                                         .Select(d => d.CreateInstance())
                                         .OfType<ISerialisableDrawable>()
                                         .ToArray();
@@ -705,6 +704,10 @@ namespace osu.Game.Overlays.SkinEditor
 
             changeHandler?.EndChange();
         }
+
+        /// <summary>Ritsu: what a paste adds. A skin piece lives only in the gameplay interface; it is never written into a skin's layout.</summary>
+        internal static IEnumerable<SerialisedDrawableInfo> Pastable(IEnumerable<SerialisedDrawableInfo> infos, bool interfaceTarget)
+            => infos.Where(d => interfaceTarget || d.Type != typeof(RitsuSkinPiece));
 
         protected void Undo() => ((IEditorChangeHandler)this).RestoreState(-1);
 

@@ -37,23 +37,24 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 LoadComponentAsync(library = new WorkshopComponentLibrary(source), Add);
             });
             AddUntilStep("library loaded", () => library.IsLoaded);
+            AddStep("show the Score tab", () => library.SelectedTab.Value = WorkshopInterfaceTab.Score);
+            AddUntilStep("listed", () => library.Listed);
         }
 
         [Test]
         public void ListsHudComponents()
         {
-            AddAssert("lists the Argon score counter", () => library.Tiles.Any(tile => tile.ComponentType == typeof(ArgonScoreCounter)));
+            AddAssert("lists the Argon score counter", () => library.Tiles.Any(tile => tile.Entry is GenericEntry && tile.ComponentType == typeof(ArgonScoreCounter)));
         }
 
         [Test]
-        public void ToriiExclusiveFirst()
+        public void ATabListsOnlyItsKind()
         {
-            Type[] exclusive() => SerialisedDrawableInfo.GetAllToriiSkinComponents(source.Lookup.Ruleset);
-            Type[] listed() => library.Tiles.Select(tile => tile.ComponentType).ToArray();
-
-            AddAssert("the ruleset has Torii components", () => exclusive(), () => Is.Not.Empty);
-            AddAssert("Torii components form the first group", () => listed().Take(exclusive().Length), () => Is.EqualTo(exclusive()));
-            AddAssert("Torii components do not recur", () => listed().Skip(exclusive().Length).Intersect(exclusive()), () => Is.Empty);
+            AddAssert("every generic tile is a score component", () => library.Tiles.Where(tile => tile.Entry is GenericEntry)
+                                                                                  .All(tile => WorkshopInterfaceCatalogue.TabOf(tile.ComponentType) == WorkshopInterfaceTab.Score));
+            AddStep("show the Other tab", () => library.SelectedTab.Value = WorkshopInterfaceTab.Other);
+            AddUntilStep("listed again", () => library.Listed);
+            AddAssert("no score counter there", () => library.Tiles.Any(tile => tile.ComponentType == typeof(ArgonScoreCounter)), () => Is.False);
         }
 
         [Test]
@@ -67,26 +68,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("type score", () => textInput.Text("score"));
             AddUntilStep("score entered", () => library.ChildrenOfType<SearchTextBox>().Single().Text == "score");
             AddAssert("the Argon score counter is shown", () => library.Tiles.Any(tile => tile.ComponentType == typeof(ArgonScoreCounter)));
-            AddAssert("only score components are shown",
-                () => library.Tiles.All(tile => tile.ComponentType.Name.Contains("score", StringComparison.OrdinalIgnoreCase)));
+            AddAssert("only tiles named for score are shown",
+                () => library.Tiles.All(tile => tile.Entry.Name.Contains("score", StringComparison.OrdinalIgnoreCase)));
         }
 
         [Test]
         public void ClickRaisesPicked()
         {
-            Type? picked = null;
-            Type? expected = null;
+            WorkshopInterfaceEntry? picked = null;
+            WorkshopInterfaceEntry? expected = null;
 
             AddAssert("a tile is available to click", () => library.Tiles.Any());
             AddStep("click the first tile", () =>
             {
                 var tile = library.Tiles.First();
-                expected = tile.ComponentType;
-                library.Picked += type => picked = type;
+                expected = tile.Entry;
+                library.Picked += entry => picked = entry;
                 InputManager.MoveMouseTo(tile);
                 InputManager.Click(MouseButton.Left);
             });
-            AddAssert("picked the clicked component type", () => picked == expected);
+            AddAssert("picked the clicked entry", () => picked, () => Is.SameAs(expected));
         }
     }
 }

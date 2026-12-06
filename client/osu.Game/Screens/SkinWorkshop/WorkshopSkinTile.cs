@@ -225,7 +225,7 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         /// <summary>A sound set's read files, served to a sample store by file name. Never touches the disk.</summary>
-        private class MemoryByteStore : IResourceStore<byte[]>
+        internal class MemoryByteStore : IResourceStore<byte[]>
         {
             private readonly IReadOnlyDictionary<string, byte[]> files;
 

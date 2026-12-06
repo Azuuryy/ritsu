@@ -1,9 +1,13 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
@@ -13,12 +17,16 @@ using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
 using osu.Framework.Input;
 using osu.Game.Overlays.Settings;
+using osu.Game.Database;
 using osu.Game.Rulesets.Osu;
+using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
 using osu.Game.Skinning.Interfaces;
 using osuTK;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.SkinWorkshop
@@ -34,6 +42,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         [Resolved]
         private SkinManager skins { get; set; } = null!;
+
+        [Resolved]
+        private RitsuInterfacePieceStore pieces { get; set; } = null!;
 
         private SkinWorkshopScreen screen = null!;
 
@@ -895,6 +906,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             waitReload();
 
             AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddStep("show the Other tab", () => editor.LibraryTab.Value = WorkshopInterfaceTab.Other);
             AddUntilStep("the library is shown", () => library()?.Tiles.Any(t => t.ComponentType == typeof(BigBlackBox)) == true);
 
             AddStep("click the box tile", () =>
@@ -915,6 +927,128 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         private WorkshopComponentLibrary? library() => editor.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault(l => l.IsPresent);
+
+        [Test]
+        public void LibraryHasOneTabPerKind()
+        {
+            openWorkshop();
+            selectGameplay();
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the library is shown", () => library() != null);
+            AddAssert("one tab per kind", () => library()!.TabTitles,
+                () => Is.EqualTo(new[] { "Health", "Score", "Combo", "Accuracy", "Rank", "Keys", "Progress", "Other" }));
+        }
+
+        [Test]
+        public void PickingASkinsHealthBarPlacesAPiece()
+        {
+            string name = $"Piece source {Guid.NewGuid():N}";
+            Live<SkinInfo> source = null!;
+            string[] hashes = null!;
+
+            AddStep("import a legacy skin", () =>
+            {
+                source = importHealthSkin(name);
+                hashes = fileHashes(source);
+            });
+            openWorkshop();
+            selectGameplay();
+            AddStep("open the library on Health", () =>
+            {
+                editor.LibraryTab.Value = WorkshopInterfaceTab.Health;
+                InputManager.Key(Key.Tab);
+            });
+            AddUntilStep("the skin's tile is listed", () => library()?.Tiles.Any(t => t.Entry is LegacyEntry legacy && legacy.Skin.Skin.ID == source.ID) == true);
+            AddStep("pick it", () => library()!.Tiles.First(t => t.Entry is LegacyEntry legacy && legacy.Skin.Skin.ID == source.ID).TriggerClick());
+
+            AddUntilStep("a piece from the skin is on the screen", () => hudPieces().Any(p => p.DisplayName.Contains(name, StringComparison.Ordinal)));
+            AddAssert("its files are in the interface storage", () => pieces.FilesOf(hudPieces().Single().PieceID.Value)?.Get("scorebar-bg.png"), () => Is.Not.Null);
+            AddAssert("it keeps the skin's version", () => System.Text.Encoding.UTF8.GetString(pieces.FilesOf(hudPieces().Single().PieceID.Value)!.Get("skin.ini")),
+                () => Does.Contain("Version: latest"));
+            AddAssert("the skin's files are unchanged", () => fileHashes(source), () => Is.EqualTo(hashes));
+        }
+
+        [Test]
+        public void PickingAGenericTileWorksAsBefore()
+        {
+            int before = 0;
+
+            openWorkshop();
+            selectGameplay();
+            AddStep("count health displays", () => before = zone(RitsuInterfaceZone.RulesetHud).Components.OfType<ArgonHealthDisplay>().Count());
+            AddStep("open the library on Health", () =>
+            {
+                editor.LibraryTab.Value = WorkshopInterfaceTab.Health;
+                InputManager.Key(Key.Tab);
+            });
+            AddUntilStep("the generic tile is listed", () => library()?.Tiles.Any(genericArgonHealth) == true);
+            AddAssert("its name says the active skin draws it", () => library()!.Tiles.First(genericArgonHealth).Entry.Name, () => Is.EqualTo("ArgonHealthDisplay (active skin)"));
+            AddStep("pick it", () => library()!.Tiles.First(genericArgonHealth).TriggerClick());
+            AddUntilStep("one more health display", () => zone(RitsuInterfaceZone.RulesetHud).Components.OfType<ArgonHealthDisplay>().Count(), () => Is.EqualTo(before + 1));
+            AddAssert("it is at the centre", () => editor.SelectedComponents.OfType<ArgonHealthDisplay>().Single().Anchor, () => Is.EqualTo(Anchor.Centre));
+        }
+
+        [Test]
+        public void SelectedElementsTileIsMarked()
+        {
+            string name = $"Marked source {Guid.NewGuid():N}";
+            Live<SkinInfo> source = null!;
+
+            AddStep("import a legacy skin", () => source = importHealthSkin(name));
+            openWorkshop();
+            selectGameplay();
+            AddStep("place its health bar", () => editor.Place(legacyHealth(source)));
+            AddUntilStep("the piece is selected", () => editor.SelectedComponents.SingleOrDefault() is RitsuSkinPiece);
+            AddStep("open the library on Health", () =>
+            {
+                editor.LibraryTab.Value = WorkshopInterfaceTab.Health;
+                InputManager.Key(Key.Tab);
+            });
+            AddUntilStep("the library is listed", () => library()?.Listed == true);
+            AddUntilStep("only that skin's tile is marked", () => library()!.Tiles.Where(t => t.Marked).Select(t => (t.Entry as LegacyEntry)?.Skin.Skin.ID),
+                () => Is.EqualTo(new Guid?[] { source.ID }));
+        }
+
+        [Test]
+        public void LockedLayerRefusesPieces()
+        {
+            string name = $"Locked source {Guid.NewGuid():N}";
+            Live<SkinInfo> source = null!;
+
+            AddStep("import a legacy skin", () => source = importHealthSkin(name));
+            openWorkshop();
+            selectGameplay();
+            AddStep("lock the current layer", () => editor.Session!.SetLocked(editor.Session.CurrentLayer!, true));
+            AddAssert("placing its health bar is refused", () => editor.Place(legacyHealth(source)), () => Is.False);
+            AddAssert("no piece added", () => hudPieces(), () => Is.Empty);
+        }
+
+        private static bool genericArgonHealth(WorkshopComponentLibrary.EntryTile tile) => tile.Entry is GenericEntry { Component: var type } && type == typeof(ArgonHealthDisplay);
+
+        private RitsuSkinPiece[] hudPieces() => zone(RitsuInterfaceZone.RulesetHud).Components.OfType<RitsuSkinPiece>().ToArray();
+
+        private LegacyEntry legacyHealth(Live<SkinInfo> skin) => WorkshopInterfaceCatalogue.EntriesFor(WorkshopInterfaceTab.Health, Array.Empty<Type>(), skins)
+                                                                                           .OfType<LegacyEntry>().Single(e => e.Skin.Skin.ID == skin.ID);
+
+        private static string[] fileHashes(Live<SkinInfo> skin) => skin.PerformRead(s => s.Files.Select(f => $"{f.Filename}:{f.File.Hash}").OrderBy(f => f).ToArray());
+
+        private Live<SkinInfo> importHealthSkin(string name)
+        {
+            using var stream = new MemoryStream();
+
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+            {
+                using (var ini = new StreamWriter(zip.CreateEntry("skin.ini").Open()))
+                    ini.Write($"[General]\nName: {name}\nAuthor: Ritsu tests\nVersion: latest\n");
+
+                using var entry = zip.CreateEntry("scorebar-bg.png").Open();
+                using var picture = new Image<Rgba32>(16, 16, new Rgba32(200, 80, 120, 255));
+                picture.SaveAsPng(entry);
+            }
+
+            stream.Seek(0, SeekOrigin.Begin);
+            return skins.Import(new ImportTask(stream, $"{name}.osk")).GetResultSafely()!;
+        }
 
         [Test]
         public void ThePreviewHasTheShapeOfTheScreen()

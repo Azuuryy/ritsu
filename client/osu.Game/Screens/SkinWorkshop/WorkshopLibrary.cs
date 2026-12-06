@@ -107,7 +107,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private readonly Dictionary<WorkshopCategory, LibraryComponentType> lastTab = new Dictionary<WorkshopCategory, LibraryComponentType>();
 
-        private FillFlowContainer<TabButton> tabs = null!;
+        private FillFlowContainer<TabButton<LibraryComponentType>> tabs = null!;
         private FillFlowContainer<WorkshopSkinTile> grid = null!;
         private OsuTextFlowContainer explanation = null!;
         private int listVersion;
@@ -168,7 +168,7 @@ namespace osu.Game.Screens.SkinWorkshop
                                 Margin = new MarginPadding { Bottom = 12 },
                                 Children = new Drawable[]
                                 {
-                                    tabs = new FillFlowContainer<TabButton>
+                                    tabs = new FillFlowContainer<TabButton<LibraryComponentType>>
                                     {
                                         AutoSizeAxes = Axes.X,
                                         RelativeSizeAxes = Axes.Y,
@@ -256,7 +256,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     lastTab[Category.Value] = chosen;
 
                 foreach (var tab in tabs)
-                    tab.Active = tab.Type == type.NewValue;
+                    tab.Active = tab.Key == type.NewValue;
 
                 reloadList();
             });
@@ -270,11 +270,11 @@ namespace osu.Game.Screens.SkinWorkshop
         private void updateTabs()
         {
             var types = TypesFor(Category.Value);
-            tabs.ChildrenEnumerable = types.Select(type => new TabButton(type, LibraryComponentLayers.TitleOf(type)) { Action = () => SelectedType.Value = type });
+            tabs.ChildrenEnumerable = types.Select(type => new TabButton<LibraryComponentType>(type, LibraryComponentLayers.TitleOf(type)) { Action = () => SelectedType.Value = type });
             SelectedType.Value = lastTab.TryGetValue(Category.Value, out var remembered) ? remembered : types.FirstOrDefault();
 
             foreach (var tab in tabs)
-                tab.Active = tab.Type == SelectedType.Value;
+                tab.Active = tab.Key == SelectedType.Value;
         }
 
         /// <summary>Lists the skins for the selected element, off the update thread, then shows them.</summary>
@@ -523,10 +523,11 @@ namespace osu.Game.Screens.SkinWorkshop
             base.Dispose(isDisposing);
         }
 
-        /// <summary>One element's tab, sheared like the workshop headers.</summary>
-        private partial class TabButton : OsuClickableContainer
+        /// <summary>One tab, sheared like the workshop headers (also the interface library's).</summary>
+        internal partial class TabButton<T> : OsuClickableContainer
+            where T : struct
         {
-            public readonly LibraryComponentType Type;
+            public readonly T Key;
             public readonly string Title;
 
             private Box background = null!;
@@ -534,9 +535,9 @@ namespace osu.Game.Screens.SkinWorkshop
             private OsuSpriteText text = null!;
             private bool active;
 
-            public TabButton(LibraryComponentType type, string title)
+            public TabButton(T key, string title)
             {
-                Type = type;
+                Key = key;
                 Title = title;
                 AutoSizeAxes = Axes.X;
                 RelativeSizeAxes = Axes.Y;
