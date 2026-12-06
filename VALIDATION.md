@@ -4,7 +4,7 @@ This file records what has actually been verified, by whom and on which build, a
 
 ## Skin Workshop colours, part 2b — 2026-12-05
 
-Checked on the `feat/skin-workshop-retouches` branch, not yet by Nathan in game:
+Checked on the `feat/skin-workshop-retouches` branch. Nathan validated part 2b in game on 2026-12-06 and moved on.
 
 - Automated tests: 290 workshop, library, retouch, skin reader, colour, hit object accent colour, gradient and triangles tests in `osu.Game.Tests` and the 41 cursor tests in `osu.Game.Rulesets.Osu.Tests` pass (`LiveBeatmapSwitchReplacesPlayback` left out as before). The osu!standard Cursor, Slider, HitCircle, Approach, LegacySkin and Spinner tests have 79 failures, the same list as before part 2b.
 - The tests cover the framework hook (an icon takes the gradient, an effect turns off a sprite's opaque interior), the gradient spanning the whole piece rather than each shape, finding a code-drawn piece's shapes, and in the enlarged view: Argon circles, slider heads and reverse arrows, the Argon cursor at rest and pressed, Triangles circles and slider heads with their moving triangles, Argon's hit glow keeping the first colour, and going back to a fixed colour dropping the gradient. Triangles without a gradient keep their own shader. After the final review, the shader's values are built without allocating (`UniformsDoNotAllocate`) and a cursor at rest no longer redoes its colour every frame (`TestRestingCodeDrawnCursorIsNotRewalkedEachFrame`), both seen failing before the fix; frame time on a dense map was not measured.
