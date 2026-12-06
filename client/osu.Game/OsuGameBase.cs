@@ -368,7 +368,12 @@ namespace osu.Game
                 dependencies.Cache(interfaceStore);
                 // Ritsu: interface elements copied from skins (Skin Workshop interface library), beside the interfaces.
                 dependencies.Cache(new Skinning.Interfaces.RitsuInterfacePieceStore(libraryStorage));
-                dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceLayouts(interfaceStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride)));
+                var gameplayLayouts = new Skinning.Interfaces.RitsuInterfaceLayouts(interfaceStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride));
+                dependencies.Cache(gameplayLayouts);
+                // Ritsu: Song Select's interfaces, apart from gameplay's (Interface Workshop, part 1a).
+                var songSelectStore = new Skinning.Interfaces.RitsuInterfaceStore(libraryStorage, Skinning.Interfaces.RitsuInterfaceScreen.SongSelect);
+                dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceLayoutSet(gameplayLayouts,
+                    new Skinning.Interfaces.RitsuInterfaceLayouts(songSelectStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride))));
             }
             if (API is Offline.OfflineAPIProvider)
                 largeStore.AddTextureSource(Host.CreateTextureLoaderStore(new StorageBackedResourceStore(ritsuProfiles.AvatarStorage)));

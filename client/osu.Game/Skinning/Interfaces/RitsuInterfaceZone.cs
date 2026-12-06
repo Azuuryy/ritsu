@@ -13,13 +13,22 @@ namespace osu.Game.Skinning.Interfaces
 
         /// <summary>The osu!standard playfield.</summary>
         Playfield,
+
+        /// <summary>Song Select's skinnable container (Interface Workshop, part 1a).</summary>
+        SongSelect,
     }
 
     public static class RitsuInterfaceZones
     {
         public const string OSU_RULESET = "osu";
 
-        /// <summary>The zone a container lookup belongs to, or null when interfaces leave it to the skin.</summary>
+        /// <summary>The zone of any screen a container lookup belongs to, or null when interfaces leave it to the skin.</summary>
+        public static RitsuInterfaceZone? Of(GlobalSkinnableContainerLookup lookup)
+            => For(lookup) ?? (lookup.Lookup == GlobalSkinnableContainers.SongSelect ? RitsuInterfaceZone.SongSelect : null);
+
+        public static RitsuInterfaceScreen ScreenOf(RitsuInterfaceZone zone) => zone == RitsuInterfaceZone.SongSelect ? RitsuInterfaceScreen.SongSelect : RitsuInterfaceScreen.Gameplay;
+
+        /// <summary>The gameplay zone a container lookup belongs to, or null when interfaces leave it to the skin or it is another screen's.</summary>
         public static RitsuInterfaceZone? For(GlobalSkinnableContainerLookup lookup)
         {
             switch (lookup.Lookup)

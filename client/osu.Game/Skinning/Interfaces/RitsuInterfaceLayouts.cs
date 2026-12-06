@@ -65,8 +65,17 @@ namespace osu.Game.Skinning.Interfaces
         /// <param name="playing">The ruleset of the run the container belongs to, if known.</param>
         public Container? CreateLayout(GlobalSkinnableContainerLookup lookup, ISkinSource skin, RulesetInfo? playing)
         {
-            if (RitsuInterfaceZones.For(lookup) is not RitsuInterfaceZone zone)
+            if (RitsuInterfaceZones.Of(lookup) is not RitsuInterfaceZone zone || RitsuInterfaceZones.ScreenOf(zone) != Store.Screen)
                 return null;
+
+            // Ritsu: Song Select lays out its container from its own versions; the skin override does not apply to it yet (Interface Workshop, part 1a).
+            if (zone == RitsuInterfaceZone.SongSelect)
+            {
+                if (Shown is not RitsuInterfaceVersion shown || shown.Layers.Count == 0)
+                    return null;
+
+                return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = build(shown.Layers, false) };
+            }
 
             // The shared HUD also shows in other rulesets, which keep the skin's HUD.
             if (zone == RitsuInterfaceZone.SharedHud && playing?.ShortName != RitsuInterfaceZones.OSU_RULESET)

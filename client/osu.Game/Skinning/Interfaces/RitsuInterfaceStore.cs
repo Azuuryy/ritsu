@@ -27,9 +27,14 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>Raised after a save, a deletion or a change of the active version.</summary>
         public event Action? Changed;
 
-        public RitsuInterfaceStore(Storage gameStorage)
+        /// <summary>The screen these versions lay out.</summary>
+        public RitsuInterfaceScreen Screen { get; }
+
+        public RitsuInterfaceStore(Storage gameStorage, RitsuInterfaceScreen screen = RitsuInterfaceScreen.Gameplay)
         {
-            storage = gameStorage.GetStorageForDirectory("ritsu/interfaces/gameplay");
+            Screen = screen;
+            // Ritsu: each screen keeps its versions in its own folder (Interface Workshop, part 1a).
+            storage = gameStorage.GetStorageForDirectory(screen == RitsuInterfaceScreen.SongSelect ? "ritsu/interfaces/song-select" : "ritsu/interfaces/gameplay");
             load();
         }
 

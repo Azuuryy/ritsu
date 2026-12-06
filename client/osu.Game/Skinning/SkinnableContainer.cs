@@ -63,10 +63,19 @@ namespace osu.Game.Skinning
         [Resolved(CanBeNull = true)]
         private RitsuInterfaceHidden? interfaceHidden { get; set; }
 
+        // Ritsu: the layouts of the other screens (Interface Workshop, part 1a). Gameplay keeps the nearest gameplay layouts above.
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayoutSet? interfaceSet { get; set; }
+
         private IBindable<int>? interfaceRevision;
 
+        private RitsuInterfaceLayouts? layouts
+            => RitsuInterfaceZones.Of(Lookup) is RitsuInterfaceZone zone
+                ? RitsuInterfaceZones.ScreenOf(zone) == RitsuInterfaceScreen.Gameplay ? interfaces : interfaceSet?.For(zone)
+                : null;
+
         public void Reload() => Reload((
-                (interfaceHidden == null ? interfaces?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo) : null)
+                (interfaceHidden == null ? layouts?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo) : null)
                 ?? CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
                 ?? CurrentSkin.GetDrawableComponent(Lookup))
             as Container);
@@ -75,9 +84,9 @@ namespace osu.Game.Skinning
         {
             base.LoadComplete();
 
-            if (interfaces != null && RitsuInterfaceZones.For(Lookup) != null)
+            if (layouts is RitsuInterfaceLayouts own)
             {
-                interfaceRevision = interfaces.Revision.GetBoundCopy();
+                interfaceRevision = own.Revision.GetBoundCopy();
                 interfaceRevision.BindValueChanged(_ => Scheduler.AddOnce(Reload));
             }
         }
