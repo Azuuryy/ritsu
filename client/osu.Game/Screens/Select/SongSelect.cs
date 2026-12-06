@@ -54,6 +54,7 @@ using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
@@ -61,7 +62,8 @@ using osuTK.Input;
 
 namespace osu.Game.Screens.Select
 {
-    public abstract partial class SongSelect : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>, ISongSelect, IHandlePresentBeatmap, IProvideCursor
+    public abstract partial class SongSelect : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>, ISongSelect, IHandlePresentBeatmap, IProvideCursor,
+                                               IRitsuMainComponentHost
     {
         /// <summary>
         /// A debounce that governs how long after a panel is selected before the rest of song select (and the game at large)
@@ -128,6 +130,8 @@ namespace osu.Game.Screens.Select
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
             dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            // Ritsu: the frames of a Song Select interface find the screen's own components here (Interface Workshop, part 1a).
+            dependencies.CacheAs<IRitsuMainComponentHost>(this);
 
             if (OsuColour.IsGlassTheme && !Performance.PotatoMode.Active)
             {
@@ -151,6 +155,38 @@ namespace osu.Game.Screens.Select
             if (difficulty.BeatmapSet != null && (criteria.SmartCollectionCriteria != null || criteria.UsesPerformanceFilter
                                                  || !BeatmapCarouselFilterMatching.CheckCriteriaMatch(difficulty, criteria)))
                 ScopeToBeatmapSet(difficulty.BeatmapSet);
+        }
+
+        // Ritsu: Song Select's own components, each in a slot an interface can drive (Interface Workshop, part 1a).
+        private readonly Dictionary<string, RitsuMainComponentSlot> slots = RitsuSongSelectComponents.All.ToDictionary(id => id, id => new RitsuMainComponentSlot(id));
+
+        internal IReadOnlyDictionary<string, RitsuMainComponentSlot> Slots => slots;
+
+        public RitsuMainComponentSlot? SlotFor(string id) => slots.GetValueOrDefault(id);
+
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayoutSet? interfaceSet { get; set; }
+
+        private IBindable<int>? interfaceRevision;
+
+        /// <summary>Ritsu: whether a saved Song Select interface lays out this screen (Interface Workshop, part 1a).</summary>
+        internal bool UsesInterface => interfaceSet?.SongSelect.Shown is { Layers.Count: > 0 };
+
+        /// <summary>Puts one version of a component in its slot; the part takes the content's place and sizing.</summary>
+        private RitsuSlotPart slotted(string id, RitsuComponentVersion version, Drawable content, Drawable? outline = null)
+        {
+            var part = slots[id].Add(version, content, outline, Axes.Both & ~content.RelativeSizeAxes);
+            part.RelativeSizeAxes = content.RelativeSizeAxes;
+            part.Anchor = content.Anchor;
+            part.Origin = content.Origin;
+            return part;
+        }
+
+        /// <summary>A stable component drawn over the whole 1366x768 space, with an invisible outline of what it shows.</summary>
+        private RitsuSlotPart slottedStable(string id, Drawable content, Vector2 position, Vector2 size)
+        {
+            var outline = new Container { Position = position, Size = size };
+            return slotted(id, RitsuComponentVersion.Stable, new Container { RelativeSizeAxes = Axes.Both, Children = new[] { content, outline } }, outline);
         }
 
         private BeatmapTitleWedge titleWedge = null!;
@@ -256,6 +292,8 @@ namespace osu.Game.Screens.Select
             if (panelBackdrop != null)
                 AddInternal(panelBackdrop);
 
+            AddRangeInternal(slots.Values);
+
             AddRangeInternal(new Drawable[]
             {
                 new ScrollAdjustsVolume(),
@@ -346,16 +384,17 @@ namespace osu.Game.Screens.Select
                                                         Direction = FillDirection.Vertical,
                                                         Children = new Drawable[]
                                                         {
-                                                            new ShearAligningWrapper(titleWedge = new BeatmapTitleWedge
+                                                            // Ritsu: the slot part goes inside the wrapper, which aligns the shear from its own parent, the flow.
+                                                            new ShearAligningWrapper(slotted(RitsuSongSelectComponents.BEATMAP_INFO, RitsuComponentVersion.Lazer, titleWedge = new BeatmapTitleWedge
                                                             {
                                                                 TopPadding = TopPadding,
-                                                            }),
+                                                            })),
                                                             new InputBlockingContainer
                                                             {
                                                                 RelativeSizeAxes = Axes.X,
                                                                 Height = 4
                                                             },
-                                                            new ShearAligningWrapper(detailsArea = new BeatmapDetailsArea()),
+                                                            new ShearAligningWrapper(slotted(RitsuSongSelectComponents.LEADERBOARD, RitsuComponentVersion.Lazer, detailsArea = new BeatmapDetailsArea())),
                                                         },
                                                     },
                                                 }
@@ -374,7 +413,7 @@ namespace osu.Game.Screens.Select
                                                         Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
                                                         RelativeSizeAxes = Axes.Both,
                                                     },
-                                                    new Container
+                                                    slotted(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Lazer, new Container
                                                     {
                                                         RelativeSizeAxes = Axes.Both,
                                                         Padding = new MarginPadding
@@ -399,14 +438,14 @@ namespace osu.Game.Screens.Select
                                                                 RequestClearFilterText = () => FilterControl.Search(string.Empty)
                                                             }
                                                         }
-                                                    },
-                                                    FilterControl = new FilterControl
+                                                    }),
+                                                    slotted(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Lazer, FilterControl = new FilterControl
                                                     {
                                                         Anchor = Anchor.TopRight,
                                                         Origin = Anchor.TopRight,
                                                         RelativeSizeAxes = Axes.X,
                                                         ScopedBeatmapSet = { BindTarget = ScopedBeatmapSet },
-                                                    },
+                                                    }),
                                                 }
                                             },
                                         },
@@ -426,13 +465,17 @@ namespace osu.Game.Screens.Select
                 // texture + beatmap info). Mounted in a 1366x768 logical space (matching the legacy
                 // footer) so it aligns with stable coordinates and skin textures render correctly.
                 // Hidden by default; shown in legacy mode via updateLegacyChrome.
+                // Ritsu: the stable search and the stable beatmap info are separate components, each in its slot (Interface Workshop, part 1a).
                 legacyTopContainer = new DrawSizePreservingFillContainer
                 {
                     RelativeSizeAxes = Axes.Both,
                     TargetDrawSize = new Vector2(1366, 768),
                     Strategy = DrawSizePreservationStrategy.Minimum,
-                    Alpha = 0,
-                    Child = createLegacySongSelectTop(),
+                    Children = new Drawable[]
+                    {
+                        slottedStable(RitsuSongSelectComponents.SEARCH, createLegacySongSelectTop(), Vector2.Zero, new Vector2(1366, LegacySongSelectTop.PANEL_HEIGHT)),
+                        slottedStable(RitsuSongSelectComponents.BEATMAP_INFO, createLegacyBeatmapInfo(), legacy_info_position, legacy_info_size),
+                    },
                 },
                 // Torii: stable-style bottom-left ranking panel (Local Ranking dropdown + scores)
                 // for the legacy UI, in the same 1366x768 scaled space. Hidden by default.
@@ -441,23 +484,11 @@ namespace osu.Game.Screens.Select
                     RelativeSizeAxes = Axes.Both,
                     TargetDrawSize = new Vector2(1366, 768),
                     Strategy = DrawSizePreservationStrategy.Minimum,
-                    Alpha = 0,
                     // Context-menu container wraps (rather than sits inside) the leaderboard so the
                     // right-click menu renders above everything and stays clickable regardless of the
                     // leaderboard's input pass-through. ContextMenuContainer only captures right-clicks
                     // on an IHasContextMenu target, so the carousel drag still falls through it.
-                    Child = new OsuContextMenuContainer
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Child = new LegacyLeaderboard
-                        {
-                            Anchor = Anchor.TopLeft,
-                            Origin = Anchor.TopLeft,
-                            RelativeSizeAxes = Axes.Both,
-                            // hoverear la leaderboard vuelve el carousel a la seleccion (como el modo normal).
-                            HoverScrollRequested = () => carousel.ScrollToSelection(),
-                        },
-                    },
+                    Child = slottedStable(RitsuSongSelectComponents.LEADERBOARD, createLegacyLeaderboard(), legacy_leaderboard_position, legacy_leaderboard_size),
                 },
                 // Torii: el readout de mods activos estilo stable (texto semi-transparente arriba
                 // del footer), en el mismo espacio 1366x768. no depende del skin, asi que no
@@ -467,8 +498,7 @@ namespace osu.Game.Screens.Select
                     RelativeSizeAxes = Axes.Both,
                     TargetDrawSize = new Vector2(1366, 768),
                     Strategy = DrawSizePreservationStrategy.Minimum,
-                    Alpha = 0,
-                    Child = new LegacyModsList { RelativeSizeAxes = Axes.Both },
+                    Child = slottedStable(RitsuSongSelectComponents.ACTIVE_MODS, new LegacyModsList { RelativeSizeAxes = Axes.Both }, legacy_mods_position, legacy_mods_size),
                 },
                 modSpeedHotkeyHandler = new ModSpeedHotkeyHandler()
             });
@@ -503,6 +533,16 @@ namespace osu.Game.Screens.Select
             // re-group so they see every group closed (stable's "group then Shift+Enter"), instead of
             // the selected group staying expanded. The carousel consumes this on the next completed
             // filter (HandleFilterCompleted), after its own selection/expansion has settled.
+            if (interfaceSet != null)
+            {
+                interfaceRevision = interfaceSet.SongSelect.Revision.GetBoundCopy();
+                interfaceRevision.BindValueChanged(_ => Scheduler.AddOnce(() =>
+                {
+                    if (this.IsCurrentScreen())
+                        updateLegacyChrome();
+                }));
+            }
+
             legacyGroupCollapseWatcher = config.GetBindable<GroupMode>(OsuSetting.SongSelectGroupMode);
             legacyGroupCollapseWatcher.BindValueChanged(_ =>
             {
@@ -523,17 +563,18 @@ namespace osu.Game.Screens.Select
 
             bool legacy = legacyUi.Value;
 
-            FilterControl.FadeTo(legacy ? 0 : 1, 200, Easing.OutQuint);
-            wedgesContainer.FadeTo(legacy ? 0 : 1, 200, Easing.OutQuint);
-            legacyTopContainer.FadeTo(legacy ? 1 : 0, 200, Easing.OutQuint);
-            legacyLeaderboardContainer.FadeTo(legacy ? 1 : 0, 200, Easing.OutQuint);
-            legacyModsContainer.FadeTo(legacy ? 1 : 0, 200, Easing.OutQuint);
+            // Ritsu: each component shows its version through its slot (Interface Workshop, part 1a).
+            foreach (var slot in slots.Values)
+                slot.DefaultVersion.Value = legacy ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
+
+            slots[RitsuSongSelectComponents.ACTIVE_MODS].ShownByDefault.Value = legacy;
 
             // torii: cuando el area es mas ancha que 16:9 (tipico con la nav-bar arriba) letterboxeamos
             // TODO el screen+footer juntos via el ScalingContainer, asi todo (carousel, chrome, footer,
             // back button) se achica uniforme y centrado, con el fondo dimmeado del screen-scaling en
             // los costados. al salir de legacy se limpia (null) y vuelve a full screen.
-            (game as OsuGame)?.SetLegacyScreenAspectLock(legacy ? 1366f / 768f : null);
+            // Ritsu: a saved interface places each component itself, so the screen keeps its own shape (Interface Workshop, part 1a).
+            (game as OsuGame)?.SetLegacyScreenAspectLock(legacy && !UsesInterface ? 1366f / 768f : null);
         }
 
         // torii: el skin cambio. solo reconstruimos si el stable esta activo y seguimos en pantalla
@@ -550,12 +591,49 @@ namespace osu.Game.Screens.Select
             Schedule(rebuildLegacyChrome);
         }
 
+        // Ritsu: outlines of the stable components in the 1366x768 space, from where each draws (Interface Workshop, part 1a).
+        private static readonly Vector2 legacy_info_position = new Vector2(5, 0);
+        private static readonly Vector2 legacy_info_size = new Vector2(640, 100);
+        private static readonly Vector2 legacy_leaderboard_position = new Vector2(2, 117);
+        private static readonly Vector2 legacy_leaderboard_size = new Vector2(410, 530);
+        private static readonly Vector2 legacy_mods_position = new Vector2(96, 635);
+        private static readonly Vector2 legacy_mods_size = new Vector2(600, 50);
+
+        private void replaceStable(string id, Drawable content, Vector2 position, Vector2 size)
+        {
+            var outline = new Container { Position = position, Size = size };
+            slots[id].PartOf(RitsuComponentVersion.Stable)?.SetContent(new Container { RelativeSizeAxes = Axes.Both, Children = new[] { content, outline } }, outline);
+        }
+
+        // The stable beatmap info, apart from the rest of the stable top since it is its own component.
+        private Drawable createLegacyBeatmapInfo() => new LegacyBeatmapInfoPanel
+        {
+            Anchor = Anchor.TopLeft,
+            Origin = Anchor.TopLeft,
+            // unos px de padding a la izquierda asi el badge de status + el texto no quedan pegados al borde.
+            Position = legacy_info_position,
+        };
+
+        private Drawable createLegacyLeaderboard() => new OsuContextMenuContainer
+        {
+            RelativeSizeAxes = Axes.Both,
+            Child = new LegacyLeaderboard
+            {
+                Anchor = Anchor.TopLeft,
+                Origin = Anchor.TopLeft,
+                RelativeSizeAxes = Axes.Both,
+                // hoverear la leaderboard vuelve el carousel a la seleccion (como el modo normal).
+                HoverScrollRequested = () => carousel.ScrollToSelection(),
+            },
+        };
+
         private PopoverContainer createLegacySongSelectTop() => new PopoverContainer
         {
             RelativeSizeAxes = Axes.Both,
             Child = new LegacySongSelectTop
             {
                 RelativeSizeAxes = Axes.Both,
+                ShowsBeatmapInfo = false,
                 FilterControl = FilterControl,
             },
         };
@@ -573,26 +651,14 @@ namespace osu.Game.Screens.Select
             if (rebuildingLegacyChrome || !this.IsCurrentScreen())
                 return;
 
-            if (legacyTopContainer is not Container topContainer || legacyLeaderboardContainer is not Container leaderboardContainer)
-                return;
-
             rebuildingLegacyChrome = true;
 
             try
             {
-                topContainer.Child = createLegacySongSelectTop();
-
-                leaderboardContainer.Child = new OsuContextMenuContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Child = new LegacyLeaderboard
-                    {
-                        Anchor = Anchor.TopLeft,
-                        Origin = Anchor.TopLeft,
-                        RelativeSizeAxes = Axes.Both,
-                        HoverScrollRequested = () => carousel.ScrollToSelection(),
-                    },
-                };
+                // Ritsu: the new content goes into the same slot parts, so a frame keeps its move (Interface Workshop, part 1a).
+                replaceStable(RitsuSongSelectComponents.SEARCH, createLegacySongSelectTop(), Vector2.Zero, new Vector2(1366, LegacySongSelectTop.PANEL_HEIGHT));
+                replaceStable(RitsuSongSelectComponents.BEATMAP_INFO, createLegacyBeatmapInfo(), legacy_info_position, legacy_info_size);
+                replaceStable(RitsuSongSelectComponents.LEADERBOARD, createLegacyLeaderboard(), legacy_leaderboard_position, legacy_leaderboard_size);
             }
             finally
             {
@@ -1026,7 +1092,7 @@ namespace osu.Game.Screens.Select
             Beatmap.BindValueChanged(updateVariousState, true);
 
             // torii: re-aplicar el letterbox legacy al llegar (puede haber quedado limpio al irnos).
-            (game as OsuGame)?.SetLegacyScreenAspectLock(legacyUi.Value ? 1366f / 768f : null);
+            (game as OsuGame)?.SetLegacyScreenAspectLock(legacyUi.Value && !UsesInterface ? 1366f / 768f : null);
 
             maybeShowToolbarHints();
         }

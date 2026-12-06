@@ -149,10 +149,13 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>What this part holds.</summary>
         public Drawable? Held { get; private set; }
 
+        // A part sized by content that starts hidden measures nothing; like ShearAligningWrapper, it must keep updating what it holds so the content can fade in.
+        protected override bool ComputeIsMaskedAway(RectangleF maskingBounds) => false;
+
         public RitsuSlotPart(Axes autoSizeAxes = Axes.None)
         {
             AutoSizeAxes = autoSizeAxes;
-            InternalChild = inner = new Container
+            InternalChild = inner = new UnmaskedContainer
             {
                 RelativeSizeAxes = Axes.Both & ~autoSizeAxes,
                 AutoSizeAxes = autoSizeAxes,
@@ -192,6 +195,11 @@ namespace osu.Game.Skinning.Interfaces
 
             inner.Scale = scale;
             inner.Position = corner + offset - corner * scale;
+        }
+
+        private partial class UnmaskedContainer : Container
+        {
+            protected override bool ComputeIsMaskedAway(RectangleF maskingBounds) => false;
         }
 
         public void Reset()

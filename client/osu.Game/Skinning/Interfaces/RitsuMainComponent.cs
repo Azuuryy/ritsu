@@ -5,6 +5,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Configuration;
+using osuTK;
 
 namespace osu.Game.Skinning.Interfaces
 {
@@ -30,12 +31,14 @@ namespace osu.Game.Skinning.Interfaces
 
         private RitsuMainComponentSlot? slot;
 
-        // A new frame starts on its component, where the screen puts it.
-        private bool placeAtDefault;
+        // A frame never sized yet (new, or saved before it reached its screen) sits on its component, where the screen puts it (which moves
+        // while the screen animates), until something else moves the frame.
+        private bool followsDefault;
+        private Vector2? placed;
 
         public static RitsuMainComponent For(string id, RitsuComponentVersion version)
         {
-            var frame = new RitsuMainComponent { placeAtDefault = true };
+            var frame = new RitsuMainComponent();
             frame.ComponentID.Value = id;
             frame.Version.Value = version;
             return frame;
@@ -56,6 +59,7 @@ namespace osu.Game.Skinning.Interfaces
                 return;
 
             slot = found;
+            followsDefault = Size == Vector2.Zero;
             Version.BindValueChanged(v => found.Version.Value = found.Offered(v.NewValue), true);
         }
 
@@ -69,12 +73,14 @@ namespace osu.Game.Skinning.Interfaces
             var bounds = slot.DefaultScreenBounds;
             Size = Parent.ToLocalSpace(bounds.BottomRight) - Parent.ToLocalSpace(bounds.TopLeft);
 
-            if (placeAtDefault)
+            if (followsDefault && placed is Vector2 last && Position != last)
+                followsDefault = false;
+
+            if (followsDefault)
             {
-                placeAtDefault = false;
                 Anchor = Anchor.TopLeft;
                 Origin = Anchor.TopLeft;
-                Position = Parent.ToLocalSpace(bounds.TopLeft);
+                Position = (placed = Parent.ToLocalSpace(bounds.TopLeft)).Value;
             }
 
             slot.Drive(ScreenSpaceDrawQuad.AABBFloat.TopLeft - bounds.TopLeft, Scale);

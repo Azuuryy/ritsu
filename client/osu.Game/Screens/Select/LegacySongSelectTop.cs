@@ -41,7 +41,13 @@ namespace osu.Game.Screens.Select
         private const float dropdown_width = 193;
 
         // alto de la franja songselect-top de stable en el espacio logico 1366x768 (el art stock es 1366x155).
-        private const float panel_height = 155;
+        private const float panel_height = PANEL_HEIGHT;
+
+        /// <summary>Ritsu: the height of the top strip, which outlines the stable search component (Interface Workshop, part 1a).</summary>
+        public const float PANEL_HEIGHT = 155;
+
+        /// <summary>Ritsu: Song Select draws the beatmap info as its own component (Interface Workshop, part 1a).</summary>
+        public bool ShowsBeatmapInfo { get; init; } = true;
 
         // ancho logico del espacio de la UI legacy (el TargetDrawSize.X del DrawSizePreservingFillContainer).
         private const float logical_width = 1366;
@@ -100,6 +106,7 @@ namespace osu.Game.Screens.Select
                     Origin = Anchor.TopLeft,
                     // unos px de padding a la izquierda asi el badge de status + el texto no quedan pegados al borde.
                     Position = new Vector2(5, 0),
+                    Alpha = ShowsBeatmapInfo ? 1 : 0,
                 },
                 // label Group + dropdown (stable: x = WidthScaled-140-118-sortLabelWidth). todo el
                 // cluster de la derecha tiene que entrar arriba del contorno azul del panel (~y78), asi

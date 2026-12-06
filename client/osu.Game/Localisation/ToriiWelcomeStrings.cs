@@ -84,7 +84,7 @@ You can change this whenever you want from Settings, this is just the fastest pl
 
         public static LocalisableString OptionsLegacySongSelect => new TranslatableString(getKey(@"options_legacy_song_select"), @"Stable-style song select (might cause lag)");
 
-        public static LocalisableString OptionsLegacySongSelectHint => new TranslatableString(getKey(@"options_legacy_song_select_hint"), @"Makes song select look like osu!stable: the skinnable legacy footer and your rank panel, with the modern filter bar and info wedges hidden. It's experimental, so expect the odd rough edge.");
+        public static LocalisableString OptionsLegacySongSelectHint => new TranslatableString(getKey(@"options_legacy_song_select_hint"), @"Makes song select look like osu!stable: the skinnable legacy footer and your rank panel, with the modern filter bar and info wedges hidden. It's experimental, so expect the odd rough edge. Ignored for song select's own components while a Song Select interface from the Interface Workshop is saved.");
 
         public static LocalisableString OptionsUserAuras => new TranslatableString(getKey(@"options_user_auras"), @"Show user auras");
 

@@ -52,7 +52,8 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                     Caption = "Legacy (stable-style) song select",
                     Current = config.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin),
                     HintText = "Makes song select look like osu!stable: a skinnable legacy footer (back / mode / mods / random / options "
-                               + "+ your rank panel) and the modern filter/sort bar and info wedges hidden. Turn off for the standard lazer UI.",
+                               + "+ your rank panel) and the modern filter/sort bar and info wedges hidden. Turn off for the standard lazer UI. "
+                               + "Ignored for song select's own components while a Song Select interface from the Interface Workshop is saved.",
                     NewFeatureId = NewFeatureRegistry.LegacyFooterSkin,
                 })
                 {

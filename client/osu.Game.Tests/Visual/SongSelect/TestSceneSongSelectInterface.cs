@@ -1,0 +1,208 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Testing;
+using osu.Game.Configuration;
+using osu.Game.Graphics.UserInterface;
+using osu.Game.Online;
+using osu.Game.Overlays.Toolbar;
+using osu.Game.Screens.Play;
+using osu.Game.Screens.Select;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
+using osu.Game.Tests.Visual.Online;
+using osuTK;
+using osuTK.Input;
+
+namespace osu.Game.Tests.Visual.SongSelect
+{
+    /// <summary>Ritsu: Song Select laid out by a saved Song Select interface (Interface Workshop, part 1a).</summary>
+    public partial class TestSceneSongSelectInterface : SongSelectTestScene
+    {
+        // The stable footer shows the player's card.
+        [Cached(typeof(LocalUserStatisticsProvider))]
+        private readonly TestSceneUserPanel.TestUserStatisticsProvider statisticsProvider = new TestSceneUserPanel.TestUserStatisticsProvider();
+
+        private RitsuInterfaceLayoutSet interfaces = null!;
+
+        private RitsuInterfaceStore store => interfaces.SongSelect.Store;
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            var noOverride = new Bindable<bool>();
+
+            dependencies.Cache(interfaces = new RitsuInterfaceLayoutSet(
+                new RitsuInterfaceLayouts(new RitsuInterfaceStore(LocalStorage), noOverride),
+                new RitsuInterfaceLayouts(new RitsuInterfaceStore(LocalStorage, RitsuInterfaceScreen.SongSelect), noOverride)));
+
+            return dependencies;
+        }
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            setStable(false);
+            AddStep("no saved interface", () =>
+            {
+                foreach (var version in store.Versions.ToList())
+                    store.Delete(version.ID);
+            });
+        }
+
+        private RitsuMainComponentSlot slot(string id) => SongSelect.Slots[id];
+
+        private RitsuMainComponent frameOf(string id) => SongSelect.ChildrenOfType<RitsuMainComponent>().Single(f => f.ComponentID.Value == id);
+
+        private void setStable(bool stable) => AddStep($"stable-style song select {(stable ? "on" : "off")}", () => Config.SetValue(OsuSetting.ToriiLegacyFooterUseSkin, stable));
+
+        private static SerialisedDrawableInfo frame(string id, RitsuComponentVersion version) => RitsuMainComponent.For(id, version).CreateSerialisedInfo();
+
+        private void saveInterface(string name, params SerialisedDrawableInfo[] elements) => AddStep($"save interface {name}", () => save(name, elements));
+
+        private RitsuInterfaceVersion save(string name, params SerialisedDrawableInfo[] elements)
+        {
+            var version = RitsuInterfaceVersion.CreateFrom(name, new Dictionary<RitsuInterfaceZone, SerialisedDrawableInfo[]> { [RitsuInterfaceZone.SongSelect] = elements });
+            store.Save(version);
+            store.ActiveID = version.ID;
+            return version;
+        }
+
+        /// <summary>How far the shown version of a lazer component is from where the screen puts it, in screen space.</summary>
+        private Vector2 offsetOf(string id)
+        {
+            var s = slot(id);
+            return s.DrawableOf(s.Version.Value)!.ScreenSpaceDrawQuad.AABBFloat.TopLeft - s.DefaultScreenBounds.TopLeft;
+        }
+
+        private void waitForFrame(string id) => AddUntilStep($"{id} frame drives its slot", () => SongSelect.ChildrenOfType<RitsuMainComponent>().Any(f => f.ComponentID.Value == id && f.Slot != null));
+
+        [Test]
+        public void MixedVersionsWork()
+        {
+            ImportBeatmapForRuleset(0);
+            saveInterface("mixed", frame(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Lazer), frame(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Stable));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.SEARCH);
+
+            AddAssert("search is stable", () => slot(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Stable);
+            AddAssert("list is lazer", () => slot(RitsuSongSelectComponents.BEATMAP_LIST).Version.Value == RitsuComponentVersion.Lazer);
+            AddUntilStep("stable search box has focus", () => SongSelect.ChildrenOfType<LegacySearchBox>().Single().ChildrenOfType<FocusedTextBox>().Single().HasFocus);
+
+            AddStep("type in the stable search", () => SongSelect.ChildrenOfType<LegacySearchBox>().Single().ChildrenOfType<FocusedTextBox>().Single().Text = "nothing matches this");
+            AddUntilStep("filter applied", () => SongSelect.ChildrenOfType<FilterControl>().Single().SearchQuery.Value == "nothing matches this");
+            AddStep("clear the search", () => SongSelect.ChildrenOfType<LegacySearchBox>().Single().ChildrenOfType<FocusedTextBox>().Single().Text = string.Empty);
+            WaitForFiltering();
+
+            AddStep("select with the keyboard", () => InputManager.Key(Key.Right));
+            AddUntilStep("selection moved", () => !Beatmap.IsDefault);
+            AddStep("press enter", () => InputManager.Key(Key.Enter));
+            AddUntilStep("player loader pushed", () => Stack.CurrentScreen is PlayerLoader);
+        }
+
+        [Test]
+        public void MovedComponentStaysMovedAfterReload()
+        {
+            Vector2 moved = Vector2.Zero;
+
+            ImportBeatmapForRuleset(0);
+            saveInterface("first", frame(RitsuSongSelectComponents.LEADERBOARD, RitsuComponentVersion.Lazer));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.LEADERBOARD);
+            AddUntilStep("frame on its component", () => offsetOf(RitsuSongSelectComponents.LEADERBOARD).Length < 1);
+
+            AddStep("move the frame 120 px right and save", () =>
+            {
+                var f = frameOf(RitsuSongSelectComponents.LEADERBOARD);
+                float before = f.ScreenSpaceDrawQuad.AABBFloat.X;
+                f.X += 120;
+                moved = new Vector2(f.ScreenSpaceDrawQuad.AABBFloat.X - before, 0);
+                save("moved", f.CreateSerialisedInfo());
+            });
+
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.LEADERBOARD);
+            AddUntilStep("still moved", () => Vector2.Distance(offsetOf(RitsuSongSelectComponents.LEADERBOARD), moved) < 1);
+        }
+
+        [Test]
+        public void MissingComponentFallsBack()
+        {
+            ImportBeatmapForRuleset(0);
+            saveInterface("no info", frame(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Stable));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.SEARCH);
+
+            AddAssert("info has no frame", () => slot(RitsuSongSelectComponents.BEATMAP_INFO).Driver == null);
+            AddAssert("info shows the option's version", () => slot(RitsuSongSelectComponents.BEATMAP_INFO).Version.Value == RitsuComponentVersion.Lazer);
+            AddUntilStep("info where the screen puts it", () => offsetOf(RitsuSongSelectComponents.BEATMAP_INFO).Length < 1);
+        }
+
+        [Test]
+        public void UnknownElementIsSkipped()
+        {
+            AddStep("save interface with an unknown element", () =>
+            {
+                var version = RitsuInterfaceVersion.CreateFrom("unknown", new Dictionary<RitsuInterfaceZone, SerialisedDrawableInfo[]>
+                {
+                    [RitsuInterfaceZone.SongSelect] = new[] { frame(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Lazer) },
+                });
+                version.Layers[0].Elements.Add(new RitsuInterfaceElement { Info = new JObject { ["Type"] = "osu.Game.Ritsu.NoSuchElement, osu.Game" } });
+                store.Save(version);
+                store.ActiveID = version.ID;
+            });
+
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.SEARCH);
+            AddAssert("every slot present", () => RitsuSongSelectComponents.All.All(id => SongSelect.Slots.ContainsKey(id)));
+            AddAssert("only the frame was built", () => SongSelect.ChildrenOfType<RitsuMainComponent>().Count() == 1);
+        }
+
+        [Test]
+        public void OptionIgnoredWithSavedInterface()
+        {
+            saveInterface("lazer search", frame(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Lazer));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.SEARCH);
+            setStable(true);
+
+            AddUntilStep("components without a frame follow the option", () => slot(RitsuSongSelectComponents.LEADERBOARD).Version.Value == RitsuComponentVersion.Stable);
+            AddAssert("search stays lazer", () => slot(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Lazer);
+            AddAssert("song select uses the interface (no aspect lock)", () => SongSelect.UsesInterface);
+        }
+
+        [Test]
+        public void FrameFollowsAfterResize()
+        {
+            ImportBeatmapForRuleset(0);
+            saveInterface("resize", frame(RitsuSongSelectComponents.LEADERBOARD, RitsuComponentVersion.Lazer));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.LEADERBOARD);
+            AddUntilStep("frame on its component", () => offsetOf(RitsuSongSelectComponents.LEADERBOARD).Length < 1);
+            AddStep("move the frame 100 px right", () => frameOf(RitsuSongSelectComponents.LEADERBOARD).X += 100);
+
+            AddStep("resize the screen", () => Stack.Padding = new MarginPadding { Top = Toolbar.HEIGHT, Right = 300 });
+            AddUntilStep("frame matches its component's size", () =>
+            {
+                var bounds = slot(RitsuSongSelectComponents.LEADERBOARD).DefaultScreenBounds;
+                var f = frameOf(RitsuSongSelectComponents.LEADERBOARD).ScreenSpaceDrawQuad.AABBFloat;
+                return System.Math.Abs(f.Width - bounds.Width) < 1 && System.Math.Abs(f.Height - bounds.Height) < 1;
+            });
+            AddUntilStep("component drawn where the frame is", () =>
+            {
+                var s = slot(RitsuSongSelectComponents.LEADERBOARD);
+                var f = frameOf(RitsuSongSelectComponents.LEADERBOARD).ScreenSpaceDrawQuad.AABBFloat.TopLeft;
+                return Vector2.Distance(s.DrawableOf(s.Version.Value)!.ScreenSpaceDrawQuad.AABBFloat.TopLeft, f) < 1;
+            });
+            AddStep("restore the screen", () => Stack.Padding = new MarginPadding { Top = Toolbar.HEIGHT });
+        }
+    }
+}

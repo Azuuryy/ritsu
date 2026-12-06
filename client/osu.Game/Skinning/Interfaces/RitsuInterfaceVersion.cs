@@ -51,7 +51,8 @@ namespace osu.Game.Skinning.Interfaces
         public const string FIRST_LAYER_NAME = "Layer 1";
 
         /// <summary>The order format 1's zones are drawn in, back to front: the playfield, then the shared HUD, then the osu! HUD above it.</summary>
-        private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud };
+        // Ritsu: Song Select's zone is a screen of its own; it follows the gameplay zones (Interface Workshop, part 1a).
+        private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud, RitsuInterfaceZone.SongSelect };
 
         /// <summary>Format 1's layers per zone, converted to one list when read. Never written.</summary>
         [JsonProperty("Zones")]
