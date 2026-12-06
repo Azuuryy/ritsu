@@ -47,6 +47,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
 
         // Ritsu: a gradient combo colour (Skin Workshop colours, part 2b), drawn as one gradient over the coloured shapes.
         private readonly IBindable<RitsuColour> comboGradient = new Bindable<RitsuColour>();
+        // Ritsu: the number takes the judgement colour's first stop (Skin Workshop colours, part 4).
+        private readonly IBindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
 
         [Resolved]
         private ShaderManager shaders { get; set; } = null!;
@@ -130,6 +132,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
 
             accentColour.BindTo(drawableObject.AccentColour);
             comboGradient.BindTo(drawableObject.ComboGradient);
+            judgementColour.BindTo(drawableObject.JudgementColour);
             indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
 
             configHitLighting = config.GetBindable<bool>(OsuSetting.HitLighting);
@@ -146,6 +149,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
 
             accentColour.BindValueChanged(_ => updateColour());
             comboGradient.BindValueChanged(_ => updateColour(), true);
+            judgementColour.BindValueChanged(colour => number.Colour = colour.NewValue?.Rest ?? Color4.White, true);
 
             drawableObject.ApplyCustomUpdateState += updateStateTransforms;
         }

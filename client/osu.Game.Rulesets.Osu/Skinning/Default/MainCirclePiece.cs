@@ -50,6 +50,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
         // Ritsu: the combo gradient is shared by the coloured shapes and particles of this piece.
         private readonly Bindable<RitsuColour?> comboGradient = new Bindable<RitsuColour?>();
+        // Ritsu: the number takes the judgement colour's first stop (Skin Workshop colours, part 4).
+        private readonly IBindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
         private RitsuColour? displayedGradient;
         private Drawable[]? gradientShapes;
 
@@ -66,6 +68,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             accentColour.BindTo(drawableObject.AccentColour);
             comboGradient.BindTo(drawableObject.ComboGradient);
+            judgementColour.BindTo(drawableObject.JudgementColour);
             indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
         }
 
@@ -75,6 +78,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
 
             accentColour.BindValueChanged(_ => updateColour());
             comboGradient.BindValueChanged(_ => updateColour(), true);
+            judgementColour.BindValueChanged(colour => number.Colour = colour.NewValue?.Rest ?? Color4.White, true);
 
             if (drawableObject is DrawableDecoyCircle decoy)
                 decoy.NumberText.BindValueChanged(value => number.Text = value.NewValue, true);
