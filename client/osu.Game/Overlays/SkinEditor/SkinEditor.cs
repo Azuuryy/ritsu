@@ -432,6 +432,15 @@ namespace osu.Game.Overlays.SkinEditor
                 },
             };
 
+            // Ritsu: show gameplay interface layers above the component toolboxes.
+            if (InterfaceSession is { } interfaceSession)
+            {
+                componentsSidebar.Add(new EditorSidebarSection("Layers")
+                {
+                    Child = new RitsuLayersPanel(interfaceSession, SelectedComponents) { Targets = availableTargets },
+                });
+            }
+
             // Pinned at the top: the Torii-exclusive components
             // (anything implementing IToriiSkinComponent). Drawn from
             // both osu.Game and the active ruleset's assembly so a

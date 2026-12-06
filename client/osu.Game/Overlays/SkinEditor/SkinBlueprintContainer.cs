@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
 using osu.Game.Rulesets.Edit;
 using osu.Game.Screens.Edit.Compose.Components;
@@ -22,6 +23,8 @@ namespace osu.Game.Overlays.SkinEditor
 
         private readonly List<BindableList<ISerialisableDrawable>> targetComponents = new List<BindableList<ISerialisableDrawable>>();
 
+        private RitsuInterfaceEditSession? interfaceSession;
+
         [Resolved]
         private SkinEditor editor { get; set; } = null!;
 
@@ -35,6 +38,11 @@ namespace osu.Game.Overlays.SkinEditor
             base.LoadComplete();
 
             SelectedItems.BindTo(editor.SelectedComponents);
+
+            // Ritsu: a locked interface layer supplies no selectable blueprints.
+            interfaceSession = editor.InterfaceSession;
+            if (interfaceSession != null)
+                interfaceSession.DraftChanged += refreshLockedComponents;
 
             var bindableList = new BindableList<ISerialisableDrawable> { BindTarget = targetContainer.Components };
             bindableList.BindCollectionChanged(componentsChanged, true);
@@ -76,11 +84,31 @@ namespace osu.Game.Overlays.SkinEditor
 
         protected override void AddBlueprintFor(ISerialisableDrawable item)
         {
-            if (!item.IsEditable)
+            if (isLocked(item))
+            {
+                SelectedItems.Remove(item);
                 return;
+            }
 
-            base.AddBlueprintFor(item);
+            if (item.IsEditable)
+                base.AddBlueprintFor(item);
         }
+
+        private bool isLocked(ISerialisableDrawable item) => item is Drawable drawable && interfaceSession?.IsLocked(drawable) == true;
+
+        private void refreshLockedComponents() => Schedule(() =>
+        {
+            foreach (var item in targetContainer.Components)
+            {
+                if (isLocked(item))
+                {
+                    SelectedItems.Remove(item);
+                    RemoveBlueprintFor(item);
+                }
+                else
+                    AddBlueprintFor(item);
+            }
+        });
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
@@ -108,7 +136,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         protected override void SelectAll()
         {
-            SelectedItems.AddRange(targetComponents.SelectMany(list => list).Except(SelectedItems).ToArray());
+            SelectedItems.AddRange(targetComponents.SelectMany(list => list).Where(item => !isLocked(item)).Except(SelectedItems).ToArray());
         }
 
         protected override bool TryMoveBlueprints(DragEvent e, IList<(SelectionBlueprint<ISerialisableDrawable> blueprint, Vector2[] originalSnapPositions)> blueprints)
@@ -146,6 +174,9 @@ namespace osu.Game.Overlays.SkinEditor
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
+
+            if (interfaceSession != null)
+                interfaceSession.DraftChanged -= refreshLockedComponents;
 
             foreach (var list in targetComponents)
                 list.UnbindAll();
