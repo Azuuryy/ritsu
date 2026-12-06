@@ -2,6 +2,15 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Skin Workshop colours, part 4 — 2026-12-06
+
+Checked on the `feat/skin-workshop-retouches` branch, not yet by Nathan in game:
+
+- Automated tests: 347 workshop, library, retouch, skin reader, colour, hit object accent colour, gradient, triangles, slider track and judgement colour tests in `osu.Game.Tests` pass (`LiveBeatmapSwitchReplacesPlayback` left out as before). The osu!standard Cursor, Slider, HitCircle, Approach, LegacySkin and Spinner tests, with the trail tests, have 79 failures, all among the 81 of the same run before part 3's review fixes.
+- The tests cover the four colours in a retouch file (an older file loads without them, a rotation or dynamic colour written by hand is dropped), the result each colour answers (ticks and ignored results have none), a circle taking its colour when judged (fixed or gradient, a miss), an unset colour leaving the combo colour, a reverted result and a pooled circle going back to the combo colour, a slider taking its final judgement's colour (hit or missed without the Classic mod) while its head keeps its own, spinners taking none, the Legacy overlay and number (fixed, gradient, back to white on revert) with the circle's image unchanged, the Argon and Triangles numbers (written by Codex Sol and rerun here), and the **Judgements** title and rows in Circles for Legacy and Argon, whose picker offers linear, radial and conic without rotation.
+
+Not confirmed: the look in game for each style and each judgement, the Classic mod's slider judgements, a skin with combo-variant circle images (`hitcircle1.png`…), and the Circles panel's layout (no screenshot was taken).
+
 ## Skin Workshop colours, part 3 — 2026-12-06
 
 Checked on the `feat/skin-workshop-retouches` branch, not yet by Nathan in game:
