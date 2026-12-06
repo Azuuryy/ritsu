@@ -185,7 +185,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 () => Is.EqualTo(new[] { nameof(SkinRetouches.ComboColours), nameof(SkinRetouches.CircleScale), nameof(SkinRetouches.ApproachCircleColour),
                     nameof(SkinRetouches.ApproachCircleScale) }));
             AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
-            AddAssert("no files: no files title", () => screen.SettingsPanel.ChildrenOfType<WorkshopSectionTitle>(), () => Is.Empty);
+            AddAssert("no files: no files title", () => screen.SettingsPanel.ChildrenOfType<WorkshopSectionTitle>().Where(t => t.Text == "Files"), () => Is.Empty);
             AddAssert("spinners offer size only", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Spinners, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
                 () => Is.EqualTo(new[] { nameof(SkinRetouches.SpinnerScale) }));
             AddAssert("no element controls", () => !WorkshopSettingsPanel.CreateRows(WorkshopCategory.Elements, WorkshopSkinStyle.Argon, _ => { }).Any());
@@ -292,6 +292,55 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("edits argon", () => screen.EditedSkin.Value.ID, () => Is.EqualTo(SkinInfo.ARGON_SKIN));
             AddAssert("argon style", () => screen.Style.Value, () => Is.EqualTo(WorkshopSkinStyle.Argon));
             AddAssert("current skin unchanged", () => skins.CurrentSkinInfo.Value.ID, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN));
+        }
+
+        private static readonly string[] judgement_settings =
+        {
+            nameof(SkinRetouches.Judgement300Colour), nameof(SkinRetouches.Judgement100Colour), nameof(SkinRetouches.Judgement50Colour), nameof(SkinRetouches.JudgementMissColour),
+        };
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void JudgementRowsInCircles(bool argonSkin)
+        {
+            loadWorkshop(() => argonSkin ? argon : classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("judgement rows shown", () => screen.SettingsPanel.Rows.Any(r => r.SettingName == nameof(SkinRetouches.Judgement300Colour)));
+            AddAssert("a judgements title, then the four rows in order", () =>
+            {
+                var first = row(nameof(SkinRetouches.Judgement300Colour));
+                var flow = first.Parent!.ChildrenOfType<Drawable>().Where(d => d.Parent == first.Parent).ToList();
+                int index = flow.IndexOf(first);
+                return index > 0 && flow[index - 1] is WorkshopSectionTitle title && title.Text == "Judgements"
+                       && flow.Skip(index).Take(4).OfType<WorkshopSettingRow>().Select(r => r.SettingName).SequenceEqual(judgement_settings);
+            });
+            AddAssert("captions", () => judgement_settings.Select(name => row(name).ChildrenOfType<OsuSpriteText>().First(t => t.IsPresent).Text.ToString()),
+                () => Is.EqualTo(new[] { "300", "100", "50", "Miss" }));
+        }
+
+        [Test]
+        public void JudgementPickerHasNoRotation()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("switch miss to a gradient", () => picker(nameof(SkinRetouches.JudgementMissColour)).Kind.Value = RitsuColourKind.Gradient);
+            AddAssert("linear, radial and conic offered", () => picker(nameof(SkinRetouches.JudgementMissColour)).TypeDropdown.Items,
+                () => Is.EqualTo(new[] { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.Conic }));
+            AddStep("select conic", () => picker(nameof(SkinRetouches.JudgementMissColour)).TypeDropdown.Current.Value = RitsuGradientType.Conic);
+            AddAssert("conic shows no rotation", () => !picker(nameof(SkinRetouches.JudgementMissColour)).RotationDropdown.IsPresent);
+            AddAssert("conic keeps its angle", () => picker(nameof(SkinRetouches.JudgementMissColour)).AngleSlider.IsPresent);
+        }
+
+        [Test]
+        public void JudgementRowEditsTheDraft()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("300 unset", () => screen.Draft.Value.Judgement300Colour, () => Is.Null);
+            AddStep("switch 300 to a gradient", () => picker(nameof(SkinRetouches.Judgement300Colour)).Kind.Value = RitsuColourKind.Gradient);
+            AddAssert("draft has a 300 gradient", () => screen.Draft.Value.Judgement300Colour?.Kind, () => Is.EqualTo(RitsuColourKind.Gradient));
+            AddAssert("other judgements unset", () => screen.Draft.Value.Judgement100Colour ?? screen.Draft.Value.Judgement50Colour ?? screen.Draft.Value.JudgementMissColour,
+                () => Is.Null);
         }
 
         [Test]

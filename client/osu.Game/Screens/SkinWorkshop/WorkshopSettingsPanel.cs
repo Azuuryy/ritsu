@@ -185,6 +185,15 @@ namespace osu.Game.Screens.SkinWorkshop
 
             rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
 
+            // Ritsu: judgement colours are a section of their own in Circles (Skin Workshop colours, part 4).
+            var judgementRows = CreateJudgementRows(Category.Value, Style.Value, edit).ToList();
+
+            if (judgementRows.Count > 0)
+            {
+                rows.Add(new WorkshopSectionTitle("Judgements"));
+                rows.AddRange(judgementRows);
+            }
+
             // Ritsu: sounds are cells of a grid, like the editor's sample settings.
             bool soundGrid = Category.Value == WorkshopCategory.Sounds;
             fileRows = CreateFileRows(Category.Value, Style.Value, edit, soundGrid).ToList();
@@ -396,6 +405,21 @@ namespace osu.Game.Screens.SkinWorkshop
         public static IEnumerable<WorkshopFileRow> CreateFileRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit,
                                                                  bool cells = false)
             => WorkshopFileTargets.For(category, style).Select(target => new WorkshopFileRow(target, edit, cells));
+
+        /// <summary>
+        /// The colour a circle, a slider head and a slider take once judged, in Circles for every style. Fixed or a gradient that does not
+        /// turn; the skin's behaviour when unset.
+        /// </summary>
+        public static IEnumerable<WorkshopSettingRow> CreateJudgementRows(WorkshopCategory category, WorkshopSkinStyle style, Action<Action<SkinRetouches>> edit)
+        {
+            if (category != WorkshopCategory.Circles || !HasContent(category, style))
+                yield break;
+
+            yield return colour(nameof(SkinRetouches.Judgement300Colour), "300", RitsuColourElement.Judgement300, d => d.Judgement300Colour, (d, v) => d.Judgement300Colour = v, edit);
+            yield return colour(nameof(SkinRetouches.Judgement100Colour), "100", RitsuColourElement.Judgement100, d => d.Judgement100Colour, (d, v) => d.Judgement100Colour = v, edit);
+            yield return colour(nameof(SkinRetouches.Judgement50Colour), "50", RitsuColourElement.Judgement50, d => d.Judgement50Colour, (d, v) => d.Judgement50Colour = v, edit);
+            yield return colour(nameof(SkinRetouches.JudgementMissColour), "Miss", RitsuColourElement.JudgementMiss, d => d.JudgementMissColour, (d, v) => d.JudgementMissColour = v, edit);
+        }
 
         private static WorkshopSettingRow colour(string name, LocalisableString caption, RitsuColourElement element,
                                                  Func<SkinRetouches, RitsuColour?> get, Action<SkinRetouches, RitsuColour?> set,
