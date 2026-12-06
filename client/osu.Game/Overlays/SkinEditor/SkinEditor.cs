@@ -88,6 +88,9 @@ namespace osu.Game.Overlays.SkinEditor
 
         private readonly Bindable<GlobalSkinnableContainerLookup?> selectedTarget = new Bindable<GlobalSkinnableContainerLookup?>();
 
+        // Ritsu: the container new and pasted components go to (tests).
+        internal Bindable<GlobalSkinnableContainerLookup?> SelectedTarget => selectedTarget;
+
         private bool hasBegunMutating;
 
         private Container? content;
@@ -687,7 +690,11 @@ namespace osu.Game.Overlays.SkinEditor
             if (drawableInfo == null)
                 return;
 
-            var instances = drawableInfo.Select(d => d.CreateInstance())
+            // Ritsu: a skin piece lives only in the gameplay interface; it is never written into a skin's layout.
+            bool interfaceTarget = getTarget(selectedTarget.Value) is SkinnableContainer pasteTarget && isInterfaceZone(pasteTarget);
+
+            var instances = drawableInfo.Where(d => interfaceTarget || d.Type != typeof(RitsuSkinPiece))
+                                        .Select(d => d.CreateInstance())
                                         .OfType<ISerialisableDrawable>()
                                         .ToArray();
 
