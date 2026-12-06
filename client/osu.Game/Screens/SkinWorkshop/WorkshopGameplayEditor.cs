@@ -39,6 +39,9 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>While true, the centre shows the component library instead of the preview (Tab).</summary>
         public readonly BindableBool ShowLibrary = new BindableBool();
 
+        /// <summary>Shows gameplay only, as in game: no editing tools, no shading past the screen's edge.</summary>
+        public readonly BindableBool Previewing = new BindableBool();
+
         /// <summary>While true, the preview shows the screen without the version, and nothing can be edited.</summary>
         public readonly BindableBool Comparing = new BindableBool();
 
@@ -150,13 +153,22 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 Session?.SetComparing(c.NewValue);
                 SelectedComponents.Clear();
-                blueprintLayer.FadeTo(c.NewValue ? 0 : 1, 100, Easing.OutQuint);
+                blueprintLayer.FadeTo(c.NewValue || Previewing.Value ? 0 : 1, 100, Easing.OutQuint);
 
                 if (c.NewValue)
                     ShowLibrary.Value = false;
             });
 
             ShowLibrary.BindValueChanged(_ => updateLibrary());
+
+            Previewing.BindValueChanged(p =>
+            {
+                SelectedComponents.Clear();
+                ShowLibrary.Value = false;
+                CornerRadius = p.NewValue ? 0 : 8;
+                blueprintLayer.FadeTo(p.NewValue || Comparing.Value ? 0 : 1, 100, Easing.OutQuint);
+                ScreenEdge.FadeTo(p.NewValue ? 0 : 1, 100, Easing.OutQuint);
+            });
         }
 
         // The component library covers the preview while it is shown; it borrows the screen HUD's dependencies to list what can be placed there.
@@ -482,7 +494,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
-            if (Session == null || Comparing.Value || ShowLibrary.Value)
+            if (Session == null || Comparing.Value || ShowLibrary.Value || Previewing.Value)
                 return false;
 
             switch (e.Action)

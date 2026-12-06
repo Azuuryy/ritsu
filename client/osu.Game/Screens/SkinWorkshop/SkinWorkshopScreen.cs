@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
@@ -133,6 +134,20 @@ namespace osu.Game.Screens.SkinWorkshop
         private ScreenFooterButton? compareButton;
         private ScreenFooterButton? saveButton;
         private ScreenFooterButton? gameplayButton;
+        private ScreenFooterButton? fullPreviewButton;
+
+        /// <summary>Gameplay fills the screen, without the workshop or the editing tools, until the player returns (Esc, F4).</summary>
+        public readonly BindableBool FullPreview = new BindableBool();
+
+        /// <summary>Returns from the full preview.</summary>
+        public OsuClickableContainer FullPreviewExitButton { get; private set; } = null!;
+
+        private Container fullPreviewLayer = null!;
+        private Container fullPreviewHolder = null!;
+        private OverlayActivation activationBeforeFullPreview;
+
+        [Resolved(canBeNull: true)]
+        private OsuGame? game { get; set; }
 
         private SkinRetouches lastSaved = new SkinRetouches();
 
@@ -188,8 +203,17 @@ namespace osu.Game.Screens.SkinWorkshop
                 Action = ShowingGameplay.Toggle,
             };
 
+            fullPreviewButton = new ScreenFooterButton
+            {
+                Text = "Full preview",
+                Icon = FontAwesome.Solid.Expand,
+                AccentColour = colours.Orange1,
+                TooltipText = "Show gameplay on the whole screen, as in game (F4; Esc to return)",
+                Action = FullPreview.Toggle,
+            };
+
             updateFooterState();
-            return new[] { resetButton, compareButton, saveButton, gameplayButton };
+            return new[] { resetButton, compareButton, saveButton, gameplayButton, fullPreviewButton };
         }
 
         [BackgroundDependencyLoader]
@@ -370,6 +394,51 @@ namespace osu.Game.Screens.SkinWorkshop
                 },
             });
 
+            // Ritsu: the full preview, above everything the workshop shows.
+            AddInternal(fullPreviewLayer = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Alpha = 0,
+                Children = new Drawable[]
+                {
+                    new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.Black },
+                    fullPreviewHolder = new Container { RelativeSizeAxes = Axes.Both },
+                    FullPreviewExitButton = new OsuClickableContainer
+                    {
+                        Anchor = Anchor.TopRight,
+                        Origin = Anchor.TopRight,
+                        Margin = new MarginPadding(16),
+                        AutoSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = 8,
+                        Action = () => FullPreview.Value = false,
+                        TooltipText = "Back to the workshop",
+                        Children = new Drawable[]
+                        {
+                            new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface, Alpha = 0.85f },
+                            new FillFlowContainer
+                            {
+                                AutoSizeAxes = Axes.Both,
+                                Direction = FillDirection.Horizontal,
+                                Spacing = new Vector2(8, 0),
+                                Padding = new MarginPadding { Horizontal = 14, Vertical = 8 },
+                                Children = new Drawable[]
+                                {
+                                    new SpriteIcon { Icon = FontAwesome.Solid.Compress, Size = new Vector2(14), Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
+                                    new OsuSpriteText
+                                    {
+                                        Text = "Back (Esc)",
+                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                                        Anchor = Anchor.CentreLeft,
+                                        Origin = Anchor.CentreLeft,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+
         }
 
         private Drawable createHeader()
@@ -388,6 +457,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void onCategoryChanged(ValueChangedEvent<WorkshopCategory> change)
         {
+            FullPreview.Value = false;
+
             bool gameplay = onGameplay;
 
             if (gameplay && GameplayEditor == null)
@@ -408,6 +479,50 @@ namespace osu.Game.Screens.SkinWorkshop
             gameplayCentre.FadeTo(gameplay ? 1 : 0, 150, Easing.OutQuint);
             gameplayRight.FadeTo(gameplay ? 1 : 0, 150, Easing.OutQuint);
             updateFooterState();
+        }
+
+        // Moves the Gameplay editor to the whole screen and back. The toolbar and the footer hide meanwhile.
+        private void updateFullPreview(ValueChangedEvent<bool> change)
+        {
+            if (change.NewValue && (!onGameplay || GameplayEditor == null))
+            {
+                FullPreview.Value = false;
+                return;
+            }
+
+            var editor = GameplayEditor;
+
+            if (change.NewValue)
+            {
+                gameplayCentre.Remove(editor!, false);
+                fullPreviewHolder.Add(editor!);
+                editor!.Previewing.Value = true;
+
+                activationBeforeFullPreview = OverlayActivationMode.Value;
+                OverlayActivationMode.Value = OverlayActivation.Disabled;
+                game?.Toolbar.Hide();
+                Footer?.Hide();
+                fullPreviewLayer.FadeIn(150, Easing.OutQuint);
+                FullPreviewExitButton.FadeIn().Delay(2500).FadeTo(0.35f, 500);
+            }
+            else
+            {
+                if (editor != null && editor.Parent == fullPreviewHolder)
+                {
+                    fullPreviewHolder.Remove(editor, false);
+                    gameplayCentre.Add(editor);
+                    editor.Previewing.Value = false;
+                }
+
+                if (fullPreviewLayer.Alpha > 0)
+                {
+                    OverlayActivationMode.Value = activationBeforeFullPreview;
+                    game?.Toolbar.Show();
+                    Footer?.Show();
+                }
+
+                fullPreviewLayer.FadeOut(150, Easing.OutQuint);
+            }
         }
 
         // Drops the editor and its preview; its draft is kept, unsaved changes included, for the next visit.
@@ -538,6 +653,7 @@ namespace osu.Game.Screens.SkinWorkshop
             EditedSkin.BindValueChanged(onEditedSkinChanged);
 
             SelectedCategory.BindValueChanged(onCategoryChanged, true);
+            FullPreview.BindValueChanged(updateFullPreview);
 
             loadSkin();
 
@@ -706,8 +822,13 @@ namespace osu.Game.Screens.SkinWorkshop
 
                 if (gameplayButton != null)
                     gameplayButton.Enabled.Value = false;
+                if (fullPreviewButton != null)
+                    fullPreviewButton.Enabled.Value = true;
                 return;
             }
+
+            if (fullPreviewButton != null)
+                fullPreviewButton.Enabled.Value = false;
 
             if (compareButton != null)
                 compareButton.Enabled.Value = true;
@@ -789,6 +910,12 @@ namespace osu.Game.Screens.SkinWorkshop
                     return true;
                 }
 
+                if (!e.ControlPressed && e.Key == Key.F4 && onGameplay)
+                {
+                    press(fullPreviewButton, FullPreview.Toggle);
+                    return true;
+                }
+
                 if (!e.ControlPressed && e.Key == Key.F3)
                 {
                     press(compareButton, compareShown);
@@ -817,7 +944,9 @@ namespace osu.Game.Screens.SkinWorkshop
 
             if (e.Key == Key.Escape && !e.Repeat)
             {
-                if (DropDialog.State.Value == Visibility.Visible)
+                if (FullPreview.Value)
+                    FullPreview.Value = false;
+                else if (DropDialog.State.Value == Visibility.Visible)
                     DropDialog.Hide();
                 else if (selector.MenuOpen)
                     selector.CloseMenu();
@@ -841,8 +970,21 @@ namespace osu.Game.Screens.SkinWorkshop
                 fallback();
         }
 
+        // Ritsu: Back (Esc, the back button) returns from the full preview rather than leaving the workshop.
+        public override bool OnBackButton()
+        {
+            if (!FullPreview.Value)
+                return base.OnBackButton();
+
+            FullPreview.Value = false;
+            return true;
+        }
+
         public override bool OnExiting(ScreenExitEvent e)
         {
+            // Ritsu: leaving (or closing the game) returns from the full preview first, so its prompt and the toolbar show.
+            FullPreview.Value = false;
+
             // Ritsu: one prompt for unsaved retouches and interface.
             // Read now: the bindable follows the interface on the next frame only.
             if (!exitConfirmed && (retouchesUnsaved || interfaceUnsaved) && dialogOverlay != null)

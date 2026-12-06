@@ -2,17 +2,38 @@
 
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Overlays;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.SkinWorkshop;
+using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Navigation
 {
     /// <summary>Ritsu: closing the game (Alt+F4) from the Skin Workshop with unsaved changes.</summary>
     public partial class TestSceneSkinWorkshopCloseGame : OsuGameTestScene
     {
+        [Test]
+        public void FullPreviewHidesTheGameBarsAndEscapeReturns()
+        {
+            SkinWorkshopScreen workshop = null!;
+
+            AddUntilStep("wait for main menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
+            PushAndConfirm(() => workshop = new SkinWorkshopScreen());
+            AddStep("select Gameplay", () => workshop.SelectedCategory.Value = WorkshopCategory.Gameplay);
+            AddUntilStep("the Gameplay category is shown", () => workshop.GameplayEditor?.IsLoaded == true);
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("the toolbar hides", () => Game.Toolbar.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("back from full preview", () => workshop.FullPreview.Value, () => Is.False);
+            AddAssert("the workshop is still open", () => workshop.IsCurrentScreen());
+            AddUntilStep("the toolbar is back", () => Game.Toolbar.State.Value, () => Is.EqualTo(Visibility.Visible));
+        }
+
         [Test]
         public void ClosingTheGameWithUnsavedRetouchesAsks()
         {

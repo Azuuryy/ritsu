@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Overlays.Dialog;
@@ -48,6 +49,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 store.ActiveID = null;
                 layouts.Draft = null;
             });
+        }
+
+        // As the game does (OsuGame), the current screen may handle Back itself.
+        protected override void BackButtonPressed()
+        {
+            if (Stack.CurrentScreen is Screens.OsuScreen current && current.OnBackButton())
+                return;
+
+            base.BackButtonPressed();
         }
 
         public override void TearDownSteps()
@@ -524,6 +534,49 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             });
             AddStep("drag halfway", () => InputManager.MoveMouseTo((box().ScreenSpaceDrawQuad.Centre + target) / 2));
             AddStep("drag near the edge", () => InputManager.MoveMouseTo(target));
+        }
+
+        [Test]
+        public void FullPreviewFillsTheScreenAndEscapeReturns()
+        {
+            Quad before = default;
+
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("note the preview's place", () => before = zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad);
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddAssert("in full preview", () => screen.FullPreview.Value);
+            AddUntilStep("gameplay fills the screen", () => Vector2.Distance(zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.Size, screen.ScreenSpaceDrawQuad.Size),
+                () => Is.LessThan(1));
+            AddUntilStep("no editing tools", () => editor.ChildrenOfType<SkinBlueprintContainer>().All(b => !b.Parent!.IsPresent));
+            AddAssert("the box is still drawn", () => box().IsPresent);
+
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("back from full preview", () => screen.FullPreview.Value, () => Is.False);
+            AddAssert("the workshop is still open", () => screen.IsCurrentScreen());
+            AddUntilStep("the preview is back in its place", () => Vector2.Distance(zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.TopLeft, before.TopLeft),
+                () => Is.LessThan(1));
+            AddUntilStep("the tools are back", () => editor.ChildrenOfType<SkinBlueprintContainer>().Any(b => b.Parent!.IsPresent));
+        }
+
+        [Test]
+        public void FullPreviewHasAButtonToReturn()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("the return button is shown", () => screen.FullPreviewExitButton.IsPresent);
+            AddStep("click it", () =>
+            {
+                InputManager.MoveMouseTo(screen.FullPreviewExitButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("back from full preview", () => screen.FullPreview.Value, () => Is.False);
         }
 
         [Test]
