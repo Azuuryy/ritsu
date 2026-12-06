@@ -127,6 +127,10 @@ namespace osu.Game.Skinning.Retouches
                         RitsuColourElement.SliderBorder => Retouches.SliderBorder,
                         RitsuColourElement.SliderBall => Retouches.SliderBall,
                         RitsuColourElement.SpinnerBackground => Retouches.SpinnerBackground,
+                        RitsuColourElement.Judgement300 => Retouches.Judgement300Colour,
+                        RitsuColourElement.Judgement100 => Retouches.Judgement100Colour,
+                        RitsuColourElement.Judgement50 => Retouches.Judgement50Colour,
+                        RitsuColourElement.JudgementMiss => Retouches.JudgementMissColour,
                         _ => null,
                     };
 

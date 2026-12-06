@@ -34,6 +34,12 @@ namespace osu.Game.Skinning.Retouches
         public float? SliderThickness { get; set; }
         public float? SliderBorderWidth { get; set; }
         public RitsuColour? ApproachCircleColour { get; set; }
+
+        // Ritsu: the colour a circle or slider takes once judged (Skin Workshop colours, part 4). Fixed or gradient, never turning.
+        public RitsuColour? Judgement300Colour { get; set; }
+        public RitsuColour? Judgement100Colour { get; set; }
+        public RitsuColour? Judgement50Colour { get; set; }
+        public RitsuColour? JudgementMissColour { get; set; }
         public float? ApproachCircleScale { get; set; }
         public float? SpinnerScale { get; set; }
         public bool? ShowHitCircleNumbers { get; set; }
@@ -59,6 +65,7 @@ namespace osu.Game.Skinning.Retouches
                                && ShowHitLighting == null && ShowFollowPoints == null && ShowKiaiFlash == null
                                && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null
                                && SliderBorderWidth == null && ApproachCircleColour == null && ApproachCircleScale == null
+                               && Judgement300Colour == null && Judgement100Colour == null && Judgement50Colour == null && JudgementMissColour == null
                                && Images.Count == 0 && Samples.Count == 0 && Config.Count == 0;
 
         public SkinRetouches Clone()
@@ -97,6 +104,10 @@ namespace osu.Game.Skinning.Retouches
             CursorPressedColour = clampColour(CursorPressedColour);
             CursorTrailColour = clampColour(CursorTrailColour);
             ApproachCircleColour = clampColour(ApproachCircleColour);
+            Judgement300Colour = clampStillColour(Judgement300Colour);
+            Judgement100Colour = clampStillColour(Judgement100Colour);
+            Judgement50Colour = clampStillColour(Judgement50Colour);
+            JudgementMissColour = clampStillColour(JudgementMissColour);
 
             CursorScale = clamp(CursorScale, CURSOR_SCALE);
             CursorTrailLength = clamp(CursorTrailLength, CURSOR_TRAIL_LENGTH);
@@ -141,6 +152,14 @@ namespace osu.Game.Skinning.Retouches
 
             return Math.Clamp(v, range.Min, range.Max);
         }
+
+        // A judgement colour is fixed or a gradient that does not turn: a rotation is dropped, a dynamic colour is not kept.
+        private static RitsuColour? clampStillColour(RitsuColour? colour) => colour?.Kind switch
+        {
+            RitsuColourKind.Fixed => colour,
+            RitsuColourKind.Gradient => clampColour(colour).WithRotation(null),
+            _ => null,
+        };
 
         [return: NotNullIfNotNull(nameof(colour))]
         private static RitsuColour? clampColour(RitsuColour? colour)

@@ -271,6 +271,10 @@ namespace osu.Game.Screens.SkinWorkshop
                     draft.CircleScale = null;
                     draft.ApproachCircleColour = null;
                     draft.ApproachCircleScale = null;
+                    draft.Judgement300Colour = null;
+                    draft.Judgement100Colour = null;
+                    draft.Judgement50Colour = null;
+                    draft.JudgementMissColour = null;
                     // Ritsu: category reset clears image paths from the draft but leaves copied files on disk.
                     foreach (string key in new[] { "hitcircle", "hitcircleoverlay", "approachcircle" }) draft.Images.Remove(key);
                     break;

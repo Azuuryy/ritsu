@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using osu.Game.Rulesets.Scoring;
 using osuTK.Graphics;
 
 namespace osu.Game.Skinning.Retouches
@@ -18,6 +19,10 @@ namespace osu.Game.Skinning.Retouches
         SliderBorder,
         SliderBall,
         SpinnerBackground,
+        Judgement300,
+        Judgement100,
+        Judgement50,
+        JudgementMiss,
     }
 
     /// <summary>
@@ -32,12 +37,26 @@ namespace osu.Game.Skinning.Retouches
         private static readonly RitsuGradientType[] trail = { RitsuGradientType.AlongObject };
         private static readonly RitsuGradientType[] slider = { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.AlongObject };
 
+        // The same types as shapes, in an array of their own: a judgement colour shows for one animation and does not turn (spec).
+        private static readonly RitsuGradientType[] judgements = { RitsuGradientType.Linear, RitsuGradientType.Radial, RitsuGradientType.Conic };
+
         /// <summary>The gradient types an element can draw (spec table: a circle has no length; trail parts are too small for linear or radial).</summary>
         public static IReadOnlyList<RitsuGradientType> GradientTypes(RitsuColourElement element) => element switch
         {
             RitsuColourElement.CursorTrail => trail,
             RitsuColourElement.SliderTrack or RitsuColourElement.SliderBorder => slider,
+            RitsuColourElement.Judgement300 or RitsuColourElement.Judgement100 or RitsuColourElement.Judgement50 or RitsuColourElement.JudgementMiss => judgements,
             _ => shapes,
+        };
+
+        /// <summary>The judgement colour element of a circle's or slider's result; null for results without one (ticks, ignored results).</summary>
+        public static RitsuColourElement? ForJudgement(HitResult result) => result switch
+        {
+            HitResult.Great => RitsuColourElement.Judgement300,
+            HitResult.Ok => RitsuColourElement.Judgement100,
+            HitResult.Meh => RitsuColourElement.Judgement50,
+            HitResult.Miss => RitsuColourElement.JudgementMiss,
+            _ => null,
         };
 
         /// <summary>Whether a gradient of this type can turn on this element (spec: linear and conic, on round shapes only).</summary>
