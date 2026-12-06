@@ -21,35 +21,36 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>Its elements cannot be selected or moved in the editor.</summary>
         public bool Locked { get; set; }
 
-        /// <summary>
-        /// The elements, back to front, in the skin layout format (<see cref="SerialisedDrawableInfo"/>). Kept as raw JSON so an element whose
-        /// type no longer exists stays in the file.
-        /// </summary>
-        public List<JObject> Elements { get; set; } = new List<JObject>();
+        /// <summary>The elements, back to front.</summary>
+        public List<RitsuInterfaceElement> Elements { get; set; } = new List<RitsuInterfaceElement>();
 
         internal static JsonSerializer Serializer => JsonSerializer.Create(JsonSerializableExtensions.CreateGlobalSettings());
 
-        public void Add(SerialisedDrawableInfo element) => Elements.Add(JObject.FromObject(element, Serializer));
+        public void Add(SerialisedDrawableInfo element, bool followsPlayfield)
+            => Elements.Add(new RitsuInterfaceElement { FollowsPlayfield = followsPlayfield, Info = JObject.FromObject(element, Serializer) });
+
+        /// <summary>Reads an element, or null when this build cannot create it.</summary>
+        public static SerialisedDrawableInfo? Read(RitsuInterfaceElement element)
+        {
+            try
+            {
+                var info = element.Info.ToObject<SerialisedDrawableInfo>(Serializer);
+                return info?.Type != null ? info : null;
+            }
+            catch (Exception e)
+            {
+                Logger.Log($"Ritsu: skipped an interface element that cannot be read ({e.Message}).");
+                return null;
+            }
+        }
 
         /// <summary>The elements this build can create, skipping the others.</summary>
-        public IEnumerable<SerialisedDrawableInfo> Readable()
+        public IEnumerable<(SerialisedDrawableInfo info, bool followsPlayfield)> Readable()
         {
             foreach (var element in Elements)
             {
-                SerialisedDrawableInfo? info;
-
-                try
-                {
-                    info = element.ToObject<SerialisedDrawableInfo>(Serializer);
-                }
-                catch (Exception e)
-                {
-                    Logger.Log($"Ritsu: skipped an interface element that cannot be read ({e.Message}).");
-                    continue;
-                }
-
-                if (info?.Type != null)
-                    yield return info;
+                if (Read(element) is SerialisedDrawableInfo info)
+                    yield return (info, element.FollowsPlayfield);
             }
         }
 
@@ -58,7 +59,7 @@ namespace osu.Game.Skinning.Interfaces
             Name = Name,
             Hidden = Hidden,
             Locked = Locked,
-            Elements = Elements.ConvertAll(e => (JObject)e.DeepClone()),
+            Elements = Elements.ConvertAll(e => e.Copy()),
         };
     }
 }

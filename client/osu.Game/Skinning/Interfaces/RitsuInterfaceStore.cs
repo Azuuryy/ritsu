@@ -56,6 +56,8 @@ namespace osu.Game.Skinning.Interfaces
 
         public void Save(RitsuInterfaceVersion version)
         {
+            version.FormatVersion = RitsuInterfaceVersion.CURRENT_FORMAT;
+
             LocalDurableFile.WriteText(storage, fileFor(version.ID), JsonConvert.SerializeObject(version, Formatting.Indented));
 
             int index = versions.FindIndex(v => v.ID == version.ID);

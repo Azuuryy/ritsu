@@ -17,7 +17,7 @@ namespace osu.Game.Skinning.Interfaces
 
     public static class RitsuInterfaceZones
     {
-        private const string osu_ruleset = "osu";
+        public const string OSU_RULESET = "osu";
 
         /// <summary>The zone a container lookup belongs to, or null when interfaces leave it to the skin.</summary>
         public static RitsuInterfaceZone? For(GlobalSkinnableContainerLookup lookup)
@@ -27,10 +27,10 @@ namespace osu.Game.Skinning.Interfaces
                 case GlobalSkinnableContainers.MainHUDComponents when lookup.Ruleset == null:
                     return RitsuInterfaceZone.SharedHud;
 
-                case GlobalSkinnableContainers.MainHUDComponents when lookup.Ruleset.ShortName == osu_ruleset:
+                case GlobalSkinnableContainers.MainHUDComponents when lookup.Ruleset.ShortName == OSU_RULESET:
                     return RitsuInterfaceZone.RulesetHud;
 
-                case GlobalSkinnableContainers.Playfield when lookup.Ruleset?.ShortName == osu_ruleset:
+                case GlobalSkinnableContainers.Playfield when lookup.Ruleset?.ShortName == OSU_RULESET:
                     return RitsuInterfaceZone.Playfield;
 
                 default:

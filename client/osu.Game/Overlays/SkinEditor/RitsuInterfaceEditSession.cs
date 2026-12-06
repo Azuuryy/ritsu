@@ -3,11 +3,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Primitives;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
+using osuTK;
 
 namespace osu.Game.Overlays.SkinEditor
 {
@@ -19,7 +23,7 @@ namespace osu.Game.Overlays.SkinEditor
     {
         private readonly RitsuInterfaceLayouts layouts;
         private readonly Func<IEnumerable<SkinnableContainer>> targets;
-        private readonly Dictionary<RitsuInterfaceZone, string> currentLayers = new Dictionary<RitsuInterfaceZone, string>();
+        private string? currentLayer;
         private readonly HashSet<SkinnableContainer> watched = new HashSet<SkinnableContainer>();
 
         /// <summary>The version being edited; null until the first edit when the player has none.</summary>
@@ -102,51 +106,63 @@ namespace osu.Game.Overlays.SkinEditor
                 layouts.Draft = null;
         }
 
-        /// <summary>The layer new elements of <paramref name="zone"/> go to: the one chosen, else the front one.</summary>
-        public string? CurrentLayer(RitsuInterfaceZone zone)
+        /// <summary>The layer new elements go to: the one chosen, else the front one.</summary>
+        public string? CurrentLayer
         {
-            if (Draft?.Zones.TryGetValue(zone, out var layers) != true || layers!.Count == 0)
-                return null;
+            get
+            {
+                if (Draft == null || Draft.Layers.Count == 0)
+                    return null;
 
-            if (currentLayers.TryGetValue(zone, out string? id) && layers.Any(l => l.ID == id))
-                return id;
+                if (currentLayer != null && Draft.Layers.Any(l => l.ID == currentLayer))
+                    return currentLayer;
 
-            return layers[^1].ID;
+                return Draft.Layers[^1].ID;
+            }
         }
 
-        public void SetCurrentLayer(RitsuInterfaceZone zone, string layerID)
+        public void SetCurrentLayer(string layerID)
         {
-            currentLayers[zone] = layerID;
+            currentLayer = layerID;
             DraftChanged?.Invoke();
         }
 
         /// <summary>
-        /// Writes what the gameplay zones show into <see cref="Draft"/>, each element into its layer. Hidden layers and elements this build
-        /// cannot read are kept as they are. Does nothing while the zones are rebuilding.
+        /// Writes what the gameplay zones show into <see cref="Draft"/>, each element into its layer, noting whether it follows the playfield.
+        /// Hidden layers and elements this build cannot read are kept as they are. Does nothing while the zones are rebuilding.
         /// </summary>
         public void Capture()
         {
             if (ReloadPending)
                 return;
 
-            foreach (var (container, zone) in zones())
+            var loaded = zones().Where(z => z.container.ComponentsLoaded).ToList();
+            if (loaded.Count == 0)
+                return;
+
+            Draft ??= new RitsuInterfaceVersion { Name = nextName() };
+
+            if (Draft.Layers.Count == 0)
+                Draft.Layers.Add(new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME });
+
+            var layers = Draft.Layers;
+            var visible = layers.Where(l => !l.Hidden).ToDictionary(l => l.ID);
+            var fallback = CurrentLayer is string current && visible.TryGetValue(current, out var chosen)
+                ? chosen
+                : layers.LastOrDefault(l => !l.Hidden) ?? layers[^1];
+
+            bool screenCaptured = loaded.Any(z => z.zone != RitsuInterfaceZone.Playfield);
+            bool playfieldCaptured = loaded.Any(z => z.zone == RitsuInterfaceZone.Playfield);
+
+            // Only what a loaded container shows is replaced; the rest stays as stored.
+            foreach (var layer in visible.Values)
+                layer.Elements.RemoveAll(e => (e.FollowsPlayfield ? playfieldCaptured : screenCaptured) && RitsuInterfaceLayer.Read(e) != null);
+
+            elementOf = new ConditionalWeakTable<Drawable, RitsuInterfaceElement>();
+
+            // Back to front, as gameplay draws them.
+            foreach (var (container, zone) in loaded.OrderBy(z => Array.IndexOf(drawing_order, z.zone)))
             {
-                if (!container.ComponentsLoaded)
-                    continue;
-
-                Draft ??= new RitsuInterfaceVersion { Name = nextName() };
-
-                if (!Draft.Zones.TryGetValue(zone, out var layers) || layers.Count == 0)
-                    Draft.Zones[zone] = layers = new List<RitsuInterfaceLayer> { new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME } };
-
-                var visible = layers.Where(l => !l.Hidden).ToDictionary(l => l.ID);
-                var fallback = CurrentLayer(zone) is string current && visible.TryGetValue(current, out var chosen)
-                    ? chosen
-                    : layers.LastOrDefault(l => !l.Hidden) ?? layers[^1];
-
-                foreach (var layer in visible.Values)
-                    layer.Elements.RemoveAll(readable);
-
                 var drawables = container.Components.OfType<Drawable>()
                                          .Select((d, i) => (d, i))
                                          .OrderByDescending(x => x.d.Depth)
@@ -156,23 +172,19 @@ namespace osu.Game.Overlays.SkinEditor
                 foreach (var drawable in drawables)
                 {
                     var layer = RitsuInterfaceLayouts.LayerOf(drawable) is string id && visible.TryGetValue(id, out var own) ? own : fallback;
-                    layer.Add(drawable.CreateSerialisedInfo());
+                    layer.Add(drawable.CreateSerialisedInfo(), zone == RitsuInterfaceZone.Playfield);
+                    elementOf.Add(drawable, layer.Elements[^1]);
                     RitsuInterfaceLayouts.SetLayer(drawable, layer.ID);
                 }
             }
         }
 
-        private static bool readable(JObject element)
-        {
-            try
-            {
-                return element.ToObject<SerialisedDrawableInfo>(RitsuInterfaceLayer.Serializer)?.Type != null;
-            }
-            catch
-            {
-                return false;
-            }
-        }
+        private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud };
+
+        /// <summary>The stored element of each drawable, from the last capture.</summary>
+        private ConditionalWeakTable<Drawable, RitsuInterfaceElement> elementOf = new ConditionalWeakTable<Drawable, RitsuInterfaceElement>();
+
+        private RitsuInterfaceLayer? layerHolding(RitsuInterfaceElement element) => Draft?.Layers.FirstOrDefault(l => l.Elements.Contains(element));
 
         private string nextName()
         {
@@ -200,93 +212,94 @@ namespace osu.Game.Overlays.SkinEditor
             return Draft;
         }
 
-        /// <summary>Removes the gameplay zones from the draft, so the skin's layout or the default shows. Saved only by <see cref="SaveToStore"/>.</summary>
+        /// <summary>Empties the draft, so the skin's layout or the default shows. Saved only by <see cref="SaveToStore"/>.</summary>
         public void RevertToDefault()
         {
             if (Draft == null)
                 return;
 
-            Draft.Zones.Clear();
+            Draft.Layers.Clear();
             Edited = true;
             Show(Draft);
         }
 
-        private List<RitsuInterfaceLayer>? layersOf(RitsuInterfaceZone zone)
+        private List<RitsuInterfaceLayer>? layers()
         {
             Edited = true;
             Capture();
-            return Draft?.Zones.GetValueOrDefault(zone);
+            return Draft?.Layers;
         }
 
-        public RitsuInterfaceLayer? AddLayer(RitsuInterfaceZone zone)
+        /// <summary>Adds a layer above the current one and makes it current.</summary>
+        public RitsuInterfaceLayer? AddLayer()
         {
-            if (layersOf(zone) is not List<RitsuInterfaceLayer> layers)
+            if (layers() is not List<RitsuInterfaceLayer> list)
                 return null;
 
-            var layer = new RitsuInterfaceLayer { Name = $"Layer {layers.Count + 1}" };
-            layers.Add(layer);
-            currentLayers[zone] = layer.ID;
+            int index = list.FindIndex(l => l.ID == CurrentLayer);
+            var layer = new RitsuInterfaceLayer { Name = $"Layer {list.Count + 1}" };
+            list.Insert(index < 0 ? list.Count : index + 1, layer);
+            currentLayer = layer.ID;
             Show(Draft);
             return layer;
         }
 
-        public void RenameLayer(RitsuInterfaceZone zone, string layerID, string name)
+        public void RenameLayer(string layerID, string name)
         {
-            if (layersOf(zone)?.Find(l => l.ID == layerID) is not RitsuInterfaceLayer layer || string.IsNullOrWhiteSpace(name))
+            if (layers()?.Find(l => l.ID == layerID) is not RitsuInterfaceLayer layer || string.IsNullOrWhiteSpace(name))
                 return;
 
             layer.Name = name.Trim();
             DraftChanged?.Invoke();
         }
 
-        /// <summary>Deletes a layer; its elements go to the layer below it (above it for the bottom layer). The last layer of a zone stays.</summary>
-        public bool DeleteLayer(RitsuInterfaceZone zone, string layerID)
+        /// <summary>Deletes a layer; its elements go to the layer below it (above it for the bottom layer). The last layer stays.</summary>
+        public bool DeleteLayer(string layerID)
         {
-            if (layersOf(zone) is not List<RitsuInterfaceLayer> layers || layers.Count < 2)
+            if (layers() is not List<RitsuInterfaceLayer> list || list.Count < 2)
                 return false;
 
-            int index = layers.FindIndex(l => l.ID == layerID);
+            int index = list.FindIndex(l => l.ID == layerID);
             if (index < 0)
                 return false;
 
-            var deleted = layers[index];
-            var receiver = layers[index == 0 ? 1 : index - 1];
+            var deleted = list[index];
+            var receiver = list[index == 0 ? 1 : index - 1];
 
             if (index == 0)
                 receiver.Elements.InsertRange(0, deleted.Elements);
             else
                 receiver.Elements.AddRange(deleted.Elements);
 
-            layers.RemoveAt(index);
+            list.RemoveAt(index);
             Show(Draft);
             return true;
         }
 
         /// <summary>Moves a layer; index 0 is the back.</summary>
-        public void MoveLayer(RitsuInterfaceZone zone, int from, int to)
+        public void MoveLayer(int from, int to)
         {
-            if (layersOf(zone) is not List<RitsuInterfaceLayer> layers || from == to
-                || from < 0 || from >= layers.Count || to < 0 || to >= layers.Count)
+            if (layers() is not List<RitsuInterfaceLayer> list || from == to || from < 0 || from >= list.Count || to < 0 || to >= list.Count)
                 return;
 
-            var layer = layers[from];
-            layers.RemoveAt(from);
-            layers.Insert(to, layer);
+            var layer = list[from];
+            list.RemoveAt(from);
+            list.Insert(to, layer);
             Show(Draft);
         }
 
-        public void SetHidden(RitsuInterfaceZone zone, string layerID, bool hidden)
+        public void SetHidden(string layerID, bool hidden)
         {
-            if (layersOf(zone)?.Find(l => l.ID == layerID) is not RitsuInterfaceLayer layer || layer.Hidden == hidden)
+            if (layers()?.Find(l => l.ID == layerID) is not RitsuInterfaceLayer layer || layer.Hidden == hidden)
                 return;
 
             layer.Hidden = hidden;
             Show(Draft);
         }
 
-        public void SetLocked(RitsuInterfaceZone zone, string layerID, bool locked)
+        public void SetLocked(string layerID, bool locked)
         {
-            if (layersOf(zone)?.Find(l => l.ID == layerID) is not RitsuInterfaceLayer layer || layer.Locked == locked)
+            if (layers()?.Find(l => l.ID == layerID) is not RitsuInterfaceLayer layer || layer.Locked == locked)
                 return;
 
             layer.Locked = locked;
@@ -299,22 +312,104 @@ namespace osu.Game.Overlays.SkinEditor
             if (Draft == null || RitsuInterfaceLayouts.LayerOf(drawable) is not string id)
                 return false;
 
-            return Draft.Zones.Values.Any(layers => layers.Any(l => l.ID == id && l.Locked));
+            return Draft.Layers.Any(l => l.ID == id && l.Locked);
         }
 
-        /// <summary>Moves elements to another layer of their zone.</summary>
+        /// <summary>Moves elements to another layer.</summary>
         public void MoveToLayer(IEnumerable<Drawable> drawables, string layerID)
         {
             Edited = true;
             Capture();
 
-            if (Draft == null || !Draft.Zones.Values.Any(layers => layers.Any(l => l.ID == layerID)))
+            if (Draft == null || Draft.Layers.All(l => l.ID != layerID))
                 return;
 
             foreach (var drawable in drawables)
                 RitsuInterfaceLayouts.SetLayer(drawable, layerID);
 
             Capture();
+            Show(Draft);
+        }
+
+        /// <summary>Whether <paramref name="drawable"/> is drawn inside the playfield.</summary>
+        public bool FollowsPlayfield(Drawable drawable) => containerOf(drawable)?.zone == RitsuInterfaceZone.Playfield;
+
+        private (SkinnableContainer container, RitsuInterfaceZone zone)? containerOf(Drawable drawable)
+        {
+            foreach (var z in zones())
+            {
+                if (z.container.Components.Contains((ISerialisableDrawable)drawable))
+                    return z;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Moves elements between the screen and the playfield. Each keeps its anchor and the screen point of its origin; its size follows
+        /// the container it moves to.
+        /// </summary>
+        public void SetFollowsPlayfield(IEnumerable<Drawable> drawables, bool follows)
+        {
+            var moving = drawables.Where(d => containerOf(d) is { } z && (z.zone == RitsuInterfaceZone.Playfield) != follows).ToList();
+            if (moving.Count == 0)
+                return;
+
+            var target = zones().FirstOrDefault(z => follows ? z.zone == RitsuInterfaceZone.Playfield : z.zone == RitsuInterfaceZone.RulesetHud).container;
+            if (target == null)
+                return;
+
+            Edited = true;
+            Capture();
+
+            foreach (var drawable in moving)
+            {
+                if (!elementOf.TryGetValue(drawable, out var element) || RitsuInterfaceLayer.Read(element) is not SerialisedDrawableInfo info)
+                    continue;
+
+                Vector2 origin = drawable.ToScreenSpace(drawable.OriginPosition);
+                Vector2 anchor = info.Anchor.PositionOnQuad(new Quad(0, 0, target.ChildSize.X, target.ChildSize.Y));
+                info.Position = target.ToLocalSpace(origin) - anchor;
+
+                element.FollowsPlayfield = follows;
+                element.Info = JObject.FromObject(info, RitsuInterfaceLayer.Serializer);
+            }
+
+            Show(Draft);
+        }
+
+        /// <summary>Draws elements last in their layer.</summary>
+        public void BringToFront(IEnumerable<Drawable> drawables) => reorder(drawables, toFront: true);
+
+        /// <summary>Draws elements first in their layer.</summary>
+        public void SendToBack(IEnumerable<Drawable> drawables) => reorder(drawables, toFront: false);
+
+        private void reorder(IEnumerable<Drawable> drawables, bool toFront)
+        {
+            var list = drawables.ToList();
+            if (list.Count == 0)
+                return;
+
+            Edited = true;
+            Capture();
+
+            var elements = list.Select(d => elementOf.TryGetValue(d, out var e) ? e : null).OfType<RitsuInterfaceElement>().ToList();
+
+            foreach (var group in elements.GroupBy(layerHolding))
+            {
+                if (group.Key is not RitsuInterfaceLayer layer)
+                    continue;
+
+                // In their order in the layer, whatever order they were selected in, as the skin editor does.
+                var moved = group.OrderBy(layer.Elements.IndexOf).ToList();
+                layer.Elements.RemoveAll(moved.Contains);
+
+                if (toFront)
+                    layer.Elements.AddRange(moved);
+                else
+                    layer.Elements.InsertRange(0, moved);
+            }
+
             Show(Draft);
         }
     }

@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Screens.Play;
 using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Skinning
@@ -54,10 +55,14 @@ namespace osu.Game.Skinning
         [Resolved(CanBeNull = true)]
         private RitsuInterfaceLayouts? interfaces { get; set; }
 
+        // Ritsu: the run these containers belong to, so a version only lays out osu!standard.
+        [Resolved(CanBeNull = true)]
+        private GameplayState? gameplayState { get; set; }
+
         private IBindable<int>? interfaceRevision;
 
         public void Reload() => Reload((
-                interfaces?.CreateLayout(Lookup, CurrentSkin)
+                interfaces?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo)
                 ?? CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
                 ?? CurrentSkin.GetDrawableComponent(Lookup))
             as Container);

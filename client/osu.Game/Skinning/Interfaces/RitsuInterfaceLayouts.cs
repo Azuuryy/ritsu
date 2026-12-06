@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Rulesets;
 
 namespace osu.Game.Skinning.Interfaces
 {
@@ -53,26 +55,50 @@ namespace osu.Game.Skinning.Interfaces
 
         public static void SetLayer(Drawable drawable, string layerID) => layer_of.AddOrUpdate(drawable, layerID);
 
-        /// <summary>The layout for <paramref name="lookup"/>, or null to leave it to the skin.</summary>
-        public Container? CreateLayout(GlobalSkinnableContainerLookup lookup, ISkinSource skin)
+        /// <summary>
+        /// The layout for <paramref name="lookup"/>, or null to leave it to the skin. Elements that follow the screen all go to the osu!standard
+        /// HUD, so the layer order holds between them; the shared HUD then shows nothing, and other rulesets keep the skin's HUD.
+        /// </summary>
+        /// <param name="playing">The ruleset of the run the container belongs to, if known.</param>
+        public Container? CreateLayout(GlobalSkinnableContainerLookup lookup, ISkinSource skin, RulesetInfo? playing)
         {
             if (RitsuInterfaceZones.For(lookup) is not RitsuInterfaceZone zone)
                 return null;
 
-            if (Shown is not RitsuInterfaceVersion version || !version.Zones.TryGetValue(zone, out var layers))
+            // The shared HUD also shows in other rulesets, which keep the skin's HUD.
+            if (zone == RitsuInterfaceZone.SharedHud && playing?.ShortName != RitsuInterfaceZones.OSU_RULESET)
                 return null;
 
-            if (skinOverride.Value && skin.GetDrawableComponent(new UserSkinComponentLookup(lookup)) != null)
+            // A version emptied by Revert to Default leaves the screen to the skin.
+            if (Shown is not RitsuInterfaceVersion version || version.Layers.Count == 0)
+                return null;
+
+            if (skinOverride.Value && skinLaysOut(zone, skin))
                 return null;
 
             return new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                ChildrenEnumerable = build(layers),
+                ChildrenEnumerable = zone == RitsuInterfaceZone.SharedHud ? Enumerable.Empty<Drawable>() : build(version.Layers, zone == RitsuInterfaceZone.Playfield),
             };
         }
 
-        private static IEnumerable<Drawable> build(List<RitsuInterfaceLayer> layers)
+        /// <summary>Whether the skin lays out this zone itself. Both HUD containers count as one zone.</summary>
+        private static bool skinLaysOut(RitsuInterfaceZone zone, ISkinSource skin)
+        {
+            if (zone == RitsuInterfaceZone.Playfield)
+                return hasLayout(skin, GlobalSkinnableContainers.Playfield, osuRuleset());
+
+            return hasLayout(skin, GlobalSkinnableContainers.MainHUDComponents, null)
+                   || hasLayout(skin, GlobalSkinnableContainers.MainHUDComponents, osuRuleset());
+        }
+
+        private static bool hasLayout(ISkinSource skin, GlobalSkinnableContainers target, RulesetInfo? ruleset)
+            => skin.GetDrawableComponent(new UserSkinComponentLookup(new GlobalSkinnableContainerLookup(target, ruleset))) != null;
+
+        private static RulesetInfo osuRuleset() => new RulesetInfo { ShortName = RitsuInterfaceZones.OSU_RULESET, OnlineID = 0 };
+
+        private static IEnumerable<Drawable> build(List<RitsuInterfaceLayer> layers, bool playfield)
         {
             // The first layer is drawn at the back.
             float depth = 0;
@@ -82,8 +108,11 @@ namespace osu.Game.Skinning.Interfaces
                 if (layer.Hidden)
                     continue;
 
-                foreach (var info in layer.Readable())
+                foreach (var (info, followsPlayfield) in layer.Readable())
                 {
+                    if (followsPlayfield != playfield)
+                        continue;
+
                     var drawable = info.CreateInstance();
                     drawable.Depth = depth--;
                     SetLayer(drawable, layer.ID);

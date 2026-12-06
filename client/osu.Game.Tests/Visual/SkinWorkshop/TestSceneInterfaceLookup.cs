@@ -13,7 +13,11 @@ using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Settings.Sections.UserInterface;
 using osu.Game.Rulesets;
+using osu.Game.Beatmaps;
+using osu.Game.Rulesets.Mania;
 using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Objects;
+using osu.Game.Screens.Play;
 using osu.Game.Rulesets.Taiko;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Graphics.Textures;
@@ -81,12 +85,17 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             store.ActiveID = version.ID;
         });
 
-        private void load() => AddStep("load containers", () =>
+        /// <param name="playing">The ruleset of the run the containers belong to.</param>
+        private void load(Ruleset? playing = null) => AddStep("load containers", () =>
         {
             Child = new DependencyProvidingContainer
             {
                 RelativeSizeAxes = Axes.Both,
-                CachedDependencies = new (System.Type, object)[] { (typeof(RitsuInterfaceLayouts), layouts) },
+                CachedDependencies = new (System.Type, object)[]
+                {
+                    (typeof(RitsuInterfaceLayouts), layouts),
+                    (typeof(GameplayState), new GameplayState(new Beatmap { HitObjects = { new HitObject() } }, playing ?? new OsuRuleset())),
+                },
                 Child = skinProvider = new SkinProvidingContainer(skin)
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -122,13 +131,34 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             activate();
             load();
             waitLoaded();
-            AddAssert("the version's counter", () => only(shared), () => Is.InstanceOf<ElementA>());
-            AddAssert("at its position", () => only(shared).Position, () => Is.EqualTo(new Vector2(10, 20)));
+            AddAssert("the version's element in the osu! HUD", () => only(rulesetHud), () => Is.InstanceOf<ElementA>());
+            AddAssert("at its position", () => only(rulesetHud).Position, () => Is.EqualTo(new Vector2(10, 20)));
             AddAssert("playfield from the version", () => only(playfield).Position, () => Is.EqualTo(new Vector2(50, 60)));
         }
 
         [Test]
-        public void SkinWinsZoneByZoneWithSettingOn()
+        public void ScreenElementsGoToTheRulesetHud()
+        {
+            giveSkinASharedHud();
+            activate();
+            load();
+            waitLoaded();
+            AddAssert("shared HUD empty", () => shared.Components, () => Is.Empty);
+            AddAssert("osu! HUD has the screen element", () => only(rulesetHud).Position, () => Is.EqualTo(new Vector2(10, 20)));
+        }
+
+        [Test]
+        public void PlayfieldElementsGoToThePlayfield()
+        {
+            activate();
+            load();
+            waitLoaded();
+            AddAssert("playfield has its element", () => only(playfield).Position, () => Is.EqualTo(new Vector2(50, 60)));
+            AddAssert("osu! HUD does not", () => rulesetHud.Components.All(c => ((Drawable)c).Position != new Vector2(50, 60)));
+        }
+
+        [Test]
+        public void SkinOverrideTakesBothHudContainers()
         {
             giveSkinASharedHud();
             activate();
@@ -136,6 +166,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             load();
             waitLoaded();
             AddAssert("shared HUD is the skin's", () => only(shared), () => Is.InstanceOf<ElementB>());
+            AddAssert("osu! HUD is the skin's too", () => rulesetHud.Components.OfType<ElementA>(), () => Is.Empty);
             AddAssert("playfield is the version's", () => only(playfield).Position, () => Is.EqualTo(new Vector2(50, 60)));
         }
 
@@ -156,34 +187,34 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             activate(v =>
             {
                 var hidden = new RitsuInterfaceLayer { Name = "Hidden", Hidden = true };
-                hidden.Add(combo(1, 1));
-                v.Zones[RitsuInterfaceZone.SharedHud].Add(hidden);
+                hidden.Add(combo(1, 1), false);
+                v.Layers.Add(hidden);
             });
             load();
             waitLoaded();
-            AddAssert("only the visible layer's element", () => only(shared), () => Is.InstanceOf<ElementA>());
+            AddAssert("only the visible layer's element", () => only(rulesetHud), () => Is.InstanceOf<ElementA>());
         }
 
         [Test]
-        public void LayerOrderSetsDepth()
+        public void LayerOrderCrossesHudContainers()
         {
             RitsuInterfaceLayer top = null!;
 
             activate(v =>
             {
                 top = new RitsuInterfaceLayer { Name = "Top" };
-                top.Add(combo(1, 1));
-                v.Zones[RitsuInterfaceZone.SharedHud].Add(top);
+                top.Add(combo(1, 1), false);
+                v.Layers.Add(top);
             });
             load();
             waitLoaded();
             AddAssert("second layer drawn in front", () =>
             {
-                var back = shared.Components.OfType<ElementA>().Single();
-                var front = shared.Components.OfType<ElementB>().Single();
+                var back = rulesetHud.Components.OfType<ElementA>().Single();
+                var front = rulesetHud.Components.OfType<ElementB>().Single();
                 return front.Depth < back.Depth;
             });
-            AddAssert("elements know their layer", () => RitsuInterfaceLayouts.LayerOf(shared.Components.OfType<ElementB>().Single()), () => Is.EqualTo(top.ID));
+            AddAssert("elements know their layer", () => RitsuInterfaceLayouts.LayerOf(rulesetHud.Components.OfType<ElementB>().Single()), () => Is.EqualTo(top.ID));
         }
 
         [Test]
@@ -196,24 +227,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             {
                 var other = new LayoutSkin();
                 var layout = new SkinLayoutInfo();
-                layout.Update(null, new[] { combo(300, 300) });
+                layout.Update(osu, new[] { combo(300, 300) });
                 other.Layouts[GlobalSkinnableContainers.MainHUDComponents] = layout;
 
                 var parent = (Container)skinProvider.Parent!;
-                skinProvider.Remove(shared, false);
+                skinProvider.Remove(rulesetHud, false);
                 parent.Clear(false);
-                parent.Child = skinProvider = new SkinProvidingContainer(other) { RelativeSizeAxes = Axes.Both, Child = shared };
+                parent.Child = skinProvider = new SkinProvidingContainer(other) { RelativeSizeAxes = Axes.Both, Child = rulesetHud };
             });
-            AddUntilStep("still the version's counter", () => shared.ComponentsLoaded && shared.Components.SingleOrDefault() is ElementA s && s.Position == new Vector2(10, 20));
+            AddUntilStep("still the version's element", () => rulesetHud.ComponentsLoaded && rulesetHud.Components.SingleOrDefault() is ElementA s && s.Position == new Vector2(10, 20));
         }
 
         [Test]
-        public void OtherRulesetsUseTheSkin()
+        public void OtherRulesetsKeepTheSkinHud()
         {
+            giveSkinASharedHud();
             activate();
-            load();
+            load(new ManiaRuleset());
             waitLoaded();
-            AddAssert("taiko HUD has no version element", () => taiko.Components.All(c => c is not ElementA || ((Drawable)c).Position != new Vector2(10, 20)));
+            AddAssert("shared HUD is the skin's", () => only(shared), () => Is.InstanceOf<ElementB>());
+            AddAssert("no version element anywhere outside osu!", () => new[] { shared, taiko }.SelectMany(c => c.Components).OfType<ElementA>(), () => Is.Empty);
         }
 
         [Test]

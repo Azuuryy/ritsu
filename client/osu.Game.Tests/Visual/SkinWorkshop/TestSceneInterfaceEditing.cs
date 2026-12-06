@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Newtonsoft.Json;
@@ -20,6 +21,7 @@ using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
 using osu.Game.Skinning.Interfaces;
+using osuTK;
 using osu.Game.Tests.Visual.Gameplay;
 
 namespace osu.Game.Tests.Visual.SkinWorkshop
@@ -68,6 +70,13 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         private SkinnableContainer shared => zone(RitsuInterfaceZone.SharedHud);
 
+        /// <summary>The osu! HUD, where a version draws every element that follows the screen.</summary>
+        private SkinnableContainer hud => zone(RitsuInterfaceZone.RulesetHud);
+
+        private SkinnableContainer playfieldZone => zone(RitsuInterfaceZone.Playfield);
+
+        private IEnumerable<BigBlackBox> screenBoxes() => shared.Components.Concat(hud.Components).OfType<BigBlackBox>();
+
         private RitsuInterfaceEditSession session => skinEditor.InterfaceSession!;
 
         [SetUpSteps]
@@ -75,21 +84,25 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             AddStep("clear interfaces", () =>
             {
+                // The last test's editor goes first, at once: left fading out, it would still show its draft over the next test's zones.
+                if (skinEditor.IsNotNull())
+                    Remove(skinEditor, true);
+
                 foreach (var v in store.Versions.ToArray())
                     store.Delete(v.ID);
                 store.ActiveID = null;
                 layouts.Draft = null;
             });
 
+            // Before the player loads: a skin change reaching the zones later would rebuild one zone in the middle of a test.
+            AddStep("reset skin", () => skins.CurrentSkinInfo.SetDefault());
+
             base.SetUpSteps();
 
-            AddStep("reset skin", () => skins.CurrentSkinInfo.SetDefault());
             AddUntilStep("wait for hud load", () => Player.ChildrenOfType<SkinnableContainer>().All(c => c.ComponentsLoaded));
 
             AddStep("reload skin editor", () =>
             {
-                if (skinEditor.IsNotNull())
-                    skinEditor.Expire();
                 Player.ScaleTo(0.4f);
                 LoadComponentAsync(skinEditor = new SkinEditor(Player), Add);
             });
@@ -103,15 +116,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             });
         }
 
-        private void addBox(System.Func<SkinnableContainer> target) => AddStep("add a box", () => target().Add(new BigBlackBox { Anchor = Anchor.Centre, Origin = Anchor.Centre }));
+        private void addBox(System.Func<SkinnableContainer> target, float x = 0) => AddStep("add a box", () => target().Add(new BigBlackBox { Anchor = Anchor.Centre, Origin = Anchor.Centre, X = x }));
 
         private void save() => AddStep("save", () => skinEditor.Save());
 
         private void waitReload() => AddUntilStep("zones rebuilt", () => !session.ReloadPending && Player.ChildrenOfType<SkinnableContainer>().All(c => c.ComponentsLoaded));
 
-        private RitsuInterfaceLayer sharedLayer(int index) => store.Active!.Zones[RitsuInterfaceZone.SharedHud][index];
+        private RitsuInterfaceLayer savedLayer(int index) => store.Active!.Layers[index];
 
-        private static bool hasBox(RitsuInterfaceLayer layer) => layer.Readable().Any(i => i.Type == typeof(BigBlackBox));
+        private static bool hasBox(RitsuInterfaceLayer layer) => layer.Readable().Any(i => i.info.Type == typeof(BigBlackBox));
 
         private void assertSkinUntouched() => AddAssert("skin untouched", () =>
             skins.CurrentSkinInfo.Value.ID == skinID
@@ -140,36 +153,36 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void FirstSaveCreatesAVersionFromWhatIsShown()
         {
             int shown = 0;
-            AddStep("count shared HUD elements", () => shown = shared.Components.Count);
+            AddStep("count shown elements", () => shown = shared.Components.Count + hud.Components.Count + playfieldZone.Components.Count);
             save();
             AddAssert("active version named Gameplay 1", () => store.Active?.Name, () => Is.EqualTo("Gameplay 1"));
-            AddAssert("one layer per zone", () => store.Active!.Zones.Count == 3 && store.Active.Zones.Values.All(l => l.Count == 1));
-            AddAssert("shared HUD holds what was shown", () => sharedLayer(0).Readable().Count(), () => Is.EqualTo(shown));
+            AddAssert("one layer", () => store.Active!.Layers.Count, () => Is.EqualTo(1));
+            AddAssert("it holds what was shown", () => savedLayer(0).Readable().Count(), () => Is.EqualTo(shown));
         }
 
         [Test]
         public void PlacedComponentGoesToTheCurrentLayer()
         {
             save();
-            AddStep("add a layer", () => session.AddLayer(RitsuInterfaceZone.SharedHud));
+            AddStep("add a layer", () => session.AddLayer());
             waitReload();
             addBox(() => shared);
             save();
-            AddAssert("box in the new layer", () => hasBox(sharedLayer(1)) && !hasBox(sharedLayer(0)));
+            AddAssert("box in the new layer", () => hasBox(savedLayer(1)) && !hasBox(savedLayer(0)));
         }
 
         [Test]
         public void HiddenLayerElementsSurviveSave()
         {
             save();
-            AddStep("add a layer", () => session.AddLayer(RitsuInterfaceZone.SharedHud));
+            AddStep("add a layer", () => session.AddLayer());
             waitReload();
             addBox(() => shared);
-            AddStep("hide the new layer", () => session.SetHidden(RitsuInterfaceZone.SharedHud, session.Draft!.Zones[RitsuInterfaceZone.SharedHud][1].ID, true));
+            AddStep("hide the new layer", () => session.SetHidden(session.Draft!.Layers[1].ID, true));
             waitReload();
-            AddAssert("box not shown", () => !shared.Components.OfType<BigBlackBox>().Any());
+            AddAssert("box not shown", () => !screenBoxes().Any());
             save();
-            AddAssert("box still saved in the hidden layer", () => hasBox(sharedLayer(1)) && sharedLayer(1).Hidden);
+            AddAssert("box still saved in the hidden layer", () => hasBox(savedLayer(1)) && savedLayer(1).Hidden);
         }
 
         [Test]
@@ -179,28 +192,28 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             string back = string.Empty;
 
             save();
-            AddStep("add a layer", () => session.AddLayer(RitsuInterfaceZone.SharedHud));
+            AddStep("add a layer", () => session.AddLayer());
             waitReload();
             addBox(() => shared);
             AddStep("remember the layers", () =>
             {
-                back = session.Draft!.Zones[RitsuInterfaceZone.SharedHud][0].ID;
-                front = session.Draft.Zones[RitsuInterfaceZone.SharedHud][1].ID;
+                back = session.Draft!.Layers[0].ID;
+                front = session.Draft.Layers[1].ID;
             });
-            AddStep("move the box to the back layer", () => session.MoveToLayer(shared.Components.OfType<BigBlackBox>().ToArray(), back));
+            AddStep("move the box to the back layer", () => session.MoveToLayer(screenBoxes().ToArray<Drawable>(), back));
             waitReload();
-            AddAssert("box in the back layer", () => RitsuInterfaceLayouts.LayerOf(shared.Components.OfType<BigBlackBox>().Single()), () => Is.EqualTo(back));
+            AddAssert("box in the back layer", () => RitsuInterfaceLayouts.LayerOf(screenBoxes().Single()), () => Is.EqualTo(back));
 
             AddStep("undo", () => ((IEditorChangeHandler)skinEditor).RestoreState(-1));
             waitReload();
-            AddAssert("box back in the front layer", () => RitsuInterfaceLayouts.LayerOf(shared.Components.OfType<BigBlackBox>().Single()), () => Is.EqualTo(front));
+            AddAssert("box back in the front layer", () => RitsuInterfaceLayouts.LayerOf(screenBoxes().Single()), () => Is.EqualTo(front));
 
-            AddStep("hide the front layer", () => session.SetHidden(RitsuInterfaceZone.SharedHud, front, true));
+            AddStep("hide the front layer", () => session.SetHidden(front, true));
             waitReload();
-            AddAssert("box hidden", () => !shared.Components.OfType<BigBlackBox>().Any());
+            AddAssert("box hidden", () => !screenBoxes().Any());
             AddStep("undo", () => ((IEditorChangeHandler)skinEditor).RestoreState(-1));
             waitReload();
-            AddAssert("box shown again", () => shared.Components.OfType<BigBlackBox>().Count(), () => Is.EqualTo(1));
+            AddAssert("box shown again", () => screenBoxes().Count(), () => Is.EqualTo(1));
         }
 
         [Test]
@@ -210,10 +223,10 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             save();
             AddStep("revert to default", () => typeof(SkinEditor).GetMethod("revert", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(skinEditor, null));
             waitReload();
-            AddAssert("box gone from the screen", () => !shared.Components.OfType<BigBlackBox>().Any());
-            AddAssert("saved version still has the box", () => hasBox(sharedLayer(0)));
+            AddAssert("box gone from the screen", () => !screenBoxes().Any());
+            AddAssert("saved version still has the box", () => hasBox(savedLayer(0)));
             save();
-            AddAssert("after saving, the version holds the default", () => !hasBox(sharedLayer(0)));
+            AddAssert("after saving, the version holds the default", () => !hasBox(savedLayer(0)));
             assertSkinUntouched();
         }
 
@@ -221,21 +234,72 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void DeleteLayerMovesItsElementsDown()
         {
             save();
-            AddStep("add a layer", () => session.AddLayer(RitsuInterfaceZone.SharedHud));
+            AddStep("add a layer", () => session.AddLayer());
             waitReload();
             addBox(() => shared);
-            AddStep("delete the front layer", () => session.DeleteLayer(RitsuInterfaceZone.SharedHud, session.Draft!.Zones[RitsuInterfaceZone.SharedHud][1].ID));
+            AddStep("delete the front layer", () => session.DeleteLayer(session.Draft!.Layers[1].ID));
             waitReload();
-            AddAssert("box still shown", () => shared.Components.OfType<BigBlackBox>().Count(), () => Is.EqualTo(1));
+            AddAssert("box still shown", () => screenBoxes().Count(), () => Is.EqualTo(1));
             save();
-            AddAssert("one layer, holding the box", () => store.Active!.Zones[RitsuInterfaceZone.SharedHud].Count == 1 && hasBox(sharedLayer(0)));
+            AddAssert("one layer, holding the box", () => store.Active!.Layers.Count == 1 && hasBox(savedLayer(0)));
         }
 
         [Test]
         public void LastLayerCannotBeDeleted()
         {
             save();
-            AddAssert("deleting the only layer fails", () => !session.DeleteLayer(RitsuInterfaceZone.SharedHud, session.Draft!.Zones[RitsuInterfaceZone.SharedHud][0].ID));
+            AddAssert("deleting the only layer fails", () => !session.DeleteLayer(session.Draft!.Layers[0].ID));
+        }
+
+        [Test]
+        public void SwitchingFollowsKeepsTheScreenPosition()
+        {
+            Vector2 before = Vector2.Zero;
+
+            save();
+            AddStep("scale the playfield", () => playfieldZone.Scale = new Vector2(0.7f));
+            addBox(() => hud, 40);
+            AddStep("remember the box's place", () => before = screenBoxes().Single().ScreenSpaceDrawQuad.Centre);
+            AddStep("follow the playfield", () => session.SetFollowsPlayfield(screenBoxes().ToArray<Drawable>(), true));
+            waitReload();
+            AddAssert("the box is in the playfield", () => playfieldZone.Components.OfType<BigBlackBox>().Count(), () => Is.EqualTo(1));
+            AddAssert("at the same place on screen", () => Vector2.Distance(playfieldZone.Components.OfType<BigBlackBox>().Single().ScreenSpaceDrawQuad.Centre, before),
+                () => Is.LessThan(1));
+            AddAssert("the session knows", () => session.FollowsPlayfield(playfieldZone.Components.OfType<BigBlackBox>().Single()));
+
+            AddStep("undo", () => ((IEditorChangeHandler)skinEditor).RestoreState(-1));
+            waitReload();
+            AddAssert("back on the screen", () => screenBoxes().Count() == 1 && !playfieldZone.Components.OfType<BigBlackBox>().Any());
+            AddAssert("at its old place", () => Vector2.Distance(screenBoxes().Single().ScreenSpaceDrawQuad.Centre, before), () => Is.LessThan(1));
+        }
+
+        [Test]
+        public void CaptureKeepsWhatEachElementFollows()
+        {
+            save();
+            addBox(() => playfieldZone);
+            save();
+            AddAssert("stored as following the playfield", () => store.Active!.AllElements()
+                                                                    .Single(e => RitsuInterfaceLayer.Read(e.element)?.Type == typeof(BigBlackBox))
+                                                                    .element.FollowsPlayfield);
+        }
+
+        [Test]
+        public void BringToFrontStaysInItsLayer()
+        {
+            string[] layerIDs = null!;
+
+            save();
+            AddStep("add a layer", () => session.AddLayer());
+            waitReload();
+            addBox(() => hud, 10);
+            addBox(() => hud, 50);
+            AddStep("remember the layers", () => layerIDs = session.Draft!.Layers.Select(l => l.ID).ToArray());
+            AddStep("bring the first box to front", () => session.BringToFront(screenBoxes().Where(b => b.X == 10).ToArray<Drawable>()));
+            waitReload();
+            save();
+            AddAssert("layer order unchanged", () => store.Active!.Layers.Select(l => l.ID), () => Is.EqualTo(layerIDs));
+            AddAssert("the first box is last in its layer", () => savedLayer(1).Readable().Last().info.Position.X, () => Is.EqualTo(10));
         }
 
         [Test]

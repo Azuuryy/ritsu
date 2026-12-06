@@ -80,8 +80,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddUntilStep("one version", () => store.Versions.Count, () => Is.EqualTo(1));
             AddAssert("it is active", () => store.ActiveID, () => Is.EqualTo(store.Versions[0].ID));
-            AddAssert("it holds the shared HUD", () => store.Versions[0].Zones[RitsuInterfaceZone.SharedHud].Sum(l => l.Elements.Count),
-                () => Is.EqualTo(zone(RitsuInterfaceZone.SharedHud).Components.Count));
+            AddAssert("it holds the shared HUD", () => store.Versions[0].Layers.Sum(l => l.Elements.Count),
+                () => Is.EqualTo(gameplayZones().Sum(z => z.Components.Count)));
             AddUntilStep("the list shows it active", () => tab.Versions.Rows.Single().IsActive);
         }
 
@@ -137,7 +137,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("seed a version", () =>
             {
                 var version = new RitsuInterfaceVersion { Name = "Mine" };
-                version.Zones[RitsuInterfaceZone.SharedHud] = new List<RitsuInterfaceLayer> { new RitsuInterfaceLayer { Name = "Back" } };
+                version.Layers.Add(new RitsuInterfaceLayer { Name = "Back" });
                 store.Save(version);
                 store.ActiveID = version.ID;
             });
@@ -146,7 +146,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddStep("duplicate Mine", () => menuItem(row("Mine"), "Duplicate").Action.Value!.Invoke());
             AddUntilStep("two versions", () => store.Versions.Count, () => Is.EqualTo(2));
-            AddAssert("the copy has the layers", () => store.Versions.Single(v => v.Name != "Mine").Zones[RitsuInterfaceZone.SharedHud].Single().Name,
+            AddAssert("the copy has the layers", () => store.Versions.Single(v => v.Name != "Mine").Layers.Single().Name,
                 () => Is.EqualTo("Back"));
             AddAssert("the copy is named after it", () => store.Versions.Any(v => v.Name == "Mine (copy)"));
             AddUntilStep("the list shows both", () => tab.Versions.Rows.Count(), () => Is.EqualTo(2));

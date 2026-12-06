@@ -455,15 +455,6 @@ namespace osu.Game.Overlays.SkinEditor
                 },
             };
 
-            // Ritsu: show gameplay interface layers above the component toolboxes.
-            if (InterfaceSession is { } interfaceSession)
-            {
-                componentsSidebar.Add(new EditorSidebarSection("Layers")
-                {
-                    Child = new RitsuLayersPanel(interfaceSession, SelectedComponents) { Targets = availableTargets },
-                });
-            }
-
             // Pinned at the top: the Torii-exclusive components
             // (anything implementing IToriiSkinComponent). Drawn from
             // both osu.Game and the active ruleset's assembly so a
@@ -800,6 +791,13 @@ namespace osu.Game.Overlays.SkinEditor
             if (getTarget(selectedTarget.Value) is not SkinnableContainer target)
                 return;
 
+            // Ritsu: in an interface version, the order is kept per layer.
+            if (isInterfaceZone(target))
+            {
+                InterfaceSession!.BringToFront(SelectedComponents.OfType<Drawable>());
+                return;
+            }
+
             beginEdit();
 
             // Iterating by target components order ensures we maintain the same order across selected components, regardless
@@ -823,6 +821,13 @@ namespace osu.Game.Overlays.SkinEditor
         {
             if (getTarget(selectedTarget.Value) is not SkinnableContainer target)
                 return;
+
+            // Ritsu: in an interface version, the order is kept per layer.
+            if (isInterfaceZone(target))
+            {
+                InterfaceSession!.SendToBack(SelectedComponents.OfType<Drawable>());
+                return;
+            }
 
             beginEdit();
 
