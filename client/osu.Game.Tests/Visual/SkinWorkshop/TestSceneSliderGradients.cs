@@ -74,10 +74,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             OpenStillView(DefaultLegacySkin.CreateInfo(), d => d.SliderTrack = along);
             AddUntilStep("path draws the track gradient", () => effect() != null);
-            AddStep("snake out halfway", () => ((SnakingSliderBody)body()!).UpdateProgress(0.5));
-            AddAssert("the body is partly drawn", () => body()!.SnakedStart > 0 || body()!.SnakedEnd < 1);
-            AddAssert("the path's progress is the drawn part of the object", () => path()!.ProgressRange,
-                () => Is.EqualTo(new Vector2((float)body()!.SnakedStart!.Value, (float)body()!.SnakedEnd!.Value)));
+            // The still view updates the slider every frame: snake it and check in the same frame.
+            AddAssert("snaked out in its last span, the path's progress is the drawn part of the object", () =>
+            {
+                var snaking = (SnakingSliderBody)body()!;
+                // Three quarters through: in the last span whether the slider repeats or not, so snaking out shows.
+                snaking.UpdateProgress(0.75);
+                return (snaking.SnakedStart > 0 || snaking.SnakedEnd < 1)
+                       && path()!.ProgressRange == new Vector2((float)snaking.SnakedStart!.Value, (float)snaking.SnakedEnd!.Value);
+            });
         }
 
         [Test]
