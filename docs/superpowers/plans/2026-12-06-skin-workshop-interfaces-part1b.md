@@ -296,7 +296,10 @@ public interface ISkinLayoutEditor
   - `Picked` places the component in the current layer at the screen centre, and returns to the preview.
   - Claude adds `PickingAComponentPlacesItInTheCurrentLayer` to `TestSceneWorkshopGameplay`, runs the workshop suite and commits `feat(skin-workshop): component library for Gameplay`.
 
-### Task 7: Documentation and validation
+### Task 7: Documentation and validation (after Nathan's review)
+
+Nathan reviews the whole part himself in game first (Nathan, 2026-12-06: docs are never updated before his review). Stop after the final review's fix pass, tell him what to check, and do this task only once he has reviewed.
+
 
 **Files:**
 - Modify:
@@ -311,6 +314,6 @@ public interface ISkinLayoutEditor
 - [ ] **Step 2: Run** `Bootstrap.ps1`, the workshop suite and the HUD/SkinEditor filter. Expected: as the baselines.
 - [ ] **Step 3: Commit** `docs(skin-workshop): interfaces part 1`.
 
-### Final review
+### Final review (before Task 7)
 
 Codex Sol reviews the branch from `b4c7b6f` (read-only), with this plan, the spec, the Review Focus and the ledger's rulings. Then one fix pass, each fix test-first.
