@@ -705,9 +705,12 @@ namespace osu.Game.Overlays.SkinEditor
             changeHandler?.EndChange();
         }
 
-        /// <summary>Ritsu: what a paste adds. A skin piece lives only in the gameplay interface; it is never written into a skin's layout.</summary>
+        /// <summary>
+        /// Ritsu: what a paste adds. A skin piece lives only in the gameplay interface; it is never written into a skin's layout. A screen's own
+        /// component exists once, so its frame is never pasted (Interface Workshop, part 1a).
+        /// </summary>
         internal static IEnumerable<SerialisedDrawableInfo> Pastable(IEnumerable<SerialisedDrawableInfo> infos, bool interfaceTarget)
-            => infos.Where(d => interfaceTarget || d.Type != typeof(RitsuSkinPiece));
+            => infos.Where(d => (interfaceTarget || d.Type != typeof(RitsuSkinPiece)) && d.Type != typeof(RitsuMainComponent));
 
         protected void Undo() => ((IEditorChangeHandler)this).RestoreState(-1);
 

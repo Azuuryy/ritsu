@@ -1,0 +1,69 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System.Collections.Generic;
+
+namespace osu.Game.Skinning.Interfaces
+{
+    /// <summary>Ritsu: which version of a screen's own component is drawn (Interface Workshop, part 1a).</summary>
+    public enum RitsuComponentVersion
+    {
+        Lazer,
+
+        /// <summary>osu!stable's layout, drawn with the skin's images.</summary>
+        Stable,
+    }
+
+    /// <summary>Ritsu: Song Select's own components, which an interface can move and switch between versions (Interface Workshop, part 1a).</summary>
+    public static class RitsuSongSelectComponents
+    {
+        public const string BEATMAP_LIST = "song-select.beatmap-list";
+        public const string BEATMAP_INFO = "song-select.beatmap-info";
+        public const string SEARCH = "song-select.search";
+        public const string LEADERBOARD = "song-select.leaderboard";
+        public const string ACTIVE_MODS = "song-select.active-mods";
+
+        public static readonly IReadOnlyList<string> All = new[] { BEATMAP_LIST, BEATMAP_INFO, SEARCH, LEADERBOARD, ACTIVE_MODS };
+
+        private static readonly RitsuComponentVersion[] both = { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable };
+
+        /// <summary>The versions a component has. The stable beatmap list does not exist yet, and lazer has no separate active mods.</summary>
+        public static IReadOnlyList<RitsuComponentVersion> VersionsOf(string id)
+        {
+            switch (id)
+            {
+                case BEATMAP_LIST:
+                    return new[] { RitsuComponentVersion.Lazer };
+
+                case ACTIVE_MODS:
+                    return new[] { RitsuComponentVersion.Stable };
+
+                default:
+                    return both;
+            }
+        }
+
+        public static string NameOf(string id)
+        {
+            switch (id)
+            {
+                case BEATMAP_LIST:
+                    return "Beatmap list";
+
+                case BEATMAP_INFO:
+                    return "Beatmap info";
+
+                case SEARCH:
+                    return "Search";
+
+                case LEADERBOARD:
+                    return "Leaderboard";
+
+                case ACTIVE_MODS:
+                    return "Active mods";
+
+                default:
+                    return id;
+            }
+        }
+    }
+}

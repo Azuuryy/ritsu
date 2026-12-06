@@ -74,7 +74,7 @@ namespace osu.Game.Skinning.Interfaces
                 if (Shown is not RitsuInterfaceVersion shown || shown.Layers.Count == 0)
                     return null;
 
-                return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = build(shown.Layers, false) };
+                return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = Build(shown.Layers, false) };
             }
 
             // The shared HUD also shows in other rulesets, which keep the skin's HUD.
@@ -98,7 +98,7 @@ namespace osu.Game.Skinning.Interfaces
             return new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                ChildrenEnumerable = emptySharedHud ? Enumerable.Empty<Drawable>() : build(version.Layers, playfield),
+                ChildrenEnumerable = emptySharedHud ? Enumerable.Empty<Drawable>() : Build(version.Layers, playfield),
             };
         }
 
@@ -117,10 +117,12 @@ namespace osu.Game.Skinning.Interfaces
 
         private static RulesetInfo osuRuleset() => new RulesetInfo { ShortName = RitsuInterfaceZones.OSU_RULESET, OnlineID = 0 };
 
-        private static IEnumerable<Drawable> build(List<RitsuInterfaceLayer> layers, bool playfield)
+        /// <summary>The drawables of the visible layers' elements that follow (or not) the playfield. A screen's own component is built once.</summary>
+        public static IEnumerable<Drawable> Build(List<RitsuInterfaceLayer> layers, bool playfield)
         {
             // The first layer is drawn at the back.
             float depth = 0;
+            var mainComponents = new HashSet<string>();
 
             foreach (var layer in layers)
             {
@@ -133,6 +135,11 @@ namespace osu.Game.Skinning.Interfaces
                         continue;
 
                     var drawable = info.CreateInstance();
+
+                    // Ritsu: a hand-edited file may hold the same component twice; the first frame keeps it (Interface Workshop, part 1a).
+                    if (drawable is RitsuMainComponent frame && !mainComponents.Add(frame.ComponentID.Value))
+                        continue;
+
                     drawable.Depth = depth--;
                     SetLayer(drawable, layer.ID);
                     yield return drawable;

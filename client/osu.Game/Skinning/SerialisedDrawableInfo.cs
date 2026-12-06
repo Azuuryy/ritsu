@@ -133,6 +133,8 @@ namespace osu.Game.Skinning
                    .Where(t => includeToriiExclusive || !typeof(IToriiSkinComponent).IsAssignableFrom(t))
                    // Ritsu: a skin piece is placed from the interface library with its copied images; on its own it is a blank element.
                    .Where(t => t != typeof(Interfaces.RitsuSkinPiece))
+                   // Ritsu: a screen's own component exists once, through its frame (Interface Workshop, part 1a).
+                   .Where(t => t != typeof(Interfaces.RitsuMainComponent))
                    .OrderBy(t => t.Name)
                    .ToArray();
         }
