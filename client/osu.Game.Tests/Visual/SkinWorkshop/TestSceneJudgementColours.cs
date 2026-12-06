@@ -141,7 +141,59 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             judge(() => slider, HitResult.IgnoreHit);
 
             AddAssert("slider accent is the 300 colour", () => slider.AccentColour.Value, () => Is.EqualTo(blue));
-            AddAssert("tail follows the slider", () => slider.TailCircle.AccentColour.Value, () => Is.EqualTo(blue));
+            AddAssert("tail keeps the combo colour", () => slider.TailCircle.AccentColour.Value, () => Is.EqualTo(comboColour));
+        }
+
+        [Test]
+        public void SliderColourStaysOffAnUncolouredHead()
+        {
+            loadSlider(new SkinRetouches { Judgement300Colour = great });
+            judge(() => slider.HeadCircle, HitResult.Ok);
+            judge(() => slider, HitResult.IgnoreHit);
+
+            AddAssert("slider takes the 300 colour", () => slider.AccentColour.Value, () => Is.EqualTo(blue));
+            AddAssert("head keeps the combo colour", () => slider.HeadCircle.AccentColour.Value, () => Is.EqualTo(comboColour));
+        }
+
+        [Test]
+        public void RevertedSliderGivesNestedObjectsTheComboColour()
+        {
+            loadSlider(new SkinRetouches { Judgement300Colour = great });
+            judge(() => slider, HitResult.IgnoreHit);
+            AddStep("revert the slider", () =>
+            {
+                slider.Entry!.OnRevertResult();
+                slider.Entry.Result!.Reset();
+            });
+
+            AddAssert("slider in the combo colour", () => slider.AccentColour.Value, () => Is.EqualTo(comboColour));
+            AddAssert("tail in the combo colour", () => slider.TailCircle.AccentColour.Value, () => Is.EqualTo(comboColour));
+        }
+
+        [Test]
+        public void ClassicHeadTakesItsJudgementColour()
+        {
+            loadSlider(new SkinRetouches { Judgement300Colour = great, JudgementMissColour = miss }, classic: true);
+            judge(() => slider.HeadCircle, HitResult.LargeTickMiss);
+            AddAssert("missed classic head takes the miss colour", () => slider.HeadCircle.AccentColour.Value, () => Is.EqualTo(Color4.Red));
+        }
+
+        [Test]
+        public void HitClassicHeadTakesThe300Colour()
+        {
+            loadSlider(new SkinRetouches { Judgement300Colour = great }, classic: true);
+            judge(() => slider.HeadCircle, HitResult.LargeTickHit);
+            AddAssert("hit classic head takes the 300 colour", () => slider.HeadCircle.AccentColour.Value, () => Is.EqualTo(blue));
+        }
+
+        [Test]
+        public void NoJudgementColourLeavesAModAccentAlone()
+        {
+            loadCircle(new SkinRetouches());
+            // As Synesthesia does every frame.
+            AddStep("a mod recolours the circle", () => circle.AccentColour.Value = Color4.Orange);
+            judge(() => circle, HitResult.Great);
+            AddAssert("accent still the mod's colour", () => circle.AccentColour.Value, () => Is.EqualTo(Color4.Orange));
         }
 
         [Test]
@@ -221,6 +273,19 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("same texture", () => circleTexture(), () => Is.SameAs(before));
         }
 
+        [Test]
+        public void PooledCircleTakesTheVariantOfItsNewCombo()
+        {
+            // The 300 colour is the skin's second combo colour, so a stale judged accent would pick the second variant.
+            loadCircle(new SkinRetouches { Judgement300Colour = RitsuColour.Fixed(new Color4(0, 202, 0, 255)) }, comboIndex: 0, variants: true);
+            AddAssert("first variant", () => circleTexture()!.Width, () => Is.EqualTo(10));
+            judge(() => circle, HitResult.Great);
+            AddAssert("still the first variant once judged", () => circleTexture()!.Width, () => Is.EqualTo(10));
+
+            AddStep("reuse the circle for the third combo", () => circle.Apply(createCircle(2)));
+            AddAssert("third variant", () => circleTexture()!.Width, () => Is.EqualTo(30));
+        }
+
         private LegacyMainCirclePiece piece() => circle.ChildrenOfType<LegacyMainCirclePiece>().Single();
 
         private Sprite overlay() => (Sprite)typeof(LegacyMainCirclePiece).GetField("OverlaySprite", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(piece())!;
@@ -234,21 +299,21 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         private void judge(System.Func<DrawableHitObject> target, HitResult result)
             => AddStep($"judge {result}", () => apply_result.Invoke(target(), new object[] { result }));
 
-        private HitCircle createCircle()
+        private HitCircle createCircle(int comboIndex = 1)
         {
-            var hitCircle = new HitCircle { StartTime = Time.Current + 10000, Position = new Vector2(256, 192), ComboIndex = 1, ComboIndexWithOffsets = 1 };
+            var hitCircle = new HitCircle { StartTime = Time.Current + 10000, Position = new Vector2(256, 192), ComboIndex = comboIndex, ComboIndexWithOffsets = comboIndex };
             hitCircle.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty { CircleSize = 4 });
             return hitCircle;
         }
 
-        private void loadCircle(SkinRetouches retouches)
+        private void loadCircle(SkinRetouches retouches, int comboIndex = 1, bool variants = false)
         {
-            load(retouches, () => circle = new DrawableHitCircle(createCircle()));
+            load(retouches, () => circle = new DrawableHitCircle(createCircle(comboIndex)), variants);
             AddUntilStep("circle loaded", () => circle.IsLoaded);
             AddStep("remember the combo colour", () => comboColour = circle.AccentColour.Value);
         }
 
-        private void loadSlider(SkinRetouches retouches)
+        private void loadSlider(SkinRetouches retouches, bool classic = false)
         {
             load(retouches, () =>
             {
@@ -259,16 +324,18 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                     Path = new SliderPath(PathType.LINEAR, new[] { Vector2.Zero, new Vector2(200, 0) }),
                     ComboIndex = 1,
                     ComboIndexWithOffsets = 1,
+                    ClassicSliderBehaviour = classic,
                 };
                 s.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty { CircleSize = 4 });
                 return slider = new DrawableSlider(s);
             });
             AddUntilStep("slider loaded", () => slider.IsLoaded);
+            AddStep("remember the combo colour", () => comboColour = slider.AccentColour.Value);
         }
 
-        private void load(SkinRetouches retouches, System.Func<DrawableHitObject> create) => AddStep("load", () =>
+        private void load(SkinRetouches retouches, System.Func<DrawableHitObject> create, bool variants = false) => AddStep("load", () =>
         {
-            Skin skin = new DefaultLegacySkin(this);
+            Skin skin = variants ? new VariantSkin(this) : new DefaultLegacySkin(this);
             skin.Retouches = new SkinRetouchResolver(retouches, retouchStorage, host.Renderer, Audio);
             createdSkins.Add(skin);
 
@@ -287,6 +354,29 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 },
             };
         });
+
+        /// <summary>The default legacy skin with <c>hitcircle1</c> to <c>hitcircle3</c>, told apart by their widths (10, 20, 30).</summary>
+        private class VariantSkin : DefaultLegacySkin
+        {
+            private readonly Texture[] variants;
+
+            public VariantSkin(IStorageResourceProvider resources)
+                : base(resources)
+            {
+                variants = Enumerable.Range(1, 3).Select(i => resources.Renderer.CreateTexture(i * 10, i * 10)).ToArray();
+            }
+
+            public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT)
+            {
+                for (int i = 0; i < variants.Length; i++)
+                {
+                    if (componentName == $"hitcircle{i + 1}")
+                        return variants[i];
+                }
+
+                return base.GetTexture(componentName, wrapModeS, wrapModeT);
+            }
+        }
 
         private partial class TestSpinner : DrawableSpinner
         {

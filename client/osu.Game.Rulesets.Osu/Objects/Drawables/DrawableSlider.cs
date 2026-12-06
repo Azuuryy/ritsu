@@ -145,6 +145,10 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
 
             AccentColour.BindValueChanged(colour =>
             {
+                // Ritsu: the final judgement colour is for the body and ball only; nested objects keep their combo colour.
+                if (JudgementColour.Value != null)
+                    return;
+
                 foreach (var drawableHitObject in NestedHitObjects)
                 {
                     // Ritsu: a slider head judged before the slider keeps the colour of its own judgement (Skin Workshop colours, part 4).

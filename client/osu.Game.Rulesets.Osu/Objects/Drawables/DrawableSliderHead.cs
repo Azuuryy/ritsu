@@ -9,6 +9,7 @@ using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.Osu.Skinning;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 
 namespace osu.Game.Rulesets.Osu.Objects.Drawables
 {
@@ -60,6 +61,14 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             base.CheckForResult(userTriggered, timeOffset);
             DrawableSlider.SliderInputManager.PostProcessHeadJudgement(this);
         }
+
+        // Ritsu: with classic slider behaviour a head is only hit or missed: hit takes the 300 colour (Skin Workshop colours, part 4).
+        protected override RitsuColour GetJudgementColour(HitResult result) => base.GetJudgementColour(result switch
+        {
+            HitResult.LargeTickHit => HitResult.Great,
+            HitResult.LargeTickMiss => HitResult.Miss,
+            _ => result,
+        });
 
         protected override HitResult ResultFor(double timeOffset)
         {

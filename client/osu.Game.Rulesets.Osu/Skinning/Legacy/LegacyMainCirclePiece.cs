@@ -47,6 +47,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 
         // Ritsu: the judged object's colour, taken by the overlay and the number while they animate (Skin Workshop colours, part 4).
         private readonly IBindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
+        private readonly IBindable<Color4> comboAccentColour = new Bindable<Color4>();
         private readonly IBindable<int> indexInCurrentCombo = new Bindable<int>();
 
         /// <summary>
@@ -235,6 +236,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             if (drawableOsuObject != null)
             {
                 accentColour.BindTo(drawableOsuObject.AccentColour);
+                comboAccentColour.BindTo(drawableOsuObject.ComboAccentColour);
                 comboGradient.BindTo(drawableOsuObject.ComboGradient!);
                 judgementColour.BindTo(drawableOsuObject.JudgementColour);
                 indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
@@ -356,7 +358,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // index-cycling when the engine picked a colour from a source we
             // don't have cached (e.g. beatmap-overridden colours not present in
             // the user skin's `[Colours]`).
-            int slot = findSlotForColour(accentColour.Value);
+            //
+            // Ritsu: the combo colour rather than the accent, which shows the judgement colour once judged (Skin Workshop colours, part 4).
+            int slot = findSlotForColour(comboAccentColour.Value);
 
             CircleSprite.SetTexture(resolveVariant(slot, circleVariantTextures, circleVariantPresentSlots, baseCircleTexture));
             OverlaySprite.Texture = resolveVariant(slot, overlayVariantTextures, overlayVariantPresentSlots, baseOverlayTexture);
@@ -475,6 +479,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // initial:true), and again on every ComboIndexWithOffsetsBindable change
             // — including pool reuse, which rebinds this through DrawableOsuHitObject.
             comboIndexWithOffsets.BindValueChanged(_ => updateCircleVariantTexture(), true);
+            comboAccentColour.BindValueChanged(_ => updateCircleVariantTexture());
 
             if (drawableObject != null)
             {

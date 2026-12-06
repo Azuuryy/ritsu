@@ -176,6 +176,13 @@ namespace osu.Game.Rulesets.Objects.Drawables
         private readonly Bindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
 
         /// <summary>
+        /// Ritsu: this object's combo colour, even while a judgement colour is shown, so per-combo textures follow the combo (Skin Workshop colours, part 4).
+        /// </summary>
+        public IBindable<Color4> ComboAccentColour => comboAccentColour;
+
+        private readonly Bindable<Color4> comboAccentColour = new Bindable<Color4>(Color4.Gray);
+
+        /// <summary>
         /// Whether the initialization logic in <see cref="Playfield" /> has applied.
         /// </summary>
         internal bool IsInitialized;
@@ -582,7 +589,7 @@ namespace osu.Game.Rulesets.Objects.Drawables
 
         private void skinChanged()
         {
-            updateJudgementColour();
+            updateJudgementColour(skinChanged: true);
 
             ApplySkin(CurrentSkin, true);
 
@@ -593,30 +600,39 @@ namespace osu.Game.Rulesets.Objects.Drawables
         /// <summary>Ritsu: the colour this object takes once judged with <paramref name="result"/>; null to keep its combo colour.</summary>
         protected virtual RitsuColour GetJudgementColour(HitResult result) => null;
 
-        private void updateJudgementColour(bool reverted = false)
+        private void updateJudgementColour(bool reverted = false, bool skinChanged = false)
         {
+            var previous = judgementColour.Value;
             judgementColour.Value = !reverted && Result?.HasResult == true ? GetJudgementColour(Result.Type) : null;
-            UpdateComboColour();
+
+            // Without a judgement colour before or after, the colours are left as they were: a mod may have set the accent.
+            if (skinChanged || previous != null || judgementColour.Value != null)
+                UpdateComboColour();
         }
 
         protected void UpdateComboColour()
         {
+            if (HitObject is IHasComboInformation combo)
+            {
+                Color4 colour = combo.GetComboColour(CurrentSkin);
+                comboAccentColour.Value = normaliseComboColour(colour);
+
+                if (judgementColour.Value == null)
+                {
+                    var retouched = combo.GetRitsuComboColour(CurrentSkin);
+                    ComboGradient.Value = RitsuColourElements.GradientIfShown(retouched, colour);
+
+                    AccentColour.Value = comboAccentColour.Value;
+                    return;
+                }
+            }
+
             // Ritsu: a judgement colour replaces the combo colour until the object is gone or its result reverted.
             if (judgementColour.Value is RitsuColour judged)
             {
                 ComboGradient.Value = judged.Kind == RitsuColourKind.Gradient ? judged : null;
                 AccentColour.Value = judged.Rest;
-                return;
             }
-
-            if (!(HitObject is IHasComboInformation combo)) return;
-
-            Color4 colour = combo.GetComboColour(CurrentSkin);
-
-            var retouched = combo.GetRitsuComboColour(CurrentSkin);
-            ComboGradient.Value = RitsuColourElements.GradientIfShown(retouched, colour);
-
-            AccentColour.Value = normaliseComboColour(colour);
         }
 
         // Normalise the combo colour to the given brightness level.
