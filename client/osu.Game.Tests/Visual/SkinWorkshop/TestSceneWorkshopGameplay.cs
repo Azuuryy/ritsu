@@ -519,6 +519,52 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("it stays where it was dropped", () => box().ScreenSpaceDrawQuad.AABBFloat.Left - screenLeft(), () => Is.EqualTo(4).Within(0.5f));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ResizingNearTheScreenEdgeSnapsToIt(bool holdControl)
+        {
+            SkinSelectionScaleHandler handler = null!;
+
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            selectBox();
+            AddUntilStep("get the scale handler", () => (handler = editor.ChildrenOfType<SkinSelectionScaleHandler>().SingleOrDefault()!) != null);
+
+            if (holdControl)
+                AddStep("hold Control", () => InputManager.PressKey(Key.ControlLeft));
+
+            AddStep("grow it until its right edge is 4 pixels from the screen's", () =>
+            {
+                var area = box().ScreenSpaceDrawQuad.AABBFloat;
+                float scale = (screenRight() - 4 - area.Left) / area.Width;
+                handler.Begin();
+                handler.Update(new Vector2(scale), handler.ToLocalSpace(area.TopLeft));
+            });
+
+            if (holdControl)
+            {
+                AddAssert("it stays where it was resized to", () => screenRight() - box().ScreenSpaceDrawQuad.AABBFloat.Right, () => Is.EqualTo(4).Within(0.5f));
+                AddAssert("no guide", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().SnapGuides.Any(), () => Is.False);
+            }
+            else
+            {
+                AddAssert("its right edge is on the screen's edge", () => screenRight() - box().ScreenSpaceDrawQuad.AABBFloat.Right, () => Is.EqualTo(0).Within(0.5f));
+                AddAssert("a guide is shown", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().SnapGuides.Any());
+            }
+
+            AddStep("finish", () =>
+            {
+                handler.Commit();
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddAssert("no guide left", () => editor.ChildrenOfType<SkinBlueprintContainer>().Single().SnapGuides.Any(), () => Is.False);
+        }
+
+        private float screenRight() => zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.AABBFloat.Right;
+
         private float screenLeft() => zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.AABBFloat.Left;
 
         // Drags the box so that its left edge ends <paramref name="gap"/> screen pixels right of the screen's edge, without releasing.

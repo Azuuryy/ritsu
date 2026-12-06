@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Utils;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.Edit.Compose.Components;
@@ -66,6 +67,7 @@ namespace osu.Game.Overlays.SkinEditor
             changeHandler?.BeginChange();
 
             objectsInScale = selectedItems.Cast<Drawable>().ToDictionary(d => d, d => new OriginalDrawableState(d));
+            originalScreenArea = surrounding(objectsInScale.Keys.Select(d => d.ScreenSpaceDrawQuad.AABBFloat));
             OriginalSurroundingQuad = ToLocalSpace(GeometryUtils.GetSurroundingQuad(objectsInScale.SelectMany(d => d.Key.ScreenSpaceDrawQuad.GetVertices().ToArray())));
             defaultOrigin = ToLocalSpace(GeometryUtils.MinimumEnclosingCircle(objectsInScale.SelectMany(d => d.Key.ScreenSpaceDrawQuad.GetVertices().ToArray())).Item1);
 
@@ -122,6 +124,8 @@ namespace osu.Game.Overlays.SkinEditor
                 return;
             }
 
+            scale = snap(scale, actualOrigin, adjustAxis);
+
             foreach (var (b, originalState) in objectsInScale)
             {
                 UpdatePosition(b, GeometryUtils.GetScaledPosition(scale, actualOrigin, originalState.ScreenSpaceOriginPosition));
@@ -153,10 +157,101 @@ namespace osu.Game.Overlays.SkinEditor
                 throw new InvalidOperationException($"Cannot {nameof(Commit)} a scale operation without calling {nameof(Begin)} first!");
 
             changeHandler?.EndChange();
+            this.FindClosestParent<SkinBlueprintContainer>()?.ShowSnapGuides(null, null);
 
             objectsInScale = null;
             defaultOrigin = null;
         }
+
+        #region Ritsu: snapping while resizing
+
+        private RectangleF originalScreenArea;
+
+        // The moving edges stick to nearby edges and centres, as when dragging; Control resizes freely (Alt already scales from the centre).
+        private Vector2 snap(Vector2 scale, Vector2 origin, Axes adjustAxis)
+        {
+            var container = this.FindClosestParent<SkinBlueprintContainer>();
+            if (container == null || objectsInScale == null)
+                return scale;
+
+            if (GetContainingInputManager()?.CurrentState.Keyboard.ControlPressed == true)
+            {
+                container.ShowSnapGuides(null, null);
+                return scale;
+            }
+
+            var targets = container.SnapTargets(objectsInScale.Keys.ToHashSet());
+            var area = originalScreenArea;
+
+            var x = adjustAxis.HasFlag(Axes.X) || adjustAxis == Axes.Both
+                ? closestScale(scale.X, origin.X, new[] { area.Left, area.Right }, targets.SelectMany(r => new[] { r.Left, r.Centre.X, r.Right }))
+                : null;
+            var y = adjustAxis.HasFlag(Axes.Y) || adjustAxis == Axes.Both
+                ? closestScale(scale.Y, origin.Y, new[] { area.Top, area.Bottom }, targets.SelectMany(r => new[] { r.Top, r.Centre.Y, r.Bottom }))
+                : null;
+
+            if (adjustAxis == Axes.Both)
+            {
+                // One factor for both axes: the closer line wins.
+                var best = x is { } bx && (y is not { } by || bx.distance <= by.distance) ? (x, axis: Axes.X) : (y, axis: Axes.Y);
+
+                if (best.Item1 is not { } chosen)
+                {
+                    container.ShowSnapGuides(null, null);
+                    return scale;
+                }
+
+                container.ShowSnapGuides(best.axis == Axes.X ? chosen.line : null, best.axis == Axes.Y ? chosen.line : null);
+                return new Vector2(chosen.scale);
+            }
+
+            container.ShowSnapGuides(x?.line, y?.line);
+            return new Vector2(x?.scale ?? scale.X, y?.scale ?? scale.Y);
+        }
+
+        // The factor that puts one of the moving edges on the closest line, if one is near enough.
+        private static (float scale, float line, float distance)? closestScale(float scale, float origin, float[] edges, IEnumerable<float> lines)
+        {
+            (float, float, float)? result = null;
+            float best = SkinBlueprintContainer.SNAP_DISTANCE;
+
+            foreach (float edge in edges)
+            {
+                float reach = edge - origin;
+
+                // An edge on the origin does not move.
+                if (MathF.Abs(reach) < 1)
+                    continue;
+
+                float position = origin + reach * scale;
+
+                foreach (float line in lines)
+                {
+                    float distance = MathF.Abs(line - position);
+                    float snapped = (line - origin) / reach;
+
+                    if (distance < best && snapped > 0)
+                    {
+                        best = distance;
+                        result = (snapped, line, distance);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        private static RectangleF surrounding(IEnumerable<RectangleF> rectangles)
+        {
+            var list = rectangles.ToList();
+            if (list.Count == 0)
+                return RectangleF.Empty;
+
+            float left = list.Min(r => r.Left), top = list.Min(r => r.Top);
+            return new RectangleF(left, top, list.Max(r => r.Right) - left, list.Max(r => r.Bottom) - top);
+        }
+
+        #endregion
 
         private struct OriginalDrawableState
         {

@@ -258,22 +258,38 @@ namespace osu.Game.Overlays.SkinEditor
             var moved = surrounding(selected.Select(d => d.ScreenSpaceDrawQuad.AABBFloat));
             moved.Location += delta;
 
-            // The zones give the screen (and the playfield); other shown elements give their own edges and centres.
-            var targets = targetContainers.OfType<Drawable>().Where(c => c.IsPresent).Select(c => c.ScreenSpaceDrawQuad.AABBFloat)
-                                          .Concat(targetContainers.SelectMany(c => c.Components).OfType<Drawable>()
-                                                                  .Where(d => d.IsPresent && !selected.Contains(d))
-                                                                  .Select(d => d.ScreenSpaceDrawQuad.AABBFloat))
-                                          .ToList();
+            var targets = SnapTargets(selected);
 
             var (offsetX, lineX) = closest(new[] { moved.Left, moved.Centre.X, moved.Right }, targets.SelectMany(r => new[] { r.Left, r.Centre.X, r.Right }));
             var (offsetY, lineY) = closest(new[] { moved.Top, moved.Centre.Y, moved.Bottom }, targets.SelectMany(r => new[] { r.Top, r.Centre.Y, r.Bottom }));
 
-            if (lineX is float x)
-                addGuide(new Vector2(x, ScreenSpaceDrawQuad.TopLeft.Y), new Vector2(x, ScreenSpaceDrawQuad.BottomLeft.Y));
-            if (lineY is float y)
-                addGuide(new Vector2(ScreenSpaceDrawQuad.TopLeft.X, y), new Vector2(ScreenSpaceDrawQuad.TopRight.X, y));
-
+            ShowSnapGuides(lineX, lineY);
             return delta + new Vector2(offsetX, offsetY);
+        }
+
+        /// <summary>
+        /// The screen-space areas elements stick to, apart from <paramref name="excluded"/>: the zones give the screen (and the playfield),
+        /// other shown elements give their own edges and centres.
+        /// </summary>
+        internal List<RectangleF> SnapTargets(IReadOnlySet<Drawable> excluded)
+            => targetContainers.OfType<Drawable>().Where(c => c.IsPresent).Select(c => c.ScreenSpaceDrawQuad.AABBFloat)
+                               .Concat(targetContainers.SelectMany(c => c.Components).OfType<Drawable>()
+                                                       .Where(d => d.IsPresent && !excluded.Contains(d))
+                                                       .Select(d => d.ScreenSpaceDrawQuad.AABBFloat))
+                               .ToList();
+
+        /// <summary>How close, in screen pixels, an edge must come to a line to stick to it.</summary>
+        internal const float SNAP_DISTANCE = snap_distance;
+
+        /// <summary>Shows the screen-space lines the selection sticks to (a vertical line at <paramref name="x"/>, a horizontal one at <paramref name="y"/>).</summary>
+        internal void ShowSnapGuides(float? x, float? y)
+        {
+            guides.Clear();
+
+            if (x is float lineX)
+                addGuide(new Vector2(lineX, ScreenSpaceDrawQuad.TopLeft.Y), new Vector2(lineX, ScreenSpaceDrawQuad.BottomLeft.Y));
+            if (y is float lineY)
+                addGuide(new Vector2(ScreenSpaceDrawQuad.TopLeft.X, lineY), new Vector2(ScreenSpaceDrawQuad.TopRight.X, lineY));
         }
 
         private static (float offset, float? line) closest(float[] edges, IEnumerable<float> lines)
