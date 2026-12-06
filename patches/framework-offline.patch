@@ -1821,10 +1821,10 @@ index fe0d3d057..0e2a86687 100644
  
 diff --git a/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs b/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs
 new file mode 100644
-index 000000000..549250609
+index 000000000..c939b21e4
 --- /dev/null
 +++ b/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +// Ritsu: like sh_PathPrepass.fs, but also writes the pixel's position in the path's bounds and its progress along the path,
 +// for a shader effect drawing a gradient on the path (Skin Workshop gradients on slider bodies).
 +
@@ -1851,12 +1851,14 @@ index 000000000..549250609
 +{
 +    highp vec2 dir = v_EndPos - v_StartPos;
 +    highp float lengthSquared = dot(dir, dir);
-+    highp float along = lengthSquared < 0.000001 ? 0.0 : clamp(dot(v_Position - v_StartPos, dir) / lengthSquared, 0.0, 1.0);
++    // Not clamped: a segment's caps reach past its ends, where the progress keeps running so a cap never wins over the neighbouring
++    // segment (the prepass keeps the highest value) with a flat patch at a joint.
++    highp float along = lengthSquared < 0.000001 ? 0.0 : dot(v_Position - v_StartPos, dir) / lengthSquared;
 +
 +    o_Colour = vec4(
 +        clamp(1.0 - dstToLine(v_StartPos, v_EndPos, v_Position) / radius, 0.0, 1.0),
 +        clamp(v_Position / max(size, vec2(0.0001)), 0.0, 1.0),
-+        mix(v_Progress.x, v_Progress.y, along));
++        clamp(mix(v_Progress.x, v_Progress.y, along), 0.0, 1.0));
 +}
 +
 +#endif
