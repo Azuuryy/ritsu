@@ -133,7 +133,10 @@ namespace osu.Game.Screens.SkinWorkshop
         private ScreenFooterButton? resetButton;
         private ScreenFooterButton? compareButton;
         private ScreenFooterButton? saveButton;
-        private ScreenFooterButton? gameplayButton;
+        private ScreenFooterButton? libraryButton;
+
+        /// <summary>Shows the library in the centre: the retouch library, or the component library on Gameplay.</summary>
+        internal ScreenFooterButton LibraryButton => libraryButton!;
         private ScreenFooterButton? fullPreviewButton;
 
         /// <summary>Gameplay fills the screen, without the workshop or the editing tools, until the player returns (Esc, F4).</summary>
@@ -194,13 +197,13 @@ namespace osu.Game.Screens.SkinWorkshop
                 Action = saveShown,
             };
 
-            gameplayButton = new ScreenFooterButton
+            libraryButton = new ScreenFooterButton
             {
-                Text = "Gameplay",
-                Icon = FontAwesome.Solid.Play,
+                Text = "Library",
+                Icon = FontAwesome.Solid.ThLarge,
                 AccentColour = colours.Lime1,
-                TooltipText = "Show the gameplay preview instead of the library (Tab)",
-                Action = ShowingGameplay.Toggle,
+                TooltipText = "Show the library instead of the gameplay preview (Tab)",
+                Action = toggleLibrary,
             };
 
             fullPreviewButton = new ScreenFooterButton
@@ -213,7 +216,7 @@ namespace osu.Game.Screens.SkinWorkshop
             };
 
             updateFooterState();
-            return new[] { resetButton, compareButton, saveButton, gameplayButton, fullPreviewButton };
+            return new[] { resetButton, compareButton, saveButton, libraryButton, fullPreviewButton };
         }
 
         [BackgroundDependencyLoader]
@@ -285,7 +288,8 @@ namespace osu.Game.Screens.SkinWorkshop
                                                     RelativeSizeAxes = Axes.Both,
                                                     Children = new Drawable[]
                                                     {
-                                                        PreviewArea = new WorkshopPreview { Alpha = 0, AlwaysPresent = true },
+                                                        // Behind the library, also once it returns from the full preview.
+                                                        PreviewArea = new WorkshopPreview { Alpha = 0, AlwaysPresent = true, Depth = 1 },
                                                         Library = new WorkshopLibrary { RelativeSizeAxes = Axes.Both },
                                                     },
                                                 },
@@ -402,7 +406,12 @@ namespace osu.Game.Screens.SkinWorkshop
                 Children = new Drawable[]
                 {
                     new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.Black },
-                    fullPreviewHolder = new Container { RelativeSizeAxes = Axes.Both },
+                    // Elements are edited in the full preview too: their menus need a container of their own here.
+                    new OsuContextMenuContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = fullPreviewHolder = new Container { RelativeSizeAxes = Axes.Both },
+                    },
                     FullPreviewExitButton = new OsuClickableContainer
                     {
                         Anchor = Anchor.TopRight,
@@ -467,6 +476,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 GameplayEditor.EditedSkin.BindTo(EditedSkin);
                 GameplayEditor.Draft.BindTo(Draft);
                 GameplayEditor.Comparing.BindValueChanged(_ => updateFooterState());
+                GameplayEditor.ShowLibrary.BindValueChanged(_ => updateFooterState());
                 GameplayPanel.Attach(GameplayEditor);
                 keptInterfaceDraft = null;
                 keptInterfaceEdited = false;
@@ -481,10 +491,20 @@ namespace osu.Game.Screens.SkinWorkshop
             updateFooterState();
         }
 
-        // Moves the Gameplay editor to the whole screen and back. The toolbar and the footer hide meanwhile.
+        // The centre's Library module: the component library on Gameplay, the retouch library elsewhere.
+        private void toggleLibrary()
+        {
+            if (onGameplay)
+                GameplayEditor?.ShowLibrary.Toggle();
+            else
+                ShowingGameplay.Toggle();
+        }
+
+        // Moves the gameplay preview to the whole screen and back: the Gameplay editor (still editable), or the
+        // retouch categories' preview. The toolbar and the footer hide meanwhile.
         private void updateFullPreview(ValueChangedEvent<bool> change)
         {
-            if (change.NewValue && (!onGameplay || GameplayEditor == null))
+            if (change.NewValue && onGameplay && GameplayEditor == null)
             {
                 FullPreview.Value = false;
                 return;
@@ -494,9 +514,19 @@ namespace osu.Game.Screens.SkinWorkshop
 
             if (change.NewValue)
             {
-                gameplayCentre.Remove(editor!, false);
-                fullPreviewHolder.Add(editor!);
-                editor!.Previewing.Value = true;
+                if (onGameplay)
+                {
+                    gameplayCentre.Remove(editor!, false);
+                    fullPreviewHolder.Add(editor!);
+                    editor!.Previewing.Value = true;
+                }
+                else
+                {
+                    retouchCentre.Remove(PreviewArea, false);
+                    fullPreviewHolder.Add(PreviewArea);
+                    PreviewArea.FinishTransforms();
+                    PreviewArea.Alpha = 1;
+                }
 
                 activationBeforeFullPreview = OverlayActivationMode.Value;
                 OverlayActivationMode.Value = OverlayActivation.Disabled;
@@ -512,6 +542,13 @@ namespace osu.Game.Screens.SkinWorkshop
                     fullPreviewHolder.Remove(editor, false);
                     gameplayCentre.Add(editor);
                     editor.Previewing.Value = false;
+                }
+
+                if (PreviewArea.Parent == fullPreviewHolder)
+                {
+                    fullPreviewHolder.Remove(PreviewArea, false);
+                    retouchCentre.Add(PreviewArea);
+                    PreviewArea.Alpha = ShowingGameplay.Value ? 1 : 0;
                 }
 
                 if (fullPreviewLayer.Alpha > 0)
@@ -820,20 +857,24 @@ namespace osu.Game.Screens.SkinWorkshop
                     compareButton.OverlayState.Value = GameplayEditor?.Comparing.Value == true ? Visibility.Visible : Visibility.Hidden;
                 }
 
-                if (gameplayButton != null)
-                    gameplayButton.Enabled.Value = false;
+                if (libraryButton != null)
+                {
+                    libraryButton.Enabled.Value = true;
+                    libraryButton.OverlayState.Value = GameplayEditor?.ShowLibrary.Value == true ? Visibility.Visible : Visibility.Hidden;
+                }
+
                 if (fullPreviewButton != null)
                     fullPreviewButton.Enabled.Value = true;
                 return;
             }
 
             if (fullPreviewButton != null)
-                fullPreviewButton.Enabled.Value = false;
+                fullPreviewButton.Enabled.Value = true;
 
             if (compareButton != null)
                 compareButton.Enabled.Value = true;
-            if (gameplayButton != null)
-                gameplayButton.Enabled.Value = true;
+            if (libraryButton != null)
+                libraryButton.Enabled.Value = true;
 
             if (saveState != null)
             {
@@ -847,8 +888,9 @@ namespace osu.Game.Screens.SkinWorkshop
                 saveButton.Enabled.Value = HasUnsavedChanges.Value;
             if (compareButton != null)
                 compareButton.OverlayState.Value = ComparingOriginal.Value ? Visibility.Visible : Visibility.Hidden;
-            if (gameplayButton != null)
-                gameplayButton.OverlayState.Value = ShowingGameplay.Value ? Visibility.Visible : Visibility.Hidden;
+            // Lit while the library is shown, as on Gameplay.
+            if (libraryButton != null)
+                libraryButton.OverlayState.Value = ShowingGameplay.Value ? Visibility.Hidden : Visibility.Visible;
         }
 
         /// <summary>
@@ -910,7 +952,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     return true;
                 }
 
-                if (!e.ControlPressed && e.Key == Key.F4 && onGameplay)
+                if (!e.ControlPressed && e.Key == Key.F4)
                 {
                     press(fullPreviewButton, FullPreview.Toggle);
                     return true;
@@ -928,10 +970,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     GetContainingFocusManager()?.ChangeFocus(null);
 
                     // Ritsu: on Gameplay, Tab shows the component library instead of the preview.
-                    if (onGameplay)
-                        GameplayEditor?.ShowLibrary.Toggle();
-                    else
-                        press(gameplayButton, ShowingGameplay.Toggle);
+                    press(libraryButton, toggleLibrary);
                     return true;
                 }
 

@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
@@ -552,7 +553,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("in full preview", () => screen.FullPreview.Value);
             AddUntilStep("gameplay fills the screen", () => Vector2.Distance(zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.Size, screen.ScreenSpaceDrawQuad.Size),
                 () => Is.LessThan(1));
-            AddUntilStep("no editing tools", () => editor.ChildrenOfType<SkinBlueprintContainer>().All(b => !b.Parent!.IsPresent));
+            AddUntilStep("the editing tools stay", () => editor.ChildrenOfType<SkinBlueprintContainer>().Any(b => b.Parent!.IsPresent));
             AddAssert("the box is still drawn", () => box().IsPresent);
 
             AddStep("press Escape", () => InputManager.Key(Key.Escape));
@@ -589,6 +590,65 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             var hud = zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.AABBFloat;
             var place = box().ScreenSpaceDrawQuad.AABBFloat;
             return new Vector2((place.Left - hud.Left) / hud.Width, (place.Top - hud.Top) / hud.Height);
+        }
+
+        [Test]
+        public void ElementsCanBeEditedInFullPreview()
+        {
+            Vector2 start = Vector2.Zero;
+
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddAssert("in full preview", () => screen.FullPreview.Value);
+            selectBox();
+            AddStep("note its position", () => start = box().Position);
+            AddStep("press Right", () => InputManager.Key(Key.Right));
+            AddAssert("it moved", () => box().Position, () => Is.Not.EqualTo(start));
+            AddUntilStep("unsaved", () => editor.HasUnsavedChanges);
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("back where it was", () => box().Position, () => Is.EqualTo(start));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("back from full preview", () => screen.FullPreview.Value, () => Is.False);
+        }
+
+        [Test]
+        public void FullPreviewWorksInRetouchCategories()
+        {
+            openWorkshop();
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("the library is shown", () => screen.ShowingGameplay.Value, () => Is.False);
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddAssert("in full preview", () => screen.FullPreview.Value);
+            AddUntilStep("gameplay fills the screen", () => Vector2.Distance(screen.PreviewArea.ScreenSpaceDrawQuad.Size, screen.ScreenSpaceDrawQuad.Size), () => Is.LessThan(1));
+            AddUntilStep("gameplay is shown", () => screen.PreviewArea.Alpha, () => Is.EqualTo(1));
+
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("back from full preview", () => screen.FullPreview.Value, () => Is.False);
+            AddUntilStep("the library is shown again", () => screen.Library.Alpha == 1 && screen.PreviewArea.Alpha == 0);
+            AddAssert("the library is drawn above the preview", () => screen.Library.Parent, () => Is.SameAs(screen.PreviewArea.Parent));
+            AddAssert("the preview is behind", () => screen.PreviewArea.Depth, () => Is.GreaterThan(screen.Library.Depth));
+        }
+
+        [Test]
+        public void TheLibraryButtonShowsTheComponentLibraryOnGameplay()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddAssert("the button is called Library", () => screen.LibraryButton.Text.ToString(), () => Is.EqualTo("Library"));
+            AddUntilStep("it is enabled", () => screen.LibraryButton.Enabled.Value);
+            AddAssert("it is off", () => screen.LibraryButton.OverlayState.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddStep("click it", () => screen.LibraryButton.TriggerClick());
+            AddUntilStep("the component library is shown", () => editor.ShowLibrary.Value);
+            AddUntilStep("it is on", () => screen.LibraryButton.OverlayState.Value, () => Is.EqualTo(Visibility.Visible));
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the library is hidden", () => editor.ShowLibrary.Value, () => Is.False);
+            AddUntilStep("it is off again", () => screen.LibraryButton.OverlayState.Value, () => Is.EqualTo(Visibility.Hidden));
         }
 
         [Test]

@@ -253,11 +253,13 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         public void TabSwitchesTheCentreView()
         {
             loadWorkshop(SkinInfo.CLASSIC_SKIN);
+            AddAssert("the Library module is lit", () => screen.LibraryButton.OverlayState.Value, () => Is.EqualTo(osu.Framework.Graphics.Containers.Visibility.Visible));
             AddStep("press Tab", () => InputManager.Key(Key.Tab));
             AddUntilStep("gameplay shown", () => screen.PreviewArea.Alpha == 1 && library.Alpha == 0);
-            AddAssert("footer module lit", () => screen.ShowingGameplay.Value);
+            AddAssert("the Library module is off", () => screen.LibraryButton.OverlayState.Value, () => Is.EqualTo(osu.Framework.Graphics.Containers.Visibility.Hidden));
             AddStep("press Tab", () => InputManager.Key(Key.Tab));
             AddUntilStep("library shown", () => library.Alpha == 1 && screen.PreviewArea.Alpha == 0);
+            AddAssert("the Library module is lit again", () => screen.LibraryButton.OverlayState.Value, () => Is.EqualTo(osu.Framework.Graphics.Containers.Visibility.Visible));
         }
 
         [Test]
