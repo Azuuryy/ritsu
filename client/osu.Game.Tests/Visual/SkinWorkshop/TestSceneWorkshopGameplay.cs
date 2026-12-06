@@ -702,12 +702,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             selectGameplay();
 
             AddStep("press F4", () => InputManager.Key(Key.F4));
-            AddUntilStep("the library button is shown", () => screen.FullPreviewLibraryButton.IsPresent);
-            AddStep("click it", () =>
-            {
-                InputManager.MoveMouseTo(screen.FullPreviewLibraryButton);
-                InputManager.Click(MouseButton.Left);
-            });
+            AddUntilStep("in full preview", () => screen.FullPreview.Value);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
             AddUntilStep("the component library is shown", () => editor.ChildrenOfType<WorkshopComponentLibrary>().Any(l => l.IsPresent));
             AddAssert("still in full preview", () => screen.FullPreview.Value);
             AddStep("press Tab", () => InputManager.Key(Key.Tab));
@@ -779,14 +775,14 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void FullPreviewReturnsWithEscapeOnly()
+        public void FullPreviewHasNoButtons()
         {
             openWorkshop();
             selectGameplay();
 
             AddStep("press F4", () => InputManager.Key(Key.F4));
-            AddUntilStep("the library button is shown", () => screen.FullPreviewLibraryButton.IsPresent);
-            AddAssert("no return button over the screen", () => screen.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "Back (Esc)"), () => Is.False);
+            AddUntilStep("in full preview", () => screen.FullPreview.Value);
+            AddAssert("no button over the screen", () => screen.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() is "Back (Esc)" or "Library (Tab)"), () => Is.False);
             AddStep("press Escape", () => InputManager.Key(Key.Escape));
             AddUntilStep("back from full preview", () => screen.FullPreview.Value, () => Is.False);
         }

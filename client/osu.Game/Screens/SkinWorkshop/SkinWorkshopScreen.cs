@@ -142,13 +142,6 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Gameplay fills the screen, without the workshop or the editing tools, until the player returns (Esc, F4).</summary>
         public readonly BindableBool FullPreview = new BindableBool();
 
-        /// <summary>Returns from the full preview.</summary>
-
-        /// <summary>Shows the library over the full preview.</summary>
-        public OsuClickableContainer FullPreviewLibraryButton { get; private set; } = null!;
-
-        private FillFlowContainer fullPreviewButtons = null!;
-
         // Whether the retouch library was shown when the full preview began, to show it again after.
         private bool libraryBeforeFullPreview;
 
@@ -419,20 +412,6 @@ namespace osu.Game.Screens.SkinWorkshop
                         RelativeSizeAxes = Axes.Both,
                         Child = fullPreviewHolder = new Container { RelativeSizeAxes = Axes.Both },
                     },
-                    fullPreviewButtons = new FillFlowContainer
-                    {
-                        Anchor = Anchor.TopRight,
-                        Origin = Anchor.TopRight,
-                        Margin = new MarginPadding(16),
-                        AutoSizeAxes = Axes.Both,
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(8, 0),
-                        Children = new Drawable[]
-                        {
-                            // Ritsu: no Back button here: it covered interface elements being placed. Escape returns to the workshop.
-                            FullPreviewLibraryButton = createFullPreviewButton(FontAwesome.Solid.ThLarge, "Library (Tab)", "Show the library", toggleLibrary),
-                        },
-                    },
                 },
             });
 
@@ -478,37 +457,6 @@ namespace osu.Game.Screens.SkinWorkshop
             gameplayRight.FadeTo(gameplay ? 1 : 0, 150, Easing.OutQuint);
             updateFooterState();
         }
-
-        private static OsuClickableContainer createFullPreviewButton(IconUsage icon, string text, string tooltip, Action action) => new OsuClickableContainer
-        {
-            AutoSizeAxes = Axes.Both,
-            Masking = true,
-            CornerRadius = 8,
-            Action = action,
-            TooltipText = tooltip,
-            Children = new Drawable[]
-            {
-                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface, Alpha = 0.85f },
-                new FillFlowContainer
-                {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    Spacing = new Vector2(8, 0),
-                    Padding = new MarginPadding { Horizontal = 14, Vertical = 8 },
-                    Children = new Drawable[]
-                    {
-                        new SpriteIcon { Icon = icon, Size = new Vector2(14), Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
-                        new OsuSpriteText
-                        {
-                            Text = text,
-                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                            Anchor = Anchor.CentreLeft,
-                            Origin = Anchor.CentreLeft,
-                        },
-                    },
-                },
-            },
-        };
 
         // The centre's Library module: the component library on Gameplay, the retouch library elsewhere.
         private void toggleLibrary()
@@ -559,7 +507,6 @@ namespace osu.Game.Screens.SkinWorkshop
                 game?.Toolbar.Hide();
                 Footer?.Hide();
                 fullPreviewLayer.FadeIn(150, Easing.OutQuint);
-                fullPreviewButtons.FadeIn().Delay(2500).FadeTo(0.35f, 500);
             }
             else
             {
