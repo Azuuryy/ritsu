@@ -534,10 +534,19 @@ namespace osu.Game.Screens.SkinWorkshop
                                                                                                                      osu.Framework.Platform.Storage storage)
         {
             var info = entry.Skin.Skin.PerformRead(s => s.Detach());
-            var reader = new SkinComponentReader(info, skins.RetouchStore.Load(info.ID), skins, storage);
+            var retouches = skins.RetouchStore.Load(info.ID);
+            var reader = new SkinComponentReader(info, retouches, skins, storage);
             var (files, config) = reader.Read(entry.ImageSet);
 
-            return (files, new Dictionary<string, string>(config) { ["Version"] = reader.Version });
+            // A legacy health bar is drawn by the skin that has its background: without one, the game draws the classic bar, so that is what is copied.
+            if (entry.ImageSet == LibraryComponentType.HealthBar && !files.Keys.Any(f => f.StartsWith("scorebar-bg", StringComparison.OrdinalIgnoreCase)))
+            {
+                var classic = skins.DefaultClassicSkin.SkinInfo.PerformRead(s => s.Detach());
+                reader = new SkinComponentReader(classic, new Skinning.Retouches.SkinRetouches(), skins, storage);
+                (files, config) = reader.Read(entry.ImageSet);
+            }
+
+            return (files, RitsuPieceSkin.ConfigFor(entry.ImageSet, config, reader.Version, retouches));
         }
 
         private RitsuSkinPiece? createPiece(LegacyEntry entry)

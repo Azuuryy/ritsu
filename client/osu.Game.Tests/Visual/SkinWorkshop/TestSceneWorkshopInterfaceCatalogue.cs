@@ -10,6 +10,10 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
 using osu.Game.Database;
+using osu.Game.Rulesets;
+using osu.Game.Skinning.Interfaces;
+using osu.Game.Skinning.Components;
+using osu.Game.Extensions;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
@@ -29,6 +33,47 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             Assert.That(WorkshopInterfaceCatalogue.TabOf(typeof(ArgonHealthDisplay)), Is.EqualTo(WorkshopInterfaceTab.Health));
             Assert.That(WorkshopInterfaceCatalogue.TabOf(typeof(LegacyScoreCounter)), Is.EqualTo(WorkshopInterfaceTab.Score));
             Assert.That(WorkshopInterfaceCatalogue.TabOf(typeof(BPMCounter)), Is.EqualTo(WorkshopInterfaceTab.Other));
+            Assert.That(WorkshopInterfaceCatalogue.TabOf(typeof(LegacyDefaultComboCounter)), Is.EqualTo(WorkshopInterfaceTab.Combo));
+        }
+
+        [Test]
+        public void ThePerformanceCounterIsAGenericOther()
+        {
+            Task<IReadOnlyList<WorkshopInterfaceEntry>> query = null!;
+
+            AddStep("read the other catalogue", () => query = Task.Run(() => WorkshopInterfaceCatalogue.EntriesFor(
+                WorkshopInterfaceTab.Other, new[] { typeof(LegacyPerformancePointsCounter) }, skins)));
+            AddUntilStep("catalogue loaded", () => query.IsCompleted);
+            AddAssert("it is listed", () => query.GetResultSafely().OfType<GenericEntry>().Select(e => e.Component),
+                () => Does.Contain(typeof(LegacyPerformancePointsCounter)));
+        }
+
+        [Test]
+        public void EachHudZoneIsReadOnItsOwn()
+        {
+            var osu = new RulesetInfo { ShortName = RitsuInterfaceZones.OSU_RULESET, OnlineID = 0 };
+
+            AddAssert("a zone stored empty stays empty", () =>
+            {
+                using var skin = new ArgonSkin(skins);
+                var layout = new SkinLayoutInfo();
+                layout.Update(null, Array.Empty<SerialisedDrawableInfo>());
+                skin.LayoutInfos[GlobalSkinnableContainers.MainHUDComponents] = layout;
+                return WorkshopInterfaceCatalogue.ZoneDrawables(skin, null);
+            }, () => Is.Empty);
+
+            AddAssert("a zone not stored takes the defaults beside a stored one", () =>
+            {
+                using var skin = new ArgonSkin(skins);
+                using var plain = new ArgonSkin(skins);
+                var layout = new SkinLayoutInfo();
+                layout.Update(osu, new[] { new BigBlackBox().CreateSerialisedInfo() });
+                skin.LayoutInfos[GlobalSkinnableContainers.MainHUDComponents] = layout;
+
+                var shared = WorkshopInterfaceCatalogue.ZoneDrawables(skin, null).Select(i => i.Type).ToArray();
+                return shared.Length > 0 && shared.SequenceEqual(WorkshopInterfaceCatalogue.ZoneDrawables(plain, null).Select(i => i.Type))
+                       && WorkshopInterfaceCatalogue.ZoneDrawables(skin, osu).Select(i => i.Type).SequenceEqual(new[] { typeof(BigBlackBox) });
+            });
         }
 
         [Test]

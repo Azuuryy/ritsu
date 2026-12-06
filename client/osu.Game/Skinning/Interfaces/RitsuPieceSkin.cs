@@ -2,9 +2,13 @@
 
 using System.Collections.Generic;
 using System.IO;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 using osu.Framework.IO.Stores;
 using osu.Game.IO;
 using osu.Game.Skinning.Library;
+using osu.Game.Skinning.Retouches;
+using osuTK.Graphics;
 
 namespace osu.Game.Skinning.Interfaces
 {
@@ -17,6 +21,52 @@ namespace osu.Game.Skinning.Interfaces
         public RitsuPieceSkin(string name, IResourceStore<byte[]> files, IStorageResourceProvider? resources)
             : base(new SkinInfo { Name = name }, resources, files)
         {
+        }
+
+        /// <summary>The skin.ini values a piece keeps: the source's drawing settings, its Version, the font prefixes its renamed glyphs use, its colour.</summary>
+        public static IReadOnlyDictionary<string, string> ConfigFor(LibraryComponentType imageSet, IReadOnlyDictionary<string, string> config, string version,
+                                                                   SkinRetouches retouches)
+        {
+            var pieceConfig = new Dictionary<string, string>(config) { ["Version"] = version };
+
+            // Normalise renames glyphs to the default prefix; naming it here keeps the active skin's own prefix (fonts/score) from being used.
+            if (imageSet is LibraryComponentType.ScoreFont or LibraryComponentType.ComboFont)
+            {
+                pieceConfig["ScorePrefix"] = "score";
+                pieceConfig["ComboPrefix"] = "score";
+            }
+
+            string? colour = imageSet switch
+            {
+                LibraryComponentType.HealthBar => retouches.HealthBarColour,
+                LibraryComponentType.ScoreFont => retouches.ScoreFontColour,
+                LibraryComponentType.ComboFont => retouches.ComboFontColour,
+                _ => null,
+            };
+
+            if (!string.IsNullOrWhiteSpace(colour))
+                pieceConfig[COLOUR_KEY] = colour.Trim();
+
+            return pieceConfig;
+        }
+
+        /// <summary>The skin.ini key holding the colour retouch the source skin applied to the element.</summary>
+        public const string COLOUR_KEY = "RitsuColour";
+
+        /// <summary>
+        /// The element's colour retouch is the piece's own: its copied colour, else white, so the active skin's retouch never tints it.
+        /// </summary>
+        public override IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup)
+        {
+            if (lookup is RitsuSkinSetting setting && setting is RitsuSkinSetting.HealthBarColour or RitsuSkinSetting.ScoreFontColour or RitsuSkinSetting.ComboFontColour)
+            {
+                Color4 colour = Configuration.ConfigDictionary.TryGetValue(COLOUR_KEY, out string? hex) && Colour4.TryParseHex(hex, out var parsed)
+                    ? parsed
+                    : Color4.White;
+                return new Bindable<Color4>(colour) as IBindable<TValue>;
+            }
+
+            return base.GetConfig<TLookup, TValue>(lookup);
         }
 
         /// <summary>

@@ -48,7 +48,7 @@ namespace osu.Game.Screens.SkinWorkshop
             if (typeof(ScoreCounter).IsAssignableFrom(component))
                 return WorkshopInterfaceTab.Score;
 
-            if (typeof(ComboCounter).IsAssignableFrom(component))
+            if (typeof(ComboCounter).IsAssignableFrom(component) || component == typeof(LegacyDefaultComboCounter))
                 return WorkshopInterfaceTab.Combo;
 
             if (typeof(GameplayAccuracyCounter).IsAssignableFrom(component))
@@ -118,8 +118,7 @@ namespace osu.Game.Screens.SkinWorkshop
             return entries;
         }
 
-        private static bool matchesTab(Type type, WorkshopInterfaceTab tab) =>
-            !typeof(LegacyPerformancePointsCounter).IsAssignableFrom(type) && TabOf(type) == tab;
+        private static bool matchesTab(Type type, WorkshopInterfaceTab tab) => TabOf(type) == tab;
 
         private static int codeSkinOrder(Guid id)
         {
@@ -127,19 +126,18 @@ namespace osu.Game.Screens.SkinWorkshop
             return index < 0 ? built_in_code_skins.Length : index;
         }
 
-        private static SerialisedDrawableInfo[] hudDrawables(Skin skin, RulesetInfo osu)
+        /// <summary>The components a skin's HUD draws in one zone (<paramref name="ruleset"/> null: the shared HUD).</summary>
+        /// <remarks>As the HUD loads: a zone the skin stored (even empty) is what it draws; a zone it did not store draws the skin's defaults.</remarks>
+        internal static SerialisedDrawableInfo[] ZoneDrawables(Skin skin, RulesetInfo? ruleset)
         {
-            if (skin.LayoutInfos.TryGetValue(GlobalSkinnableContainers.MainHUDComponents, out var layout))
-            {
-                layout.TryGetDrawableInfo(null, out var global);
-                layout.TryGetDrawableInfo(osu, out var standard);
+            if (skin.LayoutInfos.TryGetValue(GlobalSkinnableContainers.MainHUDComponents, out var layout) && layout.TryGetDrawableInfo(ruleset, out var stored))
+                return stored;
 
-                if (global is { Length: > 0 } || standard is { Length: > 0 })
-                    return (global ?? Array.Empty<SerialisedDrawableInfo>()).Concat(standard ?? Array.Empty<SerialisedDrawableInfo>()).ToArray();
-            }
-
-            return defaultHudDrawables(skin, null).Concat(defaultHudDrawables(skin, osu)).ToArray();
+            return defaultHudDrawables(skin, ruleset).ToArray();
         }
+
+        private static SerialisedDrawableInfo[] hudDrawables(Skin skin, RulesetInfo osu)
+            => ZoneDrawables(skin, null).Concat(ZoneDrawables(skin, osu)).ToArray();
 
         private static IEnumerable<SerialisedDrawableInfo> defaultHudDrawables(Skin skin, RulesetInfo? ruleset)
         {

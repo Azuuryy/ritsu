@@ -9,6 +9,9 @@ using osu.Framework.Testing;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Library;
+using osu.Game.Skinning.Retouches;
+using osu.Game.Screens.SkinWorkshop;
+using osuTK.Graphics;
 
 namespace osu.Game.Tests.NonVisual
 {
@@ -62,6 +65,32 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(second, Is.EqualTo(first));
             Assert.That(storage.GetStorageForDirectory("ritsu/interfaces/pieces").GetDirectories(string.Empty).Count(), Is.EqualTo(1));
         }
+
+        [Test]
+        public void FontPiecesNameTheirOwnPrefix()
+        {
+            var config = RitsuPieceSkin.ConfigFor(LibraryComponentType.ComboFont, new Dictionary<string, string>(), "2.7", new SkinRetouches());
+
+            Assert.That(config["ScorePrefix"], Is.EqualTo("score"));
+            Assert.That(config["ComboPrefix"], Is.EqualTo("score"));
+            Assert.That(config["Version"], Is.EqualTo("2.7"));
+        }
+
+        [Test]
+        public void PieceKeepsItsColourRetouchAndAnswersWhiteWithout()
+        {
+            var config = RitsuPieceSkin.ConfigFor(LibraryComponentType.HealthBar, new Dictionary<string, string>(), "latest",
+                new SkinRetouches { HealthBarColour = "#ff0000" });
+
+            using (var coloured = pieceSkin(config))
+                Assert.That(coloured.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.HealthBarColour)?.Value, Is.EqualTo(Color4.Red));
+
+            using (var plain = pieceSkin(new Dictionary<string, string>()))
+                Assert.That(plain.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.ScoreFontColour)?.Value, Is.EqualTo(Color4.White));
+        }
+
+        private static RitsuPieceSkin pieceSkin(IReadOnlyDictionary<string, string> config) => new RitsuPieceSkin("Piece",
+            new WorkshopSkinTile.MemoryByteStore(new Dictionary<string, byte[]> { ["skin.ini"] = RitsuInterfacePieceStore.SkinIni("Piece", config) }), null);
 
         [Test]
         public void EqualFilesFromTwoSkinsAreTwoPieces()

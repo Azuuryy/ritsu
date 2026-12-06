@@ -46,6 +46,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Resolved]
         private RitsuInterfacePieceStore pieces { get; set; } = null!;
 
+        [Resolved]
+        private osu.Framework.Platform.Storage storage { get; set; } = null!;
+
         private SkinWorkshopScreen screen = null!;
 
         private WorkshopGameplayEditor editor => screen.GameplayEditor!;
@@ -1023,6 +1026,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("no piece added", () => hudPieces(), () => Is.Empty);
         }
 
+        [Test]
+        public void AHealthBarWithoutItsBackgroundCopiesTheOneItIsDrawnWith()
+        {
+            Live<SkinInfo> source = null!;
+
+            AddStep("import a skin with only a health colour", () => source = importHealthSkin($"Colour only {Guid.NewGuid():N}", "scorebar-colour.png"));
+            AddAssert("its piece has a background", () => WorkshopGameplayEditor.ReadPiece(legacyHealth(source), skins, storage).Files.Keys,
+                () => Has.Some.StartsWith("scorebar-bg"));
+        }
+
         private static bool genericArgonHealth(WorkshopComponentLibrary.EntryTile tile) => tile.Entry is GenericEntry { Component: var type } && type == typeof(ArgonHealthDisplay);
 
         private RitsuSkinPiece[] hudPieces() => zone(RitsuInterfaceZone.RulesetHud).Components.OfType<RitsuSkinPiece>().ToArray();
@@ -1032,7 +1045,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         private static string[] fileHashes(Live<SkinInfo> skin) => skin.PerformRead(s => s.Files.Select(f => $"{f.Filename}:{f.File.Hash}").OrderBy(f => f).ToArray());
 
-        private Live<SkinInfo> importHealthSkin(string name)
+        private Live<SkinInfo> importHealthSkin(string name, string image = "scorebar-bg.png")
         {
             using var stream = new MemoryStream();
 
@@ -1041,7 +1054,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 using (var ini = new StreamWriter(zip.CreateEntry("skin.ini").Open()))
                     ini.Write($"[General]\nName: {name}\nAuthor: Ritsu tests\nVersion: latest\n");
 
-                using var entry = zip.CreateEntry("scorebar-bg.png").Open();
+                using var entry = zip.CreateEntry(image).Open();
                 using var picture = new Image<Rgba32>(16, 16, new Rgba32(200, 80, 120, 255));
                 picture.SaveAsPng(entry);
             }
