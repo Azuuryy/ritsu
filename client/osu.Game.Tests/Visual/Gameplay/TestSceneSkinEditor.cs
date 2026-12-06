@@ -25,6 +25,7 @@ using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Components;
 using osu.Game.Tests.Resources;
 using osuTK;
@@ -49,13 +50,33 @@ namespace osu.Game.Tests.Visual.Gameplay
 
         private SkinnableContainer targetContainer => Player.ChildrenOfType<SkinnableContainer>().First();
 
+        // Ritsu: the editor saves gameplay zones to an interface version; each test starts without one, so the skin's layout shows.
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceStore? interfaces { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayouts? interfaceLayouts { get; set; }
+
         [SetUpSteps]
         public override void SetUpSteps()
         {
             base.SetUpSteps();
 
+            AddStep("clear interface versions", () =>
+            {
+                if (interfaces == null)
+                    return;
+
+                foreach (var version in interfaces.Versions.ToArray())
+                    interfaces.Delete(version.ID);
+                interfaces.ActiveID = null;
+
+                // The previous test's editor may not be disposed yet and still show its draft.
+                if (interfaceLayouts != null)
+                    interfaceLayouts.Draft = null;
+            });
             AddStep("reset skin", () => skins.CurrentSkinInfo.SetDefault());
-            AddUntilStep("wait for hud load", () => targetContainer.ComponentsLoaded);
+            AddUntilStep("wait for hud load", () => Player.ChildrenOfType<SkinnableContainer>().All(c => c.ComponentsLoaded));
 
             AddStep("reload skin editor", () =>
             {
@@ -417,7 +438,8 @@ namespace osu.Game.Tests.Visual.Gameplay
                 Origin = Anchor.Centre,
                 Scale = new Vector2(2f),
             }));
-            AddStep("save skin", () => skins.Save(skins.CurrentSkin.Value));
+            // Ritsu: gameplay layouts are saved to the interface by the editor, not into the skin (Skin Workshop interfaces, part 1).
+            AddStep("save skin", () => skinEditor.Save());
 
             AddStep("select another skin", () => skins.CurrentSkinInfo.SetDefault());
             AddStep("select skin again", () => skins.CurrentSkinInfo.Value = importedSkin);
@@ -442,7 +464,8 @@ namespace osu.Game.Tests.Visual.Gameplay
                 Origin = Anchor.Centre,
                 Scale = new Vector2(2f),
             }));
-            AddStep("save skin", () => skins.Save(skins.CurrentSkin.Value));
+            // Ritsu: gameplay layouts are saved to the interface by the editor, not into the skin (Skin Workshop interfaces, part 1).
+            AddStep("save skin", () => skinEditor.Save());
 
             AddStep("select another skin", () => skins.CurrentSkinInfo.SetDefault());
             AddStep("select skin again", () => skins.CurrentSkinInfo.Value = importedSkin);
@@ -467,7 +490,8 @@ namespace osu.Game.Tests.Visual.Gameplay
                 Origin = Anchor.Centre,
                 Scale = new Vector2(2f),
             }));
-            AddStep("save skin", () => skins.Save(skins.CurrentSkin.Value));
+            // Ritsu: gameplay layouts are saved to the interface by the editor, not into the skin (Skin Workshop interfaces, part 1).
+            AddStep("save skin", () => skinEditor.Save());
 
             AddStep("select another skin", () => skins.CurrentSkinInfo.SetDefault());
             AddStep("select skin again", () => skins.CurrentSkinInfo.Value = importedSkin);
