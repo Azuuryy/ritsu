@@ -59,7 +59,7 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 
 ## Skin Workshop
 
-Open **skin workshop** from the main menu (**W**), **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, the library in the centre, and the selected category's settings on the right. **Tab** (or **Gameplay** in the footer) switches the centre between the library and a gameplay preview of the current map.
+Open **workshop** in the main menu (**W**), then **skin workshop** (**W**), or **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, the library in the centre, and the selected category's settings on the right. **Tab** (or **Gameplay** in the footer) switches the centre between the library and a gameplay preview of the current map.
 
 - **Circles** change combo colours, the size (0.25× to 3×), and the approach circle's colour (in place of the combo colour) and size (on top of the circle's). Under **Judgements**, **300**, **100**, **50** and **Miss** set the colour a circle, a slider head and a slider take once judged, in place of the combo colour, while they grow and fade: on Legacy skins the circle, its overlay and its number; on Argon and Triangles the circle and its number, and Argon's ring as it fades. A slider head takes the colour of its own judgement (with the **Classic** mod a head is only hit, in the 300 colour, or missed), and the slider's body takes the colour of the slider's final judgement as it fades (without the **Classic** mod a slider is only hit, in the 300 colour, or missed); the tail, repeats and ticks keep the combo colour. The slider's body follows the same rules as a gradient combo colour: a Legacy skin's own slider track colour wins over it, and Argon's body shows a gradient's first colour. The ball is mostly gone by then: the Legacy ball disappears when the slider ends, and Triangles' stays white. On Legacy skins with a circle image per combo colour (`hitcircle1.png`…), a judged circle keeps its combo's image. With a mod that recolours circles, such as **Synesthesia**, the mod's colour stays on the circle while the overlay and number take the judgement colour. A judgement colour is **Fixed** or a **Gradient** (linear, radial or conic, without rotation); one left unset leaves the skin as it is. The preview's autoplay hits every circle for 300, so only the 300 colour shows there.
 - **Sliders** change the size of the whole slider (0.25× to 3×), the **Body width** (0.1× to 1.5×, the body only) and the **Border width** (0× to 3×; 0 draws no border). Slider colours are offered for Legacy skins only.
@@ -83,6 +83,31 @@ The library shows an element as every installed skin draws it, so you can take i
 - Argon and Triangles draw circles, sliders, spinners and cursors in code: on those skins the library offers sound sets only and explains why for the other elements.
 
 Retouches apply in gameplay as soon as they are saved. A beatmap's own colours and sounds still take priority while **Beatmap colours** or **Beatmap skins** is on. Retouches are stored in `ritsu/skins/<skin ID>/` in the data folder: `retouches.json`, a `retouches.json.bak` copy of the previous save, and the imported or placed files. The skin's own files and the skin database are never changed, so osu!lazer, Torii and osu!stable keep showing the original skin, even with a linked osu!lazer folder. Retouches belong to one skin: the "(modified)" copy the skin editor makes of a built-in skin starts without them, and deleting a skin leaves its retouches in place. All local profiles share them.
+
+### Gameplay interface
+
+The **Gameplay** category arranges what is drawn over gameplay. The centre shows the current map playing, and the right column has three sections: **Versions**, **Layers** and **Element**.
+
+- Click an element on the preview to select it, then drag it. It snaps to the edges and centres of the screen and the playfield and to other elements, with pink guides; hold **Alt** to place it freely. The arrow keys nudge it.
+- **Element** shows the selected element's position, anchor and origin (two 3×3 grids), scale, rotation, **Follows** (the screen, or the playfield, where it moves and scales with the playfield) and its own settings.
+- **Layers** group elements. A layer can be renamed, reordered, hidden, locked (its elements can't be selected or moved) and moved as a whole. The order of the layers decides what is drawn in front among elements that follow the screen; elements that follow the playfield are drawn under them.
+- **Tab** shows the library of components instead of the preview, by kind: **Health**, **Score**, **Combo**, **Accuracy**, **Rank**, **Keys**, **Progress** and **Other**. Each component is offered as the built-in styles and every installed skin draw it. Picking one adds it to the current layer, at the centre of the screen. A Legacy skin's element is copied into `ritsu/interfaces/pieces/`; the skin's files don't change.
+- **Versions** keeps several interfaces: create, rename, duplicate, delete, and choose the active one. A new version starts as a copy of what the screen shows.
+- **Full preview** (**F4**) shows the screen alone, without the workshop's bars or tools; **Escape** returns.
+- **Save** (Ctrl+S) saves the retouches and the interface together. **Reset** (F2) returns the version to what the screen shows without it, the skin's layout or the default one, and can be undone. **Compare** (F3) shows the screen without the version.
+
+Until a version is saved, gameplay shows the skin's layout or the default one. Versions are stored in `ritsu/interfaces/gameplay/`, are shared by every profile and are never written into a skin, so other clients keep showing the skin's own layout. **Settings › User Interface › Skin interfaces override the current interface when they exist** (off by default) lets a skin that lays out a zone itself win for that zone. The skin layout editor (**Ctrl+Shift+S** in gameplay) saves into the active version too. Interfaces are made for osu!standard; other rulesets keep the skin's HUD.
+
+## Interface Workshop
+
+Open **workshop** in the main menu (**W**), then **interface workshop** (**I**). It works like the Gameplay category of the Skin Workshop: the screens are listed on the left, the live screen is in the centre, and **Versions**, **Layers** and **Element** are on the right. The first screen is **Song Select**.
+
+- The preview is a real Song Select listing your beatmaps. It takes no clicks of its own: clicking selects a component to move. It never starts a play, opens another screen or changes the game's beatmap, mods or music.
+- Song Select's main components are **Beatmap list**, **Beatmap info**, **Search**, **Leaderboard** and **Active mods**. Each can be moved and resized, and can use its **lazer** or **stable** version: pick a version in the library's **Components** tab (**Tab**), where the version in use is marked, or switch it with **Version** under **Element**. A changed version goes back to where Song Select puts it, and **Undo** restores the previous one. Lazer and stable components can be mixed on one screen.
+- A component that was never moved follows where Song Select puts it, even after saving and when the window changes shape. Once moved, it keeps its place relative to its anchor.
+- Main components can't be copied, pasted or deleted. A component whose layer is hidden is hidden on Song Select; a locked layer's component can't be moved or switched.
+
+While a Song Select interface is saved, Song Select uses it for these components, whatever **Legacy (stable-style) song select** says; that option still chooses the footer, and with no saved interface it works as before. Song Select interfaces are stored in `ritsu/interfaces/song-select/` and shared by every profile. The bottom bar, the **Back** button, added elements and the stable beatmap list come in later parts.
 
 ## Diagnostics
 

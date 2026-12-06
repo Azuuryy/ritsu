@@ -2,6 +2,27 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Interface Workshop, Song Select part 1a — 2026-12-07
+
+Validated by Nathan in game on 2026-12-07. Checked before that on the `feat/skin-workshop-retouches` branch:
+
+- Automated tests in `osu.Game.Tests`: the 502 workshop, library, retouch, skin reader, colour and gradient tests pass (`LiveBeatmapSwitchReplacesPlayback` left out as before), including the main component frames (`TestSceneMainComponentFrame`) and the Interface Workshop (`TestSceneInterfaceWorkshop`, 14 consecutive clean runs). The Song Select tests in slots and saved interfaces (`TestSceneSongSelectSlots`, `TestSceneSongSelectInterface`) pass. The other Song Select tests have 39 failures, all among the 41 of the run before part 1a; the HUD and skin editor tests have 14, none new. In `TestSceneButtonSystem`, the M and L shortcut cases fail because the offline menu has no multiplayer buttons, with or without these changes.
+- The tests cover versions stored per screen, frames driving their component (a hand-edited file with the same component twice keeps the first), lazer and stable components mixed on one screen with the stable search typing into the filter, a moved component kept after a reload and following a resize, an unknown element skipped, a saved interface winning over the stable-style option, a skin change rebuilding stable components, the workshop's preview leaving the game's beatmap, ruleset, mods, music, visit count and leaderboards alone, dragging and saving, the draft never shown outside the workshop, picking a version in the library or the **Version** row as one undoable change, no copy, paste or delete of main components, layer locks, hidden layers and full preview.
+
+After Codex Sol's final review of part 1a:
+
+- The preview could resume paused music and change its looping; it now leaves the music alone (`PreviewLeavesTheGameAlone` failed before the fix). It also no longer counts a Song Select visit, shows hints or uses the game's leaderboards.
+- A stable leaderboard chosen in an interface stayed empty while the stable-style option was off; it now follows its component's version (`StableLeaderboardFromInterfaceFetches` failed before the fix). A skin change now rebuilds stable components whatever the option (`SkinChangeRebuildsStableFromInterface` failed before the fix).
+- A component never moved stopped following its default place once saved (`UntouchedFrameFollowsDefaultAfterSaveAndResize`), a hidden layer let the workshop add a second frame for its component (`HiddenLayerKeepsItsFrame`, `HiddenFrameOwnsItsComponentBeforeAVisibleDuplicate`), and a version could be switched on a locked layer (`SetVersionRespectsTheFramesLayerLock`). Fixed by Codex Sol; each test failed before its fix.
+
+Known limitations: the order of the layers does not change which main component is drawn in front; in full preview, **F2**, **F3** and **Ctrl+S** still act; deleting a selection holding only a main component marks the interface as changed. Not confirmed: a Song Select interface on another window shape than Nathan's.
+
+## Customisable interfaces: Gameplay — 2026-12-06
+
+Validated by Nathan in game on 2026-12-06, with the later changes (no buttons over the full preview, compact library tabs). Checked before that on the `feat/skin-workshop-retouches` branch: the workshop suite (432 tests after snapping and full preview, 472 after the interface library) passed, and the HUD and skin editor tests had 14 failures, all in `TestSceneSkinEditorNavigation` before these changes. The tests cover versions stored apart from skins, the lookup zone by zone with the override setting, editing in the workshop and in the in-game editor, layers (hide, lock, reorder, move), **Follows** keeping an element's place on screen, undo for settings and arrow nudges, snapping and **Alt**, and the library placing generic, code-drawn and copied Legacy elements.
+
+Left for later, from Codex Sol's reviews: with the override setting on, a skin's layout can replace the version's screen when saving; elements that follow the playfield can be drawn over the HUD; reading the library can repair or create a skin's `retouches.json` in a linked osu!lazer folder (a step 1 behaviour); the in-game skin layout editor can paste into a locked layer. Not confirmed: linked osu!lazer skin files unchanged after using the workshop.
+
 ## Skin Workshop colours, part 4 — 2026-12-06
 
 Checked on the `feat/skin-workshop-retouches` branch, not yet by Nathan in game:
