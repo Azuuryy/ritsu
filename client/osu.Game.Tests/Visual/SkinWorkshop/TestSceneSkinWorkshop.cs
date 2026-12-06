@@ -509,6 +509,29 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void TheSimulationShowsTheSelectedComboColour()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddStep("set three combo colours", () => setComboPalette(Colour4.Red, Colour4.Blue, Colour4.Green));
+            AddUntilStep("the simulation draws every combo colour", simulatedComboColours,
+                () => Is.EqualTo(new[] { Colour4.Red.ToHex(), Colour4.Blue.ToHex(), Colour4.Green.ToHex() }));
+
+            AddStep("click the third swatch", () => click(comboRow().Swatches[2]));
+            AddUntilStep("the simulation draws only the third", simulatedComboColours, () => Is.EqualTo(new[] { Colour4.Green.ToHex() }));
+            AddStep("make it white", () => comboPicker().Stops.Single().Current.Value = Colour4.White);
+            AddUntilStep("the simulation follows the edit", simulatedComboColours, () => Is.EqualTo(new[] { Colour4.White.ToHex() }));
+
+            AddStep("close the picker", () => click(comboRow().Swatches[2]));
+            AddAssert("it still shows the last selected colour", simulatedComboColours, () => Is.EqualTo(new[] { Colour4.White.ToHex() }));
+            AddAssert("the draft keeps the three colours", () => screen.Draft.Value.ComboColours?.Select(c => c.Rest.ToHex()),
+                () => Is.EqualTo(new[] { Colour4.Red.ToHex(), Colour4.Blue.ToHex(), Colour4.White.ToHex() }));
+        }
+
+        private string[]? simulatedComboColours() => ((ISkinSource)screen.Simulation).GetConfig<GlobalSkinColours, IReadOnlyList<Color4>>(GlobalSkinColours.ComboColours)
+                                                                                      ?.Value?.Select(c => ((Colour4)c).ToHex()).ToArray();
+
+        [Test]
         public void ComboColoursStayBetweenOneAndEight()
         {
             loadWorkshop(() => classic);

@@ -30,6 +30,9 @@ namespace osu.Game.Screens.SkinWorkshop
     /// </summary>
     public partial class WorkshopSettingsPanel : CompositeDrawable
     {
+        /// <summary>The combo colour last selected in Circles; the simulation shows it.</summary>
+        public readonly Bindable<RitsuColour?> FocusedComboColour = new Bindable<RitsuColour?>();
+
         public readonly Bindable<SkinRetouches> Draft = new Bindable<SkinRetouches>(new SkinRetouches());
         public readonly Bindable<WorkshopCategory> Category = new Bindable<WorkshopCategory>();
         public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
@@ -184,6 +187,9 @@ namespace osu.Game.Screens.SkinWorkshop
             rows.Clear();
 
             rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
+
+            foreach (var comboRow in rows.OfType<WorkshopComboColoursRow>())
+                comboRow.FocusedColour.BindValueChanged(c => FocusedComboColour.Value = c.NewValue);
 
             // Ritsu: judgement colours are a section of their own in Circles (Skin Workshop colours, part 4).
             var judgementRows = CreateJudgementRows(Category.Value, Style.Value, edit).ToList();

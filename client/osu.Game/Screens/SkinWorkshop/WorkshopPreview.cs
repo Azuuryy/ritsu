@@ -140,6 +140,16 @@ namespace osu.Game.Screens.SkinWorkshop
             beatmapSelection.BindValueChanged(_ => UpdateSource(), true);
         }
 
+        /// <summary>The retouches the skin is built with; the draft unless a subclass shows it differently.</summary>
+        protected virtual SkinRetouches DraftToDraw(SkinRetouches draft) => draft;
+
+        /// <summary>Rebuilds the skin as after a draft edit (subclasses whose <see cref="DraftToDraw"/> changed).</summary>
+        protected void RequestSkinRebuild()
+        {
+            if (IsLoaded && !ComparingOriginal.Value)
+                scheduleSkinRebuild(draft_debounce);
+        }
+
         private void scheduleSkinRebuild(double delay)
         {
             if (stopped)
@@ -165,7 +175,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void applySkin()
         {
-            var draft = ComparingOriginal.Value ? new SkinRetouches() : Draft.Value;
+            var draft = ComparingOriginal.Value ? new SkinRetouches() : DraftToDraw(Draft.Value);
             var next = EditedSkin.Value.PerformRead(info => skins.GetSkin(info, draft));
             var previous = previewSkin;
             previewSkin = next;

@@ -194,6 +194,11 @@ namespace osu.Game.Screens.SkinWorkshop
         public IReadOnlyList<RitsuColour> Colours { get; private set; } = Array.Empty<RitsuColour>();
 
         internal IReadOnlyList<OsuClickableContainer> Swatches => swatches;
+
+        /// <summary>The colour last selected, as edited; it stays after the picker closes. Null until one is selected.</summary>
+        public readonly Bindable<RitsuColour?> FocusedColour = new Bindable<RitsuColour?>();
+
+        private int focusedIndex = -1;
         internal RoundedButton AddColourButton { get; private set; } = null!;
 
         private readonly List<ComboSwatch> swatches = new List<ComboSwatch>();
@@ -274,6 +279,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 var updated = Colours.ToList();
                 updated[selectedIndex] = e.NewValue;
                 Edit(d => d.ComboColours = updated);
+                FocusedColour.Value = e.NewValue;
             });
         }
 
@@ -295,6 +301,11 @@ namespace osu.Game.Screens.SkinWorkshop
                     closePicker();
                 else if (selectedIndex >= 0)
                     pickerColour.Value = shown[selectedIndex];
+
+                if (focusedIndex >= shown.Length)
+                    focusedIndex = -1;
+
+                FocusedColour.Value = focusedIndex >= 0 ? shown[focusedIndex] : null;
             }
 
             return colours != null;
@@ -366,6 +377,8 @@ namespace osu.Game.Screens.SkinWorkshop
             closePicker();
             pickerColour.Value = Colours[index];
             selectedIndex = index;
+            focusedIndex = index;
+            FocusedColour.Value = Colours[index];
             pickerHost.Child = new WorkshopColourPicker(RitsuColourElement.Combo, pickerColour);
             pickerHost.Alpha = 1;
             updateSelection();

@@ -736,6 +736,7 @@ namespace osu.Game.Screens.SkinWorkshop
             Simulation.Draft.BindTo(Draft);
             Simulation.ComparingOriginal.BindTo(ComparingOriginal);
             Simulation.Category.BindTo(SelectedCategory);
+            Simulation.FocusedComboColour.BindTo(SettingsPanel.FocusedComboColour);
 
             // Ritsu: Sounds and Elements use the full settings column.
             SelectedCategory.BindValueChanged(category =>

@@ -36,6 +36,9 @@ namespace osu.Game.Screens.SkinWorkshop
     {
         public readonly Bindable<WorkshopCategory> Category = new Bindable<WorkshopCategory>();
 
+        /// <summary>The combo colour last selected in the settings: the simulated elements all take it, so an edit shows at once.</summary>
+        public readonly Bindable<RitsuColour?> FocusedComboColour = new Bindable<RitsuColour?>();
+
         /// <summary>The views, by the element each shows.</summary>
         internal readonly IReadOnlyDictionary<WorkshopCategory, WorkshopPreview> Cells;
 
@@ -73,6 +76,18 @@ namespace osu.Game.Screens.SkinWorkshop
                 foreach (var (element, cell) in cells)
                     cell.Shown = element == category.NewValue;
             }, true);
+
+            FocusedComboColour.BindValueChanged(_ => RequestSkinRebuild());
+        }
+
+        protected override SkinRetouches DraftToDraw(SkinRetouches draft)
+        {
+            if (FocusedComboColour.Value is not RitsuColour focused)
+                return draft;
+
+            var shown = draft.Clone();
+            shown.ComboColours = new List<RitsuColour> { focused };
+            return shown;
         }
 
         // The views play their own maps; this preview only builds the skin they draw with.
