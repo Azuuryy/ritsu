@@ -19,18 +19,19 @@ namespace osu.Game.Overlays.SkinEditor
 {
     public partial class SkinBlueprintContainer : BlueprintContainer<ISerialisableDrawable>
     {
-        private readonly ISerialisableDrawableContainer targetContainer;
+        // Ritsu: several targets, so one set of tools spans every gameplay zone of the workshop's preview (Skin Workshop interfaces, part 1).
+        private readonly ISerialisableDrawableContainer[] targetContainers;
 
         private readonly List<BindableList<ISerialisableDrawable>> targetComponents = new List<BindableList<ISerialisableDrawable>>();
 
         private RitsuInterfaceEditSession? interfaceSession;
 
         [Resolved]
-        private SkinEditor editor { get; set; } = null!;
+        private ISkinLayoutEditor editor { get; set; } = null!;
 
-        public SkinBlueprintContainer(ISerialisableDrawableContainer targetContainer)
+        public SkinBlueprintContainer(params ISerialisableDrawableContainer[] targetContainers)
         {
-            this.targetContainer = targetContainer;
+            this.targetContainers = targetContainers;
         }
 
         protected override void LoadComplete()
@@ -44,10 +45,13 @@ namespace osu.Game.Overlays.SkinEditor
             if (interfaceSession != null)
                 interfaceSession.DraftChanged += refreshLockedComponents;
 
-            var bindableList = new BindableList<ISerialisableDrawable> { BindTarget = targetContainer.Components };
-            bindableList.BindCollectionChanged(componentsChanged, true);
+            foreach (var targetContainer in targetContainers)
+            {
+                var bindableList = new BindableList<ISerialisableDrawable> { BindTarget = targetContainer.Components };
+                bindableList.BindCollectionChanged(componentsChanged, true);
 
-            targetComponents.Add(bindableList);
+                targetComponents.Add(bindableList);
+            }
         }
 
         private void componentsChanged(object? sender, NotifyCollectionChangedEventArgs e) => Schedule(() =>
@@ -98,7 +102,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         private void refreshLockedComponents() => Schedule(() =>
         {
-            foreach (var item in targetContainer.Components)
+            foreach (var item in targetContainers.SelectMany(c => c.Components))
             {
                 if (isLocked(item))
                 {

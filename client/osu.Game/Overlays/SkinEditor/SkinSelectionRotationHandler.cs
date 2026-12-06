@@ -26,7 +26,7 @@ namespace osu.Game.Overlays.SkinEditor
         private BindableList<ISerialisableDrawable> selectedItems { get; } = new BindableList<ISerialisableDrawable>();
 
         [BackgroundDependencyLoader]
-        private void load(SkinEditor skinEditor)
+        private void load(ISkinLayoutEditor skinEditor)
         {
             selectedItems.BindTo(skinEditor.SelectedComponents);
         }

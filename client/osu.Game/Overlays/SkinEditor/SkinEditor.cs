@@ -44,13 +44,14 @@ using osu.Game.Skinning.Interfaces;
 namespace osu.Game.Overlays.SkinEditor
 {
     [Cached(typeof(SkinEditor))]
-    public partial class SkinEditor : VisibilityContainer, ICanAcceptFiles, IKeyBindingHandler<PlatformAction>, IKeyBindingHandler<GlobalAction>, IEditorChangeHandler
+    [Cached(typeof(ISkinLayoutEditor))] // Ritsu: the layout tools resolve their host through this (Skin Workshop interfaces, part 1).
+    public partial class SkinEditor : VisibilityContainer, ICanAcceptFiles, IKeyBindingHandler<PlatformAction>, IKeyBindingHandler<GlobalAction>, IEditorChangeHandler, ISkinLayoutEditor
     {
         public const double TRANSITION_DURATION = 300;
 
         public const float MENU_HEIGHT = 40;
 
-        public readonly BindableList<ISerialisableDrawable> SelectedComponents = new BindableList<ISerialisableDrawable>();
+        public BindableList<ISerialisableDrawable> SelectedComponents { get; } = new BindableList<ISerialisableDrawable>();
 
         public bool ExternalEditInProgress => externalEditOperation != null && !externalEditOperation.IsCompleted;
 

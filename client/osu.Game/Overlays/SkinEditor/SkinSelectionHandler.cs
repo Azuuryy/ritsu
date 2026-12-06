@@ -28,7 +28,7 @@ namespace osu.Game.Overlays.SkinEditor
         private AnchorMenuItem[]? fixedAnchors;
 
         [Resolved]
-        private SkinEditor skinEditor { get; set; } = null!;
+        private ISkinLayoutEditor skinEditor { get; set; } = null!;
 
         public override SelectionRotationHandler CreateRotationHandler() => new SkinSelectionRotationHandler
         {
