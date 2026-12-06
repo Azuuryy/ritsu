@@ -7,6 +7,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
@@ -152,6 +153,11 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// <summary>Ritsu: the Skin Workshop trail width, a multiplier of each part's size (1 unless retouched).</summary>
         public float PartWidth { get; private set; } = 1;
 
+#nullable enable annotations
+        // Ritsu: the Skin Workshop gradient sampled from the newest trail part to the fully faded tail.
+        internal RitsuColour? Gradient { get; private set; }
+#nullable disable annotations
+
         /// <summary>
         /// Ritsu: reads the retouched trail length and colour from <paramref name="skin"/>. Without retouches, nothing changes.
         /// </summary>
@@ -162,13 +168,18 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             Density = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailDensity)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_DENSITY);
             PartWidth = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailWidth)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_WIDTH);
 
+            Gradient = skin.GetRitsuColour(RitsuColourElement.CursorTrail) is { Kind: RitsuColourKind.Gradient } gradient ? gradient : null;
             var trailColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTrailColour)?.Value;
 
-            recolour = trailColour != null;
+            recolour = Gradient is not null || trailColour.HasValue;
 
-            if (trailColour != null)
+            if (Gradient is not null)
+                Colour = Color4.White;
+            else if (trailColour.HasValue)
                 Colour = trailColour.Value;
         }
+
+        internal static Color4 PartColour(RitsuColour gradient, float partTime, float fadeClock) => gradient.At(1 - Math.Clamp(partTime - fadeClock, 0, 1));
 
         public override bool IsPresent => true;
 
@@ -285,6 +296,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             private IShader shader;
             private Texture texture;
+            private RitsuColour gradient;
 
             private float time;
             private float fadeExponent;
@@ -307,6 +319,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
                 shader = Source.recolour ? Source.recolourShader : Source.shader;
                 texture = Source.texture;
+                gradient = Source.Gradient;
                 time = Source.time;
                 fadeExponent = Source.FadeExponent;
                 angle = Source.AllowPartRotation ? float.DegreesToRadians(Source.PartRotation) : 0;
@@ -354,6 +367,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 float sin = MathF.Sin(angle);
                 float cos = MathF.Cos(angle);
 
+                var drawColour = DrawColourInfo.Colour;
+                var corners = (drawColour.BottomLeft.Linear, drawColour.BottomRight.Linear, drawColour.TopRight.Linear, drawColour.TopLeft.Linear);
+
                 foreach (var part in parts)
                 {
                     if (part.InvalidationID == -1)
@@ -361,6 +377,17 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
                     if (time - part.Time >= 1)
                         continue;
+
+                    var (bottomLeft, bottomRight, topRight, topLeft) = corners;
+
+                    if (gradient is RitsuColour trailGradient)
+                    {
+                        Color4 tint = PartColour(trailGradient, part.Time, time).ToLinear();
+                        bottomLeft = Color4Extensions.Multiply(bottomLeft, tint);
+                        bottomRight = Color4Extensions.Multiply(bottomRight, tint);
+                        topRight = Color4Extensions.Multiply(topRight, tint);
+                        topLeft = Color4Extensions.Multiply(topLeft, tint);
+                    }
 
                     vertexBatch.Add(new TexturedTrailVertex
                     {
@@ -371,7 +398,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.BottomLeft,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.BottomLeft.Linear,
+                        Colour = bottomLeft,
                         Time = part.Time
                     });
 
@@ -384,7 +411,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.BottomRight,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.BottomRight.Linear,
+                        Colour = bottomRight,
                         Time = part.Time
                     });
 
@@ -397,7 +424,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.TopRight,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.TopRight.Linear,
+                        Colour = topRight,
                         Time = part.Time
                     });
 
@@ -410,7 +437,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.TopLeft,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.TopLeft.Linear,
+                        Colour = topLeft,
                         Time = part.Time
                     });
                 }
