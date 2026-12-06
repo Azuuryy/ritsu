@@ -564,6 +564,34 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void ThePreviewIsLaidOutLikeTheFullScreen()
+        {
+            Vector2 inPreview = Vector2.Zero;
+
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddAssert("the HUD is laid out at the screen's own size", () => Vector2.Distance(zone(RitsuInterfaceZone.RulesetHud).DrawSize, screen.DrawSize), () => Is.LessThan(1));
+            AddStep("note where the box sits in the screen", () => inPreview = relativePlace());
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("gameplay fills the screen", () => Vector2.Distance(zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.Size, screen.ScreenSpaceDrawQuad.Size),
+                () => Is.LessThan(1));
+            AddAssert("the box sits at the same place", () => Vector2.Distance(relativePlace(), inPreview), () => Is.LessThan(0.002f));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+        }
+
+        // The box's top left corner, as a fraction of the screen zone.
+        private Vector2 relativePlace()
+        {
+            var hud = zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad.AABBFloat;
+            var place = box().ScreenSpaceDrawQuad.AABBFloat;
+            return new Vector2((place.Left - hud.Left) / hud.Width, (place.Top - hud.Top) / hud.Height);
+        }
+
+        [Test]
         public void FullPreviewHasAButtonToReturn()
         {
             openWorkshop();

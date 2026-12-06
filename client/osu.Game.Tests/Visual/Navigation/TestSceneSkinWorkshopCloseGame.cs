@@ -35,6 +35,26 @@ namespace osu.Game.Tests.Visual.Navigation
         }
 
         [Test]
+        public void ThePreviewHasTheShapeOfTheScreenGameplayPlaysOn()
+        {
+            SkinWorkshopScreen workshop = null!;
+
+            AddUntilStep("wait for main menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
+            PushAndConfirm(() => workshop = new SkinWorkshopScreen());
+            AddStep("select Gameplay", () => workshop.SelectedCategory.Value = WorkshopCategory.Gameplay);
+            AddUntilStep("the Gameplay category is shown", () => workshop.GameplayEditor?.IsLoaded == true);
+            AddAssert("the toolbar is shown", () => Game.Toolbar.State.Value, () => Is.EqualTo(Visibility.Visible));
+
+            // Gameplay hides the toolbar, so it plays on the whole window, not on the area below the bar.
+            AddUntilStep("the preview has the window's shape", () => workshop.GameplayEditor!.ScreenAspect, () => Is.EqualTo(Game.DrawWidth / Game.DrawHeight).Within(0.01f));
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("the toolbar hides", () => Game.Toolbar.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddUntilStep("the full preview keeps that shape", () => workshop.GameplayEditor!.ScreenAspect, () => Is.EqualTo(Game.DrawWidth / Game.DrawHeight).Within(0.01f));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+        }
+
+        [Test]
         public void ClosingTheGameWithUnsavedRetouchesAsks()
         {
             MainMenu mainMenu = null!;

@@ -202,14 +202,25 @@ namespace osu.Game.Screens.SkinWorkshop
             Alpha = 0.6f,
         };
 
-        // The screen the player plays on has the shape of the screen stack the workshop sits in.
+        /// <summary>The width-to-height ratio the preview is laid out with.</summary>
+        internal float ScreenAspect => screenFrame.FillAspectRatio;
+
+        [Resolved(canBeNull: true)]
+        private OsuGame? game { get; set; }
+
+        // The player plays on the screen stack the workshop sits in, but with the toolbar hidden:
+        // the area above the workshop that the toolbar takes belongs to gameplay too.
         private void updateScreenFrame()
         {
             var screen = this.FindClosestParent<Screens.OsuScreen>();
             if (screen == null || screen.DrawHeight <= 0)
                 return;
 
-            screenFrame.FillAspectRatio = screen.DrawWidth / screen.DrawHeight;
+            var area = screen.ScreenSpaceDrawQuad.AABBFloat;
+            float top = game != null ? Math.Min(area.Top, game.ScreenSpaceDrawQuad.AABBFloat.Top) : area.Top;
+
+            if (area.Bottom - top > 0)
+                screenFrame.FillAspectRatio = area.Width / (area.Bottom - top);
 
             // Two shades cover the bands left by the frame, on its sides or above and below it.
             var frame = screenFrame.DrawSize;
