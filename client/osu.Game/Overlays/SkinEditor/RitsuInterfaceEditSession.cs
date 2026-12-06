@@ -69,6 +69,11 @@ namespace osu.Game.Overlays.SkinEditor
             }
         }
 
+        /// <summary>Read-only component lists for the gameplay zones, in front-to-back drawing order.</summary>
+        public IEnumerable<(osu.Framework.Bindables.IBindableList<ISerialisableDrawable> Components, bool FollowsPlayfield)> ShownComponents()
+            => zones().OrderByDescending(z => Array.IndexOf(drawing_order, z.zone))
+                      .Select(z => (z.container.Components, z.zone == RitsuInterfaceZone.Playfield));
+
         /// <summary>Shows <paramref name="draft"/> in the gameplay zones, rebuilding them.</summary>
         public void Show(RitsuInterfaceVersion? draft)
         {

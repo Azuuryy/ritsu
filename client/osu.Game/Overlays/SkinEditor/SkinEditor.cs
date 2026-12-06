@@ -456,6 +456,10 @@ namespace osu.Game.Overlays.SkinEditor
                 },
             };
 
+            // Ritsu: the interface version's one list of layers, above the component toolboxes (Skin Workshop interfaces, part 1).
+            if (InterfaceSession is { } interfaceSession)
+                componentsSidebar.Add(new LayersSidebarSection(new RitsuLayersSection(interfaceSession, SelectedComponents)));
+
             // Pinned at the top: the Torii-exclusive components
             // (anything implementing IToriiSkinComponent). Drawn from
             // both osu.Game and the active ruleset's assembly so a
@@ -906,6 +910,22 @@ namespace osu.Game.Overlays.SkinEditor
 
             // Ritsu: stop showing an unsaved interface draft.
             InterfaceSession?.End();
+        }
+
+        /// <summary>Ritsu: holds the Layers section, which draws its own header, in the components sidebar.</summary>
+        private partial class LayersSidebarSection : EditorSidebarSection
+        {
+            public LayersSidebarSection(Drawable section)
+                : base(string.Empty)
+            {
+                InternalChild = new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Padding = new MarginPadding(10),
+                    Child = section,
+                };
+            }
         }
 
         private partial class SkinEditorToast : Toast
