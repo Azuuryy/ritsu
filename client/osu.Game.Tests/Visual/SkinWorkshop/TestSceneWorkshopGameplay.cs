@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
 using osu.Framework.Input;
@@ -778,19 +779,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void FullPreviewHasAButtonToReturn()
+        public void FullPreviewReturnsWithEscapeOnly()
         {
             openWorkshop();
             selectGameplay();
 
             AddStep("press F4", () => InputManager.Key(Key.F4));
-            AddUntilStep("the return button is shown", () => screen.FullPreviewExitButton.IsPresent);
-            AddStep("click it", () =>
-            {
-                InputManager.MoveMouseTo(screen.FullPreviewExitButton);
-                InputManager.Click(MouseButton.Left);
-            });
-            AddAssert("back from full preview", () => screen.FullPreview.Value, () => Is.False);
+            AddUntilStep("the library button is shown", () => screen.FullPreviewLibraryButton.IsPresent);
+            AddAssert("no return button over the screen", () => screen.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "Back (Esc)"), () => Is.False);
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("back from full preview", () => screen.FullPreview.Value, () => Is.False);
         }
 
         [Test]

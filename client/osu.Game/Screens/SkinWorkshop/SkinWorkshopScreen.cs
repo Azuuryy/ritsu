@@ -143,7 +143,6 @@ namespace osu.Game.Screens.SkinWorkshop
         public readonly BindableBool FullPreview = new BindableBool();
 
         /// <summary>Returns from the full preview.</summary>
-        public OsuClickableContainer FullPreviewExitButton { get; private set; } = null!;
 
         /// <summary>Shows the library over the full preview.</summary>
         public OsuClickableContainer FullPreviewLibraryButton { get; private set; } = null!;
@@ -430,8 +429,8 @@ namespace osu.Game.Screens.SkinWorkshop
                         Spacing = new Vector2(8, 0),
                         Children = new Drawable[]
                         {
+                            // Ritsu: no Back button here: it covered interface elements being placed. Escape returns to the workshop.
                             FullPreviewLibraryButton = createFullPreviewButton(FontAwesome.Solid.ThLarge, "Library (Tab)", "Show the library", toggleLibrary),
-                            FullPreviewExitButton = createFullPreviewButton(FontAwesome.Solid.Compress, "Back (Esc)", "Back to the workshop", () => FullPreview.Value = false),
                         },
                     },
                 },
