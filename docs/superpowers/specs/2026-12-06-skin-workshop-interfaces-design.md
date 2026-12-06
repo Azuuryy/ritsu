@@ -87,8 +87,9 @@ Nathan heard these on 2026-12-06 and did not object:
 Added with the revision, also my calls:
 
 - **"Visible in: every mode / osu! only" is not shown in part 1.**
-  - Elements that follow the screen go to the HUD shared by every mode.
+  - Elements that follow the screen go to the osu!standard HUD, so other rulesets keep the skin's HUD as stated above. While a version is shown in osu!standard, the shared HUD container shows nothing, so no element appears twice.
   - The choice becomes useful when other rulesets are arranged.
+  - Corrected while planning (2026-12-06): the first wording sent these elements to the HUD shared by every mode, which would have changed the HUD of the other rulesets.
 - **Layer order and the playfield.**
   - The order of the layers is respected between all elements that follow the screen.
   - An element that follows the playfield is always drawn under the HUD, whatever its layer.
