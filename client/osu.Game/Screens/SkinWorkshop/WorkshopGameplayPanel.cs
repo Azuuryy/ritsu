@@ -33,7 +33,7 @@ namespace osu.Game.Screens.SkinWorkshop
         public ElementSection Element { get; private set; } = null!;
 
         private Container layersHolder = null!;
-        private WorkshopGameplayEditor? editor;
+        private WorkshopInterfaceEditor? editor;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -74,7 +74,7 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         /// <summary>Shows the versions, layers and selection of <paramref name="value"/>, or nothing.</summary>
-        public void Attach(WorkshopGameplayEditor? value)
+        public void Attach(WorkshopInterfaceEditor? value)
         {
             detach();
             editor = value;
@@ -150,7 +150,7 @@ namespace osu.Game.Screens.SkinWorkshop
             private OsuSpriteText hint = null!;
             private FillFlowContainer content = null!;
             private Container settings = null!;
-            private WorkshopGameplayEditor? editor;
+            private WorkshopInterfaceEditor? editor;
 
             [Resolved]
             private OsuColour colours { get; set; } = null!;
@@ -236,7 +236,7 @@ namespace osu.Game.Screens.SkinWorkshop
             }
 
 
-            public void Show(WorkshopGameplayEditor? owner, Drawable? element)
+            public void Show(WorkshopInterfaceEditor? owner, Drawable? element)
             {
                 editor = owner;
                 Shown = element;

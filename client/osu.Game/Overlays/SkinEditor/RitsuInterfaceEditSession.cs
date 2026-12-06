@@ -16,7 +16,7 @@ using osuTK;
 namespace osu.Game.Overlays.SkinEditor
 {
     /// <summary>
-    /// Ritsu: the interface version being edited in the skin editor, for gameplay zones (Skin Workshop interfaces, part 1).
+    /// Ritsu: the interface version being edited in the skin editor, for the zones of the current screen.
     /// Edits go into <see cref="Draft"/>, which is shown in place of the active version and saved to the interface store, never to the skin.
     /// </summary>
     public class RitsuInterfaceEditSession
@@ -60,21 +60,31 @@ namespace osu.Game.Overlays.SkinEditor
 
         public static RitsuInterfaceVersion Deserialise(string json) => JsonConvert.DeserializeObject<RitsuInterfaceVersion>(json)!;
 
+        private bool isSongSelect => Store.Screen == RitsuInterfaceScreen.SongSelect;
+
+        internal RitsuInterfaceZone? ZoneFor(SkinnableContainer container)
+        {
+            if (isSongSelect)
+                return RitsuInterfaceZones.Of(container.Lookup) == RitsuInterfaceZone.SongSelect ? RitsuInterfaceZone.SongSelect : null;
+
+            return RitsuInterfaceZones.For(container.Lookup);
+        }
+
         private IEnumerable<(SkinnableContainer container, RitsuInterfaceZone zone)> zones()
         {
             foreach (var container in targets())
             {
-                if (RitsuInterfaceZones.For(container.Lookup) is RitsuInterfaceZone zone)
+                if (ZoneFor(container) is RitsuInterfaceZone zone)
                     yield return (container, zone);
             }
         }
 
-        /// <summary>Read-only component lists for the gameplay zones, in front-to-back drawing order.</summary>
+        /// <summary>Read-only component lists for the zones, in front-to-back drawing order.</summary>
         public IEnumerable<(osu.Framework.Bindables.IBindableList<ISerialisableDrawable> Components, bool FollowsPlayfield)> ShownComponents()
             => zones().OrderByDescending(z => Array.IndexOf(drawing_order, z.zone))
                       .Select(z => (z.container.Components, z.zone == RitsuInterfaceZone.Playfield));
 
-        /// <summary>Shows <paramref name="draft"/> in the gameplay zones, rebuilding them.</summary>
+        /// <summary>Shows <paramref name="draft"/> in the zones, rebuilding them.</summary>
         public void Show(RitsuInterfaceVersion? draft)
         {
             Draft = draft;
@@ -87,7 +97,7 @@ namespace osu.Game.Overlays.SkinEditor
         }
 
         /// <summary>
-        /// Follows the zones the targets give now, after the gameplay they belong to was replaced.
+        /// Follows the zones the targets give now, after the preview they belong to was replaced.
         /// Zones that were built after a pending change already show it.
         /// </summary>
         public void Attach()
@@ -182,7 +192,7 @@ namespace osu.Game.Overlays.SkinEditor
         }
 
         /// <summary>
-        /// Writes what the gameplay zones show into <see cref="Draft"/>, each element into its layer, noting whether it follows the playfield.
+        /// Writes what the zones show into <see cref="Draft"/>, each element into its layer, noting whether it follows the playfield.
         /// Hidden layers and elements this build cannot read are kept as they are. Does nothing while the zones are rebuilding.
         /// </summary>
         public void Capture()
@@ -231,7 +241,7 @@ namespace osu.Game.Overlays.SkinEditor
 
             var captured = new ConditionalWeakTable<Drawable, RitsuInterfaceElement>();
 
-            // Back to front, as gameplay draws them.
+            // Back to front, in drawing order.
             foreach (var (container, zone) in loaded.OrderBy(z => Array.IndexOf(drawing_order, z.zone)))
             {
                 var drawables = container.Components.OfType<Drawable>()
@@ -261,13 +271,16 @@ namespace osu.Game.Overlays.SkinEditor
                 layouts.Adopt(Draft);
 
             // What the skin showed in a captured zone is now held by the draft.
-            if (screenCaptured)
-                Draft.TakeOverFromSkin(false);
-            if (playfieldCaptured)
-                Draft.TakeOverFromSkin(true);
+            if (!isSongSelect)
+            {
+                if (screenCaptured)
+                    Draft.TakeOverFromSkin(false);
+                if (playfieldCaptured)
+                    Draft.TakeOverFromSkin(true);
+            }
         }
 
-        private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud };
+        private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud, RitsuInterfaceZone.SongSelect };
 
         /// <summary>The stored element of each drawable, from the last capture.</summary>
         private ConditionalWeakTable<Drawable, RitsuInterfaceElement> elementOf = new ConditionalWeakTable<Drawable, RitsuInterfaceElement>();
@@ -277,10 +290,11 @@ namespace osu.Game.Overlays.SkinEditor
         private string nextName()
         {
             var names = Store.Versions.Select(v => v.Name).ToHashSet();
+            string defaultName = isSongSelect ? "Song Select" : "Gameplay";
 
             for (int i = 1;; i++)
             {
-                string name = $"Gameplay {i}";
+                string name = $"{defaultName} {i}";
                 if (!names.Contains(name))
                     return name;
             }
@@ -427,7 +441,7 @@ namespace osu.Game.Overlays.SkinEditor
         }
 
         /// <summary>Whether <paramref name="drawable"/> is drawn inside the playfield.</summary>
-        public bool FollowsPlayfield(Drawable drawable) => containerOf(drawable)?.zone == RitsuInterfaceZone.Playfield;
+        public bool FollowsPlayfield(Drawable drawable) => !isSongSelect && containerOf(drawable)?.zone == RitsuInterfaceZone.Playfield;
 
         private (SkinnableContainer container, RitsuInterfaceZone zone)? containerOf(Drawable drawable)
         {
@@ -446,6 +460,9 @@ namespace osu.Game.Overlays.SkinEditor
         /// </summary>
         public void SetFollowsPlayfield(IEnumerable<Drawable> drawables, bool follows)
         {
+            if (isSongSelect)
+                return;
+
             var moving = drawables.Where(d => containerOf(d) is { } z && (z.zone == RitsuInterfaceZone.Playfield) != follows).ToList();
             if (moving.Count == 0)
                 return;
