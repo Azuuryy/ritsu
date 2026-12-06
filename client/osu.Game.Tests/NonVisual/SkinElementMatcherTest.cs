@@ -24,6 +24,14 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(SkinElementMatcher.HasOwn(type, new[] { file }, null, new SkinRetouches()), Is.EqualTo(expected));
 
         [Test]
+        public void SkinElementMatcherFindsRankLetters()
+            => Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.RankLetters, new[] { "ranking-S-small@2x.png" }, null, new SkinRetouches()), Is.True);
+
+        [Test]
+        public void SkinElementMatcherFindsKeyOverlay()
+            => Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.KeyOverlay, new[] { "inputoverlay-key.png" }, null, new SkinRetouches()), Is.True);
+
+        [Test]
         public void NumbersFollowTheSkinPrefix()
         {
             Assert.That(SkinElementMatcher.HasOwn(LibraryComponentType.HitCircleNumbers, new[] { "fonts/circle-4.png" }, @"fonts\circle", new SkinRetouches()), Is.True);

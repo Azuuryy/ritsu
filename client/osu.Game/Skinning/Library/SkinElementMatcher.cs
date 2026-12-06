@@ -42,8 +42,9 @@ namespace osu.Game.Skinning.Library
         {
             var layers = LibraryComponentLayers.For(type);
 
+            // Ritsu: compared like file names, lower case (rank letters are upper case: ranking-S-small).
             if (defaultPrefix(type) is not string fallback)
-                return layers.ToHashSet();
+                return layers.Select(normalise).ToHashSet();
 
             string prefix = normalise(glyphPrefix ?? fallback);
             return layers.Select(glyph => $"{prefix}-{glyph}").ToHashSet();

@@ -48,6 +48,8 @@ namespace osu.Game.Skinning.Library
             LibraryComponentType.ScoreFont => score_glyphs,
             LibraryComponentType.ComboFont => combo_glyphs,
             LibraryComponentType.SoundSet => sounds,
+            LibraryComponentType.RankLetters => new[] { "XH", "X", "SH", "S", "A", "B", "C", "D" }.Select(rank => $"ranking-{rank}-small").ToArray(),
+            LibraryComponentType.KeyOverlay => new[] { "inputoverlay-key", "inputoverlay-background" },
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
 
@@ -89,6 +91,8 @@ namespace osu.Game.Skinning.Library
             LibraryComponentType.ComboFont => "Combo font",
             LibraryComponentType.SoundSet => "Sound set",
             LibraryComponentType.CursorTrail => "Cursor trail",
+            LibraryComponentType.RankLetters => "Rank letters",
+            LibraryComponentType.KeyOverlay => "Key overlay",
             _ => type.ToString(),
         };
     }

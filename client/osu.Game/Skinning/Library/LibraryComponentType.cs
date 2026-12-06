@@ -22,5 +22,9 @@ namespace osu.Game.Skinning.Library
 
         // Ritsu: the cursor trail, apart from the cursor so a skin's cursor and another's trail can be combined.
         CursorTrail,
+
+        // Ritsu: interface elements (Skin Workshop interface library).
+        RankLetters,
+        KeyOverlay,
     }
 }
