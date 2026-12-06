@@ -722,6 +722,31 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void RetouchPreviewsShowTheInterfaceOnlyInFullPreview()
+        {
+            AddStep("seed a version with a screen box and a playfield box", () =>
+            {
+                var version = versionWithBox();
+                version.Layers[0].Add(new SerialisedDrawableInfo { Type = typeof(BigBlackBox), Anchor = Anchor.Centre, Origin = Anchor.Centre, Position = new Vector2(80, 0) }, true);
+                store.Save(version);
+                store.ActiveID = version.ID;
+            });
+            openWorkshop();
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("the preview plays", () => screen.PreviewArea.PlaybackPlayer?.IsLoaded == true);
+            AddWaitStep("let the zones load", 5);
+            AddAssert("no interface element in the preview", () => screen.PreviewArea.ChildrenOfType<BigBlackBox>().Count(), () => Is.Zero);
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("both elements are shown in full preview", () => screen.PreviewArea.ChildrenOfType<BigBlackBox>().Count(b => b.IsPresent), () => Is.EqualTo(2));
+
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the preview plays again", () => screen.PreviewArea.PlaybackPlayer?.IsLoaded == true);
+            AddWaitStep("let the zones load", 5);
+            AddAssert("no interface element again", () => screen.PreviewArea.ChildrenOfType<BigBlackBox>().Count(), () => Is.Zero);
+        }
+
+        [Test]
         public void TheLibraryButtonShowsTheComponentLibraryOnGameplay()
         {
             openWorkshop();

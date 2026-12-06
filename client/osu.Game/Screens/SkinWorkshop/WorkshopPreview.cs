@@ -38,6 +38,7 @@ using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Retouches;
 using osu.Game.Users;
 using osuTK;
@@ -117,6 +118,14 @@ namespace osu.Game.Screens.SkinWorkshop
             base.LoadComplete();
 
             EditedSkin.BindValueChanged(_ => scheduleSkinRebuild(0));
+            ShowingHud.BindValueChanged(_ =>
+            {
+                if (playback == null)
+                    return;
+
+                showEmptyState();
+                UpdateSource();
+            });
             Draft.BindValueChanged(_ =>
             {
                 if (!ComparingOriginal.Value)
@@ -199,8 +208,14 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Whether autoplay's cursor is drawn.</summary>
         protected virtual bool ShowsAutoplayCursor => true;
 
+        /// <summary>
+        /// Ritsu: shows the HUD and the active interface, as in game (the full preview). Off by default: retouch previews show the skin alone.
+        /// A change starts the playback again.
+        /// </summary>
+        public readonly BindableBool ShowingHud = new BindableBool();
+
         /// <summary>Ritsu: whether the HUD and the gameplay layouts are shown (the Gameplay tab, Skin Workshop interfaces part 1).</summary>
-        protected virtual bool ShowsHud => false;
+        protected virtual bool ShowsHud => ShowingHud.Value;
 
         /// <summary>The player of the current playback, if any.</summary>
         internal Player? PlaybackPlayer => playback?.Player;
@@ -354,6 +369,7 @@ namespace osu.Game.Screens.SkinWorkshop
             private readonly Container zoomed;
             private readonly float zoom;
             private readonly Track track;
+            private readonly bool showsHud;
 
             // Ritsu: give the player a read-only clock separate from its private track.
             public PreviewPlayback(WorkingBeatmap source, WorkingBeatmap previewBeatmap, RulesetInfo ruleset, Func<IBeatmap, IReadOnlyList<Mod>, Score>? createScore,
@@ -365,6 +381,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 beatmap = new Bindable<WorkingBeatmap>(previewBeatmap);
 
                 this.zoom = zoom;
+                this.showsHud = showsHud;
                 Player = new EndlessPlayer(createScore, clock, showsAutoplayCursor, showsHud);
                 RelativeSizeAxes = Axes.Both;
                 Child = audioContainer = new AudioContainer
@@ -397,6 +414,11 @@ namespace osu.Game.Screens.SkinWorkshop
                 dependencies.CacheAs(beatmap.BeginLease(false));
                 dependencies.CacheAs(ruleset.BeginLease(false));
                 dependencies.CacheAs(mods.BeginLease(false));
+
+                // Ritsu: without the HUD, the skin is shown alone: the active interface stays out of the playfield too.
+                if (!showsHud)
+                    dependencies.Cache(new RitsuInterfaceHidden());
+
                 return dependencies;
             }
 

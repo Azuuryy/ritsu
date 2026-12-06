@@ -550,6 +550,8 @@ namespace osu.Game.Screens.SkinWorkshop
                     fullPreviewHolder.Add(Library);
                     PreviewArea.FinishTransforms();
                     PreviewArea.Alpha = 1;
+                    // The full preview shows gameplay as in game, with the HUD and the interface.
+                    PreviewArea.ShowingHud.Value = true;
                     ShowingGameplay.Value = true;
                 }
 
@@ -575,6 +577,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     fullPreviewHolder.Remove(Library, false);
                     retouchCentre.Add(PreviewArea);
                     retouchCentre.Add(Library);
+                    PreviewArea.ShowingHud.Value = false;
                     ShowingGameplay.Value = !libraryBeforeFullPreview;
                     PreviewArea.FinishTransforms();
                     Library.FinishTransforms();

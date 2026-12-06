@@ -59,10 +59,14 @@ namespace osu.Game.Skinning
         [Resolved(CanBeNull = true)]
         private GameplayState? gameplayState { get; set; }
 
+        // Ritsu: views that show the skin alone leave the interface out.
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceHidden? interfaceHidden { get; set; }
+
         private IBindable<int>? interfaceRevision;
 
         public void Reload() => Reload((
-                interfaces?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo)
+                (interfaceHidden == null ? interfaces?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo) : null)
                 ?? CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
                 ?? CurrentSkin.GetDrawableComponent(Lookup))
             as Container);
