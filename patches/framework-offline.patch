@@ -1255,7 +1255,7 @@ index 1acb4bf22..7efaffd01 100644
          protected override void DisplayFrame(Texture content) => textureHolder.Texture = content;
 diff --git a/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs b/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs
 new file mode 100644
-index 000000000..5c04332e0
+index 000000000..72daf1ba8
 --- /dev/null
 +++ b/osu.Framework/Graphics/Sprites/ISpriteShaderEffect.cs
 @@ -0,0 +1,31 @@
@@ -1270,7 +1270,7 @@ index 000000000..5c04332e0
 +{
 +    /// <summary>
 +    /// Ritsu: replaces a <see cref="Sprite"/>'s (or a <see cref="SpriteIcon"/>'s) texture shader and binds extra uniforms, so a game can tint sprites in a shader
-+    /// (the Skin Workshop's gradients) without replacing the sprites a skin creates.
++    /// (the Skin Workshop's gradients) without replacing the sprites a skin creates. A <see cref="Lines.Path"/> uses it for its final pass too.
 +    /// </summary>
 +    public interface ISpriteShaderEffect
 +    {
@@ -1485,3 +1485,378 @@ index d09c4409b..da803f8e1 100644
          }
      }
  }
+diff --git a/osu.Framework/Graphics/Lines/Path.cs b/osu.Framework/Graphics/Lines/Path.cs
+index e7aff3da6..f7059ea53 100644
+--- a/osu.Framework/Graphics/Lines/Path.cs
++++ b/osu.Framework/Graphics/Lines/Path.cs
+@@ -8,6 +8,7 @@
+ using osu.Framework.Graphics.Textures;
+ using osuTK;
+ using osu.Framework.Graphics.Shaders;
++using osu.Framework.Graphics.Sprites;
+ using osu.Framework.Allocation;
+ using System.Collections.Generic;
+ using System.Runtime.InteropServices;
+@@ -22,7 +23,11 @@ namespace osu.Framework.Graphics.Lines
+ {
+     public partial class Path : Drawable, IBufferedDrawable
+     {
+-        public IShader TextureShader { get; private set; }
++        private IShader textureShader;
++
++        // Ritsu: while a shader effect is set, the final pass draws with its shader (Skin Workshop gradients on slider bodies).
++        public IShader TextureShader => ShaderEffect?.Shader ?? textureShader;
++
+         private IShader pathShader;
+ 
+         [Resolved]
+@@ -36,8 +41,51 @@ public Path()
+         [BackgroundDependencyLoader]
+         private void load(ShaderManager shaders)
+         {
+-            TextureShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "Path");
+-            pathShader = shaders.Load("PathPrepass", "PathPrepass");
++            textureShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "Path");
++            pathShader = shaders.Load("PathPrepass", WritesGradientCoordinates ? "PathPrepassCoordinates" : "PathPrepass");
++        }
++
++        /// <summary>
++        /// Ritsu: whether the prepass also writes each pixel's position in the path's bounds and its progress along the path,
++        /// for a <see cref="ShaderEffect"/> drawing a gradient. Such a path renders to an RGBA8 buffer instead of R16F.
++        /// </summary>
++        public bool WritesGradientCoordinates { get; init; }
++
++        private Vector2 progressRange = new Vector2(0, 1);
++
++        /// <summary>
++        /// Ritsu: the progress of the first and the last vertex, written by the prepass when <see cref="WritesGradientCoordinates"/> is set.
++        /// Vertices in between get their progress by length along the path.
++        /// </summary>
++        public Vector2 ProgressRange
++        {
++            get => progressRange;
++            set
++            {
++                if (progressRange == value)
++                    return;
++
++                progressRange = value;
++                Invalidate(Invalidation.DrawNode);
++            }
++        }
++
++        private ISpriteShaderEffect shaderEffect;
++
++        /// <summary>
++        /// Ritsu: draws the final pass with this effect's shader and uniforms; the path colour texture stays bound at slot 1.
++        /// </summary>
++        public ISpriteShaderEffect ShaderEffect
++        {
++            get => shaderEffect;
++            set
++            {
++                if (shaderEffect == value)
++                    return;
++
++                shaderEffect = value;
++                Invalidate(Invalidation.DrawNode);
++            }
+         }
+ 
+         private readonly List<Vector2> vertices = new List<Vector2>();
+@@ -315,9 +363,11 @@ protected override bool OnInvalidate(Invalidation invalidation, InvalidationSour
+             return result;
+         }
+ 
+-        private readonly BufferedDrawNodeSharedData sharedData = new BufferedDrawNodeSharedData(TexturePixelFormat.R16Float, clipToRootNode: true);
++        private BufferedDrawNodeSharedData sharedData;
+ 
+-        protected override DrawNode CreateDrawNode() => new PathBufferedDrawNode(this, new PathDrawNode(this), sharedData);
++        // Ritsu: gradient coordinates need four channels; other paths keep their single R16F channel.
++        protected override DrawNode CreateDrawNode() => new PathBufferedDrawNode(this, new PathDrawNode(this),
++            sharedData ??= new BufferedDrawNodeSharedData(WritesGradientCoordinates ? TexturePixelFormat.R8G8B8A8Float : TexturePixelFormat.R16Float, clipToRootNode: true));
+ 
+         private class PathBufferedDrawNode : BufferedDrawNode
+         {
+@@ -333,10 +383,17 @@ public PathBufferedDrawNode(Path source, PathDrawNode child, BufferedDrawNodeSha
+             private Vector4 textureRect;
+             private IUniformBuffer<PathTextureParameters> parametersBuffer;
+ 
++            private ISpriteShaderEffect effect;
++            private object effectState;
++            private IDisposable effectResources;
++
+             public override void ApplyState()
+             {
+                 base.ApplyState();
+                 pathInvalidationID = Source.PathInvalidationID;
++
++                effect = Source.ShaderEffect;
++                effectState = effect?.CaptureState(Source);
+                 texture = Source.Texture;
+ 
+                 var rect = texture.GetTextureRect();
+@@ -355,6 +412,17 @@ protected override void BindUniformResources(IShader shader, IRenderer renderer)
+                 shader.BindUniformBlock("m_PathTextureParameters", parametersBuffer);
+ 
+                 texture?.Bind(1);
++
++                if (effect != null)
++                    effect.Bind(effectState, shader, renderer, ref effectResources);
++            }
++
++            protected override void Dispose(bool isDisposing)
++            {
++                base.Dispose(isDisposing);
++
++                effectResources?.Dispose();
++                effectResources = null;
+             }
+ 
+             [StructLayout(LayoutKind.Sequential, Pack = 1)]
+@@ -373,7 +441,7 @@ protected override void Dispose(bool isDisposing)
+             texture?.Dispose();
+             texture = null;
+ 
+-            sharedData.Dispose();
++            sharedData?.Dispose();
+         }
+     }
+ }
+diff --git a/osu.Framework/Graphics/Lines/Path.DrawNode.cs b/osu.Framework/Graphics/Lines/Path.DrawNode.cs
+index aacf5129b..be0f83a97 100644
+--- a/osu.Framework/Graphics/Lines/Path.DrawNode.cs
++++ b/osu.Framework/Graphics/Lines/Path.DrawNode.cs
+@@ -27,6 +27,11 @@ private class PathDrawNode : DrawNode
+ 
+             private float radius;
+             private IShader? pathShader;
++
++            // Ritsu: gradient coordinates (Skin Workshop gradients on slider bodies).
++            private bool writesCoordinates;
++            private Vector2 size;
++            private readonly List<float> progress = new List<float>();
+             private IUniformBuffer<PathParameters>? parametersBuffer;
+ 
+             private IVertexBatch<PathVertex>? quadBatch;
+@@ -45,8 +50,35 @@ public override void ApplyState()
+ 
+                 radius = Source.PathRadius;
+                 pathShader = Source.pathShader;
++
++                writesCoordinates = Source.WritesGradientCoordinates;
++                size = Source.DrawSize;
++                progress.Clear();
++
++                if (writesCoordinates && segments.Count > 0)
++                    computeProgress(Source.ProgressRange);
+             }
+ 
++            // The progress of each vertex (segment boundaries), by length along the path between the range's ends.
++            private void computeProgress(Vector2 range)
++            {
++                float total = 0;
++
++                foreach (var segment in segments)
++                    total += segment.Rho;
++
++                float length = 0;
++                progress.Add(range.X);
++
++                foreach (var segment in segments)
++                {
++                    length += segment.Rho;
++                    progress.Add(total > 0 ? range.X + (range.Y - range.X) * length / total : range.Y);
++                }
++            }
++
++            private float progressAt(int vertex) => writesCoordinates ? progress[vertex] : 0;
++
+             protected override void Draw(IRenderer renderer)
+             {
+                 base.Draw(renderer);
+@@ -77,6 +109,7 @@ protected override void Draw(IRenderer renderer)
+                 parametersBuffer.Data = new PathParameters
+                 {
+                     Radius = radius,
++                    Size = size,
+                 };
+                 pathShader.BindUniformBlock("m_PathParameters", parametersBuffer);
+ 
+@@ -94,7 +127,7 @@ protected override void Draw(IRenderer renderer)
+             /// <param name="prevSegmentDirection">Direction of a previous segment. Used to compute angle between segments.</param>
+             /// <param name="location">Position of the segment's start point relative to the previous segment.</param>
+             /// <param name="endCap">Whether end cap of this segment must be drawn.</param>
+-            private void drawSegment(Line segmentToDraw, Vector2 prevSegmentDirection, SegmentStartLocation location, bool endCap)
++            private void drawSegment(Line segmentToDraw, Vector2 segmentProgress, Vector2 prevSegmentDirection, SegmentStartLocation location, bool endCap)
+             {
+                 Vector2 dir = segmentToDraw.Direction;
+                 float lengthSquared = dir.X * dir.X + dir.Y * dir.Y;
+@@ -129,10 +162,10 @@ private void drawSegment(Line segmentToDraw, Vector2 prevSegmentDirection, Segme
+ 
+                 Debug.Assert(quadBatch != null);
+                 // Clockwise order: topLeft, topRight, bottomRight, bottomLeft.
+-                quadBatch.Add(new PathVertex(segmentToDraw.StartPoint + thicknessOffset - startOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint));
+-                quadBatch.Add(new PathVertex(segmentToDraw.EndPoint + thicknessOffset + endOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint));
+-                quadBatch.Add(new PathVertex(segmentToDraw.EndPoint - thicknessOffset + endOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint));
+-                quadBatch.Add(new PathVertex(segmentToDraw.StartPoint - thicknessOffset - startOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint));
++                quadBatch.Add(new PathVertex(segmentToDraw.StartPoint + thicknessOffset - startOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint, segmentProgress));
++                quadBatch.Add(new PathVertex(segmentToDraw.EndPoint + thicknessOffset + endOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint, segmentProgress));
++                quadBatch.Add(new PathVertex(segmentToDraw.EndPoint - thicknessOffset + endOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint, segmentProgress));
++                quadBatch.Add(new PathVertex(segmentToDraw.StartPoint - thicknessOffset - startOffset, segmentToDraw.StartPoint, segmentToDraw.EndPoint, segmentProgress));
+             }
+ 
+             private void updateVertexBuffer()
+@@ -140,6 +173,7 @@ private void updateVertexBuffer()
+                 Debug.Assert(segments.Count > 0);
+ 
+                 Line segmentToDraw = segments[0];
++                Vector2 segmentProgress = new Vector2(progressAt(0), progressAt(1));
+ 
+                 // location of the current segment relative to the previous one.
+                 SegmentStartLocation location = SegmentStartLocation.Outside;
+@@ -160,6 +194,7 @@ private void updateVertexBuffer()
+                     if (lengthSquared < precision)
+                     {
+                         segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
++                        segmentProgress.Y = progressAt(i + 1);
+                         continue;
+                     }
+ 
+@@ -177,28 +212,31 @@ private void updateVertexBuffer()
+                         if (dot < 0)
+                         {
+                             segmentToDraw = new Line(nextVertex, segmentToDraw.EndPoint);
++                            segmentProgress.X = progressAt(i + 1);
+                             location = SegmentStartLocation.Outside;
+                         }
+                         else if (dot > lengthSquared) // new vertex is located in front of the end point, expand segment forward
+                         {
+                             segmentToDraw = new Line(segmentToDraw.StartPoint, nextVertex);
++                            segmentProgress.Y = progressAt(i + 1);
+                             nextLocation = SegmentStartLocation.End;
+                         }
+                     }
+                     else // Otherwise draw the expanded segment
+                     {
+                         // if next segment starts inside the current one, nothing will be connected to the end of the current segment - end cap is required.
+-                        drawSegment(segmentToDraw, lastSegmentDirection, location, nextLocation == SegmentStartLocation.Inside);
++                        drawSegment(segmentToDraw, segmentProgress, lastSegmentDirection, location, nextLocation == SegmentStartLocation.Inside);
+ 
+                         lastSegmentDirection = dir;
+                         segmentToDraw = segments[i];
++                        segmentProgress = new Vector2(progressAt(i), progressAt(i + 1));
+                         location = nextLocation;
+                         nextLocation = SegmentStartLocation.End;
+                     }
+                 }
+ 
+                 // Finish drawing last segment
+-                drawSegment(segmentToDraw, lastSegmentDirection, location, true);
++                drawSegment(segmentToDraw, segmentProgress, lastSegmentDirection, location, true);
+             }
+ 
+             protected override void Dispose(bool isDisposing)
+@@ -219,7 +257,10 @@ private enum SegmentStartLocation
+             private record struct PathParameters
+             {
+                 public UniformFloat Radius;
+-                private UniformPadding12 pad;
++                private UniformPadding4 pad;
++
++                // Ritsu: the path's size, read by the gradient coordinates prepass.
++                public UniformVector2 Size;
+             }
+ 
+             [StructLayout(LayoutKind.Sequential)]
+@@ -234,17 +275,23 @@ private record struct PathParameters
+                 [VertexMember(2, VertexAttribPointerType.Float)]
+                 public readonly Vector2 EndPos;
+ 
+-                public PathVertex(Vector2 position, Vector2 startPos, Vector2 endPos)
++                // Ritsu: the progress along the path at StartPos and at EndPos (gradient coordinates).
++                [VertexMember(2, VertexAttribPointerType.Float)]
++                public readonly Vector2 Progress;
++
++                public PathVertex(Vector2 position, Vector2 startPos, Vector2 endPos, Vector2 progress)
+                 {
+                     Position = position;
+                     StartPos = startPos;
+                     EndPos = endPos;
++                    Progress = progress;
+                 }
+ 
+                 public bool Equals(PathVertex other) =>
+                     Position.Equals(other.Position)
+                     && StartPos.Equals(other.StartPos)
+-                    && EndPos.Equals(other.EndPos);
++                    && EndPos.Equals(other.EndPos)
++                    && Progress.Equals(other.Progress);
+             }
+         }
+     }
+diff --git a/osu.Framework/Resources/Shaders/sh_PathPrepass.vs b/osu.Framework/Resources/Shaders/sh_PathPrepass.vs
+index fe0d3d057..0e2a86687 100644
+--- a/osu.Framework/Resources/Shaders/sh_PathPrepass.vs
++++ b/osu.Framework/Resources/Shaders/sh_PathPrepass.vs
+@@ -6,16 +6,19 @@
+ layout(location = 0) in highp vec2 m_Position;
+ layout(location = 1) in highp vec2 m_StartPos;
+ layout(location = 2) in highp vec2 m_EndPos;
++layout(location = 3) in highp vec2 m_Progress;
+ 
+ layout(location = 0) out highp vec2 v_Position;
+ layout(location = 1) out highp vec2 v_StartPos;
+ layout(location = 2) out highp vec2 v_EndPos;
++layout(location = 3) out highp vec2 v_Progress;
+ 
+ void main(void)
+ {
+     v_Position = m_Position;
+     v_StartPos = m_StartPos;
+     v_EndPos = m_EndPos;
++    v_Progress = m_Progress;
+     gl_Position = g_ProjMatrix * vec4(m_Position, 1.0, 1.0);
+ }
+ 
+diff --git a/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs b/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs
+new file mode 100644
+index 000000000..549250609
+--- /dev/null
++++ b/osu.Framework/Resources/Shaders/sh_PathPrepassCoordinates.fs
+@@ -0,0 +1,35 @@
++// Ritsu: like sh_PathPrepass.fs, but also writes the pixel's position in the path's bounds and its progress along the path,
++// for a shader effect drawing a gradient on the path (Skin Workshop gradients on slider bodies).
++
++#ifndef PATH_PREPASS_COORDINATES_FS
++#define PATH_PREPASS_COORDINATES_FS
++
++#include "sh_CircularProgressUtils.h"
++#include "sh_Utils.h"
++
++layout(location = 0) in highp vec2 v_Position;
++layout(location = 1) in highp vec2 v_StartPos;
++layout(location = 2) in highp vec2 v_EndPos;
++layout(location = 3) in highp vec2 v_Progress;
++
++layout(std140, set = 0, binding = 0) uniform m_PathParameters
++{
++    mediump float radius;
++    highp vec2 size;
++};
++
++layout(location = 0) out mediump vec4 o_Colour;
++
++void main(void)
++{
++    highp vec2 dir = v_EndPos - v_StartPos;
++    highp float lengthSquared = dot(dir, dir);
++    highp float along = lengthSquared < 0.000001 ? 0.0 : clamp(dot(v_Position - v_StartPos, dir) / lengthSquared, 0.0, 1.0);
++
++    o_Colour = vec4(
++        clamp(1.0 - dstToLine(v_StartPos, v_EndPos, v_Position) / radius, 0.0, 1.0),
++        clamp(v_Position / max(size, vec2(0.0001)), 0.0, 1.0),
++        mix(v_Progress.x, v_Progress.y, along));
++}
++
++#endif
