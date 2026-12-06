@@ -29,6 +29,9 @@ namespace osu.Game.Screens.SkinWorkshop
         public readonly Bindable<WorkshopSkinStyle> Style = new Bindable<WorkshopSkinStyle>();
         public readonly Bindable<SkinRetouches> Draft = new Bindable<SkinRetouches>(new SkinRetouches());
 
+        /// <summary>Ritsu: whether the Gameplay category is offered (needs the interface store). Set before loading.</summary>
+        public bool GameplayAvailable { get; init; } = true;
+
         private FillFlowContainer<CategoryRow> flow = null!;
 
         /// <summary>The categories shown for the current style.</summary>
@@ -79,11 +82,12 @@ namespace osu.Game.Screens.SkinWorkshop
             // Ritsu: imported sample replacements are available for every skin family.
             foreach (var row in flow)
                 // Ritsu: Sounds contains imported sample replacements for every skin family.
-                row.Alpha = row.Category == WorkshopCategory.Sounds || WorkshopSettingsPanel.HasContent(row.Category, Style.Value) ? 1 : 0;
+                row.Alpha = row.Category == WorkshopCategory.Gameplay ? (GameplayAvailable ? 1 : 0)
+                    : row.Category == WorkshopCategory.Sounds || WorkshopSettingsPanel.HasContent(row.Category, Style.Value) ? 1 : 0;
 
-            // The selected category may not apply to the new style: fall back to the first one shown.
-            if (!WorkshopSettingsPanel.HasContent(Current.Value, Style.Value))
-                Current.Value = Enum.GetValues<WorkshopCategory>().First(c => WorkshopSettingsPanel.HasContent(c, Style.Value));
+            // The selected category may not apply to the new style: fall back to the first retouch category shown.
+            if (!WorkshopSettingsPanel.HasContent(Current.Value, Style.Value) || (Current.Value == WorkshopCategory.Gameplay && !GameplayAvailable))
+                Current.Value = Enum.GetValues<WorkshopCategory>().First(c => c != WorkshopCategory.Gameplay && WorkshopSettingsPanel.HasContent(c, Style.Value));
         }
 
         private void updateState()
@@ -96,6 +100,9 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             switch (category)
             {
+                case WorkshopCategory.Gameplay:
+                    return FontAwesome.Solid.Gamepad;
+
                 case WorkshopCategory.Circles:
                     return FontAwesome.Regular.Circle;
 

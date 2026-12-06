@@ -78,6 +78,7 @@ namespace osu.Game.Overlays.SkinEditor
         public void Show(RitsuInterfaceVersion? draft)
         {
             Draft = draft;
+            Comparing = false;
             ReloadPending = true;
 
             foreach (var (container, _) in zones())
@@ -99,6 +100,24 @@ namespace osu.Game.Overlays.SkinEditor
             Reloaded?.Invoke();
         }
 
+        /// <summary>Whether the zones show the screen without any version, for comparison. Nothing is captured meanwhile.</summary>
+        public bool Comparing { get; private set; }
+
+        /// <summary>Shows the screen without any version while <paramref name="comparing"/>, then the draft again.</summary>
+        public void SetComparing(bool comparing)
+        {
+            if (Comparing == comparing)
+                return;
+
+            if (comparing)
+                Capture();
+
+            Comparing = comparing;
+            ReloadPending = true;
+            // An empty version leaves every zone to the skin.
+            layouts.Draft = comparing ? new RitsuInterfaceVersion() : Draft;
+        }
+
         /// <summary>Stops showing the draft: the active version (or the skin) shows again.</summary>
         public void End()
         {
@@ -106,9 +125,11 @@ namespace osu.Game.Overlays.SkinEditor
                 container.OnComponentsLoaded -= onComponentsLoaded;
             watched.Clear();
 
-            // Another session may already show its own draft: only take back this one's.
-            if (Draft != null && ReferenceEquals(layouts.Draft, Draft))
+            // Another session may already show its own draft: only take back this one's (or its comparison).
+            if (Comparing || (Draft != null && ReferenceEquals(layouts.Draft, Draft)))
                 layouts.Draft = null;
+
+            Comparing = false;
         }
 
         /// <summary>The layer new elements go to: the one chosen, else the front one.</summary>
@@ -138,9 +159,26 @@ namespace osu.Game.Overlays.SkinEditor
         /// </summary>
         public void Capture()
         {
-            if (ReloadPending)
+            if (ReloadPending || Comparing || capturing)
                 return;
 
+            capturing = true;
+
+            try
+            {
+                capture();
+            }
+            finally
+            {
+                capturing = false;
+            }
+        }
+
+        // Set while capturing: a change raised by the capture itself must not start a second one over a half-written draft.
+        private bool capturing;
+
+        private void capture()
+        {
             var loaded = zones().Where(z => z.container.ComponentsLoaded).ToList();
             if (loaded.Count == 0)
                 return;
@@ -163,7 +201,7 @@ namespace osu.Game.Overlays.SkinEditor
             foreach (var layer in visible.Values)
                 layer.Elements.RemoveAll(e => (e.FollowsPlayfield ? playfieldCaptured : screenCaptured) && RitsuInterfaceLayer.Read(e) != null);
 
-            elementOf = new ConditionalWeakTable<Drawable, RitsuInterfaceElement>();
+            var captured = new ConditionalWeakTable<Drawable, RitsuInterfaceElement>();
 
             // Back to front, as gameplay draws them.
             foreach (var (container, zone) in loaded.OrderBy(z => Array.IndexOf(drawing_order, z.zone)))
@@ -176,12 +214,18 @@ namespace osu.Game.Overlays.SkinEditor
 
                 foreach (var drawable in drawables)
                 {
+                    // A drawable is written once, even if a list reports it twice while it changes.
+                    if (captured.TryGetValue(drawable, out _))
+                        continue;
+
                     var layer = RitsuInterfaceLayouts.LayerOf(drawable) is string id && visible.TryGetValue(id, out var own) ? own : fallback;
                     layer.Add(drawable.CreateSerialisedInfo(), zone == RitsuInterfaceZone.Playfield);
-                    elementOf.Add(drawable, layer.Elements[^1]);
+                    captured.Add(drawable, layer.Elements[^1]);
                     RitsuInterfaceLayouts.SetLayer(drawable, layer.ID);
                 }
             }
+
+            elementOf = captured;
         }
 
         private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud };

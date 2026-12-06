@@ -1,0 +1,455 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Screens;
+using osu.Framework.Testing;
+using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.SkinEditor;
+using osu.Game.Rulesets.Osu;
+using osu.Game.Screens.SkinWorkshop;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Components;
+using osu.Game.Skinning.Interfaces;
+using osuTK;
+using osuTK.Input;
+
+namespace osu.Game.Tests.Visual.SkinWorkshop
+{
+    /// <summary>Ritsu: the Gameplay category of the Skin Workshop (Skin Workshop interfaces, part 1).</summary>
+    public partial class TestSceneWorkshopGameplay : ScreenTestScene
+    {
+        [Resolved]
+        private RitsuInterfaceStore store { get; set; } = null!;
+
+        [Resolved]
+        private RitsuInterfaceLayouts layouts { get; set; } = null!;
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        private SkinWorkshopScreen screen = null!;
+
+        private WorkshopGameplayEditor editor => screen.GameplayEditor!;
+
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            AddStep("clear interfaces", () =>
+            {
+                foreach (var version in store.Versions.ToList())
+                    store.Delete(version.ID);
+                store.ActiveID = null;
+                layouts.Draft = null;
+            });
+        }
+
+        public override void TearDownSteps()
+        {
+            AddStep("drop unsaved changes", () =>
+            {
+                if (screen?.IsCurrentScreen() == true)
+                {
+                    screen.Draft.Value = skins.RetouchStore.Load(screen.EditedSkin.Value.ID);
+                    screen.GameplayEditor?.Discard();
+                }
+
+                DialogOverlay.CurrentDialog?.Hide();
+            });
+
+            base.TearDownSteps();
+        }
+
+        [Test]
+        public void GameplayIsACategory()
+        {
+            openWorkshop();
+
+            AddAssert("Gameplay is listed first", () => screen.CategoryList.VisibleCategories.First(), () => Is.EqualTo(WorkshopCategory.Gameplay));
+            AddAssert("no editor before it is selected", () => screen.GameplayEditor, () => Is.Null);
+
+            selectGameplay();
+
+            AddAssert("three gameplay zones in the preview", () => zones().Count(), () => Is.EqualTo(3));
+            AddUntilStep("the tools sit on the preview", () => editor.ChildrenOfType<SkinBlueprintContainer>().Any());
+            AddAssert("no skin editor window", () => !screen.ChildrenOfType<SkinEditor>().Any());
+            AddAssert("the panel shows the layers", () => screen.GameplayPanel.Layers, () => Is.Not.Null);
+        }
+
+        [Test]
+        public void ClickSelectsAnElementOnThePreview()
+        {
+            openGameplayWithBox();
+
+            AddStep("click the box", () =>
+            {
+                InputManager.MoveMouseTo(box());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("the box is selected", () => editor.SelectedComponents.SingleOrDefault(), () => Is.SameAs(box()));
+        }
+
+        [Test]
+        public void DragMovesIt()
+        {
+            Vector2 start = Vector2.Zero;
+
+            openGameplayWithBox();
+
+            AddStep("press on the box", () =>
+            {
+                start = box().Position;
+                InputManager.MoveMouseTo(box());
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag", () => InputManager.MoveMouseTo(box().ScreenSpaceDrawQuad.Centre + new Vector2(40, 25)));
+            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddAssert("the box moved", () => box().Position, () => Is.Not.EqualTo(start));
+            AddAssert("an unsaved change", () => editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void ElementSectionShowsTheSelection()
+        {
+            openGameplayWithBox();
+
+            AddAssert("nothing shown", () => screen.GameplayPanel.Element.Shown, () => Is.Null);
+            selectBox();
+            AddUntilStep("the box is shown", () => screen.GameplayPanel.Element.Shown, () => Is.SameAs(box()));
+            AddAssert("it follows the screen", () => !screen.GameplayPanel.Element.Follows.Current.Value);
+            AddUntilStep("its settings are listed", () => screen.GameplayPanel.Element.ChildrenOfType<SkinSettingsToolbox>().Any());
+        }
+
+        [Test]
+        public void FollowsSwitchMovesTheElement()
+        {
+            openGameplayWithBox();
+            selectBox();
+
+            AddUntilStep("the switch is shown", () => screen.GameplayPanel.Element.Follows.PlayfieldButton.IsPresent);
+            AddStep("click the playfield", () =>
+            {
+                InputManager.MoveMouseTo(screen.GameplayPanel.Element.Follows.PlayfieldButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            waitReload();
+            AddAssert("the box is in the playfield", () => zone(RitsuInterfaceZone.Playfield).Components.OfType<BigBlackBox>().Count(), () => Is.EqualTo(1));
+            AddAssert("no box left on the screen HUD", () => zone(RitsuInterfaceZone.RulesetHud).Components.OfType<BigBlackBox>().Any(), () => Is.False);
+        }
+
+        [Test]
+        public void NewVersionCopiesWhatIsShown()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("press New version", () => screen.GameplayPanel.Versions.NewVersionButton.TriggerClick());
+
+            AddUntilStep("one version", () => store.Versions.Count, () => Is.EqualTo(1));
+            AddAssert("it is active", () => store.ActiveID, () => Is.EqualTo(store.Versions[0].ID));
+            AddUntilStep("the editor is ready again", () => editor.Session != null && !editor.Session.ReloadPending);
+            AddAssert("it holds what was shown", () => store.Versions[0].Layers.Sum(l => l.Elements.Count),
+                () => Is.EqualTo(zones().Sum(z => z.Components.Count)));
+            AddUntilStep("the list shows it active", () => screen.GameplayPanel.Versions.Rows.Single().IsActive);
+        }
+
+        [Test]
+        public void ClickActivatesAVersion()
+        {
+            RitsuInterfaceVersion first = null!, second = null!;
+
+            AddStep("seed two versions", () =>
+            {
+                store.Save(first = new RitsuInterfaceVersion { Name = "First" });
+                store.Save(second = new RitsuInterfaceVersion { Name = "Second" });
+                store.ActiveID = first.ID;
+            });
+
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("click Second", () =>
+            {
+                InputManager.MoveMouseTo(row("Second"));
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("Second is active", () => store.ActiveID, () => Is.EqualTo(second.ID));
+            AddUntilStep("the editor edits Second", () => editor.Session?.Draft?.ID, () => Is.EqualTo(second.ID));
+            AddUntilStep("the list marks Second", () => row("Second").IsActive && !row("First").IsActive);
+        }
+
+        [Test]
+        public void DeleteAsksFirst()
+        {
+            AddStep("seed two versions", () =>
+            {
+                store.Save(new RitsuInterfaceVersion { Name = "First" });
+                store.Save(new RitsuInterfaceVersion { Name = "Second" });
+                store.ActiveID = store.Versions[0].ID;
+            });
+
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("delete Second", () => menuItem(row("Second"), "Delete").Action.Value!.Invoke());
+            AddUntilStep("a dialog asks", () => DialogOverlay.CurrentDialog is WorkshopDeleteVersionDialog);
+            AddAssert("Second kept until confirmed", () => store.Versions.Any(v => v.Name == "Second"));
+
+            AddStep("confirm", () => DialogOverlay.CurrentDialog!.PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("Second deleted", () => store.Versions.Select(v => v.Name), () => Is.EqualTo(new[] { "First" }));
+            AddUntilStep("the list follows", () => screen.GameplayPanel.Versions.Rows.Select(r => r.Version.Name), () => Is.EqualTo(new[] { "First" }));
+        }
+
+        [Test]
+        public void DuplicateAddsACopy()
+        {
+            AddStep("seed a version", () =>
+            {
+                var version = new RitsuInterfaceVersion { Name = "Mine" };
+                version.Layers.Add(new RitsuInterfaceLayer { Name = "Back" });
+                store.Save(version);
+                store.ActiveID = version.ID;
+            });
+
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("duplicate Mine", () => menuItem(row("Mine"), "Duplicate").Action.Value!.Invoke());
+            AddUntilStep("two versions", () => store.Versions.Count, () => Is.EqualTo(2));
+            AddAssert("the copy has the layers", () => store.Versions.Single(v => v.Name != "Mine").Layers.Single().Name, () => Is.EqualTo("Back"));
+            AddAssert("the copy is named after it", () => store.Versions.Any(v => v.Name == "Mine (copy)"));
+            AddUntilStep("the list shows both", () => screen.GameplayPanel.Versions.Rows.Count(), () => Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SwitchingVersionWithUnsavedChangesAsks()
+        {
+            RitsuInterfaceVersion first = null!, second = null!;
+
+            AddStep("seed two versions", () =>
+            {
+                store.Save(first = new RitsuInterfaceVersion { Name = "First" });
+                store.Save(second = new RitsuInterfaceVersion { Name = "Second" });
+                store.ActiveID = first.ID;
+            });
+
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("edit", () => editor.Session!.MarkEdited());
+            AddStep("click Second", () =>
+            {
+                InputManager.MoveMouseTo(row("Second"));
+                InputManager.Click(MouseButton.Left);
+            });
+
+            AddUntilStep("a dialog asks", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog);
+            AddAssert("First still active", () => store.ActiveID, () => Is.EqualTo(first.ID));
+
+            AddStep("discard", () => DialogOverlay.CurrentDialog!.PerformAction<PopupDialogDangerousButton>());
+            AddUntilStep("Second is active", () => store.ActiveID, () => Is.EqualTo(second.ID));
+            AddUntilStep("no unsaved changes", () => editor.Session != null && !editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void SwitchingCategoryKeepsTheDraft()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+
+            AddStep("select Circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("no dialog", () => DialogOverlay.CurrentDialog, () => Is.Null);
+            AddUntilStep("the editor is dropped", () => screen.GameplayEditor, () => Is.Null);
+            AddAssert("still unsaved", () => screen.HasUnsavedChanges.Value);
+            AddAssert("nothing saved", () => store.Versions, () => Is.Empty);
+
+            selectGameplay();
+            AddUntilStep("the box is back", () => boxes().Count(), () => Is.EqualTo(1));
+            AddAssert("still unsaved", () => editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void ResetRevertsToDefault()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("press F2", () => InputManager.Key(Key.F2));
+            waitReload();
+            AddAssert("the box is gone", () => boxes().Any(), () => Is.False);
+            // The emptied draft takes the skin's layout again, as with the skin editor's Revert to default.
+            AddAssert("the draft has no box", () => editor.Session!.Draft!.AllElements().Any(e => e.element.Info.ToString().Contains(nameof(BigBlackBox))), () => Is.False);
+            AddAssert("the saved version still has it", () => store.Active!.AllElements().Count(), () => Is.EqualTo(1));
+            AddAssert("unsaved", () => editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void CompareShowsTheScreenWithoutTheVersion()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("press F3", () => InputManager.Key(Key.F3));
+            waitReload();
+            AddAssert("the box is not shown", () => boxes().Any(), () => Is.False);
+            AddAssert("the draft keeps it", () => editor.Session!.Draft!.AllElements().Count(), () => Is.EqualTo(1));
+            AddAssert("no unsaved change", () => editor.HasUnsavedChanges, () => Is.False);
+
+            AddStep("press F3 again", () => InputManager.Key(Key.F3));
+            waitReload();
+            AddAssert("the box is back", () => boxes().Count(), () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void UnsavedRetouchesAndInterfaceAskOnce()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("retouch the circles", () =>
+            {
+                var draft = screen.Draft.Value.Clone();
+                draft.CircleScale = 1.5f;
+                screen.Draft.Value = draft;
+            });
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("unsaved", () => screen.HasUnsavedChanges.Value);
+
+            AddStep("exit", () => screen.Exit());
+            AddUntilStep("one dialog asks about both", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog dialog
+                                                             && dialog.BodyText.ToString().Contains("retouches") && dialog.BodyText.ToString().Contains("interface"));
+
+            AddStep("save", () => DialogOverlay.CurrentDialog!.PerformAction<PopupDialogOkButton>());
+            AddUntilStep("the workshop exits", () => !screen.IsCurrentScreen());
+            AddAssert("no second dialog", () => DialogOverlay.CurrentDialog, () => Is.Null);
+            AddAssert("the interface was saved", () => store.Versions.Count, () => Is.EqualTo(1));
+            AddAssert("the retouches were saved", () => skins.RetouchStore.Load(screen.EditedSkin.Value.ID).CircleScale, () => Is.EqualTo(1.5f));
+            AddStep("clear the saved retouches", () => skins.RetouchStore.Save(screen.EditedSkin.Value.ID, new Skinning.Retouches.SkinRetouches()));
+        }
+
+        [Test]
+        public void LockedElementsAreNeverSelected()
+        {
+            string locked = null!;
+
+            AddStep("seed a locked layer under an open one, a box in each", () =>
+            {
+                var version = versionWithBox();
+                version.Layers[0].Locked = true;
+                locked = version.Layers[0].ID;
+
+                var front = new RitsuInterfaceLayer { Name = "Front" };
+                front.Add(new SerialisedDrawableInfo { Type = typeof(BigBlackBox), Anchor = Anchor.Centre, Origin = Anchor.Centre, Position = new Vector2(80, 0) }, false);
+                version.Layers.Add(front);
+
+                store.Save(version);
+                store.ActiveID = version.ID;
+            });
+
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("both boxes are shown", () => boxes().Count(), () => Is.EqualTo(2));
+
+            AddStep("select all", () =>
+            {
+                InputManager.MoveMouseTo(editor);
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(Key.A);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddAssert("only the open box is selected", () => editor.SelectedComponents.Cast<Drawable>().Select(RitsuInterfaceLayouts.LayerOf),
+                () => Is.EquivalentTo(new[] { editor.Session!.Draft!.Layers[1].ID }));
+
+            AddStep("clear", () => editor.SelectedComponents.Clear());
+            AddStep("drag a box over both boxes", () =>
+            {
+                var centre = editor.ScreenSpaceDrawQuad.Centre;
+                var size = editor.ScreenSpaceDrawQuad.Size;
+                InputManager.MoveMouseTo(centre - new Vector2(size.X * 0.45f, size.Y * 0.4f));
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("move", () => InputManager.MoveMouseTo(editor.ScreenSpaceDrawQuad.Centre + new Vector2(editor.ScreenSpaceDrawQuad.Size.X * 0.45f, editor.ScreenSpaceDrawQuad.Size.Y * 0.4f)));
+            AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddAssert("the open box is selected", () => editor.SelectedComponents.Count, () => Is.EqualTo(1));
+            AddAssert("the locked box is not", () => editor.SelectedComponents.Cast<Drawable>().Any(d => RitsuInterfaceLayouts.LayerOf(d) == locked), () => Is.False);
+        }
+
+        private static RitsuInterfaceVersion versionWithBox()
+        {
+            var version = new RitsuInterfaceVersion { Name = "Boxed" };
+            var layer = new RitsuInterfaceLayer { Name = "Back" };
+            layer.Add(new SerialisedDrawableInfo { Type = typeof(BigBlackBox), Anchor = Anchor.Centre, Origin = Anchor.Centre }, false);
+            version.Layers.Add(layer);
+            return version;
+        }
+
+        private void seedVersionWithBox() => AddStep("seed a version with a box", () =>
+        {
+            var version = versionWithBox();
+            store.Save(version);
+            store.ActiveID = version.ID;
+        });
+
+        private void openGameplayWithBox()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddUntilStep("the box has its blueprint", () => editor.ChildrenOfType<SkinBlueprint>().Any(b => b.Item is BigBlackBox));
+        }
+
+        private void selectBox() => AddStep("select the box", () =>
+        {
+            editor.SelectedComponents.Clear();
+            editor.SelectedComponents.Add(box());
+        });
+
+        private void waitReload() => AddUntilStep("zones rebuilt", () => editor.Session?.ReloadPending == false && zones().All(z => z.ComponentsLoaded));
+
+        private IEnumerable<SkinnableContainer> zones() => editor.Preview.ChildrenOfType<SkinnableContainer>().Where(c => RitsuInterfaceZones.For(c.Lookup) != null);
+
+        private SkinnableContainer zone(RitsuInterfaceZone zone) => zones().Single(c => RitsuInterfaceZones.For(c.Lookup) == zone);
+
+        private IEnumerable<BigBlackBox> boxes() => zones().SelectMany(z => z.Components).OfType<BigBlackBox>();
+
+        private BigBlackBox box() => boxes().Single();
+
+        private WorkshopInterfaceVersionRow row(string name) => screen.GameplayPanel.Versions.Rows.Single(r => r.Version.Name == name);
+
+        private static osu.Framework.Graphics.UserInterface.MenuItem menuItem(WorkshopInterfaceVersionRow row, string text)
+            => row.ContextMenuItems!.Single(i => i.Text.Value.ToString() == text);
+
+        private void openWorkshop()
+        {
+            AddStep("set an osu! map", () =>
+            {
+                Ruleset.Value = new OsuRuleset().RulesetInfo;
+                Beatmap.Value = CreateWorkingBeatmap(new OsuRuleset().RulesetInfo);
+                MusicController.Play(requestedByUser: true);
+            });
+            AddStep("open workshop", () => LoadScreen(screen = new SkinWorkshopScreen()));
+            AddUntilStep("wait for workshop", () => screen.IsCurrentScreen() && screen.IsLoaded);
+        }
+
+        private void selectGameplay()
+        {
+            AddStep("select Gameplay", () => screen.SelectedCategory.Value = WorkshopCategory.Gameplay);
+            AddUntilStep("the editor is ready", () => screen.GameplayEditor?.Session != null && zones().Count() == 3
+                                                      && zones().All(z => z.ComponentsLoaded) && !editor.Session!.ReloadPending);
+        }
+    }
+}

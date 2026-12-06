@@ -20,6 +20,10 @@ namespace osu.Game.Screens.SkinWorkshop
         public static WorkshopUnsavedChangesDialog ForInterface(string versionName, Action save, Action discard, Action cancel)
             => new WorkshopUnsavedChangesDialog("Save your interface?", $"The interface \"{versionName}\" has unsaved changes.", save, discard, cancel);
 
+        /// <summary>Ritsu: asked when both the retouches and the interface have unsaved changes; Save and Discard act on both.</summary>
+        public static WorkshopUnsavedChangesDialog ForBoth(string skinName, string versionName, Action save, Action discard, Action cancel)
+            => new WorkshopUnsavedChangesDialog("Save your changes?", $"The retouches of \"{skinName}\" and the interface \"{versionName}\" have unsaved changes.", save, discard, cancel);
+
         private WorkshopUnsavedChangesDialog(string header, string body, Action save, Action discard, Action cancel)
         {
             HeaderText = header;

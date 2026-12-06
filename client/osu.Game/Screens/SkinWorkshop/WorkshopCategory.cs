@@ -7,6 +7,8 @@ namespace osu.Game.Screens.SkinWorkshop
     /// </summary>
     public enum WorkshopCategory
     {
+        /// <summary>Ritsu: the gameplay screen's interface, edited on the preview (Skin Workshop interfaces, part 1).</summary>
+        Gameplay,
         Circles,
         Sliders,
         Spinners,

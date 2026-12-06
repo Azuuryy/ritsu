@@ -1,0 +1,484 @@
+// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
+using osu.Framework.Input;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Input.Events;
+using osu.Framework.Testing;
+using osu.Game.Database;
+using osu.Game.Overlays;
+using osu.Game.Overlays.SkinEditor;
+using osu.Game.Screens.Edit;
+using osu.Game.Screens.Play;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
+using osu.Game.Skinning.Retouches;
+
+namespace osu.Game.Screens.SkinWorkshop
+{
+    /// <summary>
+    /// Ritsu: the centre of the Gameplay category (Skin Workshop interfaces, part 1). Autoplay runs the current osu! map with its HUD,
+    /// and the skin editor's layout tools sit on it: elements are selected and moved on the preview itself, in every gameplay zone.
+    /// It edits a draft of the active interface version, and manages the versions listed in the right column.
+    /// </summary>
+    public partial class WorkshopGameplayEditor : CompositeDrawable, ISkinLayoutEditor, IEditorChangeHandler, IKeyBindingHandler<PlatformAction>
+    {
+        public readonly Bindable<Live<SkinInfo>> EditedSkin = new Bindable<Live<SkinInfo>>();
+        public readonly Bindable<SkinRetouches> Draft = new Bindable<SkinRetouches>(new SkinRetouches());
+
+        /// <summary>While true, the centre shows the component library instead of the preview (Tab).</summary>
+        public readonly BindableBool ShowLibrary = new BindableBool();
+
+        /// <summary>While true, the preview shows the screen without the version, and nothing can be edited.</summary>
+        public readonly BindableBool Comparing = new BindableBool();
+
+        public BindableList<ISerialisableDrawable> SelectedComponents { get; } = new BindableList<ISerialisableDrawable>();
+
+        /// <summary>The draft being edited, once the preview's player has loaded.</summary>
+        public RitsuInterfaceEditSession? Session { get; private set; }
+
+        RitsuInterfaceEditSession? ISkinLayoutEditor.InterfaceSession => Session;
+
+        /// <summary>Raised when the session or the gameplay zones it edits are replaced.</summary>
+        public event Action? SessionChanged;
+
+        public WorkshopHudPreview Preview { get; private set; } = null!;
+
+        public bool HasUnsavedChanges => Session?.Edited ?? keptEdited;
+
+        /// <summary>The draft and whether it was edited, kept while the category is not shown.</summary>
+        public (RitsuInterfaceVersion? draft, bool edited) Kept => (Session?.Draft ?? keptDraft, HasUnsavedChanges);
+
+        /// <summary>The name of the version being edited, for prompts.</summary>
+        public string EditedName => Session?.Draft?.Name ?? store.Active?.Name ?? "Gameplay";
+
+        [Resolved]
+        private RitsuInterfaceStore store { get; set; } = null!;
+
+        [Resolved]
+        private RitsuInterfaceLayouts layouts { get; set; } = null!;
+
+        [Resolved]
+        private IDialogOverlay? dialogOverlay { get; set; }
+
+        private EditorClipboard clipboard = null!;
+
+        private RitsuInterfaceVersion? keptDraft;
+        private bool keptEdited;
+
+        private Container blueprintLayer = null!;
+        private Player? target;
+        private RitsuInterfaceChangeHandler? changeHandler;
+        private IEditorChangeHandler? beginChangeHandler;
+
+        public event Action? OnStateChange;
+
+        /// <param name="draft">A draft kept from an earlier visit to the category, shown instead of the active version.</param>
+        /// <param name="edited">Whether <paramref name="draft"/> has unsaved changes.</param>
+        public WorkshopGameplayEditor(RitsuInterfaceVersion? draft = null, bool edited = false)
+        {
+            keptDraft = draft;
+            keptEdited = edited;
+        }
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            // The layout tools resolve their host and its undo history through these.
+            dependencies.CacheAs<ISkinLayoutEditor>(this);
+            dependencies.CacheAs<IEditorChangeHandler>(this);
+            // The editor's clipboard, shared with the game's skin editor when there is one.
+            dependencies.Cache(clipboard = parent.Get<SkinEditorOverlay>()?.Clipboard ?? new EditorClipboard());
+            return dependencies;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            InternalChildren = new Drawable[]
+            {
+                Preview = new WorkshopHudPreview(),
+                blueprintLayer = new Container { RelativeSizeAxes = Axes.Both },
+            };
+
+            Preview.EditedSkin.BindTo(EditedSkin);
+            Preview.Draft.BindTo(Draft);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            Comparing.BindValueChanged(c =>
+            {
+                Session?.SetComparing(c.NewValue);
+                SelectedComponents.Clear();
+                blueprintLayer.FadeTo(c.NewValue ? 0 : 1, 100, Easing.OutQuint);
+            });
+        }
+
+        private IEnumerable<SkinnableContainer> zones()
+            => target?.ChildrenOfType<SkinnableContainer>().Where(c => RitsuInterfaceZones.For(c.Lookup) != null) ?? Enumerable.Empty<SkinnableContainer>();
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (Preview.PlaybackPlayer is not { IsLoaded: true } player || player == target)
+                return;
+
+            var found = player.ChildrenOfType<SkinnableContainer>().Where(c => RitsuInterfaceZones.For(c.Lookup) != null).ToArray();
+            if (found.Length == 0 || found.Any(z => !z.ComponentsLoaded))
+                return;
+
+            target = player;
+            attach();
+        }
+
+        // Builds the session (once), the undo history and the tools over the current player's zones.
+        private void attach()
+        {
+            SelectedComponents.Clear();
+
+            if (Session == null)
+            {
+                Session = new RitsuInterfaceEditSession(layouts, zones);
+
+                if (keptDraft != null)
+                {
+                    Session.Show(keptDraft);
+                    if (keptEdited)
+                        Session.MarkEdited();
+                }
+
+                keptDraft = null;
+                keptEdited = false;
+            }
+
+            if (Comparing.Value)
+                Session.SetComparing(true);
+
+            changeHandler?.Dispose();
+            changeHandler = new RitsuInterfaceChangeHandler(Session, zones());
+
+            blueprintLayer.Child = new SkinBlueprintContainer(zones().Cast<ISerialisableDrawableContainer>().ToArray()) { RelativeSizeAxes = Axes.Both };
+
+            SessionChanged?.Invoke();
+        }
+
+        /// <summary>Starts again from the active version: unsaved changes and the undo history are dropped.</summary>
+        private void restart()
+        {
+            Session?.End();
+            Session = null;
+            keptDraft = null;
+            keptEdited = false;
+            changeHandler?.Dispose();
+            changeHandler = null;
+            blueprintLayer.Clear();
+            target = null;
+            SelectedComponents.Clear();
+            SessionChanged?.Invoke();
+        }
+
+        /// <summary>Saves the version being edited.</summary>
+        public void Save() => Session?.SaveToStore();
+
+        /// <summary>Drops unsaved changes: editing starts again from the active version.</summary>
+        public void Discard()
+        {
+            if (HasUnsavedChanges)
+                restart();
+        }
+
+        /// <summary>Empties the draft, so the skin's layout shows. Saved only by <see cref="Save"/>.</summary>
+        public void RevertToDefault()
+        {
+            SelectedComponents.Clear();
+            Session?.RevertToDefault();
+        }
+
+        /// <summary>Stops the preview and gives the draft back to the game; call before removing the editor.</summary>
+        public void Stop()
+        {
+            // Null if the editor never loaded.
+            Preview?.Stop();
+            Session?.End();
+        }
+
+        #region Versions
+
+        /// <summary>Runs <paramref name="proceed"/>, asking first about unsaved changes.</summary>
+        public void ConfirmLeave(Action proceed)
+        {
+            if (!HasUnsavedChanges || dialogOverlay == null)
+            {
+                proceed();
+                return;
+            }
+
+            if (dialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog existing)
+            {
+                existing.Flash();
+                return;
+            }
+
+            dialogOverlay.Push(WorkshopUnsavedChangesDialog.ForInterface(EditedName,
+                save: () =>
+                {
+                    Save();
+                    proceed();
+                },
+                discard: () =>
+                {
+                    restart();
+                    proceed();
+                },
+                cancel: () => { }));
+        }
+
+        public void Activate(RitsuInterfaceVersion version)
+        {
+            if (version.ID == store.ActiveID && Session?.Draft?.ID == version.ID)
+                return;
+
+            ConfirmLeave(() =>
+            {
+                store.ActiveID = version.ID;
+                restart();
+            });
+        }
+
+        /// <summary>Copies what is shown, unsaved changes included, into a new active version.</summary>
+        public void NewVersion()
+        {
+            if (Session == null)
+                return;
+
+            Session.Capture();
+
+            string name = nextName();
+            var version = Session.Draft?.Duplicate(name) ?? new RitsuInterfaceVersion { Name = name };
+
+            store.Save(version);
+            store.ActiveID = version.ID;
+            restart();
+        }
+
+        public void Rename(RitsuInterfaceVersion version, string name)
+        {
+            version.Name = name;
+            store.Save(version);
+
+            // The draft of this version is saved over it later; it keeps the new name.
+            if (Session?.Draft is RitsuInterfaceVersion draft && draft.ID == version.ID)
+                draft.Name = name;
+        }
+
+        public void Duplicate(RitsuInterfaceVersion version) => store.Save(version.Duplicate($"{version.Name} (copy)"));
+
+        public void Delete(RitsuInterfaceVersion version)
+        {
+            bool edited = Session?.Draft?.ID == version.ID;
+
+            store.Delete(version.ID);
+
+            if (edited)
+                restart();
+        }
+
+        private string nextName()
+        {
+            var names = store.Versions.Select(v => v.Name).ToHashSet();
+
+            for (int i = 1;; i++)
+            {
+                string name = $"Gameplay {i}";
+                if (!names.Contains(name))
+                    return name;
+            }
+        }
+
+        #endregion
+
+        #region Editing
+
+        /// <summary>Adds a new element of <paramref name="type"/> at the centre of the screen, in the current layer, and selects it.</summary>
+        public bool Place(Type type)
+        {
+            if (Session == null || Comparing.Value || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer hud)
+                return false;
+
+            if (Activator.CreateInstance(type) is not ISerialisableDrawable component)
+                return false;
+
+            var drawable = (Drawable)component;
+            drawable.Anchor = Anchor.Centre;
+            drawable.Origin = Anchor.Centre;
+
+            BeginChange();
+
+            try
+            {
+                hud.Add(component);
+            }
+            catch
+            {
+                // May fail if dependencies are not available, for instance.
+                EndChange();
+                return false;
+            }
+
+            EndChange();
+
+            SelectedComponents.Clear();
+            SelectedComponents.Add(component);
+            return true;
+        }
+
+        public void DeleteItems(ISerialisableDrawable[] items)
+        {
+            BeginChange();
+
+            foreach (var item in items)
+                zones().FirstOrDefault(t => t.Components.Contains(item))?.Remove(item, true);
+
+            EndChange();
+        }
+
+        public void BringSelectionToFront() => Session?.BringToFront(SelectedComponents.OfType<Drawable>().ToArray());
+
+        public void SendSelectionToBack() => Session?.SendToBack(SelectedComponents.OfType<Drawable>().ToArray());
+
+        public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
+        {
+            if (Session == null || Comparing.Value || ShowLibrary.Value)
+                return false;
+
+            switch (e.Action)
+            {
+                case PlatformAction.Cut:
+                    copy();
+                    DeleteItems(SelectedComponents.ToArray());
+                    return true;
+
+                case PlatformAction.Copy:
+                    copy();
+                    return true;
+
+                case PlatformAction.Paste:
+                    paste();
+                    return true;
+
+                case PlatformAction.Undo:
+                    RestoreState(-1);
+                    return true;
+
+                case PlatformAction.Redo:
+                    RestoreState(1);
+                    return true;
+            }
+
+            return false;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<PlatformAction> e)
+        {
+        }
+
+        private void copy()
+        {
+            if (SelectedComponents.Count > 0)
+                clipboard.Content.Value = JsonConvert.SerializeObject(SelectedComponents.Cast<Drawable>().Select(s => s.CreateSerialisedInfo()).ToArray());
+        }
+
+        private void paste()
+        {
+            if (string.IsNullOrEmpty(clipboard.Content.Value))
+                return;
+
+            SerialisedDrawableInfo[]? infos;
+
+            try
+            {
+                infos = JsonConvert.DeserializeObject<SerialisedDrawableInfo[]>(clipboard.Content.Value);
+            }
+            catch (JsonException)
+            {
+                return;
+            }
+
+            if (infos == null || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer hud)
+                return;
+
+            BeginChange();
+            SelectedComponents.Clear();
+
+            foreach (var component in infos.Select(i => i.CreateInstance()).OfType<ISerialisableDrawable>())
+            {
+                try
+                {
+                    hud.Add(component);
+                    SelectedComponents.Add(component);
+                }
+                catch
+                {
+                    // May fail if dependencies are not available, for instance.
+                }
+            }
+
+            EndChange();
+        }
+
+        #endregion
+
+        #region IEditorChangeHandler, delegated to the interface's undo history
+
+        public void BeginChange()
+        {
+            Session?.MarkEdited();
+
+            // The handler may be replaced between begin and end: end the one that began.
+            (beginChangeHandler = changeHandler)?.BeginChange();
+
+            if (beginChangeHandler != null)
+                beginChangeHandler.OnStateChange += OnStateChange;
+        }
+
+        public void EndChange() => beginChangeHandler?.EndChange();
+
+        public void SaveState() => changeHandler?.SaveState();
+
+        public void RestoreState(int direction)
+        {
+            if (changeHandler == null)
+                return;
+
+            Session?.MarkEdited();
+            SelectedComponents.Clear();
+            changeHandler.RestoreState(direction);
+        }
+
+        #endregion
+
+        protected override void Dispose(bool isDisposing)
+        {
+            Session?.End();
+            changeHandler?.Dispose();
+            base.Dispose(isDisposing);
+        }
+    }
+
+    /// <summary>Ritsu: the workshop preview with its HUD and gameplay layouts shown, for the layout tools to sit on.</summary>
+    public partial class WorkshopHudPreview : WorkshopPreview
+    {
+        protected override bool ShowsHud => true;
+    }
+}

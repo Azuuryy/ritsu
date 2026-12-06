@@ -149,7 +149,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("every gameplay category shown", () => screen.CategoryList.VisibleCategories,
                 () => Is.EqualTo(new[]
                 {
-                    WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor,
+                    WorkshopCategory.Gameplay, WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor,
                     WorkshopCategory.Sounds, WorkshopCategory.Elements,
                 }));
         }
@@ -178,7 +178,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddAssert("argon style", () => screen.Style.Value, () => Is.EqualTo(WorkshopSkinStyle.Argon));
             AddAssert("elements hidden", () => screen.CategoryList.VisibleCategories,
-                () => Is.EqualTo(new[] { WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor, WorkshopCategory.Sounds }));
+                () => Is.EqualTo(new[] { WorkshopCategory.Gameplay, WorkshopCategory.Circles, WorkshopCategory.Sliders, WorkshopCategory.Spinners, WorkshopCategory.Cursor, WorkshopCategory.Sounds }));
             AddAssert("sliders offer sizes only", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Sliders, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),
                 () => Is.EqualTo(new[] { nameof(SkinRetouches.SliderScale), nameof(SkinRetouches.SliderThickness), nameof(SkinRetouches.SliderBorderWidth) }));
             AddAssert("circles offer the approach circle", () => WorkshopSettingsPanel.CreateRows(WorkshopCategory.Circles, WorkshopSkinStyle.Argon, _ => { }).Select(r => r.SettingName),

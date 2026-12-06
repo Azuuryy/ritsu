@@ -239,6 +239,10 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             switch (category)
             {
+                // Ritsu: the interface of the gameplay screen, for every style; its settings are those of the selected element.
+                case WorkshopCategory.Gameplay:
+                    return true;
+
                 case WorkshopCategory.Circles:
                     return true;
 
