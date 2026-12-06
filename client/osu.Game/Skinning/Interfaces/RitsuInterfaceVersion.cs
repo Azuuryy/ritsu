@@ -20,6 +20,31 @@ namespace osu.Game.Skinning.Interfaces
 
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>A format 1 file without screen zones: the screen still shows the skin's layout, until the screen is edited.</summary>
+        public bool ScreenFromSkin { get; set; }
+
+        /// <summary>A format 1 file without the playfield zone: the playfield still shows the skin's layout, until it is edited.</summary>
+        public bool PlayfieldFromSkin { get; set; }
+
+        /// <summary>A format 1 file with only one of the two HUD zones: its screen elements stay in that zone, the other shows the skin.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RitsuInterfaceZone? LegacyScreenZone { get; set; }
+
+        public bool ShouldSerializeScreenFromSkin() => ScreenFromSkin;
+        public bool ShouldSerializePlayfieldFromSkin() => PlayfieldFromSkin;
+
+        /// <summary>The version now holds what the skin showed in the screen (or the playfield).</summary>
+        public void TakeOverFromSkin(bool playfield)
+        {
+            if (playfield)
+                PlayfieldFromSkin = false;
+            else
+            {
+                ScreenFromSkin = false;
+                LegacyScreenZone = null;
+            }
+        }
+
         /// <summary>The layers, back to front.</summary>
         public List<RitsuInterfaceLayer> Layers { get; set; } = new List<RitsuInterfaceLayer>();
 
@@ -38,6 +63,14 @@ namespace osu.Game.Skinning.Interfaces
                 if (value == null)
                     return;
 
+                bool hasSharedHud = value.ContainsKey(RitsuInterfaceZone.SharedHud);
+                bool hasRulesetHud = value.ContainsKey(RitsuInterfaceZone.RulesetHud);
+                ScreenFromSkin = !hasSharedHud && !hasRulesetHud;
+                PlayfieldFromSkin = !value.ContainsKey(RitsuInterfaceZone.Playfield);
+
+                if (hasSharedHud != hasRulesetHud)
+                    LegacyScreenZone = hasSharedHud ? RitsuInterfaceZone.SharedHud : RitsuInterfaceZone.RulesetHud;
+
                 foreach (var zone in drawing_order)
                 {
                     if (!value.TryGetValue(zone, out var layers))
@@ -45,20 +78,41 @@ namespace osu.Game.Skinning.Interfaces
 
                     foreach (var old in layers)
                     {
+                        // Each zone had its own "Layer 1": in one list, a name shared across zones says which zone it came from.
+                        bool shared = value.Where(z => z.Key != zone).Any(z => z.Value.Any(l => l.Name == old.Name));
+
                         Layers.Add(new RitsuInterfaceLayer
                         {
                             ID = old.ID,
-                            Name = old.Name,
+                            Name = shared ? $"{old.Name} ({zoneLabel(zone)})" : old.Name,
                             Hidden = old.Hidden,
                             Locked = old.Locked,
                             Elements = old.Elements.ConvertAll(e => new RitsuInterfaceElement { FollowsPlayfield = zone == RitsuInterfaceZone.Playfield, Info = e }),
                         });
                     }
                 }
+
+                if (Layers.Count == 0 && (!ScreenFromSkin || !PlayfieldFromSkin))
+                    Layers.Add(new RitsuInterfaceLayer { Name = FIRST_LAYER_NAME });
             }
         }
 
         public bool ShouldSerializeformatOneZones() => false;
+
+        private static string zoneLabel(RitsuInterfaceZone zone)
+        {
+            switch (zone)
+            {
+                case RitsuInterfaceZone.Playfield:
+                    return "playfield";
+
+                case RitsuInterfaceZone.SharedHud:
+                    return "screen, all modes";
+
+                default:
+                    return "screen";
+            }
+        }
 
         /// <summary>A version holding what each zone shows, in one layer.</summary>
         public static RitsuInterfaceVersion CreateFrom(string name, IReadOnlyDictionary<RitsuInterfaceZone, SerialisedDrawableInfo[]> shown)
@@ -81,6 +135,9 @@ namespace osu.Game.Skinning.Interfaces
         public RitsuInterfaceVersion Duplicate(string name) => new RitsuInterfaceVersion
         {
             Name = name,
+            ScreenFromSkin = ScreenFromSkin,
+            PlayfieldFromSkin = PlayfieldFromSkin,
+            LegacyScreenZone = LegacyScreenZone,
             Layers = Layers.ConvertAll(l => l.Copy()),
         };
 

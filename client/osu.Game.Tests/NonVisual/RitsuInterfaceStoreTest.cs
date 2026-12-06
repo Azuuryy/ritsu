@@ -96,6 +96,20 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void FormatOneLayersWithTheSameNameAreToldApart()
+        {
+            string path = storage.GetFullPath("ritsu/interfaces/gameplay/old.json", true);
+            File.WriteAllText(path, @"{ ""FormatVersion"": 1, ""ID"": ""old"", ""Name"": ""Old"", ""Zones"": {
+  ""SharedHud"": [ { ""Name"": ""Layer 1"", ""Elements"": [] } ],
+  ""RulesetHud"": [ { ""Name"": ""Layer 1"", ""Elements"": [] } ],
+  ""Playfield"": [ { ""Name"": ""Layer 1"", ""Elements"": [] }, { ""Name"": ""Mine"", ""Elements"": [] } ] } }");
+
+            var loaded = new RitsuInterfaceStore(storage).Versions.Single();
+
+            Assert.That(loaded.Layers.Select(l => l.Name), Is.EqualTo(new[] { "Layer 1 (playfield)", "Mine", "Layer 1 (screen, all modes)", "Layer 1 (screen)" }));
+        }
+
+        [Test]
         public void FormatOneIsWrittenAsFormatTwoOnSave()
         {
             string path = storage.GetFullPath("ritsu/interfaces/gameplay/old.json", true);

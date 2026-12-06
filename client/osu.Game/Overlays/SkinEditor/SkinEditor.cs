@@ -744,7 +744,7 @@ namespace osu.Game.Overlays.SkinEditor
             }
 
             // Ritsu: an automatic save (on a skin change or when the editor closes) creates no version unless something was edited.
-            bool interfaceEdited = (userTriggered && !onSkinChange) || InterfaceSession?.Store.Active != null || InterfaceSession?.Edited == true;
+            bool interfaceEdited = (userTriggered && !onSkinChange) || InterfaceSession?.Edited == true;
 
             if (interfaceEdited && InterfaceSession?.SaveToStore() is RitsuInterfaceVersion saved && userTriggered)
                 onScreenDisplay?.Display(new SkinEditorToast("Interface saved", saved.Name));

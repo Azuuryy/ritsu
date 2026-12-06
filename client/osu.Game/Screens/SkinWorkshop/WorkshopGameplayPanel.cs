@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -12,6 +13,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays.SkinEditor;
+using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
 using osuTK;
 
@@ -136,6 +138,14 @@ namespace osu.Game.Screens.SkinWorkshop
 
             public FollowsSwitch Follows { get; private set; } = null!;
 
+            /// <summary>Where the element is anchored; null for the closest point.</summary>
+            public PositionGrid AnchorChoice { get; private set; } = null!;
+
+            public PositionGrid OriginChoice { get; private set; } = null!;
+
+            // Set while the controls show the selected element, so showing it is not taken as an edit.
+            private bool showing;
+
             private OsuSpriteText summary = null!;
             private OsuSpriteText hint = null!;
             private FillFlowContainer content = null!;
@@ -178,6 +188,18 @@ namespace osu.Game.Screens.SkinWorkshop
                             Children = new Drawable[]
                             {
                                 Follows = new FollowsSwitch(),
+                                new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(24, 0),
+                                    Children = new Drawable[]
+                                    {
+                                        AnchorChoice = new PositionGrid("Anchor", "The point of the screen (or playfield) the element keeps its distance from", allowsClosest: true),
+                                        OriginChoice = new PositionGrid("Origin", "The point of the element its position and rotation refer to", allowsClosest: false),
+                                    },
+                                },
                                 settings = new Container
                                 {
                                     RelativeSizeAxes = Axes.X,
@@ -194,8 +216,25 @@ namespace osu.Game.Screens.SkinWorkshop
                     if (Shown != null)
                         editor?.Session?.SetFollowsPlayfield(new[] { Shown }, follows);
                 };
+                AnchorChoice.Current.BindValueChanged(c => edit(item => SkinSelectionHandler.SetAnchor(item, c.NewValue)));
+                OriginChoice.Current.BindValueChanged(c =>
+                {
+                    if (c.NewValue is Anchor origin)
+                        edit(item => SkinSelectionHandler.SetOrigin(item, origin));
+                });
                 Show(null, null);
             }
+
+            private void edit(System.Action<ISerialisableDrawable> change)
+            {
+                if (showing || editor == null || Shown is not ISerialisableDrawable item)
+                    return;
+
+                editor.BeginChange();
+                change(item);
+                editor.EndChange();
+            }
+
 
             public void Show(WorkshopGameplayEditor? owner, Drawable? element)
             {
@@ -216,8 +255,166 @@ namespace osu.Game.Screens.SkinWorkshop
                     return;
 
                 Follows.Current.Value = owner!.Session!.FollowsPlayfield(element!);
-                // Anchor and origin stay in the right-click menu on the preview, as in the skin editor.
-                settings.Child = new SkinSettingsToolbox(element!);
+
+                showing = true;
+                AnchorChoice.Current.Value = element is ISerialisableDrawable { UsesFixedAnchor: true } ? element.Anchor : null;
+                OriginChoice.Current.Value = element!.Origin;
+                showing = false;
+
+                // The settings record their changes in the interface's undo history.
+                settings.Child = new ChangeHandlerScope(owner)
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Child = new SkinSettingsToolbox(element!),
+                };
+            }
+        }
+
+        /// <summary>A 3×3 grid picking one of the nine points of a box; for an anchor, also "Closest" (null), which follows the element as it moves.</summary>
+        public partial class PositionGrid : CompositeDrawable
+        {
+            public static readonly Anchor[] POSITIONS =
+            {
+                Anchor.TopLeft, Anchor.TopCentre, Anchor.TopRight,
+                Anchor.CentreLeft, Anchor.Centre, Anchor.CentreRight,
+                Anchor.BottomLeft, Anchor.BottomCentre, Anchor.BottomRight,
+            };
+
+            private const float cell_size = 18;
+            private const float cell_spacing = 5;
+
+            public readonly Bindable<Anchor?> Current = new Bindable<Anchor?>();
+
+            /// <summary>The "Closest" choice, for an anchor.</summary>
+            public OsuClickableContainer? ClosestButton { get; private set; }
+
+            private readonly string caption;
+            private readonly string tooltip;
+            private readonly bool allowsClosest;
+            private readonly Dictionary<Anchor, Cell> cells = new Dictionary<Anchor, Cell>();
+
+            [Resolved]
+            private OsuColour colours { get; set; } = null!;
+
+            public PositionGrid(string caption, string tooltip, bool allowsClosest)
+            {
+                this.caption = caption;
+                this.tooltip = tooltip;
+                this.allowsClosest = allowsClosest;
+                AutoSizeAxes = Axes.Both;
+            }
+
+            public Cell CellFor(Anchor position) => cells[position];
+
+            [BackgroundDependencyLoader]
+            private void load()
+            {
+                var grid = new Container
+                {
+                    Size = new Vector2(cell_size * 3 + cell_spacing * 4),
+                    Masking = true,
+                    CornerRadius = 6,
+                    Child = new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Raised },
+                };
+
+                for (int i = 0; i < POSITIONS.Length; i++)
+                {
+                    var position = POSITIONS[i];
+                    var cell = cells[position] = new Cell(position)
+                    {
+                        Position = new Vector2(cell_spacing + i % 3 * (cell_size + cell_spacing), cell_spacing + i / 3 * (cell_size + cell_spacing)),
+                        Size = new Vector2(cell_size),
+                        Action = () => Current.Value = position,
+                    };
+                    grid.Add(cell);
+                }
+
+                var flow = new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, 6),
+                    Children = new Drawable[]
+                    {
+                        new OsuSpriteText
+                        {
+                            Text = caption,
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                        },
+                        new OsuClickableContainer { AutoSizeAxes = Axes.Both, Child = grid, TooltipText = tooltip },
+                    },
+                };
+
+                if (allowsClosest)
+                {
+                    OsuSpriteText label;
+
+                    flow.Add(ClosestButton = new OsuClickableContainer
+                    {
+                        AutoSizeAxes = Axes.Both,
+                        Child = label = new OsuSpriteText { Text = "Closest", Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold) },
+                        TooltipText = "Follows the element as it moves: the nearest point of the nine",
+                        Action = () => Current.Value = null,
+                    });
+
+                    Current.BindValueChanged(c => label.FadeColour(c.NewValue == null ? colours.Pink1 : RitsuCollectionStyle.SecondaryText, 100), true);
+                }
+
+                InternalChild = flow;
+
+                Current.BindValueChanged(c =>
+                {
+                    foreach (var (position, cell) in cells)
+                        cell.SetSelected(c.NewValue == position, colours.Pink1);
+                }, true);
+            }
+
+            public partial class Cell : OsuClickableContainer
+            {
+                public readonly Anchor Point;
+
+                private readonly Box box;
+
+                public Cell(Anchor position)
+                {
+                    Point = position;
+                    Masking = true;
+                    CornerRadius = 4;
+                    Child = box = new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Control };
+                }
+
+                public void SetSelected(bool selected, Colour4 accent) => box.FadeColour(selected ? accent : RitsuCollectionStyle.Control, 100);
+
+                protected override bool OnHover(Framework.Input.Events.HoverEvent e)
+                {
+                    box.FadeTo(0.75f, 100);
+                    return base.OnHover(e);
+                }
+
+                protected override void OnHoverLost(Framework.Input.Events.HoverLostEvent e)
+                {
+                    box.FadeTo(1, 100);
+                    base.OnHoverLost(e);
+                }
+            }
+        }
+
+        /// <summary>Gives its content the editor as the undo history, which this column does not sit under.</summary>
+        private partial class ChangeHandlerScope : Container
+        {
+            private readonly IEditorChangeHandler handler;
+
+            public ChangeHandlerScope(IEditorChangeHandler handler)
+            {
+                this.handler = handler;
+            }
+
+            protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+            {
+                var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+                dependencies.CacheAs(handler);
+                return dependencies;
             }
         }
 

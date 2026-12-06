@@ -8,10 +8,12 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Testing;
+using osu.Game.Collections;
 using osu.Game.Database;
 using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
@@ -20,6 +22,7 @@ using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Retouches;
+using osuTK;
 
 namespace osu.Game.Screens.SkinWorkshop
 {
@@ -57,7 +60,7 @@ namespace osu.Game.Screens.SkinWorkshop
         public (RitsuInterfaceVersion? draft, bool edited) Kept => (Session?.Draft ?? keptDraft, HasUnsavedChanges);
 
         /// <summary>The name of the version being edited, for prompts.</summary>
-        public string EditedName => Session?.Draft?.Name ?? store.Active?.Name ?? "Gameplay";
+        public string EditedName => Session?.Draft?.Name ?? keptDraft?.Name ?? store.Active?.Name ?? "Gameplay";
 
         [Resolved]
         private RitsuInterfaceStore store { get; set; } = null!;
@@ -75,6 +78,10 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private Container blueprintLayer = null!;
         private Container libraryLayer = null!;
+        private Container screenFrame = null!;
+
+        /// <summary>Shades what lies past the edge of the screen: elements there are cut off in game.</summary>
+        public Container ScreenEdge { get; private set; } = null!;
         private Player? target;
         private RitsuInterfaceChangeHandler? changeHandler;
         private IEditorChangeHandler? beginChangeHandler;
@@ -103,9 +110,30 @@ namespace osu.Game.Screens.SkinWorkshop
         [BackgroundDependencyLoader]
         private void load()
         {
+            Masking = true;
+            CornerRadius = 8;
+
             InternalChildren = new Drawable[]
             {
-                Preview = new WorkshopHudPreview(),
+                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Background },
+                // Gameplay is laid out with the screen's shape, so the HUD sits and scales as it will in game.
+                screenFrame = new Container
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.Both,
+                    FillMode = FillMode.Fit,
+                    FillAspectRatio = 16f / 9,
+                    Child = Preview = new WorkshopHudPreview(),
+                },
+                ScreenEdge = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[]
+                    {
+                        edgeShade(Anchor.TopLeft), edgeShade(Anchor.BottomRight),
+                    },
+                },
                 blueprintLayer = new Container { RelativeSizeAxes = Axes.Both },
                 libraryLayer = new Container { RelativeSizeAxes = Axes.Both },
             };
@@ -154,12 +182,44 @@ namespace osu.Game.Screens.SkinWorkshop
             libraryLayer.Child = library;
         }
 
+        private static Box edgeShade(Anchor side) => new Box
+        {
+            Anchor = side,
+            Origin = side,
+            Colour = Colour4.Black,
+            Alpha = 0.6f,
+        };
+
+        // The screen the player plays on has the shape of the screen stack the workshop sits in.
+        private void updateScreenFrame()
+        {
+            var screen = this.FindClosestParent<Screens.OsuScreen>();
+            if (screen == null || screen.DrawHeight <= 0)
+                return;
+
+            screenFrame.FillAspectRatio = screen.DrawWidth / screen.DrawHeight;
+
+            // Two shades cover the bands left by the frame, on its sides or above and below it.
+            var frame = screenFrame.DrawSize;
+            bool sideBands = DrawWidth - frame.X > DrawHeight - frame.Y;
+            var band = sideBands ? new Vector2((DrawWidth - frame.X) / 2, DrawHeight) : new Vector2(DrawWidth, (DrawHeight - frame.Y) / 2);
+
+            foreach (var shade in ScreenEdge.Children)
+                shade.Size = Vector2.ComponentMax(band, Vector2.Zero);
+        }
+
         private IEnumerable<SkinnableContainer> zones()
             => target?.ChildrenOfType<SkinnableContainer>().Where(c => RitsuInterfaceZones.For(c.Lookup) != null) ?? Enumerable.Empty<SkinnableContainer>();
 
         protected override void Update()
         {
             base.Update();
+
+            updateScreenFrame();
+
+            // The tools leave a player as soon as it is replaced, so nothing edits or captures zones on their way out.
+            if (target != null && Preview.PlaybackPlayer != target)
+                detach();
 
             if (Preview.PlaybackPlayer is not { IsLoaded: true } player || player == target)
                 return;
@@ -192,6 +252,8 @@ namespace osu.Game.Screens.SkinWorkshop
                 keptEdited = false;
             }
 
+            Session.Attach();
+
             if (Comparing.Value)
                 Session.SetComparing(true);
 
@@ -203,6 +265,17 @@ namespace osu.Game.Screens.SkinWorkshop
             if (ShowLibrary.Value)
                 updateLibrary();
 
+            SessionChanged?.Invoke();
+        }
+
+        private void detach()
+        {
+            changeHandler?.Dispose();
+            changeHandler = null;
+            blueprintLayer.Clear();
+            SelectedComponents.Clear();
+            ShowLibrary.Value = false;
+            target = null;
             SessionChanged?.Invoke();
         }
 
@@ -223,7 +296,22 @@ namespace osu.Game.Screens.SkinWorkshop
         }
 
         /// <summary>Saves the version being edited.</summary>
-        public void Save() => Session?.SaveToStore();
+        public void Save()
+        {
+            if (Session != null)
+            {
+                Session.SaveToStore();
+                return;
+            }
+
+            // The preview is not back yet: the draft kept from before is saved as it is.
+            if (keptEdited && keptDraft != null)
+            {
+                store.Save(RitsuInterfaceEditSession.Clone(keptDraft));
+                store.ActiveID = keptDraft.ID;
+                keptEdited = false;
+            }
+        }
 
         /// <summary>Drops unsaved changes: editing starts again from the active version.</summary>
         public void Discard()
@@ -347,7 +435,8 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Adds a new element of <paramref name="type"/> at the centre of the screen, in the current layer, and selects it.</summary>
         public bool Place(Type type)
         {
-            if (Session == null || Comparing.Value || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer hud)
+            if (Session == null || Comparing.Value || Session.CurrentLayerLocked
+                || zones().FirstOrDefault(z => RitsuInterfaceZones.For(z.Lookup) == RitsuInterfaceZone.RulesetHud) is not SkinnableContainer hud)
                 return false;
 
             if (Activator.CreateInstance(type) is not ISerialisableDrawable component)
@@ -435,7 +524,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private void paste()
         {
-            if (string.IsNullOrEmpty(clipboard.Content.Value))
+            if (string.IsNullOrEmpty(clipboard.Content.Value) || Session?.CurrentLayerLocked != false)
                 return;
 
             SerialisedDrawableInfo[]? infos;
@@ -488,7 +577,12 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public void EndChange() => beginChangeHandler?.EndChange();
 
-        public void SaveState() => changeHandler?.SaveState();
+        public void SaveState()
+        {
+            // Called by the element's settings when one changes.
+            Session?.MarkEdited();
+            changeHandler?.SaveState();
+        }
 
         public void RestoreState(int direction)
         {
@@ -514,5 +608,12 @@ namespace osu.Game.Screens.SkinWorkshop
     public partial class WorkshopHudPreview : WorkshopPreview
     {
         protected override bool ShowsHud => true;
+
+        public WorkshopHudPreview()
+        {
+            // Elements placed past the screen's edge stay visible (shaded by the editor) so they can still be grabbed.
+            Masking = false;
+            CornerRadius = 0;
+        }
     }
 }

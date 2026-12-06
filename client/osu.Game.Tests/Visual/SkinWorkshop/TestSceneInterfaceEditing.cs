@@ -13,15 +13,18 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Database;
+using osu.Framework.Extensions;
 using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.Edit;
+using osu.Game.Screens.Play;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Components;
 using osu.Game.Skinning.Interfaces;
 using osuTK;
+using osu.Game.Tests.Resources;
 using osu.Game.Tests.Visual.Gameplay;
 
 namespace osu.Game.Tests.Visual.SkinWorkshop
@@ -274,6 +277,30 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void SwitchingFollowsKeepsTheCentreOfAnOffCentreElementUnderARotatedPlayfield()
+        {
+            Vector2 before = Vector2.Zero;
+
+            save();
+            AddStep("rotate and scale the playfield", () =>
+            {
+                playfieldZone.Rotation = 30;
+                playfieldZone.Scale = new Vector2(0.8f);
+            });
+            AddStep("add a box with its origin in a corner", () => hud.Add(new BigBlackBox { Anchor = Anchor.Centre, Origin = Anchor.TopRight, X = 60 }));
+            AddStep("remember its centre", () => before = screenBoxes().Single().ScreenSpaceDrawQuad.Centre);
+
+            AddStep("follow the playfield", () => session.SetFollowsPlayfield(screenBoxes().ToArray<Drawable>(), true));
+            waitReload();
+            AddAssert("its centre stays", () => Vector2.Distance(playfieldZone.Components.OfType<BigBlackBox>().Single().ScreenSpaceDrawQuad.Centre, before),
+                () => Is.LessThan(1));
+
+            AddStep("follow the screen again", () => session.SetFollowsPlayfield(playfieldZone.Components.OfType<BigBlackBox>().ToArray<Drawable>(), false));
+            waitReload();
+            AddAssert("its centre still stays", () => Vector2.Distance(screenBoxes().Single().ScreenSpaceDrawQuad.Centre, before), () => Is.LessThan(1));
+        }
+
+        [Test]
         public void CaptureKeepsWhatEachElementFollows()
         {
             save();
@@ -348,6 +375,51 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             base.Dispose(isDisposing);
             storage?.Dispose();
+        }
+    }
+
+    public partial class TestSceneInterfaceEditorClosing : OsuGameTestScene
+    {
+        private const string version_path = "ritsu/interfaces/gameplay/old.json";
+        private static readonly byte[] format_one = """
+            {
+                "FormatVersion": 1,
+                "ID": "old",
+                "Name": "First build",
+                "Zones": { "Playfield": [{ "Name": "Playfield", "Elements": [] }] }
+            }
+            """u8.ToArray();
+
+        protected override TestOsuGame CreateTestGame()
+        {
+            File.WriteAllBytes(LocalStorage.GetFullPath(version_path, true), format_one);
+            new RitsuInterfaceStore(LocalStorage) { ActiveID = "old" };
+            return base.CreateTestGame();
+        }
+
+        [Test]
+        public void ClosingTheEditorWithoutEditingLeavesTheFileAlone()
+        {
+            SkinEditorOverlay overlay = null!;
+
+            AddAssert("a format 1 interface is active", () => Game.Dependencies.Get<RitsuInterfaceStore>().Active?.FormatVersion, () => Is.EqualTo(1));
+            AddStep("select a playable beatmap", () =>
+            {
+                using var archive = TestResources.OpenResource("Archives/241526 Soleily - Renatus_virtual_quick.osz");
+                var imported = Game.BeatmapManager.Import(new ImportTask(archive, "Renatus.osz")).GetResultSafely();
+                Game.Beatmap.Value = imported!.PerformRead(set => Game.BeatmapManager.GetWorkingBeatmap(set.Beatmaps.First(b => b.Ruleset.ShortName == "osu")));
+            });
+            AddStep("open the editor in gameplay", () =>
+            {
+                overlay = Game.Dependencies.Get<SkinEditorOverlay>();
+                overlay.Show();
+            });
+            AddUntilStep("gameplay editor ready", () => Game.ScreenStack.CurrentScreen is Player player
+                                                        && player.ChildrenOfType<SkinnableContainer>().All(c => c.ComponentsLoaded)
+                                                        && Game.ChildrenOfType<SkinEditor>().SingleOrDefault() is { InterfaceSession: { ReloadPending: false } }
+                                                        && Game.ChildrenOfType<SkinBlueprintContainer>().Any());
+            AddStep("close the editor", () => overlay.Hide());
+            AddAssert("the format 1 bytes are unchanged", () => File.ReadAllBytes(Game.Storage.GetFullPath(version_path)), () => Is.EqualTo(format_one));
         }
     }
 }

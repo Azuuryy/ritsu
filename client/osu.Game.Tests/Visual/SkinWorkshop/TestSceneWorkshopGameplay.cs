@@ -9,6 +9,8 @@ using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
+using osu.Framework.Input;
+using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning;
@@ -277,6 +279,27 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void SavingBeforeThePreviewIsBackSavesTheKeptDraft()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("select Circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddUntilStep("the editor is dropped", () => screen.GameplayEditor, () => Is.Null);
+
+            AddStep("select Gameplay and save at once", () =>
+            {
+                screen.SelectedCategory.Value = WorkshopCategory.Gameplay;
+                editor.Save();
+            });
+            AddAssert("the interface was saved", () => store.Versions.SingleOrDefault()?.Layers.SelectMany(l => l.Readable()).Count(e => e.info.Type == typeof(BigBlackBox)),
+                () => Is.EqualTo(1));
+            AddAssert("nothing left unsaved", () => editor.HasUnsavedChanges, () => Is.False);
+        }
+
+        [Test]
         public void ResetRevertsToDefault()
         {
             seedVersionWithBox();
@@ -310,6 +333,139 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("press F3 again", () => InputManager.Key(Key.F3));
             waitReload();
             AddAssert("the box is back", () => boxes().Count(), () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CompareOnAFirstInterfaceThenEditingStillWorks()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("press F3", () => InputManager.Key(Key.F3));
+            AddStep("press F3 again", () => InputManager.Key(Key.F3));
+            waitReload();
+
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddAssert("the draft holds it", () => editor.Session!.Draft?.AllElements().Count(e => RitsuInterfaceLayer.Read(e.element)?.Type == typeof(BigBlackBox)),
+                () => Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ANewPlayerGetsFreshTools()
+        {
+            Drawable? firstTarget = null;
+
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("note the tools' zones", () => firstTarget = zone(RitsuInterfaceZone.RulesetHud));
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+
+            AddStep("change the map", () => Beatmap.Value = CreateWorkingBeatmap(new OsuRuleset().RulesetInfo));
+            AddUntilStep("a new player", () => zones().Count() == 3 && !zones().Contains(firstTarget) && zones().All(z => z.ComponentsLoaded));
+            AddUntilStep("the tools sit on the new zones", () => editor.ChildrenOfType<SkinBlueprintContainer>().SingleOrDefault()?.ChildrenOfType<SkinBlueprint>()
+                                                                     .All(b => zones().Any(z => z.Components.Contains(b.Item))) == true);
+            AddUntilStep("the box is still there", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("place another", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("both in the draft", () => editor.Session!.Draft?.AllElements().Count(e => RitsuInterfaceLayer.Read(e.element)?.Type == typeof(BigBlackBox)),
+                () => Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ChangingASettingIsAnUndoableEdit()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            selectBox();
+            AddUntilStep("its settings are shown", () => screen.GameplayPanel.Element.ChildrenOfType<SkinSettingsToolbox>().Any());
+            AddStep("turn on the spinning text from the column", () =>
+                screen.GameplayPanel.Element.ChildrenOfType<SettingsCheckbox>().First(c => c.LabelText.ToString() == "Spinning text").Current.Value = true);
+            AddUntilStep("unsaved", () => editor.HasUnsavedChanges);
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("the setting is back", () => box().TextSpin.Value, () => Is.False);
+        }
+
+        [Test]
+        public void NudgingWithTheArrowsIsAnUndoableEdit()
+        {
+            Vector2 start = Vector2.Zero;
+
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            selectBox();
+            AddStep("note its position", () => start = box().Position);
+            AddStep("press Right", () => InputManager.Key(Key.Right));
+            AddAssert("it moved", () => box().Position, () => Is.Not.EqualTo(start));
+            AddUntilStep("unsaved", () => editor.HasUnsavedChanges);
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("back where it was", () => box().Position, () => Is.EqualTo(start));
+        }
+
+        [Test]
+        public void NothingIsAddedToALockedLayer()
+        {
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("copy the box", () =>
+            {
+                editor.SelectedComponents.Clear();
+                editor.SelectedComponents.Add(box());
+                InputManager.Keys(PlatformAction.Copy);
+                editor.SelectedComponents.Clear();
+            });
+            AddStep("lock the current layer", () => editor.Session!.SetLocked(editor.Session.CurrentLayer!, true));
+
+            AddAssert("placing is refused", () => editor.Place(typeof(BigBlackBox)), () => Is.False);
+            AddStep("paste", () => InputManager.Keys(PlatformAction.Paste));
+            AddAssert("still one box", () => boxes().Count(), () => Is.EqualTo(1));
+            AddAssert("nothing selected", () => editor.SelectedComponents, () => Is.Empty);
+        }
+
+        [Test]
+        public void AnchorAndOriginAreSetFromTheColumn()
+        {
+            Vector2 before = Vector2.Zero;
+
+            seedVersionWithBox();
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            selectBox();
+            AddUntilStep("anchor and origin shown", () => screen.GameplayPanel.Element.AnchorChoice.IsPresent && screen.GameplayPanel.Element.OriginChoice.IsPresent);
+            AddStep("note where it is", () => before = box().ScreenSpaceDrawQuad.Centre);
+
+            AddStep("click the top right of the anchor grid", () =>
+            {
+                InputManager.MoveMouseTo(screen.GameplayPanel.Element.AnchorChoice.CellFor(Anchor.TopRight));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("anchored there, fixed", () => box().Anchor == Anchor.TopRight && box().UsesFixedAnchor);
+            AddStep("click the bottom left of the origin grid", () =>
+            {
+                InputManager.MoveMouseTo(screen.GameplayPanel.Element.OriginChoice.CellFor(Anchor.BottomLeft));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("origin set", () => box().Origin, () => Is.EqualTo(Anchor.BottomLeft));
+            AddAssert("it did not move", () => Vector2.Distance(box().ScreenSpaceDrawQuad.Centre, before), () => Is.LessThan(1));
+            AddUntilStep("unsaved", () => editor.HasUnsavedChanges);
+            AddStep("undo twice", () =>
+            {
+                InputManager.Keys(PlatformAction.Undo);
+                InputManager.Keys(PlatformAction.Undo);
+            });
+            AddUntilStep("back to the centre anchor", () => box().Anchor, () => Is.EqualTo(Anchor.Centre));
         }
 
         [Test]
@@ -448,6 +604,36 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         private WorkshopComponentLibrary? library() => editor.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault(l => l.IsPresent);
+
+        [Test]
+        public void ThePreviewHasTheShapeOfTheScreen()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddAssert("the HUD is laid out with the screen's aspect ratio", () =>
+            {
+                var hud = zone(RitsuInterfaceZone.RulesetHud).ScreenSpaceDrawQuad;
+                return hud.Width / hud.Height;
+            }, () => Is.EqualTo(screen.DrawWidth / screen.DrawHeight).Within(0.01f));
+            AddAssert("elements past the screen's edge stay visible", () => editor.Preview.Masking, () => Is.False);
+            AddAssert("the edge is marked", () => editor.ScreenEdge.Alpha, () => Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void NewLayersGetTheirOwnNames()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("add two layers, rename the first new one", () =>
+            {
+                var added = editor.Session!.AddLayer()!;
+                editor.Session.RenameLayer(added.ID, "Layer 3");
+                editor.Session.AddLayer();
+            });
+            AddAssert("three distinct names", () => editor.Session!.Draft!.Layers.Select(l => l.Name).Distinct().Count(), () => Is.EqualTo(3));
+        }
 
         private void selectBox() => AddStep("select the box", () =>
         {

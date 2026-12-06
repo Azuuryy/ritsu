@@ -80,15 +80,42 @@ namespace osu.Game.Overlays.SkinEditor
             Draft = draft;
             Comparing = false;
             ReloadPending = true;
+            watchZones();
 
+            layouts.Draft = draft;
+            DraftChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Follows the zones the targets give now, after the gameplay they belong to was replaced.
+        /// Zones that were built after a pending change already show it.
+        /// </summary>
+        public void Attach()
+        {
+            var current = zones().Select(z => z.container).ToHashSet();
+
+            foreach (var old in watched.Where(c => !current.Contains(c)).ToArray())
+            {
+                old.OnComponentsLoaded -= onComponentsLoaded;
+                watched.Remove(old);
+            }
+
+            // Only zones not followed before were built after the pending change; followed ones report their own rebuild.
+            bool replaced = current.Any(c => !watched.Contains(c));
+
+            watchZones();
+
+            if (replaced)
+                onComponentsLoaded(null!);
+        }
+
+        private void watchZones()
+        {
             foreach (var (container, _) in zones())
             {
                 if (watched.Add(container))
                     container.OnComponentsLoaded += onComponentsLoaded;
             }
-
-            layouts.Draft = draft;
-            DraftChanged?.Invoke();
         }
 
         private void onComponentsLoaded(Drawable _)
@@ -114,6 +141,7 @@ namespace osu.Game.Overlays.SkinEditor
 
             Comparing = comparing;
             ReloadPending = true;
+            watchZones();
             // An empty version leaves every zone to the skin.
             layouts.Draft = comparing ? new RitsuInterfaceVersion() : Draft;
         }
@@ -226,6 +254,17 @@ namespace osu.Game.Overlays.SkinEditor
             }
 
             elementOf = captured;
+
+            // Once edited, a first draft (no version was shown) becomes the shown one without rebuilding the zones, which already show it,
+            // so a later rebuild (a retouch, another map) shows it rather than the skin.
+            if (Edited && layouts.Draft == null)
+                layouts.Adopt(Draft);
+
+            // What the skin showed in a captured zone is now held by the draft.
+            if (screenCaptured)
+                Draft.TakeOverFromSkin(false);
+            if (playfieldCaptured)
+                Draft.TakeOverFromSkin(true);
         }
 
         private static readonly RitsuInterfaceZone[] drawing_order = { RitsuInterfaceZone.Playfield, RitsuInterfaceZone.SharedHud, RitsuInterfaceZone.RulesetHud };
@@ -286,7 +325,11 @@ namespace osu.Game.Overlays.SkinEditor
                 return null;
 
             int index = list.FindIndex(l => l.ID == CurrentLayer);
-            var layer = new RitsuInterfaceLayer { Name = $"Layer {list.Count + 1}" };
+            int number = list.Count + 1;
+            while (list.Any(l => l.Name == $"Layer {number}"))
+                number++;
+
+            var layer = new RitsuInterfaceLayer { Name = $"Layer {number}" };
             list.Insert(index < 0 ? list.Count : index + 1, layer);
             currentLayer = layer.ID;
             Show(Draft);
@@ -356,6 +399,9 @@ namespace osu.Game.Overlays.SkinEditor
         }
 
         /// <summary>Whether <paramref name="drawable"/> belongs to a locked layer.</summary>
+        /// <summary>Whether the layer new elements go to is locked: nothing may be added to it.</summary>
+        public bool CurrentLayerLocked => CurrentLayer is string id && Draft?.Layers.Any(l => l.ID == id && l.Locked) == true;
+
         public bool IsLocked(Drawable drawable)
         {
             if (Draft == null || RitsuInterfaceLayouts.LayerOf(drawable) is not string id)
@@ -395,7 +441,7 @@ namespace osu.Game.Overlays.SkinEditor
         }
 
         /// <summary>
-        /// Moves elements between the screen and the playfield. Each keeps its anchor and the screen point of its origin; its size follows
+        /// Moves elements between the screen and the playfield. Each keeps its anchor and the screen point of its centre; its size follows
         /// the container it moves to.
         /// </summary>
         public void SetFollowsPlayfield(IEnumerable<Drawable> drawables, bool follows)
@@ -416,9 +462,12 @@ namespace osu.Game.Overlays.SkinEditor
                 if (!elementOf.TryGetValue(drawable, out var element) || RitsuInterfaceLayer.Read(element) is not SerialisedDrawableInfo info)
                     continue;
 
-                Vector2 origin = drawable.ToScreenSpace(drawable.OriginPosition);
+                // The element's centre keeps its place on screen. Its own scale and rotation are kept, so the centre sits at the same
+                // offset from its origin in either container; the container's own rotation and scale then apply around it.
+                Vector2 centre = drawable.ScreenSpaceDrawQuad.Centre;
+                Vector2 originToCentre = drawable.ToParentSpace(drawable.DrawSize / 2) - drawable.ToParentSpace(drawable.OriginPosition);
                 Vector2 anchor = info.Anchor.PositionOnQuad(new Quad(0, 0, target.ChildSize.X, target.ChildSize.Y));
-                info.Position = target.ToLocalSpace(origin) - anchor;
+                info.Position = target.ToLocalSpace(centre) - originToCentre - anchor;
 
                 element.FollowsPlayfield = follows;
                 element.Info = JObject.FromObject(info, RitsuInterfaceLayer.Serializer);

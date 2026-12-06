@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -10,7 +12,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.IO.Serialization;
 using osu.Game.Overlays;
+using osu.Game.Overlays.SkinEditor;
 using osu.Game.Overlays.Settings.Sections.UserInterface;
 using osu.Game.Rulesets;
 using osu.Game.Beatmaps;
@@ -156,6 +160,66 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("playfield has its element", () => only(playfield).Position, () => Is.EqualTo(new Vector2(50, 60)));
             AddAssert("osu! HUD does not", () => rulesetHud.Components.All(c => ((Drawable)c).Position != new Vector2(50, 60)));
         }
+
+        [Test]
+        public void FormatOneWithoutAZoneKeepsTheSkinThere()
+        {
+            activateFormatOne(RitsuInterfaceZone.Playfield);
+            AddStep("skin lays out the osu! HUD", () =>
+            {
+                var layout = new SkinLayoutInfo();
+                layout.Update(osu, new[] { combo(300, 300) });
+                skin.Layouts[GlobalSkinnableContainers.MainHUDComponents] = layout;
+            });
+            load();
+            waitLoaded();
+            AddAssert("playfield has its imported element", () => only(playfield).Position, () => Is.EqualTo(new Vector2(50, 60)));
+            AddAssert("osu! HUD has the skin's element", () => rulesetHud.Components.OfType<ElementB>().Select(b => b.Position), () => Is.EqualTo(new[] { new Vector2(300) }));
+        }
+
+        [TestCase(RitsuInterfaceZone.SharedHud)]
+        [TestCase(RitsuInterfaceZone.RulesetHud)]
+        public void FormatOneWithOnlyOneHudKeepsTheOtherFromTheSkin(RitsuInterfaceZone interfaceZone)
+        {
+            bool sharedFromVersion = interfaceZone == RitsuInterfaceZone.SharedHud;
+
+            activateFormatOne(interfaceZone);
+            AddStep("skin lays out both HUDs and the playfield", () =>
+            {
+                var screen = new SkinLayoutInfo();
+                screen.Update(null, new[] { combo(300, 300) });
+                screen.Update(osu, new[] { combo(400, 400) });
+                skin.Layouts[GlobalSkinnableContainers.MainHUDComponents] = screen;
+
+                var field = new SkinLayoutInfo();
+                field.Update(osu, new[] { combo(500, 500) });
+                skin.Layouts[GlobalSkinnableContainers.Playfield] = field;
+            });
+            AddStep("duplicate and clone the version", () =>
+            {
+                var duplicate = store.Active!.Duplicate("Copy");
+                layouts.Draft = RitsuInterfaceEditSession.Clone(duplicate);
+            });
+            load();
+            waitLoaded();
+            AddAssert("the included HUD is from the interface", () => only(sharedFromVersion ? shared : rulesetHud).Position, () => Is.EqualTo(new Vector2(50, 60)));
+            AddAssert("the missing HUD is from the skin", () => only(sharedFromVersion ? rulesetHud : shared).Position, () => Is.EqualTo(new Vector2(sharedFromVersion ? 400 : 300)));
+            AddAssert("the missing playfield is from the skin", () => only(playfield).Position, () => Is.EqualTo(new Vector2(500)));
+        }
+
+        private void activateFormatOne(RitsuInterfaceZone zone) => AddStep("activate a format 1 version with one zone", () =>
+        {
+            string element = JsonConvert.SerializeObject(counter(50, 60), JsonSerializableExtensions.CreateGlobalSettings());
+            File.WriteAllText(storage.GetFullPath("ritsu/interfaces/gameplay/old.json", true), $$"""
+                {
+                    "FormatVersion": 1,
+                    "ID": "old",
+                    "Zones": { "{{zone}}": [{ "Name": "{{zone}}", "Elements": [{{element}}] }] }
+                }
+                """);
+            store = new RitsuInterfaceStore(storage) { ActiveID = "old" };
+            layouts = new RitsuInterfaceLayouts(store, skinOverride);
+        });
 
         [Test]
         public void SkinOverrideTakesBothHudContainers()

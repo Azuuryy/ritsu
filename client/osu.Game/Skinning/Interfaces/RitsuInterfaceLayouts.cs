@@ -48,6 +48,9 @@ namespace osu.Game.Skinning.Interfaces
 
         public RitsuInterfaceVersion? Shown => draft ?? Store.Active;
 
+        /// <summary>Makes <paramref name="value"/> the draft without rebuilding anything: for a draft that holds exactly what is already shown.</summary>
+        public void Adopt(RitsuInterfaceVersion value) => draft = value;
+
         public void Invalidate() => revision.Value++;
 
         /// <summary>The ID of the interface layer an element was built from, if any.</summary>
@@ -73,13 +76,20 @@ namespace osu.Game.Skinning.Interfaces
             if (Shown is not RitsuInterfaceVersion version || version.Layers.Count == 0)
                 return null;
 
+            bool playfield = zone == RitsuInterfaceZone.Playfield;
+            bool screenFromSkin = version.ScreenFromSkin || (version.LegacyScreenZone is { } legacyZone && legacyZone != zone);
+
+            if (playfield ? version.PlayfieldFromSkin : screenFromSkin)
+                return null;
+
             if (skinOverride.Value && skinLaysOut(zone, skin))
                 return null;
 
+            bool emptySharedHud = zone == RitsuInterfaceZone.SharedHud && version.LegacyScreenZone == null;
             return new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                ChildrenEnumerable = zone == RitsuInterfaceZone.SharedHud ? Enumerable.Empty<Drawable>() : build(version.Layers, zone == RitsuInterfaceZone.Playfield),
+                ChildrenEnumerable = emptySharedHud ? Enumerable.Empty<Drawable>() : build(version.Layers, playfield),
             };
         }
 
