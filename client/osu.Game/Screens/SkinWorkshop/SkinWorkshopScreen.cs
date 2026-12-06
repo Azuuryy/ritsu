@@ -145,6 +145,14 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Returns from the full preview.</summary>
         public OsuClickableContainer FullPreviewExitButton { get; private set; } = null!;
 
+        /// <summary>Shows the library over the full preview.</summary>
+        public OsuClickableContainer FullPreviewLibraryButton { get; private set; } = null!;
+
+        private FillFlowContainer fullPreviewButtons = null!;
+
+        // Whether the retouch library was shown when the full preview began, to show it again after.
+        private bool libraryBeforeFullPreview;
+
         private Container fullPreviewLayer = null!;
         private Container fullPreviewHolder = null!;
         private OverlayActivation activationBeforeFullPreview;
@@ -412,37 +420,18 @@ namespace osu.Game.Screens.SkinWorkshop
                         RelativeSizeAxes = Axes.Both,
                         Child = fullPreviewHolder = new Container { RelativeSizeAxes = Axes.Both },
                     },
-                    FullPreviewExitButton = new OsuClickableContainer
+                    fullPreviewButtons = new FillFlowContainer
                     {
                         Anchor = Anchor.TopRight,
                         Origin = Anchor.TopRight,
                         Margin = new MarginPadding(16),
                         AutoSizeAxes = Axes.Both,
-                        Masking = true,
-                        CornerRadius = 8,
-                        Action = () => FullPreview.Value = false,
-                        TooltipText = "Back to the workshop",
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(8, 0),
                         Children = new Drawable[]
                         {
-                            new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface, Alpha = 0.85f },
-                            new FillFlowContainer
-                            {
-                                AutoSizeAxes = Axes.Both,
-                                Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(8, 0),
-                                Padding = new MarginPadding { Horizontal = 14, Vertical = 8 },
-                                Children = new Drawable[]
-                                {
-                                    new SpriteIcon { Icon = FontAwesome.Solid.Compress, Size = new Vector2(14), Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
-                                    new OsuSpriteText
-                                    {
-                                        Text = "Back (Esc)",
-                                        Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                    },
-                                },
-                            },
+                            FullPreviewLibraryButton = createFullPreviewButton(FontAwesome.Solid.ThLarge, "Library (Tab)", "Show the library", toggleLibrary),
+                            FullPreviewExitButton = createFullPreviewButton(FontAwesome.Solid.Compress, "Back (Esc)", "Back to the workshop", () => FullPreview.Value = false),
                         },
                     },
                 },
@@ -491,6 +480,37 @@ namespace osu.Game.Screens.SkinWorkshop
             updateFooterState();
         }
 
+        private static OsuClickableContainer createFullPreviewButton(IconUsage icon, string text, string tooltip, Action action) => new OsuClickableContainer
+        {
+            AutoSizeAxes = Axes.Both,
+            Masking = true,
+            CornerRadius = 8,
+            Action = action,
+            TooltipText = tooltip,
+            Children = new Drawable[]
+            {
+                new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface, Alpha = 0.85f },
+                new FillFlowContainer
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(8, 0),
+                    Padding = new MarginPadding { Horizontal = 14, Vertical = 8 },
+                    Children = new Drawable[]
+                    {
+                        new SpriteIcon { Icon = icon, Size = new Vector2(14), Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
+                        new OsuSpriteText
+                        {
+                            Text = text,
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                        },
+                    },
+                },
+            },
+        };
+
         // The centre's Library module: the component library on Gameplay, the retouch library elsewhere.
         private void toggleLibrary()
         {
@@ -522,10 +542,15 @@ namespace osu.Game.Screens.SkinWorkshop
                 }
                 else
                 {
+                    // The library comes along, hidden: Tab shows it over the gameplay.
+                    libraryBeforeFullPreview = !ShowingGameplay.Value;
                     retouchCentre.Remove(PreviewArea, false);
+                    retouchCentre.Remove(Library, false);
                     fullPreviewHolder.Add(PreviewArea);
+                    fullPreviewHolder.Add(Library);
                     PreviewArea.FinishTransforms();
                     PreviewArea.Alpha = 1;
+                    ShowingGameplay.Value = true;
                 }
 
                 activationBeforeFullPreview = OverlayActivationMode.Value;
@@ -533,7 +558,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 game?.Toolbar.Hide();
                 Footer?.Hide();
                 fullPreviewLayer.FadeIn(150, Easing.OutQuint);
-                FullPreviewExitButton.FadeIn().Delay(2500).FadeTo(0.35f, 500);
+                fullPreviewButtons.FadeIn().Delay(2500).FadeTo(0.35f, 500);
             }
             else
             {
@@ -547,8 +572,14 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (PreviewArea.Parent == fullPreviewHolder)
                 {
                     fullPreviewHolder.Remove(PreviewArea, false);
+                    fullPreviewHolder.Remove(Library, false);
                     retouchCentre.Add(PreviewArea);
+                    retouchCentre.Add(Library);
+                    ShowingGameplay.Value = !libraryBeforeFullPreview;
+                    PreviewArea.FinishTransforms();
+                    Library.FinishTransforms();
                     PreviewArea.Alpha = ShowingGameplay.Value ? 1 : 0;
+                    Library.Alpha = ShowingGameplay.Value ? 0 : 1;
                 }
 
                 if (fullPreviewLayer.Alpha > 0)
@@ -683,7 +714,8 @@ namespace osu.Game.Screens.SkinWorkshop
             ComparingOriginal.BindValueChanged(_ => updateFooterState());
             ShowingGameplay.BindValueChanged(showing =>
             {
-                PreviewArea.FadeTo(showing.NewValue ? 1 : 0, 150, Easing.OutQuint);
+                // The full preview always shows gameplay, under the library when it is shown.
+                PreviewArea.FadeTo(showing.NewValue || PreviewArea.Parent == fullPreviewHolder ? 1 : 0, 150, Easing.OutQuint);
                 Library.FadeTo(showing.NewValue ? 0 : 1, 150, Easing.OutQuint);
                 updateFooterState();
             });

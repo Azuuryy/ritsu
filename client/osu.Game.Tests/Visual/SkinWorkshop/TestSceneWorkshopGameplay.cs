@@ -681,6 +681,47 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void TheComponentLibraryOpensInFullPreview()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("the library button is shown", () => screen.FullPreviewLibraryButton.IsPresent);
+            AddStep("click it", () =>
+            {
+                InputManager.MoveMouseTo(screen.FullPreviewLibraryButton);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the component library is shown", () => editor.ChildrenOfType<WorkshopComponentLibrary>().Any(l => l.IsPresent));
+            AddAssert("still in full preview", () => screen.FullPreview.Value);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the library is hidden", () => editor.ShowLibrary.Value, () => Is.False);
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+        }
+
+        [Test]
+        public void TheRetouchLibraryOpensInFullPreview()
+        {
+            openWorkshop();
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("the library is shown", () => screen.ShowingGameplay.Value, () => Is.False);
+
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("gameplay is shown, not the library", () => screen.PreviewArea.Alpha == 1 && screen.Library.Alpha == 0);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the library fills the screen", () => screen.Library.Alpha == 1
+                                                               && Vector2.Distance(screen.Library.ScreenSpaceDrawQuad.Size, screen.ScreenSpaceDrawQuad.Size) < 1);
+            AddAssert("still in full preview", () => screen.FullPreview.Value);
+            AddStep("press Tab", () => InputManager.Key(Key.Tab));
+            AddUntilStep("gameplay again", () => screen.Library.Alpha == 0 && screen.PreviewArea.Alpha == 1);
+
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the library is back as it was", () => screen.Library.Alpha == 1 && screen.PreviewArea.Alpha == 0);
+            AddAssert("in its place", () => screen.Library.Parent, () => Is.SameAs(screen.PreviewArea.Parent));
+        }
+
+        [Test]
         public void TheLibraryButtonShowsTheComponentLibraryOnGameplay()
         {
             openWorkshop();
