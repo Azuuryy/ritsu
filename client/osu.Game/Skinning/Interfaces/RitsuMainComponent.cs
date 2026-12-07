@@ -160,24 +160,31 @@ namespace osu.Game.Skinning.Interfaces
         protected override void LoadComplete()
         {
             base.LoadComplete();
-
-            var found = host?.SlotFor(componentID);
-            if (found?.Claim(this) == true)
-            {
-                slot = found;
-                hideParts();
-            }
+            claim();
+            hideParts();
         }
 
         protected override void Update()
         {
             base.Update();
+            claim();
             hideParts();
+        }
+
+        // Like a frame, it takes its slot again whenever the screen lends it (the game's footer lends its slots only while Song Select leads).
+        private void claim()
+        {
+            if (slot?.Driver == this)
+                return;
+
+            if (host?.SlotFor(componentID) is RitsuMainComponentSlot found && found.Claim(this))
+                slot = found;
         }
 
         private void hideParts()
         {
-            if (slot == null)
+            // A slot taken back (an overlay holds the footer, another screen leads) is no longer this one's to hide.
+            if (slot == null || slot.Driver != this)
                 return;
 
             foreach (var version in slot.Versions)

@@ -6,6 +6,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Online.Leaderboards;
@@ -42,16 +43,21 @@ namespace osu.Game.Screens.InterfaceWorkshop
             Children = new Drawable[]
             {
                 // Laid out like the game's screens.
-                new DrawSizePreservingFillContainer
+                // Its own popovers: the footer's buttons look for them, and the preview moves out of the workshop's in full preview.
+                new PopoverContainer
                 {
-                    TargetDrawSize = new Vector2(1024, 768),
-                    Strategy = DrawSizePreservationStrategy.Minimum,
-                    Children = new Drawable[]
+                    RelativeSizeAxes = Axes.Both,
+                    Child = new DrawSizePreservingFillContainer
                     {
-                        stack = new OsuScreenStack { Name = nameof(WorkshopSongSelectPreview) },
-                        // Part 1b: the screen's own footer and Back button, drawn on the preview so its frames can move and switch them. Its Back
-                        // button does nothing here.
-                        StackFooter = new ScreenStackFooter(stack) { BackButtonPressed = () => { } },
+                        TargetDrawSize = new Vector2(1024, 768),
+                        Strategy = DrawSizePreservationStrategy.Minimum,
+                        Children = new Drawable[]
+                        {
+                            stack = new OsuScreenStack { Name = nameof(WorkshopSongSelectPreview) },
+                            // Part 1b: the screen's own footer and Back button, drawn on the preview so its frames can move and switch them. Its
+                            // Back button does nothing here.
+                            StackFooter = new ScreenStackFooter(stack) { BackButtonPressed = () => { } },
+                        },
                     },
                 },
                 // The screen's logo, kept out of sight: the game's own stays with the workshop. Present, so it loads and follows the screen.

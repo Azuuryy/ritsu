@@ -100,6 +100,8 @@ namespace osu.Game.Screens.Footer
                     Origin = Anchor.BottomLeft,
                     Action = () => BackButtonPressed?.Invoke(),
                 },
+                // Ritsu: the stable footer is drawn behind the lazer footer (whose chrome steps aside while it shows), so a lazer Back button stays in front.
+                stableFooterPart = FooterSlot.Add(RitsuComponentVersion.Stable, new Container()),
                 Footer = new ScreenFooter(backReceptor)
                 {
                     RequestLogoInFront = v => RequestLogoInFront?.Invoke(v),
@@ -108,7 +110,6 @@ namespace osu.Game.Screens.Footer
                     BackButtonSlot = BackButtonSlot,
                     Owner = this,
                 },
-                stableFooterPart = FooterSlot.Add(RitsuComponentVersion.Stable, new Container()),
                 stableBackPart = BackButtonSlot.Add(RitsuComponentVersion.Stable, new Container()),
                 FooterSlot,
                 BackButtonSlot,
@@ -160,6 +161,21 @@ namespace osu.Game.Screens.Footer
             BackButtonSlot.DefaultVersion.Value = version;
         }
 
+        private bool legacyFooterSkinned;
+        private bool stableFooterShown;
+
+        private bool skinnedFooterWanted => footerUseSkin.Value || FooterSlot.Driver is RitsuMainComponent;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // The legacy footer reads its images once: rebuild it when an interface starts or stops choosing it. Only while it shows, so an overlay
+            // taking the footer for a moment (which lets go of the frames) does not rebuild it twice.
+            if (legacyFooter != null && stableFooterShown && legacyFooterSkinned != skinnedFooterWanted)
+                onSkinChanged();
+        }
+
         private void releaseWhileOverlayHolds()
         {
             if (Footer.HasActiveOverlay)
@@ -179,7 +195,8 @@ namespace osu.Game.Screens.Footer
         /// </summary>
         public RitsuMainComponentSlot? SlotFor(IScreen screen, string id)
         {
-            if (screenTracker.LeadingScreen != screen || Footer.HasActiveOverlay)
+            // Only the screens that may reshape the footer (solo Song Select and its workshop preview), never multiplayer's.
+            if (screenTracker.LeadingScreen != screen || screen is not OsuScreen { AllowLegacyFooterSkinning: true } || Footer.HasActiveOverlay)
                 return null;
 
             switch (id)
@@ -224,12 +241,14 @@ namespace osu.Game.Screens.Footer
             bool allowed = allowLegacyFooterSkinning && !Footer.HasActiveOverlay;
             bool stableFooter = allowed && FooterSlot.Version.Value == RitsuComponentVersion.Stable;
             bool stableBack = allowed && BackButtonSlot.Version.Value == RitsuComponentVersion.Stable;
+            stableFooterShown = stableFooter;
 
             if (stableFooter || stableBack)
                 ensureLegacyFooterLoaded();
 
             legacyFooterContainer?.FadeTo(stableFooter ? 1 : 0, 120, Easing.OutQuint);
-            legacyBackContainer?.FadeTo(stableBack ? 1 : 0, 120, Easing.OutQuint);
+            // The Back buttons switch at once: during a fade both would show and take clicks.
+            legacyBackContainer?.FadeTo(stableBack ? 1 : 0);
 
             // Hand the default lazer footer chrome off to the legacy footer (or take it back).
             Footer.SetDefaultChromeVisible(!stableFooter);
@@ -254,6 +273,8 @@ namespace osu.Game.Screens.Footer
                 Y = 4,
                 // Ritsu: the Back button is drawn on its own, so it can be its own component (Interface Workshop, part 1b).
                 ShowsBackButton = false,
+                // A stable footer chosen by a Song Select interface uses the skin, like the interface's other stable components.
+                UseSkin = legacyFooterSkinned = skinnedFooterWanted,
                 // The legacy footer drives the real song-select actions via the default footer.
                 BackAction = () => BackButtonPressed?.Invoke(),
                 ModsAction = () => Footer.TriggerFooterButton(0),

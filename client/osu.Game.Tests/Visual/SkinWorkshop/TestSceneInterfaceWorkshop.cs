@@ -531,6 +531,17 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void PreviewHasItsOwnPopovers()
+        {
+            openWorkshop();
+            AddStep("press F4", () => InputManager.Key(Key.F4));
+            AddUntilStep("full preview", () => screen.FullPreview.Value);
+            AddAssert("the preview's footer finds popovers in the preview", () =>
+                editor.Preview.StackFooter.FindClosestParent<osu.Framework.Graphics.Cursor.PopoverContainer>()?.FindClosestParent<WorkshopSongSelectPreview>() == editor.Preview);
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+        }
+
+        [Test]
         public void PreviewBackButtonDoesNothing()
         {
             openWorkshop();

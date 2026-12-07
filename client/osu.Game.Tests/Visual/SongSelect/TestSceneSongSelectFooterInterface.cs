@@ -92,6 +92,18 @@ namespace osu.Game.Tests.Visual.SongSelect
             return true;
         }
 
+        /// <summary>Whether any of <paramref name="drawable"/> is drawn, even mid-fade.</summary>
+        private static bool drawnAtAll(Drawable drawable)
+        {
+            for (Drawable? d = drawable; d != null; d = d.Parent)
+            {
+                if (!d.IsPresent || d.Alpha <= 0)
+                    return false;
+            }
+
+            return true;
+        }
+
         private LegacyFooter? legacyFooter => stackFooter.ChildrenOfType<LegacyFooter>().SingleOrDefault();
 
         private LegacyBackButton[] legacyBackButtons => stackFooter.ChildrenOfType<LegacyBackButton>().ToArray();
@@ -202,6 +214,82 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("footer and back at their places", () => footerSlot.Driver == null && backSlot.Driver == null
                                                                       // The stable footer's content is the whole 1366x768 space, larger than its outline: it is not moved.
                                                                       && footerSlot.PartOf(RitsuComponentVersion.Stable)!.Held!.Parent!.Position == Vector2.Zero);
+        }
+
+        [Test]
+        public void HiddenFooterLeavesModSelectAlone()
+        {
+            AddStep("save a hidden lazer footer", () =>
+            {
+                var version = RitsuInterfaceVersion.CreateFrom("hidden footer", new Dictionary<RitsuInterfaceZone, SerialisedDrawableInfo[]>
+                {
+                    [RitsuInterfaceZone.SongSelect] = new[] { frame(RitsuSongSelectComponents.FOOTER, RitsuComponentVersion.Lazer) }
+                });
+                foreach (var layer in version.Layers)
+                    layer.Hidden = true;
+                store.Save(version);
+                store.ActiveID = version.ID;
+            });
+            LoadSongSelect();
+            AddUntilStep("footer hidden", () => footerSlot.Driver != null && !footerSlot.PartOf(RitsuComponentVersion.Lazer)!.IsPresent);
+            AddStep("open mod select", () => stackFooter.Footer.TriggerFooterButton(0));
+            AddUntilStep("mod select holds the footer", () => stackFooter.Footer.HasActiveOverlay);
+            AddWaitStep("let the hidden layer act", 5);
+            AddAssert("the footer shows for mod select", () => footerSlot.PartOf(RitsuComponentVersion.Lazer)!.IsPresent);
+            AddStep("close mod select", () => stackFooter.Footer.ActiveOverlay!.Hide());
+            AddUntilStep("hidden again", () => !stackFooter.Footer.HasActiveOverlay && !footerSlot.PartOf(RitsuComponentVersion.Lazer)!.IsPresent);
+        }
+
+        [Test]
+        public void OtherSongSelectsKeepTheirFooter()
+        {
+            loadMovedFooter();
+            AddStep("exit song select", () => Stack.Exit());
+            NotLendingSongSelect other = null!;
+            AddStep("push a song select that does not lend the footer", () => Stack.Push(other = new NotLendingSongSelect()));
+            AddUntilStep("its frames loaded", () => other.IsLoaded && other.ChildrenOfType<RitsuMainComponent>().Any());
+            AddWaitStep("let the frames act", 5);
+            AddAssert("the footer stays at its place", () => footerSlot.Driver == null && footerOffset.Length < 1);
+        }
+
+        [Test]
+        public void BackButtonSwitchesAtOnce()
+        {
+            saveInterface("stable back", frame(RitsuSongSelectComponents.FOOTER, RitsuComponentVersion.Lazer), frame(RitsuSongSelectComponents.BACK_BUTTON, RitsuComponentVersion.Stable));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.BACK_BUTTON);
+            AddUntilStep("stable back shown", () => legacyBackButtons.Count(shown) == 1);
+            AddStep("open mod select", () => stackFooter.Footer.TriggerFooterButton(0));
+            // The very next frame: a fade would still show both Back buttons.
+            AddAssert("only the lazer back shows, at once", () => stackFooter.Footer.HasActiveOverlay && shown(lazerBackButton) && !legacyBackButtons.Any(drawnAtAll));
+        }
+
+        [Test]
+        public void LazerBackDrawnOverTheStableFooter()
+        {
+            saveInterface("lazer back", frame(RitsuSongSelectComponents.FOOTER, RitsuComponentVersion.Stable), frame(RitsuSongSelectComponents.BACK_BUTTON, RitsuComponentVersion.Lazer));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.BACK_BUTTON);
+            AddUntilStep("stable footer shown", () => legacyFooter is LegacyFooter f && shown(f));
+            AddAssert("the lazer back is drawn after the stable footer", () =>
+            {
+                var drawn = stackFooter.ChildrenOfType<Drawable>().ToList();
+                return drawn.IndexOf(lazerBackButton) > drawn.IndexOf(legacyFooter!);
+            });
+        }
+
+        [Test]
+        public void StableFooterFromInterfaceUsesTheSkin()
+        {
+            saveInterface("stable footer", frame(RitsuSongSelectComponents.FOOTER, RitsuComponentVersion.Stable));
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.FOOTER);
+            AddUntilStep("the stable footer uses the skin", () => legacyFooter is LegacyFooter f && f.IsLoaded && f.UsesSkin);
+        }
+
+        private partial class NotLendingSongSelect : Screens.Select.SoloSongSelect
+        {
+            public override bool AllowLegacyFooterSkinning => false;
         }
 
         private partial class FooterScreen : OsuScreen

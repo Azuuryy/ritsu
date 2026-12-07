@@ -48,6 +48,12 @@ namespace osu.Game.Skinning.Select
         /// <summary>Ritsu: whether the footer draws its own Back button (Interface Workshop, part 1b).</summary>
         public bool ShowsBackButton { get; init; } = true;
 
+        /// <summary>Ritsu: draws with the skin's images (true) or the bundled classic ones (false); null follows the option.</summary>
+        public bool? UseSkin { get; init; }
+
+        /// <summary>Ritsu: whether the footer is drawn with the skin's images rather than the bundled classic ones.</summary>
+        public bool UsesSkin { get; private set; }
+
         /// <summary>Ritsu: the footer's bar, which outlines it as a component (Interface Workshop, part 1b).</summary>
         public Drawable Bar { get; private set; } = null!;
 
@@ -88,7 +94,8 @@ namespace osu.Game.Skinning.Select
             // toggle de "skinear el footer del song-select". prendido: usa el songselect-bottom
             // del skin activo + los glyphs selection-* del skin. apagado: una barra limpia y pareja
             // con los botones classic bundleados.
-            bool useSkin = config.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
+            bool useSkin = UseSkin ?? config.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
+            UsesSkin = useSkin;
 
             // null = agarra las texturas del skin actual asi se ven los footers skineados, si no el
             // classic bundleado. el fallback por textura al classic vive en LegacyFooterButton, y cada

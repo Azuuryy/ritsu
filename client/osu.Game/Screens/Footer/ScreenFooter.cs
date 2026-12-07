@@ -95,7 +95,7 @@ namespace osu.Game.Screens.Footer
         }
 
         /// <summary>Ritsu: shows or hides the lazer Back button, apart from the rest of the footer (Interface Workshop, part 1b).</summary>
-        public void SetBackButtonVisible(bool visible) => BackButton.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
+        public void SetBackButtonVisible(bool visible) => BackButton.FadeTo(visible ? 1 : 0);
 
         /// <summary>Ritsu: the footer that owns this one in the game, which lends Song Select its footer components (Interface Workshop, part 1b).</summary>
         public ScreenStackFooter? Owner { get; internal set; }
