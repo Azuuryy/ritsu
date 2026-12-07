@@ -1684,22 +1684,23 @@ namespace osu.Game
                 Toggle = LocalConfig.GetBindable<bool>(OsuSetting.ToriiAutoHideToolbar),
             }, topMostOverlayContent.Add);
 
+            var stableInterfaceSwitch = dependencies.Get<Skinning.Interfaces.RitsuInterfaceSetSync>()?.StableSwitch;
             loadComponentSingleFile(stableSongSelectPromo = new osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay
             {
                 Title = "Try the stable song select!",
-                ToggleCaption = "Stable song select",
-                ToggleHint = "A classic stable-style song select. You can also find it in Settings, Torii, Interface.",
+                ToggleCaption = "Stable interface set",
+                ToggleHint = "Switches to the Stable interface set, including the classic results screen.",
                 Accent = osu.Game.Overlays.ToriiBriefing.BriefingTheme.AccentCyan,
-                Toggle = LocalConfig.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin),
+                Toggle = stableInterfaceSwitch,
             }, topMostOverlayContent.Add);
 
             loadComponentSingleFile(stableSongSelectDisclaimer = new osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay
             {
                 Title = "Stable song select is experimental",
-                ToggleCaption = "Stable song select",
-                ToggleHint = "Turn off any time if you experience visual bugs or prefer the default.",
+                ToggleCaption = "Stable interface set",
+                ToggleHint = "Turn this off to switch to the Lazer interface set.",
                 Accent = osu.Game.Overlays.ToriiBriefing.BriefingTheme.AccentCyan,
-                Toggle = LocalConfig.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin),
+                Toggle = stableInterfaceSwitch,
             }, topMostOverlayContent.Add);
 
             // torii: aviso (una sola vez) de que glass es el nuevo theme default. sin toggle, solo informa;
@@ -2515,7 +2516,7 @@ namespace osu.Game
 
             LocalConfig.SetValue(OsuSetting.ToriiStablePromoShown, true);
 
-            stableSongSelectPromo?.Present("We brought back a classic stable-style song select. Want to try it? Turn it on below, or any time in Settings, Torii, Interface.");
+            stableSongSelectPromo?.Present("We brought back a classic stable-style song select. Want to try it? Choose Stable below or under Interface set in Settings, User Interface.");
         }
 
         /// <summary>
@@ -2562,7 +2563,7 @@ namespace osu.Game
 
             LocalConfig.SetValue(OsuSetting.ToriiStableDisclaimerSeen, true);
 
-            stableSongSelectDisclaimer?.Present("Heads up: the stable song select is experimental. Some skins may look broken and there can be bugs. You can turn it off below or anytime in Settings.");
+            stableSongSelectDisclaimer?.Present("Heads up: the stable song select is experimental. Some skins may look broken and there can be bugs. You can choose Lazer under Interface set in Settings, User Interface.");
         }
 
         private void postStableSongSelectDisclaimer()

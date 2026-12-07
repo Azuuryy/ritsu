@@ -356,7 +356,7 @@ namespace osu.Game.Screens.Ranking
             if (useLegacyResults.Value)
                 AddInternal(legacyOverlay = new LegacyRankingOverlay(this, StatisticsPanel, VerticalScrollContent, bottomPanel, autoShowDetails: this is SoloResultsScreen) { Depth = float.MinValue });
 
-            AddInternal(noticeOverlay = new ToriiResultsNoticeOverlay(useV2ResultsScreen, useLegacyResults, noticeSeen)
+            AddInternal(noticeOverlay = new ToriiResultsNoticeOverlay(noticeSeen)
             {
                 Depth = float.MinValue + 1,
             });

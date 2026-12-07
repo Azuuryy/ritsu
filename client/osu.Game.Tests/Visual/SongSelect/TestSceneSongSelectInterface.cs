@@ -90,6 +90,25 @@ namespace osu.Game.Tests.Visual.SongSelect
         private LegacyLeaderboard stableLeaderboard => slot(RitsuSongSelectComponents.LEADERBOARD).PartOf(RitsuComponentVersion.Stable)!.ChildrenOfType<LegacyLeaderboard>().Single();
 
         [Test]
+        public void SwitchingSetsRebuildsSongSelect()
+        {
+            RitsuInterfaceSetStore sets = null!;
+
+            AddStep("activate Lazer", () =>
+            {
+                sets = new RitsuInterfaceSetStore(LocalStorage) { ActiveID = RitsuBuiltInSets.LAZER };
+                _ = new RitsuInterfaceSetSync(sets, Config);
+            });
+            LoadSongSelect();
+
+            AddUntilStep("stable search hidden", () => slot(RitsuSongSelectComponents.SEARCH).PartOf(RitsuComponentVersion.Stable)!.Alpha == 0);
+            AddStep("activate Stable", () => sets.ActiveID = RitsuBuiltInSets.STABLE);
+            AddUntilStep("stable search shown", () => slot(RitsuSongSelectComponents.SEARCH).PartOf(RitsuComponentVersion.Stable)!.Alpha == 1);
+            AddStep("activate Lazer", () => sets.ActiveID = RitsuBuiltInSets.LAZER);
+            AddUntilStep("stable search hidden again", () => slot(RitsuSongSelectComponents.SEARCH).PartOf(RitsuComponentVersion.Stable)!.Alpha == 0);
+        }
+
+        [Test]
         public void StableLeaderboardFromInterfaceFetches()
         {
             ImportBeatmapForRuleset(0);

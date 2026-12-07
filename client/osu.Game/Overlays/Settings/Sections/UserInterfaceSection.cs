@@ -23,10 +23,10 @@ namespace osu.Game.Overlays.Settings.Sections
         {
             Children = new Drawable[]
             {
+                new InterfaceSetSettings(),
                 new GeneralSettings(),
                 new MainMenuSettings(),
                 new SongSelectSettings(),
-                new ResultsSettings()
             };
         }
     }

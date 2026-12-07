@@ -564,6 +564,9 @@ namespace osu.Game
                 LocalConfig.Save();
             }
 
+            if (ritsuInterfaceSets != null)
+                dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceSetSync(ritsuInterfaceSets, LocalConfig));
+
             // Torii: pin the cosmetic UI theme BEFORE OsuColour is constructed (its palette is
             // captured into the instance at build time). The dropdown prompts a restart on change.
             OsuColour.SetThemeFromConfig(LocalConfig.Get<UIThemeOption>(OsuSetting.UITheme));
