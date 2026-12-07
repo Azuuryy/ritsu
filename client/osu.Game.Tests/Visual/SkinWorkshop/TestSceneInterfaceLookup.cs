@@ -217,7 +217,12 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                     "Zones": { "{{zone}}": [{ "Name": "{{zone}}", "Elements": [{{element}}] }] }
                 }
                 """);
-            store = new RitsuInterfaceStore(storage) { ActiveID = "old" };
+            File.WriteAllText(storage.GetFullPath("ritsu/interfaces/gameplay/active.json", true), @"{ ""ID"": ""old"" }");
+
+            // Ritsu: a format 1 version reaches the game through the one-time conversion to interface sets (part 2a).
+            var sets = new RitsuInterfaceSetStore(storage);
+            RitsuInterfaceSetConversion.Run(storage, sets, new RitsuInterfaceSetConversion.OldOptions(false, false, ResultsScreenStyle.Default));
+            store = new RitsuInterfaceStore(sets);
             layouts = new RitsuInterfaceLayouts(store, skinOverride);
         });
 

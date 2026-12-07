@@ -224,6 +224,10 @@ namespace osu.Game
 
         private SessionAverageHitErrorTracker hitErrorTracker;
 
+        // Ritsu: the interface sets and the storage holding the old per-screen folders, for the one-time conversion (part 2a).
+        private Skinning.Interfaces.RitsuInterfaceSetStore? ritsuInterfaceSets;
+        private osu.Framework.Platform.Storage? ritsuInterfaceStorage;
+
         protected SpectatorClient SpectatorClient { get; private set; }
 
         protected MultiplayerClient MultiplayerClient { get; private set; }
@@ -364,14 +368,18 @@ namespace osu.Game
                 dependencies.Cache(new Library.RitsuLibrary(libraryStorage));
 
                 // Ritsu: interfaces live in Ritsu's own data, like the library, never in a linked folder (Skin Workshop interfaces, part 1).
-                var interfaceStore = new Skinning.Interfaces.RitsuInterfaceStore(libraryStorage);
+                // Ritsu: every screen's interface belongs to one set, chosen for the whole client (interface sets, part 2a).
+                var interfaceSets = ritsuInterfaceSets = new Skinning.Interfaces.RitsuInterfaceSetStore(libraryStorage);
+                ritsuInterfaceStorage = libraryStorage;
+                dependencies.Cache(interfaceSets);
+                var interfaceStore = new Skinning.Interfaces.RitsuInterfaceStore(interfaceSets);
                 dependencies.Cache(interfaceStore);
                 // Ritsu: interface elements copied from skins (Skin Workshop interface library), beside the interfaces.
                 dependencies.Cache(new Skinning.Interfaces.RitsuInterfacePieceStore(libraryStorage));
                 var gameplayLayouts = new Skinning.Interfaces.RitsuInterfaceLayouts(interfaceStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride));
                 dependencies.Cache(gameplayLayouts);
                 // Ritsu: Song Select's interfaces, apart from gameplay's (Interface Workshop, part 1a).
-                var songSelectStore = new Skinning.Interfaces.RitsuInterfaceStore(libraryStorage, Skinning.Interfaces.RitsuInterfaceScreen.SongSelect);
+                var songSelectStore = new Skinning.Interfaces.RitsuInterfaceStore(interfaceSets, Skinning.Interfaces.RitsuInterfaceScreen.SongSelect);
                 dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceLayoutSet(gameplayLayouts,
                     new Skinning.Interfaces.RitsuInterfaceLayouts(songSelectStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride))));
             }
@@ -540,6 +548,19 @@ namespace osu.Game
                     LocalConfig.SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false);
 
                 LocalConfig.SetValue(OsuSetting.ToriiStableOptInMigrated, true);
+                LocalConfig.Save();
+            }
+
+            // Ritsu: once, the saved interface versions and the display options become interface sets. The old folders are only read.
+            if (ritsuInterfaceSets != null && ritsuInterfaceStorage != null && !LocalConfig.Get<bool>(OsuSetting.RitsuInterfaceSetsConverted))
+            {
+                bool legacyResults = LocalConfig.Get<bool>(OsuSetting.ToriiStableResults);
+                var results = legacyResults ? ResultsScreenStyle.Legacy : LocalConfig.Get<bool>(OsuSetting.UseV2ResultsScreen) ? ResultsScreenStyle.V2 : ResultsScreenStyle.Default;
+
+                Skinning.Interfaces.RitsuInterfaceSetConversion.Run(ritsuInterfaceStorage, ritsuInterfaceSets, new Skinning.Interfaces.RitsuInterfaceSetConversion.OldOptions(
+                    LocalConfig.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin), LocalConfig.Get<bool>(OsuSetting.ToriiLegacySongSelectFooter), results));
+
+                LocalConfig.SetValue(OsuSetting.RitsuInterfaceSetsConverted, true);
                 LocalConfig.Save();
             }
 

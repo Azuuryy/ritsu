@@ -402,7 +402,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         protected override TestOsuGame CreateTestGame()
         {
             File.WriteAllBytes(LocalStorage.GetFullPath(version_path, true), format_one);
-            new RitsuInterfaceStore(LocalStorage) { ActiveID = "old" };
+            File.WriteAllText(LocalStorage.GetFullPath("ritsu/interfaces/gameplay/active.json", true), @"{ ""ID"": ""old"" }");
             return base.CreateTestGame();
         }
 
@@ -411,7 +411,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             SkinEditorOverlay overlay = null!;
 
-            AddAssert("a format 1 interface is active", () => Game.Dependencies.Get<RitsuInterfaceStore>().Active?.FormatVersion, () => Is.EqualTo(1));
+            AddAssert("the format 1 interface was converted into the active set", () => Game.Dependencies.Get<RitsuInterfaceStore>().Active, () => Is.Not.Null);
             AddStep("select a playable beatmap", () =>
             {
                 using var archive = TestResources.OpenResource("Archives/241526 Soleily - Renatus_virtual_quick.osz");
