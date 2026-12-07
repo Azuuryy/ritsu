@@ -51,10 +51,16 @@ namespace osu.Game.Skinning.Interfaces
 
         public RitsuInterfaceVersion? EntryFor(RitsuInterfaceScreen screen) => screen == RitsuInterfaceScreen.SongSelect ? PlayMenu : Gameplay;
 
+        /// <summary>Stores <paramref name="version"/> as the entry of <paramref name="screen"/>; a Play menu draft's starting point becomes the set's.</summary>
         public void SetEntry(RitsuInterfaceScreen screen, RitsuInterfaceVersion? version)
         {
             if (screen == RitsuInterfaceScreen.SongSelect)
+            {
                 PlayMenu = version;
+
+                if (version?.StartingPoint is RitsuComponentVersion start)
+                    PlayMenuStart = start;
+            }
             else
                 Gameplay = version;
         }

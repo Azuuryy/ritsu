@@ -4,10 +4,13 @@ using System.ComponentModel;
 
 namespace osu.Game.Screens.InterfaceWorkshop
 {
-    /// <summary>Ritsu: the screens the Interface Workshop lays out (part 1a: Song Select).</summary>
+    /// <summary>Ritsu: the screens the Interface Workshop lays out (part 1a: Song Select, shown as the Play menu; part 2a: Results).</summary>
     public enum InterfaceWorkshopCategory
     {
-        [Description("Song Select")]
+        [Description("Play menu")]
         SongSelect,
+
+        [Description("Results")]
+        Results,
     }
 }

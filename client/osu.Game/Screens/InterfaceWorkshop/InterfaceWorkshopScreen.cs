@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -27,7 +28,7 @@ using osuTK.Input;
 namespace osu.Game.Screens.InterfaceWorkshop
 {
     /// <summary>
-    /// Ritsu: the Interface Workshop (part 1a). It lays out the game's screens other than gameplay with interface versions, as the Skin
+    /// Ritsu: the Interface Workshop (part 1a; Play menu and Results, part 2a). It lays out the game's screens other than gameplay with interface versions, as the Skin
     /// Workshop's Gameplay category does for gameplay: the screens on the left, the screen itself in the centre, its versions, layers and
     /// selected element on the right.
     /// </summary>
@@ -45,6 +46,14 @@ namespace osu.Game.Screens.InterfaceWorkshop
         public readonly BindableBool FullPreview = new BindableBool();
 
         public WorkshopSongSelectEditor? Editor { get; private set; }
+
+        /// <summary>The Results category's centre and style draft (interface sets, part 2a).</summary>
+        public WorkshopResultsEditor? Results { get; private set; }
+
+        /// <summary>The category rows, in order.</summary>
+        public IReadOnlyList<WorkshopListRow> CategoryRows => categoryRows;
+
+        private readonly List<WorkshopListRow> categoryRows = new List<WorkshopListRow>();
 
         public WorkshopGameplayPanel Panel { get; private set; } = null!;
 
@@ -250,11 +259,15 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         private Drawable createCategoryList()
         {
-            var row = new WorkshopListRow(FontAwesome.Solid.ListUl, InterfaceWorkshopCategory.SongSelect.GetLocalisableDescription())
+            foreach (var category in Enum.GetValues<InterfaceWorkshopCategory>())
             {
-                Action = () => SelectedCategory.Value = InterfaceWorkshopCategory.SongSelect,
-            };
-            row.OnLoadComplete += _ => row.UpdateState(true, false);
+                var icon = category == InterfaceWorkshopCategory.Results ? FontAwesome.Solid.Trophy : FontAwesome.Solid.ListUl;
+
+                categoryRows.Add(new WorkshopListRow(icon, category.GetLocalisableDescription())
+                {
+                    Action = () => SelectedCategory.Value = category,
+                });
+            }
 
             return new Container
             {
@@ -269,7 +282,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                         Direction = FillDirection.Vertical,
                         Padding = new MarginPadding(10),
                         Spacing = new Vector2(0, 10),
-                        Children = new[] { categoriesHeader(), row },
+                        Children = new[] { categoriesHeader() }.Concat(categoryRows).ToArray(),
                     },
                 },
             };
@@ -291,7 +304,40 @@ namespace osu.Game.Screens.InterfaceWorkshop
             Editor.ShowLibrary.BindValueChanged(_ => updateFooterState());
             Panel.Attach(Editor);
 
+            // The results style is a draft of the same set: the Play menu editor saves, discards and asks about it with its layout.
+            centre.Add(Results = new WorkshopResultsEditor(interfaces.SongSelect.Store.Sets) { RelativeSizeAxes = Axes.Both, Alpha = 0 });
+            Editor.SetDraft = Results;
+            Panel.Extra = Results.StyleSwitch;
+
+            SelectedCategory.BindValueChanged(c => showCategory(c.NewValue), true);
+
             FullPreview.BindValueChanged(updateFullPreview);
+            updateFooterState();
+        }
+
+        private bool showsLayout => SelectedCategory.Value == InterfaceWorkshopCategory.SongSelect;
+
+        private void showCategory(InterfaceWorkshopCategory category)
+        {
+            for (int i = 0; i < categoryRows.Count; i++)
+                categoryRows[i].UpdateState(i == (int)category, false);
+
+            if (!showsLayout)
+            {
+                FullPreview.Value = false;
+
+                if (Editor != null)
+                {
+                    Editor.ShowLibrary.Value = false;
+                    Editor.Comparing.Value = false;
+                    Editor.SelectedComponents.Clear();
+                }
+            }
+
+            // The Play menu editor stays loaded behind the results: the set's sections and its drafts stay with it.
+            Editor?.FadeTo(showsLayout ? 1 : 0, 150, Easing.OutQuint);
+            Results?.FadeTo(showsLayout ? 0 : 1, 150, Easing.OutQuint);
+            Panel.ShowsLayout.Value = showsLayout;
             updateFooterState();
         }
 
@@ -358,7 +404,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             }
 
             if (resetButton != null)
-                resetButton.Enabled.Value = Editor?.Session?.Draft?.Layers.Count > 0;
+                resetButton.Enabled.Value = showsLayout && Editor?.Session?.Draft?.Layers.Count > 0;
         }
 
         private void updateFooterState()
@@ -371,6 +417,13 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (saveButton != null)
                 saveButton.Enabled.Value = unsaved;
+
+            // The results screen has no layout to compare, browse or preview.
+            foreach (var button in new[] { compareButton, libraryButton, fullPreviewButton })
+            {
+                if (button != null)
+                    button.Enabled.Value = showsLayout;
+            }
 
             if (compareButton != null)
                 compareButton.OverlayState.Value = Editor?.Comparing.Value == true ? Visibility.Visible : Visibility.Hidden;

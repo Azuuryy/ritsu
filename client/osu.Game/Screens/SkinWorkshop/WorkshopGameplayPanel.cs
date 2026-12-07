@@ -33,7 +33,16 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public ElementSection Element { get; private set; } = null!;
 
+        /// <summary>The Play menu's starting point, while an editor with one is attached (interface sets, part 2a).</summary>
+        public WorkshopOptionSwitch<RitsuComponentVersion>? StartingPoint { get; private set; }
+
+        /// <summary>Whether the layout's sections show: a category without a layout (Results) shows <see cref="Extra"/> instead.</summary>
+        public readonly BindableBool ShowsLayout = new BindableBool(true);
+
         private Container layersHolder = null!;
+        private Container startHolder = null!;
+        private Container extraHolder = null!;
+        private FillFlowContainer layoutSections = null!;
         private WorkshopInterfaceEditor? editor;
 
         [BackgroundDependencyLoader]
@@ -62,16 +71,69 @@ namespace osu.Game.Screens.SkinWorkshop
                                 CornerRadius = 6,
                                 Child = Versions = new WorkshopInterfaceVersionList { RelativeSizeAxes = Axes.Both },
                             },
-                            layersHolder = new Container
+                            extraHolder = new Container
                             {
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,
                             },
-                            Element = new ElementSection(),
+                            layoutSections = new FillFlowContainer
+                            {
+                                RelativeSizeAxes = Axes.X,
+                                AutoSizeAxes = Axes.Y,
+                                Direction = FillDirection.Vertical,
+                                Spacing = new Vector2(0, 14),
+                                Children = new Drawable[]
+                                {
+                                    startHolder = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                    },
+                                    layersHolder = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                    },
+                                    Element = new ElementSection(),
+                                },
+                            },
                         },
                     },
                 },
             };
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            ShowsLayout.BindValueChanged(s =>
+            {
+                layoutSections.Alpha = s.NewValue ? 1 : 0;
+                extraHolder.Alpha = s.NewValue ? 0 : 1;
+            }, true);
+        }
+
+        /// <summary>What shows below the sets in place of the layout's sections, while <see cref="ShowsLayout"/> is off.</summary>
+        public Drawable? Extra
+        {
+            get => extraHolder.Children.FirstOrDefault();
+            set
+            {
+                extraHolder.Clear(false);
+
+                if (value != null)
+                    extraHolder.Add(value);
+            }
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // The draft has no bindable (undo replaces it): follow it here.
+            if (StartingPoint != null && editor?.StartingPoint is RitsuComponentVersion start)
+                StartingPoint.Current.Value = start;
         }
 
         /// <summary>Shows the versions, layers and selection of <paramref name="value"/>, or nothing.</summary>
@@ -79,6 +141,24 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             detach();
             editor = value;
+
+            startHolder.Clear();
+            StartingPoint = null;
+
+            if (editor?.StartingPoint is RitsuComponentVersion current)
+            {
+                var attached = editor;
+
+                startHolder.Child = StartingPoint = new WorkshopOptionSwitch<RitsuComponentVersion>("Starting point", new[]
+                {
+                    (RitsuComponentVersion.Lazer, "lazer", "Show every component in its lazer version, where the screen puts it"),
+                    (RitsuComponentVersion.Stable, "stable", "Show every component in its stable version, where the screen puts it"),
+                })
+                {
+                    Picked = v => attached.SetStartingPoint(v),
+                };
+                StartingPoint.Current.Value = current;
+            }
 
             if (editor != null)
             {

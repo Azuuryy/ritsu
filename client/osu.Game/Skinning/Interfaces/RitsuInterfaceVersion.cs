@@ -30,6 +30,13 @@ namespace osu.Game.Skinning.Interfaces
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public RitsuInterfaceZone? LegacyScreenZone { get; set; }
 
+        /// <summary>
+        /// The Play menu's starting point chosen in the workshop's draft, or none: the set's own. Saving the draft into a set moves it to
+        /// <see cref="RitsuInterfaceSet.PlayMenuStart"/> (interface sets, part 2a).
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RitsuComponentVersion? StartingPoint { get; set; }
+
         public bool ShouldSerializeScreenFromSkin() => ScreenFromSkin;
         public bool ShouldSerializePlayfieldFromSkin() => PlayfieldFromSkin;
 
@@ -139,6 +146,7 @@ namespace osu.Game.Skinning.Interfaces
             ScreenFromSkin = ScreenFromSkin,
             PlayfieldFromSkin = PlayfieldFromSkin,
             LegacyScreenZone = LegacyScreenZone,
+            StartingPoint = StartingPoint,
             Layers = Layers.ConvertAll(l => l.Copy()),
         };
 

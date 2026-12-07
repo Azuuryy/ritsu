@@ -15,7 +15,7 @@ using osuTK;
 namespace osu.Game.Screens.InterfaceWorkshop
 {
     /// <summary>
-    /// Ritsu: the centre of the Interface Workshop's Song Select category (part 1a). A real Song Select runs in the preview and the skin
+    /// Ritsu: the centre of the Interface Workshop's Play menu category (Song Select, part 1a). A real Song Select runs in the preview and the skin
     /// editor's layout tools sit on it: its own components are selected, moved and resized through their frames.
     /// </summary>
     public partial class WorkshopSongSelectEditor : WorkshopInterfaceEditor
@@ -111,6 +111,34 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             SelectedComponents.Clear();
             SelectedComponents.Add(frame);
+            return true;
+        }
+
+        public override RitsuComponentVersion? StartingPoint => Kept.draft?.StartingPoint ?? Layouts.Store.Sets.Active.PlayMenuStart;
+
+        /// <summary>
+        /// Shows every main component in <paramref name="start"/>'s version at that version's place, and records the starting point in the
+        /// draft, as one undo step. Saving writes it to the set (Play menu, part 2a).
+        /// </summary>
+        public override bool SetStartingPoint(RitsuComponentVersion start)
+        {
+            if (Session is not { ReloadPending: false } session || Comparing.Value || start == StartingPoint)
+                return false;
+
+            BeginChange();
+
+            foreach (string id in RitsuSongSelectComponents.All)
+            {
+                // A component without that version, or in a locked layer, stays as it is.
+                SetVersion(id, start);
+            }
+
+            session.Capture();
+            session.Draft!.StartingPoint = start;
+
+            EndChange();
+
+            SelectedComponents.Clear();
             return true;
         }
 

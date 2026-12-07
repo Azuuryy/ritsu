@@ -37,6 +37,18 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Shows another version of one of the screen's own components, on screens that have them.</summary>
         public virtual bool SetVersion(string componentID, RitsuComponentVersion version) => false;
 
+        /// <summary>Where the screen's main components start from, for screens that have a starting point (the Play menu), or null.</summary>
+        public virtual RitsuComponentVersion? StartingPoint => null;
+
+        /// <summary>Shows every main component in <paramref name="start"/>'s version and records it in the draft, as one undo step.</summary>
+        public virtual bool SetStartingPoint(RitsuComponentVersion start) => false;
+
+        /// <summary>
+        /// A draft of the active set kept beside the layout (the results style), saved, discarded and asked about with it (interface sets,
+        /// part 2a).
+        /// </summary>
+        public IWorkshopSetDraft? SetDraft { get; set; }
+
         protected virtual SkinnableContainer? PlacementTarget => Targets().FirstOrDefault();
 
         protected Drawable? AttachedPreview { get; private set; }
@@ -60,10 +72,12 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Raised when the session or the zones it edits are replaced.</summary>
         public event Action? SessionChanged;
 
-        public bool HasUnsavedChanges => Session?.Edited ?? keptEdited;
+        public bool HasUnsavedChanges => layoutEdited || SetDraft?.HasUnsavedChanges == true;
+
+        private bool layoutEdited => Session?.Edited ?? keptEdited;
 
         /// <summary>The draft and whether it was edited, kept while the category is not shown.</summary>
-        public (RitsuInterfaceVersion? draft, bool edited) Kept => (Session?.Draft ?? keptDraft, HasUnsavedChanges);
+        public (RitsuInterfaceVersion? draft, bool edited) Kept => (Session?.Draft ?? keptDraft, layoutEdited);
 
         /// <summary>The name of the version being edited, for prompts.</summary>
         public string EditedName => Store.Sets.Active.Name;
@@ -234,11 +248,26 @@ namespace osu.Game.Screens.SkinWorkshop
             ShowLibrary.Value = false;
             AttachedPreview = null;
             SelectedComponents.Clear();
+            SetDraft?.Discard();
             SessionChanged?.Invoke();
         }
 
-        /// <summary>Saves the version being edited.</summary>
+        /// <summary>Saves the version being edited, and the set's other draft.</summary>
         public void Save()
+        {
+            // A change to the set's other draft alone leaves the layout as it is stored.
+            if (layoutEdited || SetDraft?.HasUnsavedChanges != true)
+                saveLayout();
+
+            if (SetDraft?.HasUnsavedChanges == true)
+            {
+                // After the layout, so both land in the same set (a built-in one's copy, made by whichever saves first).
+                Store.ActiveID = Store.Sets.Edit(Store.ActiveID, SetDraft.ApplyTo);
+                SetDraft.Discard();
+            }
+        }
+
+        private void saveLayout()
         {
             if (Session != null)
             {
@@ -330,6 +359,7 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 s.Name = name;
                 s.SetEntry(Store.Screen, version);
+                SetDraft?.ApplyTo(s);
             });
             restart();
         }
@@ -551,5 +581,17 @@ namespace osu.Game.Screens.SkinWorkshop
             changeHandler?.Dispose();
             base.Dispose(isDisposing);
         }
+    }
+
+    /// <summary>Ritsu: a draft of part of the active interface set other than a screen's layout (the results style, part 2a).</summary>
+    public interface IWorkshopSetDraft
+    {
+        bool HasUnsavedChanges { get; }
+
+        /// <summary>Writes the draft into <paramref name="set"/>.</summary>
+        void ApplyTo(RitsuInterfaceSet set);
+
+        /// <summary>Drops the draft: it shows the active set again.</summary>
+        void Discard();
     }
 }

@@ -10,6 +10,7 @@ using osu.Framework.Input;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Graphics.Sprites;
@@ -177,6 +178,68 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("the preview runs a workshop Song Select", () => editor.Preview.SongSelect.IsCurrentScreen());
             AddAssert("every component has a slot", () => RitsuSongSelectComponents.All.All(id => preview.Slots.ContainsKey(id)));
             AddAssert("each shown component has a frame", () => frames().Length, () => Is.EqualTo(preview.Slots.Values.Count(s => s.ShownByDefault.Value)));
+        }
+
+        [Test]
+        public void CategoriesArePlayMenuAndResults()
+        {
+            openWorkshop();
+            AddAssert("the categories", () => screen.CategoryRows.Select(r => r.ChildrenOfType<OsuSpriteText>().First().Text.ToString()),
+                () => Is.EqualTo(new[] { "Play menu", "Results" }));
+        }
+
+        private void pickStartingPoint(RitsuComponentVersion version) => AddStep($"pick the {version} starting point",
+            () => screen.Panel.StartingPoint!.OptionFor(version).TriggerClick());
+
+        [Test]
+        public void StartingPointSwitchesEveryMainComponent()
+        {
+            openWorkshop();
+            AddAssert("starts from Lazer", () => editor.StartingPoint, () => Is.EqualTo(RitsuComponentVersion.Lazer));
+            pickStartingPoint(RitsuComponentVersion.Stable);
+            AddUntilStep("every component with a stable version is stable", () => frames().Where(f => RitsuSongSelectComponents.VersionsOf(f.ComponentID.Value).Contains(RitsuComponentVersion.Stable))
+                                                                                         .All(f => f.Version.Value == RitsuComponentVersion.Stable));
+            AddAssert("the draft starts from Stable", () => editor.StartingPoint, () => Is.EqualTo(RitsuComponentVersion.Stable));
+
+            AddStep("undo once", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("every component is lazer again", () => frames().All(f => f.Version.Value == RitsuComponentVersion.Lazer));
+            AddUntilStep("the draft starts from Lazer again", () => editor.StartingPoint, () => Is.EqualTo(RitsuComponentVersion.Lazer));
+        }
+
+        [Test]
+        public void StartingPointIsSavedToTheSet()
+        {
+            openWorkshop();
+            pickStartingPoint(RitsuComponentVersion.Stable);
+            AddUntilStep("unsaved", () => editor.HasUnsavedChanges);
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("saved", () => !editor.HasUnsavedChanges);
+            AddAssert("the active set starts from Stable", () => store.Sets.Active.PlayMenuStart, () => Is.EqualTo(RitsuComponentVersion.Stable));
+            AddAssert("it is a copy of Lazer", () => store.Sets.Active.Name, () => Is.EqualTo("Lazer (copy)"));
+            AddAssert("Lazer still starts from Lazer", () => store.Sets.Get(RitsuBuiltInSets.LAZER)!.PlayMenuStart, () => Is.EqualTo(RitsuComponentVersion.Lazer));
+        }
+
+        [Test]
+        public void ResultsStyleOnABuiltInSetSavesACopy()
+        {
+            openWorkshop();
+            AddStep("show Results", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
+            AddUntilStep("the results editor shows", () => screen.Results?.IsPresent == true);
+            AddAssert("the style is Default", () => screen.Results!.Style.Value, () => Is.EqualTo(ResultsScreenStyle.Default));
+
+            AddStep("pick Legacy", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.Legacy).TriggerClick());
+            AddAssert("unsaved", () => editor.HasUnsavedChanges);
+            AddAssert("nothing switched yet", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+            AddStep("discard", () => editor.Discard());
+            AddAssert("no set was made", () => store.Sets.Sets.All(s => s.IsBuiltIn));
+            AddAssert("the style is Default again", () => screen.Results!.Style.Value, () => Is.EqualTo(ResultsScreenStyle.Default));
+
+            AddStep("pick Legacy", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.Legacy).TriggerClick());
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("saved", () => !editor.HasUnsavedChanges);
+            AddAssert("the active set is a copy of Lazer", () => store.Sets.Active.Name, () => Is.EqualTo("Lazer (copy)"));
+            AddAssert("its results are Legacy", () => store.Sets.Active.Results, () => Is.EqualTo(ResultsScreenStyle.Legacy));
+            AddAssert("Lazer is unchanged", () => store.Sets.Get(RitsuBuiltInSets.LAZER)!.Results, () => Is.EqualTo(ResultsScreenStyle.Default));
         }
 
         [Resolved]
