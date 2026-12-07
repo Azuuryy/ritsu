@@ -45,6 +45,12 @@ namespace osu.Game.Skinning.Select
         /// </summary>
         public Func<MenuItem[]>? OptionsMenuItems { get; init; }
 
+        /// <summary>Ritsu: whether the footer draws its own Back button (Interface Workshop, part 1b).</summary>
+        public bool ShowsBackButton { get; init; } = true;
+
+        /// <summary>Ritsu: the footer's bar, which outlines it as a component (Interface Workshop, part 1b).</summary>
+        public Drawable Bar { get; private set; } = null!;
+
         private OsuMenu optionsMenu = null!;
 
         /// <summary>
@@ -109,7 +115,7 @@ namespace osu.Game.Skinning.Select
             {
                 // barra de fallback limpia, se muestra cuando no hay footer de skin que dibujar
                 // (ni songselect-bottom ni una decoracion selection-mode).
-                new Box
+                Bar = new Box
                 {
                     RelativeSizeAxes = Axes.X,
                     Height = footer_bar_height,
@@ -128,12 +134,15 @@ namespace osu.Game.Skinning.Select
                     Origin = Anchor.BottomLeft,
                     Alpha = bottomTexture != null ? 1 : 0,
                 },
-                new LegacyBackButton
-                {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Action = BackAction,
-                },
+                // Ritsu: the Back button can be its own component, drawn apart from the footer (Interface Workshop, part 1b).
+                ShowsBackButton
+                    ? new LegacyBackButton
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        Action = BackAction,
+                    }
+                    : Empty(),
                 // solo la tarjeta de stats del user. los botones salieron a su propia capa (buttonsContainer)
                 // que va DESPUES de la decoracion selection-mode, asi el glow -over del hover no queda tapado.
                 components = new Container

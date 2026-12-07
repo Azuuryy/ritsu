@@ -127,6 +127,43 @@ namespace osu.Game.Tests.Visual.SongSelect
         private void waitForFrame(string id) => AddUntilStep($"{id} frame drives its slot", () => SongSelect.ChildrenOfType<RitsuMainComponent>().Any(f => f.ComponentID.Value == id && f.Slot != null));
 
         [Test]
+        public void StyleIsSavedAndApplied()
+        {
+            ImportBeatmapForRuleset(0);
+            AddStep("save a half-transparent red leaderboard", () =>
+            {
+                var styled = RitsuMainComponent.For(RitsuSongSelectComponents.LEADERBOARD, RitsuComponentVersion.Lazer);
+                styled.Opacity.Value = 0.5f;
+                styled.Tint.Value = Colour4.Red;
+                save("styled", styled.CreateSerialisedInfo());
+            });
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.LEADERBOARD);
+            AddUntilStep("the leaderboard is drawn styled", () =>
+            {
+                var drawn = slot(RitsuSongSelectComponents.LEADERBOARD).DrawableOf(RitsuComponentVersion.Lazer)!.Parent!;
+                return drawn.Alpha == 0.5f && ((Colour4)drawn.Colour.TopLeft.SRGB).Equals(Colour4.Red);
+            });
+        }
+
+        [Test]
+        public void TransparentComponentStillWorks()
+        {
+            ImportBeatmapForRuleset(0);
+            AddStep("save a transparent stable search", () =>
+            {
+                var hidden = RitsuMainComponent.For(RitsuSongSelectComponents.SEARCH, RitsuComponentVersion.Stable);
+                hidden.Opacity.Value = 0;
+                save("transparent search", hidden.CreateSerialisedInfo());
+            });
+            LoadSongSelect();
+            waitForFrame(RitsuSongSelectComponents.SEARCH);
+            AddUntilStep("the search is not seen", () => slot(RitsuSongSelectComponents.SEARCH).DrawableOf(RitsuComponentVersion.Stable)!.Parent!.Alpha == 0);
+            AddStep("type in the stable search", () => SongSelect.ChildrenOfType<LegacySearchBox>().Single().ChildrenOfType<FocusedTextBox>().Single().Text = "nothing matches this");
+            AddUntilStep("filter applied", () => SongSelect.ChildrenOfType<FilterControl>().Single().SearchQuery.Value == "nothing matches this");
+        }
+
+        [Test]
         public void MixedVersionsWork()
         {
             ImportBeatmapForRuleset(0);

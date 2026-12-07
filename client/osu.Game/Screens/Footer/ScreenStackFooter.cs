@@ -13,6 +13,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Select;
 using osuTK;
 
@@ -47,6 +48,19 @@ namespace osu.Game.Screens.Footer
 
         private readonly ScreenStackTracker screenTracker;
 
+        /// <summary>
+        /// Ritsu: the footer's buttons with their background, as one of Song Select's components (Interface Workshop, part 1b). Lent to Song
+        /// Select only while it leads and no overlay holds the footer; this footer decides which version shows.
+        /// </summary>
+        public readonly RitsuMainComponentSlot FooterSlot = new RitsuMainComponentSlot(RitsuSongSelectComponents.FOOTER) { ManagesVisibility = false };
+
+        /// <summary>Ritsu: the Back button, as one of Song Select's components, lent like <see cref="FooterSlot"/>.</summary>
+        public readonly RitsuMainComponentSlot BackButtonSlot = new RitsuMainComponentSlot(RitsuSongSelectComponents.BACK_BUTTON) { ManagesVisibility = false };
+
+        // Ritsu: where the stable footer and the stable Back button are drawn once loaded.
+        private readonly RitsuSlotPart stableFooterPart;
+        private readonly RitsuSlotPart stableBackPart;
+
         // ─── Torii: legacy (stable-style) song-select footer ────────────────
         // frenzibyte's upstream PRs add the skinnable legacy footer but leave it
         // unmounted. We render it here (ScreenStackFooter is full-screen) inside a
@@ -68,6 +82,7 @@ namespace osu.Game.Screens.Footer
         // prendido (footerUseSkin) O si este toggle standalone esta prendido.
         private Bindable<bool> legacyFooterStandalone = null!;
         private DrawSizePreservingFillContainer? legacyFooterContainer;
+        private DrawSizePreservingFillContainer? legacyBackContainer;
         private LegacyFooter? legacyFooter;
         private bool legacyFooterLoading;
         private int legacyFooterGeneration;
@@ -88,9 +103,19 @@ namespace osu.Game.Screens.Footer
                 Footer = new ScreenFooter(backReceptor)
                 {
                     RequestLogoInFront = v => RequestLogoInFront?.Invoke(v),
-                    BackButtonPressed = () => BackButtonPressed?.Invoke()
-                }
+                    BackButtonPressed = () => BackButtonPressed?.Invoke(),
+                    ChromeSlot = FooterSlot,
+                    BackButtonSlot = BackButtonSlot,
+                    Owner = this,
+                },
+                stableFooterPart = FooterSlot.Add(RitsuComponentVersion.Stable, new Container()),
+                stableBackPart = BackButtonSlot.Add(RitsuComponentVersion.Stable, new Container()),
+                FooterSlot,
+                BackButtonSlot,
             };
+
+            stableFooterPart.RelativeSizeAxes = Axes.Both;
+            stableBackPart.RelativeSizeAxes = Axes.Both;
 
             screenTracker = new ScreenStackTracker(screenStack);
             screenTracker.ScreenChanged += onScreenChanged;
@@ -117,6 +142,57 @@ namespace osu.Game.Screens.Footer
             // When an overlay (mod select etc.) takes/leaves the footer, the legacy
             // chrome must step aside / return.
             Footer.OverlayStateChanged += updateLegacyFooter;
+
+            // Ritsu: without a frame, the options choose the footer's and the Back button's versions; a Song Select interface chooses them otherwise.
+            footerUseSkin.BindValueChanged(_ => updateDefaultVersions());
+            legacyFooterStandalone.BindValueChanged(_ => updateDefaultVersions(), true);
+            FooterSlot.Version.BindValueChanged(_ => Scheduler.AddOnce(updateLegacyFooter));
+            BackButtonSlot.Version.BindValueChanged(_ => Scheduler.AddOnce(updateLegacyFooter));
+
+            // An overlay holding the footer puts it back where it belongs.
+            Footer.OverlayStateChanged += releaseWhileOverlayHolds;
+        }
+
+        private void updateDefaultVersions()
+        {
+            var version = footerUseSkin.Value || legacyFooterStandalone.Value ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
+            FooterSlot.DefaultVersion.Value = version;
+            BackButtonSlot.DefaultVersion.Value = version;
+        }
+
+        private void releaseWhileOverlayHolds()
+        {
+            if (Footer.HasActiveOverlay)
+                ReleaseSlots();
+        }
+
+        /// <summary>Ritsu: puts the footer and the Back button back where they belong, in their default versions, until Song Select's frames take them again.</summary>
+        public void ReleaseSlots()
+        {
+            FooterSlot.Release();
+            BackButtonSlot.Release();
+        }
+
+        /// <summary>
+        /// Ritsu: the footer component <paramref name="id"/> for <paramref name="screen"/>'s frames: only while <paramref name="screen"/> leads and no
+        /// overlay holds the footer, so other screens' footers are never moved or switched.
+        /// </summary>
+        public RitsuMainComponentSlot? SlotFor(IScreen screen, string id)
+        {
+            if (screenTracker.LeadingScreen != screen || Footer.HasActiveOverlay)
+                return null;
+
+            switch (id)
+            {
+                case RitsuSongSelectComponents.FOOTER:
+                    return FooterSlot;
+
+                case RitsuSongSelectComponents.BACK_BUTTON:
+                    return BackButtonSlot;
+
+                default:
+                    return null;
+            }
         }
 
         private void onSkinChanged()
@@ -127,8 +203,11 @@ namespace osu.Game.Screens.Footer
 
             if (legacyFooterContainer != null)
             {
-                RemoveInternal(legacyFooterContainer, true);
+                // Ritsu: the stable parts keep a frame's move across the rebuild.
+                stableFooterPart.SetContent(new Container());
+                stableBackPart.SetContent(new Container());
                 legacyFooterContainer = null;
+                legacyBackContainer = null;
                 legacyFooter = null;
             }
 
@@ -141,17 +220,20 @@ namespace osu.Game.Screens.Footer
             // torii: el footer legacy se muestra cuando la pantalla lo permite Y (el stable song select
             // esta prendido O el toggle standalone del footer esta prendido) Y no hay overlay activo.
             // antes el gate era "hay un skin legacy activo", lo que mostraba el footer ignorando el toggle.
-            bool active = allowLegacyFooterSkinning
-                          && (footerUseSkin.Value || legacyFooterStandalone.Value)
-                          && !Footer.HasActiveOverlay;
+            // Ritsu: the options decide through the slots' default versions, unless a Song Select interface chose a version (Interface Workshop, part 1b).
+            bool allowed = allowLegacyFooterSkinning && !Footer.HasActiveOverlay;
+            bool stableFooter = allowed && FooterSlot.Version.Value == RitsuComponentVersion.Stable;
+            bool stableBack = allowed && BackButtonSlot.Version.Value == RitsuComponentVersion.Stable;
 
-            if (active)
+            if (stableFooter || stableBack)
                 ensureLegacyFooterLoaded();
 
-            legacyFooterContainer?.FadeTo(active ? 1 : 0, 120, Easing.OutQuint);
+            legacyFooterContainer?.FadeTo(stableFooter ? 1 : 0, 120, Easing.OutQuint);
+            legacyBackContainer?.FadeTo(stableBack ? 1 : 0, 120, Easing.OutQuint);
 
             // Hand the default lazer footer chrome off to the legacy footer (or take it back).
-            Footer.SetDefaultChromeVisible(!active);
+            Footer.SetDefaultChromeVisible(!stableFooter);
+            Footer.SetBackButtonVisible(!stableBack);
         }
 
         private void ensureLegacyFooterLoaded()
@@ -170,6 +252,8 @@ namespace osu.Game.Screens.Footer
                 // Torii: nudge the whole footer down a few logical px so its content sits flush
                 // on the screen bottom (closes the small gap the bottom-anchored elements leave).
                 Y = 4,
+                // Ritsu: the Back button is drawn on its own, so it can be its own component (Interface Workshop, part 1b).
+                ShowsBackButton = false,
                 // The legacy footer drives the real song-select actions via the default footer.
                 BackAction = () => BackButtonPressed?.Invoke(),
                 ModsAction = () => Footer.TriggerFooterButton(0),
@@ -189,18 +273,38 @@ namespace osu.Game.Screens.Footer
                 Child = footer,
             };
 
-            LoadComponentAsync(container, loaded =>
+            // Ritsu: the stable Back button where the stable footer drew it, in the same space.
+            var backButton = new LegacyBackButton
+            {
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                Y = 4,
+                Action = () => BackButtonPressed?.Invoke(),
+            };
+
+            var backContainer = new DrawSizePreservingFillContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                TargetDrawSize = new Vector2(1366, 768),
+                Alpha = 0,
+                Child = backButton,
+            };
+
+            LoadComponentsAsync(new[] { container, backContainer }, _ =>
             {
                 if (generation != legacyFooterGeneration)
                 {
-                    loaded.Dispose();
+                    container.Dispose();
+                    backContainer.Dispose();
                     return;
                 }
 
                 legacyFooter = footer;
-                legacyFooterContainer = loaded;
+                legacyFooterContainer = container;
+                legacyBackContainer = backContainer;
                 legacyFooterLoading = false;
-                AddInternal(loaded);
+                stableFooterPart.SetContent(container, footer.Bar);
+                stableBackPart.SetContent(backContainer, backButton);
                 updateLegacyFooter();
             });
         }
@@ -220,6 +324,9 @@ namespace osu.Game.Screens.Footer
 
         private void onScreenChanged(IScreen lastScreen, IScreen newScreen)
         {
+            // Ritsu: another screen's footer is never moved or switched by Song Select's interface (Interface Workshop, part 1b).
+            ReleaseSlots();
+
             unbindScreen(lastScreen);
             bindScreen(newScreen);
         }
@@ -317,6 +424,7 @@ namespace osu.Game.Screens.Footer
             base.Dispose(isDisposing);
 
             Footer.OverlayStateChanged -= updateLegacyFooter;
+            Footer.OverlayStateChanged -= releaseWhileOverlayHolds;
 
             screenTracker.Dispose();
         }

@@ -5,6 +5,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Configuration;
+using osu.Game.Overlays.Settings;
 using osuTK;
 
 namespace osu.Game.Skinning.Interfaces
@@ -34,6 +35,19 @@ namespace osu.Game.Skinning.Interfaces
                 return followsDefault;
             }
         }
+
+        /// <summary>Part 1b: how opaque the component is drawn. At 0 it is not seen but keeps working.</summary>
+        [SettingSource("Opacity", "How opaque the component is drawn. At 0% it is not seen but still works.", SettingControlType = typeof(SettingsPercentageSlider<float>))]
+        public BindableFloat Opacity { get; } = new BindableFloat(1)
+        {
+            MinValue = 0,
+            MaxValue = 1,
+            Precision = 0.05f,
+        };
+
+        /// <summary>Part 1b: a colour multiplied over the whole component. White leaves it as it is.</summary>
+        [SettingSource("Tint", "A colour multiplied over the whole component. White leaves it as it is.")]
+        public BindableColour4 Tint { get; } = new BindableColour4(Colour4.White);
 
         public bool UsesFixedAnchor { get; set; }
 
@@ -72,42 +86,59 @@ namespace osu.Game.Skinning.Interfaces
 
         public string DisplayName => RitsuSongSelectComponents.NameOf(ComponentID.Value);
 
-        /// <summary>The slot this frame drives, once loaded on a screen that has its component.</summary>
-        public RitsuMainComponentSlot? Slot => slot;
+        /// <summary>The slot this frame drives, once loaded on a screen that has its component, while it drives it.</summary>
+        public RitsuMainComponentSlot? Slot => slot?.Driver == this ? slot : null;
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            var found = host?.SlotFor(ComponentID.Value);
+            claim();
+            Version.BindValueChanged(v =>
+            {
+                if (Slot is RitsuMainComponentSlot driven)
+                    driven.Version.Value = driven.Offered(v.NewValue);
+            });
+        }
 
-            if (found == null || !found.Claim(this))
+        /// <summary>
+        /// Takes the slot when the screen lends it. The game's footer lends its slots only while Song Select leads and no overlay holds the
+        /// footer, and takes them back otherwise (part 1b), so this is tried again until the frame drives its slot.
+        /// </summary>
+        private void claim()
+        {
+            if (Slot != null || host?.SlotFor(ComponentID.Value) is not RitsuMainComponentSlot found || !found.Claim(this))
                 return;
 
+            // The first claim decides how an older file is placed.
+            if (slot == null)
+                followsDefault.Value ??= Size == Vector2.Zero;
+
             slot = found;
-            followsDefault.Value ??= Size == Vector2.Zero;
-            Version.BindValueChanged(v => found.Version.Value = found.Offered(v.NewValue), true);
+            found.Version.Value = found.Offered(Version.Value);
         }
 
         protected override void Update()
         {
             base.Update();
 
+            claim();
             updatePlacement();
         }
 
         private void updatePlacement()
         {
-            if (slot == null || Parent == null)
+            if (Slot is not RitsuMainComponentSlot driven || Parent == null)
                 return;
 
-            var bounds = slot.DefaultScreenBounds;
+            var bounds = driven.DefaultScreenBounds;
             Size = Parent.ToLocalSpace(bounds.BottomRight) - Parent.ToLocalSpace(bounds.TopLeft);
 
             if (FollowsDefault.Value == true)
                 Position = (placed = Parent.ToLocalSpace(bounds.TopLeft)).Value;
 
-            slot.Drive(ScreenSpaceDrawQuad.AABBFloat.TopLeft - bounds.TopLeft, Scale);
+            driven.Drive(ScreenSpaceDrawQuad.AABBFloat.TopLeft - bounds.TopLeft, Scale);
+            driven.Style(Opacity.Value, Tint.Value);
         }
     }
 

@@ -12,7 +12,9 @@ using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
+using osu.Game.Overlays.SkinEditor;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Rulesets;
@@ -22,7 +24,10 @@ using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
+using osu.Game.Skinning.Select;
+using osu.Game.Online;
 using osu.Game.Tests.Resources;
+using osu.Game.Tests.Visual.Online;
 using osuTK;
 using osuTK.Input;
 
@@ -36,6 +41,10 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         [Cached]
         private readonly LeaderboardManager leaderboards = new LeaderboardManager();
+
+        // The preview's stable footer shows the player's card.
+        [Cached(typeof(LocalUserStatisticsProvider))]
+        private readonly TestSceneUserPanel.TestUserStatisticsProvider statisticsProvider = new TestSceneUserPanel.TestUserStatisticsProvider();
 
         // The game provides the beatmap store the carousel lists; the test brings its own.
         [Cached(typeof(BeatmapStore))]
@@ -368,7 +377,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("full preview", () => screen.FullPreview.Value);
             AddUntilStep("the footer hides", () => ScreenFooter.State.Value, () => Is.EqualTo(Visibility.Hidden));
             AddAssert("only the screen is shown", () => editor.Parent is Container holder && holder.Children.Count == 1 && holder.Child == editor
-                                                         && !editor.ChildrenOfType<ScreenFooterButton>().Any());
+                                                         // Part 1b: the preview's own footer is part of the screen shown.
+                                                         && editor.ChildrenOfType<ScreenFooterButton>().All(b => b.FindClosestParent<ScreenStackFooter>() == editor.Preview.StackFooter));
             AddStep("press Escape", () => InputManager.Key(Key.Escape));
             AddUntilStep("back to the workshop", () => !screen.FullPreview.Value && screen.IsCurrentScreen());
         }
@@ -493,6 +503,58 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("stable", () => frameOf(RitsuSongSelectComponents.SEARCH).Version.Value == RitsuComponentVersion.Stable);
+        }
+
+        [Test]
+        public void FooterIsOnThePreview()
+        {
+            openWorkshop();
+            AddUntilStep("footer and Back button frames", () => frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.FOOTER)
+                                                               && frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.BACK_BUTTON));
+            AddAssert("the footer is drawn inside the preview", () =>
+            {
+                var area = editor.Preview.ScreenSpaceDrawQuad.AABBFloat.Inflate(1);
+                var footer = slot(RitsuSongSelectComponents.FOOTER).DefaultScreenBounds;
+                return footer.Width > 0 && area.Contains(footer.TopLeft) && area.Contains(footer.BottomRight);
+            });
+        }
+
+        [Test]
+        public void PickingTheStableFooter()
+        {
+            openWorkshop();
+            pickTile("Footer \u2014 Stable");
+            AddUntilStep("the preview shows a stable footer", () => editor.Preview.StackFooter.ChildrenOfType<LegacyFooter>().Any(f => f.IsPresent)
+                                                                    && !editor.Preview.StackFooter.Footer.DefaultChromeVisible);
+            AddAssert("the game's footer is unchanged", () => ScreenFooter.DefaultChromeVisible && ScreenFooter.Owner!.FooterSlot.Driver == null
+                                                             && !ScreenFooter.Owner.ChildrenOfType<LegacyFooter>().Any());
+        }
+
+        [Test]
+        public void PreviewBackButtonDoesNothing()
+        {
+            openWorkshop();
+            AddStep("press the preview's Back button", () => editor.Preview.StackFooter.Footer.BackButton.TriggerClick());
+            AddWaitStep("let it act", 5);
+            AddAssert("the workshop stays", () => screen.IsCurrentScreen());
+            AddAssert("the preview's Song Select stays", () => preview.IsCurrentScreen());
+        }
+
+        [Test]
+        public void StyleRowsShowForComponents()
+        {
+            openWorkshop();
+            selectFrame(RitsuSongSelectComponents.LEADERBOARD);
+            waitSelected(RitsuSongSelectComponents.LEADERBOARD);
+            AddUntilStep("Opacity and Tint rows show", () =>
+            {
+                var labels = screen.Panel.Element.ChildrenOfType<SkinSettingsToolbox>().SelectMany(t => t.ChildrenOfType<OsuSpriteText>()).Select(t => t.Text.ToString()).ToArray();
+                return labels.Contains("Opacity") && labels.Contains("Tint");
+            });
+            AddStep("set the opacity to 50%", () => frameOf(RitsuSongSelectComponents.LEADERBOARD).Opacity.Value = 0.5f);
+            AddUntilStep("the leaderboard is drawn at 50%", () => slot(RitsuSongSelectComponents.LEADERBOARD).PartOf(RitsuComponentVersion.Lazer)!.Held!.Parent!.Alpha, () => Is.EqualTo(0.5f));
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("opaque again", () => frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.LEADERBOARD && f.Opacity.Value == 1));
         }
 
         private class Vector2Tolerance : System.Collections.Generic.IEqualityComparer<Vector2>

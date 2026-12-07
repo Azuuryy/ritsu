@@ -158,11 +158,26 @@ namespace osu.Game.Screens.Select
         }
 
         // Ritsu: Song Select's own components, each in a slot an interface can drive (Interface Workshop, part 1a).
-        private readonly Dictionary<string, RitsuMainComponentSlot> slots = RitsuSongSelectComponents.All.ToDictionary(id => id, id => new RitsuMainComponentSlot(id));
+        private readonly Dictionary<string, RitsuMainComponentSlot> slots = RitsuSongSelectComponents.OnScreen.ToDictionary(id => id, id => new RitsuMainComponentSlot(id));
 
-        internal IReadOnlyDictionary<string, RitsuMainComponentSlot> Slots => slots;
+        /// <summary>The slots of the components this screen has now: its own, and the game footer's while it lends them (part 1b).</summary>
+        internal IReadOnlyDictionary<string, RitsuMainComponentSlot> Slots
+        {
+            get
+            {
+                var all = new Dictionary<string, RitsuMainComponentSlot>(slots);
 
-        public RitsuMainComponentSlot? SlotFor(string id) => slots.GetValueOrDefault(id);
+                foreach (string id in RitsuSongSelectComponents.InFooter)
+                {
+                    if (SlotFor(id) is RitsuMainComponentSlot slot)
+                        all[id] = slot;
+                }
+
+                return all;
+            }
+        }
+
+        public RitsuMainComponentSlot? SlotFor(string id) => slots.GetValueOrDefault(id) ?? screenFooter?.Owner?.SlotFor(this, id);
 
         [Resolved(CanBeNull = true)]
         private RitsuInterfaceLayoutSet? interfaceSet { get; set; }

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace osu.Game.Skinning.Interfaces
 {
@@ -22,7 +23,17 @@ namespace osu.Game.Skinning.Interfaces
         public const string LEADERBOARD = "song-select.leaderboard";
         public const string ACTIVE_MODS = "song-select.active-mods";
 
-        public static readonly IReadOnlyList<string> All = new[] { BEATMAP_LIST, BEATMAP_INFO, SEARCH, LEADERBOARD, ACTIVE_MODS };
+        // Part 1b: drawn by the game's footer, which lends them to Song Select while it leads.
+        public const string FOOTER = "song-select.footer";
+        public const string BACK_BUTTON = "song-select.back-button";
+
+        /// <summary>The components Song Select draws itself.</summary>
+        public static readonly IReadOnlyList<string> OnScreen = new[] { BEATMAP_LIST, BEATMAP_INFO, SEARCH, LEADERBOARD, ACTIVE_MODS };
+
+        /// <summary>The components the game's footer draws for Song Select.</summary>
+        public static readonly IReadOnlyList<string> InFooter = new[] { FOOTER, BACK_BUTTON };
+
+        public static readonly IReadOnlyList<string> All = OnScreen.Concat(InFooter).ToArray();
 
         private static readonly RitsuComponentVersion[] both = { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable };
 
@@ -60,6 +71,12 @@ namespace osu.Game.Skinning.Interfaces
 
                 case ACTIVE_MODS:
                     return "Active mods";
+
+                case FOOTER:
+                    return "Footer";
+
+                case BACK_BUTTON:
+                    return "Back button";
 
                 default:
                     return id;

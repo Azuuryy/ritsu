@@ -32,6 +32,12 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>The frame driving this slot, if any.</summary>
         public Drawable? Driver { get; private set; }
 
+        /// <summary>
+        /// Whether the slot shows only its current version. Off for a component whose owner decides what shows (the game's footer, part 1b):
+        /// its parts stay drawn, and moving and scaling still apply.
+        /// </summary>
+        public bool ManagesVisibility { get; init; } = true;
+
         private readonly Dictionary<RitsuComponentVersion, RitsuSlotPart> parts = new Dictionary<RitsuComponentVersion, RitsuSlotPart>();
 
         public RitsuMainComponentSlot(string id)
@@ -45,7 +51,7 @@ namespace osu.Game.Skinning.Interfaces
         /// </summary>
         public RitsuSlotPart Add(RitsuComponentVersion version, Drawable content, Drawable? bounds = null, Axes autoSizeAxes = Axes.None)
         {
-            var part = new RitsuSlotPart(autoSizeAxes) { Alpha = 0 };
+            var part = new RitsuSlotPart(autoSizeAxes) { Alpha = ManagesVisibility ? 0 : 1 };
             part.SetContent(content, bounds);
             parts[version] = part;
             updateShown();
@@ -88,6 +94,9 @@ namespace osu.Game.Skinning.Interfaces
 
         private void updateShown()
         {
+            if (!ManagesVisibility)
+                return;
+
             foreach (var (version, part) in parts)
             {
                 float alpha = shown && version == Version.Value ? 1 : 0;
@@ -121,13 +130,27 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>Moves the shown version by <paramref name="screenOffset"/> and scales it by <paramref name="scale"/> around its outline's top-left.</summary>
         public void Drive(Vector2 screenOffset, Vector2 scale) => current?.Drive(screenOffset, scale);
 
+        /// <summary>Draws every version with <paramref name="opacity"/> and multiplied by <paramref name="tint"/> (part 1b).</summary>
+        public void Style(float opacity, Colour4 tint)
+        {
+            foreach (var part in parts.Values)
+                part.Style(opacity, tint);
+        }
+
         /// <summary>Puts the component back where the screen puts it, in the default version.</summary>
         public void Release()
         {
             Driver = null;
 
             foreach (var part in parts.Values)
+            {
                 part.Reset();
+                part.Style(1, Colour4.White);
+
+                // A hidden layer may have hidden it.
+                if (!ManagesVisibility)
+                    part.Show();
+            }
 
             Version.Value = Offered(DefaultVersion.Value);
             updateShown();
@@ -162,6 +185,8 @@ namespace osu.Game.Skinning.Interfaces
             {
                 RelativeSizeAxes = Axes.Both & ~autoSizeAxes,
                 AutoSizeAxes = autoSizeAxes,
+                // A component styled fully transparent still works (the part itself hides the versions not shown).
+                AlwaysPresent = true,
             };
         }
 
@@ -203,6 +228,13 @@ namespace osu.Game.Skinning.Interfaces
         private partial class UnmaskedContainer : Container
         {
             protected override bool ComputeIsMaskedAway(RectangleF maskingBounds) => false;
+        }
+
+        /// <summary>Draws what this part holds with <paramref name="opacity"/>, multiplied by <paramref name="tint"/>.</summary>
+        public void Style(float opacity, Colour4 tint)
+        {
+            inner.Alpha = opacity;
+            inner.Colour = tint;
         }
 
         public void Reset()

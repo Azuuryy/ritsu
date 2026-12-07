@@ -24,6 +24,7 @@ using osu.Game.Online.API;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Mods;
 using osu.Game.Screens.Menu;
+using osu.Game.Skinning.Interfaces;
 using osuTK;
 
 namespace osu.Game.Screens.Footer
@@ -91,7 +92,29 @@ namespace osu.Game.Screens.Footer
 
             background.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
             buttonsGrid.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
-            BackButton.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
+        }
+
+        /// <summary>Ritsu: shows or hides the lazer Back button, apart from the rest of the footer (Interface Workshop, part 1b).</summary>
+        public void SetBackButtonVisible(bool visible) => BackButton.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
+
+        /// <summary>Ritsu: the footer that owns this one in the game, which lends Song Select its footer components (Interface Workshop, part 1b).</summary>
+        public ScreenStackFooter? Owner { get; internal set; }
+
+        /// <summary>Ritsu: the slot the footer's buttons and background are drawn in, given by <see cref="Owner"/>.</summary>
+        internal RitsuMainComponentSlot? ChromeSlot { get; init; }
+
+        /// <summary>Ritsu: the slot the Back button is drawn in, given by <see cref="Owner"/>.</summary>
+        internal RitsuMainComponentSlot? BackButtonSlot { get; init; }
+
+        /// <summary>Ritsu: holds <paramref name="content"/> as the lazer version of <paramref name="slot"/>, outlined by <paramref name="outline"/>.</summary>
+        private static Drawable slotted(RitsuMainComponentSlot? slot, Drawable content, Drawable outline)
+        {
+            if (slot == null)
+                return content;
+
+            var part = slot.Add(RitsuComponentVersion.Lazer, content, outline);
+            part.RelativeSizeAxes = Axes.Both;
+            return part;
         }
 
         /// <summary>Trigger the screen's footer button at the given index (legacy footer forwards to these).</summary>
@@ -126,67 +149,79 @@ namespace osu.Game.Screens.Footer
         {
             colourProvider.ChangeColourScheme(CustomUiHueHelper.ResolveHue(config, OverlayColourScheme.Blue.GetHue(), CustomUiHueScope.Menu));
 
+            // Ritsu: the buttons with their background, and the Back button, are each one of Song Select's components (Interface Workshop, part 1b).
+            var chrome = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    background = new GlassBackdrop
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        TintColour = colourProvider.Background5.Opacity(ThemeAware.GlassAlpha(0.75f)) // torii dark glass
+                    },
+                    buttonsGrid = new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding
+                        {
+                            Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding,
+                            Right = OsuGame.SCREEN_EDGE_MARGIN,
+                        },
+                        ColumnDimensions = new[]
+                        {
+                            new Dimension(GridSizeMode.AutoSize),
+                            new Dimension(),
+                            new Dimension(GridSizeMode.AutoSize),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                leftButtonsFlow = new FillFlowContainer<ScreenFooterButton>
+                                {
+                                    Name = @"Left footer buttons",
+                                    Anchor = Anchor.BottomLeft,
+                                    Origin = Anchor.BottomLeft,
+                                    Y = ScreenFooterButton.CORNER_RADIUS,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(7, 0),
+                                    AutoSizeAxes = Axes.Both,
+                                },
+                                overlayContentContainer = new Container
+                                {
+                                    Name = @"Overlay-provided content",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
+                                },
+                                rightButtonsFlow = new FillFlowContainer<ShearedButton>
+                                {
+                                    Name = @"Right footer buttons",
+                                    Anchor = Anchor.BottomRight,
+                                    Origin = Anchor.BottomRight,
+                                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(7, 0),
+                                    AutoSizeAxes = Axes.Both,
+                                }
+                            },
+                        }
+                    },
+                }
+            };
+
+            BackButton = new ScreenBackButton
+            {
+                Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Left = OsuGame.SCREEN_EDGE_MARGIN },
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                Action = onBackPressed,
+            };
+
             InternalChildren = new Drawable[]
             {
-                background = new GlassBackdrop
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    TintColour = colourProvider.Background5.Opacity(ThemeAware.GlassAlpha(0.75f)) // torii dark glass
-                },
-                buttonsGrid = new GridContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding
-                    {
-                        Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding,
-                        Right = OsuGame.SCREEN_EDGE_MARGIN,
-                    },
-                    ColumnDimensions = new[]
-                    {
-                        new Dimension(GridSizeMode.AutoSize),
-                        new Dimension(),
-                        new Dimension(GridSizeMode.AutoSize),
-                    },
-                    Content = new[]
-                    {
-                        new Drawable[]
-                        {
-                            leftButtonsFlow = new FillFlowContainer<ScreenFooterButton>
-                            {
-                                Name = @"Left footer buttons",
-                                Anchor = Anchor.BottomLeft,
-                                Origin = Anchor.BottomLeft,
-                                Y = ScreenFooterButton.CORNER_RADIUS,
-                                Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(7, 0),
-                                AutoSizeAxes = Axes.Both,
-                            },
-                            overlayContentContainer = new Container
-                            {
-                                Name = @"Overlay-provided content",
-                                RelativeSizeAxes = Axes.Both,
-                                Y = -OsuGame.SCREEN_EDGE_MARGIN,
-                            },
-                            rightButtonsFlow = new FillFlowContainer<ShearedButton>
-                            {
-                                Name = @"Right footer buttons",
-                                Anchor = Anchor.BottomRight,
-                                Origin = Anchor.BottomRight,
-                                Y = -OsuGame.SCREEN_EDGE_MARGIN,
-                                Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(7, 0),
-                                AutoSizeAxes = Axes.Both,
-                            }
-                        },
-                    }
-                },
-                BackButton = new ScreenBackButton
-                {
-                    Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Left = OsuGame.SCREEN_EDGE_MARGIN },
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Action = onBackPressed,
-                },
+                slotted(ChromeSlot, chrome, background),
+                slotted(BackButtonSlot, BackButton, BackButton),
                 hiddenLeftButtonsContainer = new Container<ScreenFooterButton>
                 {
                     Name = "Hidden left footer buttons",

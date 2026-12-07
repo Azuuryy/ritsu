@@ -46,21 +46,31 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 {
                     TargetDrawSize = new Vector2(1024, 768),
                     Strategy = DrawSizePreservationStrategy.Minimum,
-                    Child = stack = new OsuScreenStack { Name = nameof(WorkshopSongSelectPreview) },
+                    Children = new Drawable[]
+                    {
+                        stack = new OsuScreenStack { Name = nameof(WorkshopSongSelectPreview) },
+                        // Part 1b: the screen's own footer and Back button, drawn on the preview so its frames can move and switch them. Its Back
+                        // button does nothing here.
+                        StackFooter = new ScreenStackFooter(stack) { BackButtonPressed = () => { } },
+                    },
                 },
-                // The screen's logo and footer, kept out of sight: the game's own stay with the workshop. Present, so they load and follow the screen.
+                // The screen's logo, kept out of sight: the game's own stays with the workshop. Present, so it loads and follows the screen.
+                // Sized like the preview: the footer tracks the logo, and a container without size has no space to track it in.
                 new Container
                 {
+                    RelativeSizeAxes = Axes.Both,
                     Alpha = 0,
                     AlwaysPresent = true,
-                    Children = new Drawable[] { logo = new OsuLogo(), footer = new ScreenFooter() },
+                    Child = logo = new OsuLogo(),
                 },
                 leaderboards,
             };
         }
 
         private readonly OsuLogo logo;
-        private readonly ScreenFooter footer;
+
+        /// <summary>The preview's own footer, apart from the game's.</summary>
+        public readonly ScreenStackFooter StackFooter;
 
         // Its own leaderboards: a request replaces the game's criteria and subscriptions.
         private readonly LeaderboardManager leaderboards = new LeaderboardManager();
@@ -85,7 +95,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             dependencies.CacheAs(mods);
             dependencies.CacheAs<IBindable<IReadOnlyList<Mod>>>(mods);
             dependencies.CacheAs(logo);
-            dependencies.CacheAs(footer);
+            dependencies.CacheAs(StackFooter.Footer);
             dependencies.CacheAs(leaderboards);
             return dependencies;
         }
