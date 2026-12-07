@@ -28,6 +28,19 @@ which switches the whole screen between lazer and stable at once.
   ignored there; the option's hint says so.
 - **Approach A (below):** main components are elements of the interface.
 
+### Decisions after part 1b (Nathan, 2026-12-07)
+
+- **Song Select becomes the Play menu.** The category and the interface are renamed **Play menu**: one interface for every ruleset
+  (osu!, taiko, catch, mania).
+- **The top bar is arranged in the Play menu's category**, as a main component like the bottom bar, and is changed on the Play menu
+  only; on other screens it is back to normal (option A). This replaces the earlier call for a top bar category of its own.
+- **Test mode in the workshop.** A mode where the preview takes clicks and keys like the real screen but nothing can be moved, and
+  nothing reaches the game (no play started, no beatmap, mods or music changed).
+- **Pictures in the library's tiles.** Lazer versions are drawn once and kept, and drawn again when the game version or the
+  interface colour changes. Stable versions are drawn once per skin and again when the skin changes.
+- **The osu! Play button** (the main menu's logo, shown on the Play menu) becomes a main component with a lazer and a stable version.
+- Mod select, results and profile wait until the Play menu is finished.
+
 ## Goals
 
 - An Interface Workshop screen with the Skin Workshop's shell: live preview, layer list and library on the left, settings on the right,

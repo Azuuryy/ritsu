@@ -2,6 +2,17 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Interface Workshop, Song Select part 1b — 2026-12-07
+
+Validated by Nathan in game on 2026-12-07 ("for now"). Checked before that on the `feat/skin-workshop-retouches` branch, at commit `e0b6ed6400`:
+
+- Automated tests in `osu.Game.Tests`: the 507 workshop, library, retouch, skin reader, colour and gradient tests pass, and the 68 tests of the changed classes pass (`TestSceneSongSelectFooterInterface`, `TestSceneInterfaceWorkshop`, `TestSceneSongSelectInterface`, `TestSceneInterfaceEditing` and the others touched). The other Song Select tests have 41 failures, the same 41 as before part 1b; the HUD and skin editor tests have 14, none new; the footer, button system and navigation tests have 40, the same as at the commit before part 1b; the osu! ruleset tests have 80, none new.
+- The tests cover a stable bar with a lazer **Back** button and the reverse, a moved bar kept after a reload, the bar and **Back** button back to normal on other screens, while an overlay holds the bar and on other Song Selects, an interface saved before 1b keeping the option's bar, a hidden bar layer leaving mod select alone, the stable bar from an interface using the skin's images, **Opacity** and **Tint** saved and applied, a fully transparent component still working, the preview's bar and inert **Back** button, and the in-game editor saving Song Select to its interface without writing the skin.
+
+After Codex Sol's final review of part 1b, five issues were fixed, each with a test that failed before its fix: a hidden bar layer hid the bar under mod select (`HiddenFooterLeavesModSelectAlone`); the main Song Select's interface moved the bar of other Song Selects (`OtherSongSelectsKeepTheirFooter`); the stable bar was drawn over the lazer **Back** button (`LazerBackDrawnOverTheStableFooter`); the preview's bar lost its popups in full preview (`PreviewHasItsOwnPopovers`); and a stable bar chosen by an interface ignored the skin's images (`StableFooterFromInterfaceUsesTheSkin`). Switching between the lazer and stable **Back** buttons is now instant; the tests check only the end state, so the absence of an overlap during the switch is checked in game only.
+
+Known limitations, besides those of part 1a: the tests check settled states, not the transitions of the bar; the **F1**, **F2** and **F3** buttons of a fully transparent lazer bar are not tested.
+
 ## Interface Workshop, Song Select part 1a — 2026-12-07
 
 Validated by Nathan in game on 2026-12-07. Checked before that on the `feat/skin-workshop-retouches` branch:
