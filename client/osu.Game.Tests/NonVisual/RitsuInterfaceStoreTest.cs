@@ -49,14 +49,14 @@ namespace osu.Game.Tests.NonVisual
         {
             var store = new RitsuInterfaceStore(storage);
             var version = twoLayers();
-            store.Save(version);
+            string id = store.Save(version);
 
-            var loaded = new RitsuInterfaceStore(storage).Versions.Single();
+            var loaded = new RitsuInterfaceStore(storage).Sets.Get(id)!.Gameplay!;
             var layers = loaded.Layers;
 
             Assert.That(loaded.FormatVersion, Is.EqualTo(2));
-            Assert.That(loaded.ID, Is.EqualTo(version.ID));
-            Assert.That(loaded.Name, Is.EqualTo("Competition"));
+            Assert.That(loaded.ID, Is.EqualTo(id));
+            Assert.That(loaded.Name, Is.EqualTo("Lazer (copy)"));
             Assert.That(layers.Select(l => l.Name), Is.EqualTo(new[] { "Layer 1", "Top" }));
             Assert.That(layers[0].Hidden || layers[0].Locked, Is.False);
             Assert.That(layers[1].Hidden && layers[1].Locked, Is.True);
@@ -67,87 +67,16 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
-        public void FormatOneIsReadAsOneListWithoutRewriting()
-        {
-            string element(float x) => JsonConvert.SerializeObject(new SerialisedDrawableInfo { Type = typeof(DefaultScoreCounter), Position = new Vector2(x, 0) },
-                JsonSerializableExtensions.CreateGlobalSettings());
-
-            string format_one = $@"{{
-  ""FormatVersion"": 1,
-  ""ID"": ""old"",
-  ""Name"": ""First build"",
-  ""Zones"": {{
-    ""SharedHud"": [ {{ ""ID"": ""a"", ""Name"": ""A"", ""Elements"": [ {element(1)} ] }} ],
-    ""RulesetHud"": [ {{ ""ID"": ""b"", ""Name"": ""B"", ""Elements"": [ {element(2)} ] }} ],
-    ""Playfield"": [ {{ ""ID"": ""c"", ""Name"": ""C"", ""Locked"": true, ""Elements"": [ {element(3)} ] }} ]
-  }}
-}}";
-            string path = storage.GetFullPath("ritsu/interfaces/gameplay/old.json", true);
-            File.WriteAllText(path, format_one);
-
-            var loaded = new RitsuInterfaceStore(storage).Versions.Single();
-
-            Assert.That(loaded.Layers.Select(l => l.Name), Is.EqualTo(new[] { "C", "A", "B" }));
-            Assert.That(loaded.Layers.Select(l => l.ID), Is.EqualTo(new[] { "c", "a", "b" }));
-            Assert.That(loaded.Layers[0].Locked, Is.True);
-            Assert.That(loaded.Layers.Select(l => l.Elements.Single().FollowsPlayfield), Is.EqualTo(new[] { true, false, false }));
-            Assert.That(loaded.Layers.Select(l => l.Readable().Single().info.Position.X), Is.EqualTo(new[] { 3f, 1f, 2f }));
-            Assert.That(File.ReadAllText(path), Is.EqualTo(format_one));
-        }
-
-        [Test]
-        public void FormatOneLayersWithTheSameNameAreToldApart()
-        {
-            string path = storage.GetFullPath("ritsu/interfaces/gameplay/old.json", true);
-            File.WriteAllText(path, @"{ ""FormatVersion"": 1, ""ID"": ""old"", ""Name"": ""Old"", ""Zones"": {
-  ""SharedHud"": [ { ""Name"": ""Layer 1"", ""Elements"": [] } ],
-  ""RulesetHud"": [ { ""Name"": ""Layer 1"", ""Elements"": [] } ],
-  ""Playfield"": [ { ""Name"": ""Layer 1"", ""Elements"": [] }, { ""Name"": ""Mine"", ""Elements"": [] } ] } }");
-
-            var loaded = new RitsuInterfaceStore(storage).Versions.Single();
-
-            Assert.That(loaded.Layers.Select(l => l.Name), Is.EqualTo(new[] { "Layer 1 (playfield)", "Mine", "Layer 1 (screen, all modes)", "Layer 1 (screen)" }));
-        }
-
-        [Test]
-        public void FormatOneIsWrittenAsFormatTwoOnSave()
-        {
-            string path = storage.GetFullPath("ritsu/interfaces/gameplay/old.json", true);
-            File.WriteAllText(path, @"{ ""FormatVersion"": 1, ""ID"": ""old"", ""Name"": ""Old"", ""Zones"": { ""SharedHud"": [ { ""Name"": ""A"", ""Elements"": [] } ] } }");
-
-            var store = new RitsuInterfaceStore(storage);
-            store.Save(store.Versions.Single());
-
-            var written = JObject.Parse(File.ReadAllText(path));
-            Assert.That(written["FormatVersion"]!.Value<int>(), Is.EqualTo(2));
-            Assert.That(written["Zones"], Is.Null);
-            Assert.That(new RitsuInterfaceStore(storage).Versions.Single().Layers.Single().Name, Is.EqualTo("A"));
-        }
-
-        [Test]
         public void ActiveVersionIsRemembered()
         {
             var store = new RitsuInterfaceStore(storage);
             var version = twoLayers();
-            store.Save(version);
-            store.ActiveID = version.ID;
+            store.ActiveID = store.Save(version);
 
             var reloaded = new RitsuInterfaceStore(storage);
             Assert.That(reloaded.ActiveID, Is.EqualTo(version.ID));
             Assert.That(reloaded.Active?.ID, Is.EqualTo(version.ID));
-        }
-
-        [Test]
-        public void DamagedFileIsLeftInPlace()
-        {
-            string path = storage.GetFullPath("ritsu/interfaces/gameplay/garbage.json", true);
-            File.WriteAllText(path, "{");
-
-            var store = new RitsuInterfaceStore(storage);
-
-            Assert.That(store.Versions, Is.Empty);
-            Assert.That(store.FailedFiles, Has.Some.EndsWith("garbage.json"));
-            Assert.That(File.ReadAllText(path), Is.EqualTo("{"));
+            Assert.That(reloaded.Active!.Layers.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -157,15 +86,15 @@ namespace osu.Game.Tests.NonVisual
             var version = twoLayers();
             var unknown = JObject.Parse("{ \"Type\": \"Ritsu.Removed, osu.Game\", \"Position\": { \"X\": 1, \"Y\": 2 } }");
             version.Layers[0].Elements.Add(new RitsuInterfaceElement { Info = unknown });
-            store.Save(version);
+            store.ActiveID = store.Save(version);
 
-            var layer = new RitsuInterfaceStore(storage).Versions.Single().Layers[0];
+            var layer = new RitsuInterfaceStore(storage).Active!.Layers[0];
             Assert.That(layer.Readable().Count(), Is.EqualTo(1));
             Assert.That(layer.Elements.Count, Is.EqualTo(2));
 
             var resaved = new RitsuInterfaceStore(storage);
-            resaved.Save(resaved.Versions.Single());
-            Assert.That(new RitsuInterfaceStore(storage).Versions.Single().Layers[0].Elements.Count, Is.EqualTo(2));
+            resaved.Save(resaved.Active!);
+            Assert.That(new RitsuInterfaceStore(storage).Active!.Layers[0].Elements.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -181,8 +110,58 @@ namespace osu.Game.Tests.NonVisual
             store.Delete(first.ID);
 
             var reloaded = new RitsuInterfaceStore(storage);
-            Assert.That(reloaded.Versions.Select(v => v.ID), Is.EqualTo(new[] { second.ID }));
-            Assert.That(reloaded.ActiveID, Is.Null);
+            Assert.That(reloaded.Sets.Sets.Where(s => !s.IsBuiltIn).Select(s => s.ID), Is.EqualTo(new[] { second.ID }));
+            Assert.That(reloaded.ActiveID, Is.EqualTo(RitsuBuiltInSets.LAZER));
+        }
+
+        [Test]
+        public void ScreensShareTheActiveSet()
+        {
+            var sets = new RitsuInterfaceSetStore(storage);
+            var gameplay = new RitsuInterfaceStore(sets);
+            var songSelect = new RitsuInterfaceStore(sets, RitsuInterfaceScreen.SongSelect);
+
+            gameplay.ActiveID = gameplay.Save(twoLayers());
+
+            Assert.That(songSelect.ActiveID, Is.EqualTo(gameplay.ActiveID));
+            Assert.That(songSelect.Active, Is.Null);
+
+            string id = songSelect.Save(twoLayers());
+
+            Assert.That(id, Is.EqualTo(gameplay.ActiveID));
+            Assert.That(songSelect.Active, Is.Not.Null);
+            Assert.That(gameplay.Active!.Layers.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SavingOnABuiltInSetReturnsACopy()
+        {
+            var store = new RitsuInterfaceStore(storage);
+            store.ActiveID = RitsuBuiltInSets.STABLE;
+            var version = twoLayers();
+            version.ID = RitsuBuiltInSets.STABLE;
+
+            string id = store.Save(version);
+
+            Assert.That(id, Is.Not.EqualTo(RitsuBuiltInSets.STABLE));
+            Assert.That(store.Sets.Get(id)!.Gameplay!.Layers.Count, Is.EqualTo(2));
+            Assert.That(store.Sets.Get(id)!.Name, Is.EqualTo("Stable (copy)"));
+            Assert.That(store.Sets.Get(RitsuBuiltInSets.STABLE)!.Gameplay, Is.Null);
+            Assert.That(store.ActiveID, Is.EqualTo(RitsuBuiltInSets.STABLE));
+        }
+
+        [Test]
+        public void SavingANewVersionGoesIntoTheActivePlayerSet()
+        {
+            var store = new RitsuInterfaceStore(storage, RitsuInterfaceScreen.SongSelect);
+            string mine = store.Sets.Edit(RitsuBuiltInSets.LAZER, s => s.Name = "Mine");
+            store.ActiveID = mine;
+
+            string id = store.Save(twoLayers());
+
+            Assert.That(id, Is.EqualTo(mine));
+            Assert.That(store.Sets.Get(mine)!.Name, Is.EqualTo("Mine"));
+            Assert.That(store.Active!.Name, Is.EqualTo("Mine"));
         }
 
         [Test]

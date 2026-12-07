@@ -249,8 +249,7 @@ namespace osu.Game.Screens.SkinWorkshop
             // The preview is not back yet: the draft kept from before is saved as it is.
             if (keptEdited && keptDraft != null)
             {
-                Store.Save(RitsuInterfaceEditSession.Clone(keptDraft));
-                Store.ActiveID = keptDraft.ID;
+                Store.ActiveID = keptDraft.ID = Store.Save(RitsuInterfaceEditSession.Clone(keptDraft));
                 keptEdited = false;
             }
         }
@@ -326,15 +325,19 @@ namespace osu.Game.Screens.SkinWorkshop
             string name = nextName();
             var version = Session.Draft?.Duplicate(name) ?? new RitsuInterfaceVersion { Name = name };
 
-            Store.Save(version);
-            Store.ActiveID = version.ID;
+            // A new set, copied from the active one, holding what is shown for this screen.
+            Store.ActiveID = Store.Sets.Edit(Guid.NewGuid().ToString(), s =>
+            {
+                s.Name = name;
+                s.SetEntry(Store.Screen, version);
+            });
             restart();
         }
 
         public void Rename(RitsuInterfaceVersion version, string name)
         {
             version.Name = name;
-            Store.Save(version);
+            Store.Sets.Edit(version.ID, s => s.Name = name);
 
             // The draft of this version is saved over it later; it keeps the new name.
             if (Session?.Draft is RitsuInterfaceVersion draft && draft.ID == version.ID)

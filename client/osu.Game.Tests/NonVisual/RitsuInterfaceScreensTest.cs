@@ -11,7 +11,7 @@ using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Tests.NonVisual
 {
-    /// <summary>Ritsu: each screen keeps its own interface versions (Interface Workshop, part 1a).</summary>
+    /// <summary>Ritsu: each screen reads and saves its interface through the interface sets (part 2a).</summary>
     [TestFixture]
     public class RitsuInterfaceScreensTest
     {
@@ -29,27 +29,16 @@ namespace osu.Game.Tests.NonVisual
         });
 
         [Test]
-        public void SongSelectVersionsLiveInTheirOwnFolder()
+        public void SetsLiveInTheSetsFolder()
         {
             var songSelect = new RitsuInterfaceStore(storage, RitsuInterfaceScreen.SongSelect);
-            var saved = version();
-            songSelect.Save(saved);
+            string id = songSelect.Save(version());
 
             Assert.That(songSelect.Screen, Is.EqualTo(RitsuInterfaceScreen.SongSelect));
-            Assert.That(storage.GetStorageForDirectory("ritsu/interfaces/song-select").GetFiles(".").Any(f => f.Contains(saved.ID)), Is.True);
-            Assert.That(new RitsuInterfaceStore(storage, RitsuInterfaceScreen.Gameplay).Versions, Is.Empty);
-        }
-
-        [Test]
-        public void GameplayStoreIsUnchanged()
-        {
-            var gameplay = new RitsuInterfaceStore(storage);
-            var saved = version();
-            gameplay.Save(saved);
-
-            Assert.That(gameplay.Screen, Is.EqualTo(RitsuInterfaceScreen.Gameplay));
-            Assert.That(storage.GetStorageForDirectory("ritsu/interfaces/gameplay").GetFiles(".").Any(f => f.Contains(saved.ID)), Is.True);
-            Assert.That(new RitsuInterfaceStore(storage, RitsuInterfaceScreen.SongSelect).Versions, Is.Empty);
+            Assert.That(storage.GetStorageForDirectory("ritsu/interfaces/sets").GetFiles(".").Any(f => f.Contains(id)), Is.True);
+            Assert.That(storage.GetStorageForDirectory("ritsu/interfaces/song-select").GetFiles("."), Is.Empty);
+            Assert.That(storage.GetStorageForDirectory("ritsu/interfaces/gameplay").GetFiles("."), Is.Empty);
+            Assert.That(new RitsuInterfaceStore(storage, RitsuInterfaceScreen.Gameplay).Sets.Get(id)!.Gameplay, Is.Null);
         }
 
         [Test]

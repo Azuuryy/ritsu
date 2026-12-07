@@ -561,8 +561,7 @@ namespace osu.Game.Screens.SkinWorkshop
                 GameplayEditor.Save();
             else if (keptInterfaceEdited && keptInterfaceDraft != null && interfaceStore != null)
             {
-                interfaceStore.Save(Overlays.SkinEditor.RitsuInterfaceEditSession.Clone(keptInterfaceDraft));
-                interfaceStore.ActiveID = keptInterfaceDraft.ID;
+                interfaceStore.ActiveID = keptInterfaceDraft.ID = interfaceStore.Save(Overlays.SkinEditor.RitsuInterfaceEditSession.Clone(keptInterfaceDraft));
             }
 
             keptInterfaceEdited = false;

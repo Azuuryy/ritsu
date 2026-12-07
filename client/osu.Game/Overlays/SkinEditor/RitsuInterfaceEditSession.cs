@@ -313,8 +313,7 @@ namespace osu.Game.Overlays.SkinEditor
             if (Draft == null)
                 return null;
 
-            Store.Save(Clone(Draft));
-            Store.ActiveID = Draft.ID;
+            Store.ActiveID = Draft.ID = Store.Save(Clone(Draft));
             Edited = false;
             return Draft;
         }
