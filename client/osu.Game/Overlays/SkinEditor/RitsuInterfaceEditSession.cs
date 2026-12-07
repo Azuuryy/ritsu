@@ -197,7 +197,10 @@ namespace osu.Game.Overlays.SkinEditor
         /// </summary>
         public void Capture()
         {
-            if (ReloadPending || Comparing || capturing)
+            // A zone still loading shows nothing yet, and while a skin change rebuilds the screen the editor may see no zone at all:
+            // capturing then would empty the draft.
+            var shown = zones().ToArray();
+            if (ReloadPending || Comparing || capturing || shown.Length == 0 || !shown.All(z => z.container.ComponentsLoaded))
                 return;
 
             capturing = true;
@@ -291,6 +294,8 @@ namespace osu.Game.Overlays.SkinEditor
         {
             var names = Store.Versions.Select(v => v.Name).ToHashSet();
             string defaultName = isSongSelect ? "Song Select" : "Gameplay";
+            if (isSongSelect && !names.Contains(defaultName))
+                return defaultName;
 
             for (int i = 1;; i++)
             {

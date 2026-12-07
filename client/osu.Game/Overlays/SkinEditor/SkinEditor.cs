@@ -35,6 +35,7 @@ using osu.Game.Screens.Edit.Components;
 using osu.Game.Screens.Edit.Components.Menus;
 using osu.Game.Skinning;
 using osu.Game.Screens;
+using osu.Game.Screens.Select;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Framework.Graphics.Cursor;
 using osu.Game.Input.Bindings;
@@ -100,9 +101,12 @@ namespace osu.Game.Overlays.SkinEditor
 
         private EditorChangeHandler? changeHandler;
 
-        // Ritsu: gameplay zones are edited in an interface version, never in the skin (Skin Workshop interfaces, part 1).
+        // Ritsu: interface zones are edited in an interface version, never in the skin.
         [Resolved(CanBeNull = true)]
-        private RitsuInterfaceLayouts? interfaceLayouts { get; set; }
+        private RitsuInterfaceLayoutSet? interfaceSet { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayouts? gameplayLayouts { get; set; }
 
         /// <summary>
         /// Ritsu: set when the editor sits inside the Skin Workshop's Gameplay tab. The scene library, "Open Skin Workshop" and "Exit"
@@ -110,7 +114,7 @@ namespace osu.Game.Overlays.SkinEditor
         /// </summary>
         public bool Embedded { get; init; }
 
-        /// <summary>Ritsu: the interface version being edited while the target screen has gameplay zones.</summary>
+        /// <summary>Ritsu: the interface version being edited for the target screen.</summary>
         public RitsuInterfaceEditSession? InterfaceSession { get; private set; }
 
         private EditorMenuItem undoMenuItem = null!;
@@ -397,6 +401,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         public void UpdateTargetScreen(Drawable targetScreen)
         {
+            bool screenChanged = this.targetScreen != targetScreen;
             this.targetScreen = targetScreen;
 
             changeHandler?.Dispose();
@@ -407,6 +412,9 @@ namespace osu.Game.Overlays.SkinEditor
 
             Scheduler.AddOnce(loadBlueprintContainer);
             Scheduler.AddOnce(populateSettings);
+
+            if (screenChanged && currentSkin != null)
+                Scheduler.AddOnce(skinChanged);
 
             void loadBlueprintContainer()
             {
@@ -512,32 +520,58 @@ namespace osu.Game.Overlays.SkinEditor
             }
         }
 
-        private void updateInterfaceSession()
+        private RitsuInterfaceLayouts? getInterfaceLayouts()
         {
-            bool gameplay = interfaceLayouts != null && availableTargets.Any(t => RitsuInterfaceZones.For(t.Lookup) != null);
+            if (availableTargets.Any(t => RitsuInterfaceZones.Of(t.Lookup) == RitsuInterfaceZone.SongSelect))
+                return interfaceSet?.SongSelect;
 
-            if (gameplay == (InterfaceSession != null))
-                return;
-
-            if (gameplay)
-                InterfaceSession = new RitsuInterfaceEditSession(interfaceLayouts!, () => availableTargets);
-            else
-            {
-                InterfaceSession!.End();
-                InterfaceSession = null;
-            }
+            return availableTargets.Any(t => RitsuInterfaceZones.For(t.Lookup) != null) ? gameplayLayouts ?? interfaceSet?.Gameplay : null;
         }
 
-        private bool isInterfaceZone(SkinnableContainer target) => InterfaceSession != null && RitsuInterfaceZones.For(target.Lookup) != null;
+        private void updateInterfaceSession()
+        {
+            var layouts = getInterfaceLayouts();
+
+            if (ReferenceEquals(InterfaceSession?.Store, layouts?.Store))
+            {
+                InterfaceSession?.Attach();
+                return;
+            }
+
+            InterfaceSession?.End();
+            InterfaceSession = layouts == null ? null : new RitsuInterfaceEditSession(layouts, () => availableTargets);
+        }
+
+        private bool isInterfaceZone(SkinnableContainer target)
+            => InterfaceSession is { } session && isInterfaceZone(target, session.Store.Screen);
+
+        private static bool isInterfaceZone(SkinnableContainer target, RitsuInterfaceScreen screen)
+            => RitsuInterfaceZones.Of(target.Lookup) is RitsuInterfaceZone zone && RitsuInterfaceZones.ScreenOf(zone) == screen;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (State.Value != Visibility.Visible || targetScreen is not SongSelect songSelect
+                || InterfaceSession is not { ReloadPending: false, Comparing: false } session)
+                return;
+
+            var target = availableTargets.FirstOrDefault(isInterfaceZone);
+            if (target is { ComponentsLoaded: true })
+                RitsuSongSelectFrames.AddMissing(target, songSelect, session);
+        }
 
         private EditorChangeHandler createChangeHandler(SkinnableContainer target) =>
             isInterfaceZone(target) ? new RitsuInterfaceChangeHandler(InterfaceSession!, availableTargets) : new SkinEditorChangeHandler(target);
 
         private void skinChanged()
         {
-            // Ritsu: a screen showing only gameplay zones edits an interface version, so the skin needs no editable copy.
-            bool interfaceOnly = interfaceLayouts != null && availableTargets.Any()
-                                                          && availableTargets.All(t => RitsuInterfaceZones.For(t.Lookup) != null);
+            if (targetScreen == null)
+                return;
+
+            // Ritsu: a screen showing only interface zones needs no editable copy of the skin.
+            var layouts = getInterfaceLayouts();
+            bool interfaceOnly = layouts != null && availableTargets.All(t => isInterfaceZone(t, layouts.Store.Screen));
 
             if (!interfaceOnly && skins.EnsureMutableSkin())
                 // Another skin changed event will arrive which will complete the process.
@@ -644,7 +678,7 @@ namespace osu.Game.Overlays.SkinEditor
 
             foreach (var t in targetContainers)
             {
-                // Ritsu: gameplay zones go back to the skin's layout in the interface draft, saved with Save.
+                // Ritsu: interface zones go back to the skin's layout in the interface draft, saved with Save.
                 if (isInterfaceZone(t))
                     continue;
 
@@ -752,7 +786,7 @@ namespace osu.Game.Overlays.SkinEditor
 
             foreach (var t in targetContainers)
             {
-                // Ritsu: gameplay zones are saved in the interface version below, never in the skin.
+                // Ritsu: interface zones are saved in the interface version below, never in the skin.
                 if (isInterfaceZone(t))
                     continue;
 

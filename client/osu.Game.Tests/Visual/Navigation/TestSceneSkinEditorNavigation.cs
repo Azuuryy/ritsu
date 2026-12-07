@@ -28,6 +28,7 @@ using osu.Game.Screens.Play;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Tests.Beatmaps.IO;
 using osuTK;
 using osuTK.Input;
@@ -427,13 +428,12 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("change to triangles skin", () => Game.Dependencies.Get<SkinManager>().SetSkinFromConfiguration(SkinInfo.TRIANGLES_SKIN.ToString()));
             AddUntilStep("components loaded", () => Game.ChildrenOfType<SkinnableContainer>().All(c => c.ComponentsLoaded));
-            // sort of implicitly relies on song select not being skinnable.
-            // TODO: revisit if the above ever changes
-            AddUntilStep("skin changed", () => !skinEditor.ChildrenOfType<SkinBlueprint>().Any());
+            // Ritsu: Song Select edits are kept in the Song Select interface, so the added component stays across skins.
+            AddUntilStep("component kept on the triangles skin", () => skinEditor.ChildrenOfType<SkinBlueprint>().Any(b => b.Item is not RitsuMainComponent));
 
             AddStep("change back to modified skin", () => Game.Dependencies.Get<SkinManager>().SetSkinFromConfiguration(editedSkinId.ToString()));
             AddUntilStep("components loaded", () => Game.ChildrenOfType<SkinnableContainer>().All(c => c.ComponentsLoaded));
-            AddUntilStep("changes saved", () => skinEditor.ChildrenOfType<SkinBlueprint>().Any());
+            AddUntilStep("changes saved", () => skinEditor.ChildrenOfType<SkinBlueprint>().Any(b => b.Item is not RitsuMainComponent));
         }
 
         private void advanceToSongSelect()

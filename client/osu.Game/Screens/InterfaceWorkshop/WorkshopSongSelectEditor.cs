@@ -59,7 +59,10 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (AttachedPreview != null)
             {
-                addMissingFrames();
+                if (Session is { ReloadPending: false } session && !Comparing.Value && AttachedPreview is Screens.Select.SongSelect attached
+                    && PlacementTarget is { ComponentsLoaded: true } target)
+                    RitsuSongSelectFrames.AddMissing(target, attached, session);
+
                 return;
             }
 
@@ -88,7 +91,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             var frame = target.Components.OfType<RitsuMainComponent>().FirstOrDefault(f => f.ComponentID.Value == componentID);
 
-            if (frame == null ? !CanPlace(out _) || storedFrameIDs().Contains(componentID) : session.IsLocked(frame))
+            if (frame == null ? !CanPlace(out _) || RitsuSongSelectFrames.StoredFrameIDs(session).Contains(componentID) : session.IsLocked(frame))
                 return false;
 
             BeginChange();
@@ -139,33 +142,6 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (drawable is WorkshopComponentLibrary library)
                 library.MarkedKey.Value = SelectedComponents.Count == 1 && SelectedComponents[0] is Drawable selected ? WorkshopComponentLibrary.KeyOf(selected, null) : null;
         }
-
-        // Each component the screen shows gets a frame where the screen puts it, so it can be selected and moved; the version keeps it once saved.
-        private void addMissingFrames()
-        {
-            if (Session is not { ReloadPending: false } || Comparing.Value || AttachedPreview is not Screens.Select.SongSelect songSelect
-                || PlacementTarget is not SkinnableContainer target || !target.ComponentsLoaded)
-                return;
-
-            var framed = target.Components.OfType<RitsuMainComponent>().Select(f => f.ComponentID.Value).ToHashSet();
-
-            var missing = songSelect.Slots.Where(kv => kv.Value.ShownByDefault.Value && kv.Value.Driver is not RitsuHiddenMainComponent
-                                                      && !framed.Contains(kv.Key)).ToArray();
-            if (missing.Length == 0)
-                return;
-
-            framed.UnionWith(storedFrameIDs());
-
-            foreach (var (id, slot) in missing)
-            {
-                if (!framed.Contains(id))
-                    target.Add(RitsuMainComponent.For(id, slot.Version.Value));
-            }
-        }
-
-        private IEnumerable<string> storedFrameIDs()
-            => Session?.Draft?.Layers.SelectMany(l => l.Readable()).Where(e => !e.followsPlayfield)
-                      .Select(e => RitsuMainComponent.StoredComponentID(e.info)).OfType<string>() ?? Enumerable.Empty<string>();
 
         /// <summary>Leaves the preview's Song Select and gives the draft back to the game; call before removing the editor.</summary>
         public override void Stop()

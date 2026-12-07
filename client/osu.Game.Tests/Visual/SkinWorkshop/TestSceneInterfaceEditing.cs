@@ -330,11 +330,19 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void SongSelectStillSavesToTheSkin()
+        public void SongSelectSavesToTheSongSelectInterface()
         {
             SkinEditor songSelectEditor = null!;
             SkinnableContainer songSelect = null!;
+            RitsuInterfaceStore songSelectStore = null!;
 
+            AddStep("clear Song Select interfaces", () =>
+            {
+                songSelectStore = Dependencies.Get<RitsuInterfaceLayoutSet>().SongSelect.Store;
+                foreach (var v in songSelectStore.Versions.ToArray())
+                    songSelectStore.Delete(v.ID);
+                songSelectStore.ActiveID = null;
+            });
             AddStep("edit a song select target", () =>
             {
                 var target = new Container
@@ -349,8 +357,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("loaded", () => songSelectEditor.IsLoaded && songSelect.ComponentsLoaded);
             addBox(() => songSelect);
             AddStep("save", () => songSelectEditor.Save());
-            AddUntilStep("song select layout saved in the skin", () => skins.CurrentSkin.Value.LayoutInfos.ContainsKey(GlobalSkinnableContainers.SongSelect));
-            AddAssert("no interface version", () => store.Versions, () => Is.Empty);
+            AddUntilStep("Song Select interface saved", () => songSelectStore.Versions.Count, () => Is.EqualTo(1));
+            AddAssert("no gameplay interface version", () => store.Versions, () => Is.Empty);
+            assertSkinUntouched();
         }
 
         [Test]

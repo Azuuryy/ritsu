@@ -93,9 +93,10 @@ namespace osu.Game.Skinning
 
         public void Reload(Container? componentsContainer)
         {
+            // Ritsu: not loaded before the list empties, so whoever follows the list (the skin editor) does not take the empty zone as loaded.
+            ComponentsLoaded = false;
             ClearInternal();
             components.Clear();
-            ComponentsLoaded = false;
 
             content = componentsContainer ?? new Container
             {
