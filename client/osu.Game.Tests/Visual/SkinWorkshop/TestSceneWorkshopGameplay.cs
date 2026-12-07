@@ -60,12 +60,20 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddStep("clear interfaces", () =>
             {
-                foreach (var version in store.Versions.ToList())
-                    store.Delete(version.ID);
-                store.ActiveID = null;
+                foreach (var set in store.Sets.Sets.Where(s => !s.IsBuiltIn).ToList())
+                    store.Delete(set.ID);
+                store.ActiveID = RitsuBuiltInSets.LAZER;
                 layouts.Draft = null;
             });
         }
+
+        /// <summary>A player set holding <paramref name="gameplay"/> (or an empty interface) for gameplay.</summary>
+        private RitsuInterfaceSet seed(string name, RitsuInterfaceVersion? gameplay = null)
+            => store.Sets.Get(store.Sets.Edit(System.Guid.NewGuid().ToString(), s =>
+            {
+                s.Name = name;
+                s.Gameplay = gameplay ?? new RitsuInterfaceVersion();
+            }))!;
 
         // As the game does (OsuGame), the current screen may handle Back itself.
         protected override void BackButtonPressed()
@@ -182,24 +190,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("the editor is ready again", () => editor.Session != null && !editor.Session.ReloadPending);
             AddAssert("it holds what was shown", () => store.Versions[0].Layers.Sum(l => l.Elements.Count),
                 () => Is.EqualTo(zones().Sum(z => z.Components.Count)));
-            AddUntilStep("the list shows it active", () => screen.GameplayPanel.Versions.Rows.Single().IsActive);
+            AddUntilStep("the list shows it active", () => screen.GameplayPanel.Versions.Rows.Single(r => r.IsActive).Set.ID, () => Is.EqualTo(store.ActiveID));
         }
 
         [Test]
         public void ClickActivatesAVersion()
         {
-            RitsuInterfaceVersion first = null!, second = null!;
+            RitsuInterfaceSet first = null!, second = null!;
 
-            AddStep("seed two versions", () =>
+            AddStep("seed two sets", () =>
             {
-                store.Save(first = new RitsuInterfaceVersion { Name = "First" });
-                store.Save(second = new RitsuInterfaceVersion { Name = "Second" });
+                first = seed("First");
+                second = seed("Second");
                 store.ActiveID = first.ID;
             });
 
             openWorkshop();
             selectGameplay();
 
+            AddStep("show Second in the list", () => screen.GameplayPanel.Versions.ScrollIntoView(row("Second"), false));
+            AddWaitStep("let the list settle", 1);
             AddStep("click Second", () =>
             {
                 InputManager.MoveMouseTo(row("Second"));
@@ -212,13 +222,57 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void SetsListShowsBuiltInSetsLocked()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddUntilStep("the built-in sets come first", () => screen.GameplayPanel.Versions.Rows.Take(3).Select(r => r.Set.ID),
+                () => Is.EqualTo(new[] { RitsuBuiltInSets.LAZER, RitsuBuiltInSets.STABLE, RitsuBuiltInSets.G0V0 }));
+            AddAssert("Lazer is active", () => row("Lazer").IsActive);
+            AddAssert("they show a lock", () => screen.GameplayPanel.Versions.Rows.Take(3).All(r => r.ShowsLock));
+            AddAssert("no Rename or Delete in their menu", () => row("Stable").ContextMenuItems.Select(i => i.Text.Value.ToString()),
+                () => Is.EqualTo(new[] { "Duplicate" }));
+        }
+
+        [Test]
+        public void SavingOnABuiltInSetCreatesACopy()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("save", () => editor.Save());
+
+            AddUntilStep("a copy of Lazer is active", () => store.Sets.Active.Name, () => Is.EqualTo("Lazer (copy)"));
+            AddAssert("it holds the box", () => store.Active!.Layers.SelectMany(l => l.Readable()).Count(e => e.info.Type == typeof(BigBlackBox)), () => Is.EqualTo(1));
+            AddAssert("Lazer has no gameplay interface", () => store.Sets.Get(RitsuBuiltInSets.LAZER)!.Gameplay, () => Is.Null);
+            AddUntilStep("the list marks the copy", () => row("Lazer (copy)").IsActive && !row("Lazer").IsActive);
+        }
+
+        [Test]
+        public void DiscardOnABuiltInSetLeavesNoSet()
+        {
+            openWorkshop();
+            selectGameplay();
+
+            AddStep("place a box", () => editor.Place(typeof(BigBlackBox)));
+            AddUntilStep("the box is shown", () => boxes().Count(), () => Is.EqualTo(1));
+            AddStep("discard", () => editor.Discard());
+
+            AddUntilStep("no unsaved changes", () => editor.Session != null && !editor.HasUnsavedChanges);
+            AddAssert("no player set", () => store.Sets.Sets.Where(s => !s.IsBuiltIn), () => Is.Empty);
+            AddAssert("Lazer still active", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+        }
+
+        [Test]
         public void DeleteAsksFirst()
         {
-            AddStep("seed two versions", () =>
+            AddStep("seed two sets", () =>
             {
-                store.Save(new RitsuInterfaceVersion { Name = "First" });
-                store.Save(new RitsuInterfaceVersion { Name = "Second" });
-                store.ActiveID = store.Versions[0].ID;
+                store.ActiveID = seed("First").ID;
+                seed("Second");
             });
 
             openWorkshop();
@@ -230,7 +284,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddStep("confirm", () => DialogOverlay.CurrentDialog!.PerformAction<PopupDialogDangerousButton>());
             AddUntilStep("Second deleted", () => store.Versions.Select(v => v.Name), () => Is.EqualTo(new[] { "First" }));
-            AddUntilStep("the list follows", () => screen.GameplayPanel.Versions.Rows.Select(r => r.Version.Name), () => Is.EqualTo(new[] { "First" }));
+            AddUntilStep("the list follows", () => screen.GameplayPanel.Versions.Rows.Where(r => !r.Set.IsBuiltIn).Select(r => r.Set.Name), () => Is.EqualTo(new[] { "First" }));
         }
 
         [Test]
@@ -238,10 +292,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         {
             AddStep("seed a version", () =>
             {
-                var version = new RitsuInterfaceVersion { Name = "Mine" };
+                var version = new RitsuInterfaceVersion();
                 version.Layers.Add(new RitsuInterfaceLayer { Name = "Back" });
-                store.Save(version);
-                store.ActiveID = version.ID;
+                store.ActiveID = seed("Mine", version).ID;
             });
 
             openWorkshop();
@@ -251,18 +304,18 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("two versions", () => store.Versions.Count, () => Is.EqualTo(2));
             AddAssert("the copy has the layers", () => store.Versions.Single(v => v.Name != "Mine").Layers.Single().Name, () => Is.EqualTo("Back"));
             AddAssert("the copy is named after it", () => store.Versions.Any(v => v.Name == "Mine (copy)"));
-            AddUntilStep("the list shows both", () => screen.GameplayPanel.Versions.Rows.Count(), () => Is.EqualTo(2));
+            AddUntilStep("the list shows both", () => screen.GameplayPanel.Versions.Rows.Count(r => !r.Set.IsBuiltIn), () => Is.EqualTo(2));
         }
 
         [Test]
         public void SwitchingVersionWithUnsavedChangesAsks()
         {
-            RitsuInterfaceVersion first = null!, second = null!;
+            RitsuInterfaceSet first = null!, second = null!;
 
-            AddStep("seed two versions", () =>
+            AddStep("seed two sets", () =>
             {
-                store.Save(first = new RitsuInterfaceVersion { Name = "First" });
-                store.Save(second = new RitsuInterfaceVersion { Name = "Second" });
+                first = seed("First");
+                second = seed("Second");
                 store.ActiveID = first.ID;
             });
 
@@ -270,6 +323,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             selectGameplay();
 
             AddStep("edit", () => editor.Session!.MarkEdited());
+            AddStep("show Second in the list", () => screen.GameplayPanel.Versions.ScrollIntoView(row("Second"), false));
+            AddWaitStep("let the list settle", 1);
             AddStep("click Second", () =>
             {
                 InputManager.MoveMouseTo(row("Second"));
@@ -1103,7 +1158,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         private BigBlackBox box() => boxes().Single();
 
-        private WorkshopInterfaceVersionRow row(string name) => screen.GameplayPanel.Versions.Rows.Single(r => r.Version.Name == name);
+        private WorkshopInterfaceVersionRow row(string name) => screen.GameplayPanel.Versions.Rows.Single(r => r.Set.Name == name);
 
         private static osu.Framework.Graphics.UserInterface.MenuItem menuItem(WorkshopInterfaceVersionRow row, string text)
             => row.ContextMenuItems!.Single(i => i.Text.Value.ToString() == text);

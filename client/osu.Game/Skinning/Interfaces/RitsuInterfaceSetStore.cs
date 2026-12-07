@@ -90,6 +90,15 @@ namespace osu.Game.Skinning.Interfaces
             return target.ID;
         }
 
+        /// <summary>Stores a copy of a set, named after it ("Stable (copy)"). Returns the copy's ID; the active set does not change.</summary>
+        public string Duplicate(string id)
+        {
+            var source = Get(id) ?? Active;
+            var copy = source.Copy(UniqueName($"{source.Name} (copy)"));
+            save(copy);
+            return copy.ID;
+        }
+
         /// <summary>Deletes a player's set. Built-in sets are never deleted. Deleting the active set makes Lazer active.</summary>
         public void Delete(string id)
         {

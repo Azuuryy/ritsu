@@ -158,7 +158,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             int shown = 0;
             AddStep("count shown elements", () => shown = shared.Components.Count + hud.Components.Count + playfieldZone.Components.Count);
             save();
-            AddAssert("active version named Gameplay 1", () => store.Active?.Name, () => Is.EqualTo("Gameplay 1"));
+            AddAssert("saved into a copy of Lazer, now active", () => store.Active?.Name, () => Is.EqualTo("Lazer (copy)"));
+            AddAssert("Lazer is unchanged", () => store.Sets.Get(RitsuBuiltInSets.LAZER)!.Gameplay, () => Is.Null);
             AddAssert("one layer", () => store.Active!.Layers.Count, () => Is.EqualTo(1));
             AddAssert("it holds what was shown", () => savedLayer(0).Readable().Count(), () => Is.EqualTo(shown));
         }

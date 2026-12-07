@@ -87,9 +87,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("clear Song Select interfaces", () =>
             {
                 Stack.Padding = new MarginPadding { Top = Toolbar.HEIGHT };
-                foreach (var version in store.Versions.ToList())
-                    store.Delete(version.ID);
-                store.ActiveID = null;
+                foreach (var set in store.Sets.Sets.Where(s => !s.IsBuiltIn).ToList())
+                    store.Delete(set.ID);
+                store.ActiveID = RitsuBuiltInSets.LAZER;
                 interfaces.SongSelect.Draft = null;
             });
             AddStep("import a beatmap", () => beatmaps.Import(TestResources.CreateTestBeatmapSetInfo(3, rulesets.AvailableRulesets.Take(1).ToArray())));
@@ -118,6 +118,34 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             DialogOverlay.CurrentDialog?.Hide();
         });
 
+        [Test]
+        public void SetsAreSharedBetweenWorkshops()
+        {
+            openWorkshop();
+            AddStep("press New set", () => screen.Panel.Versions.NewVersionButton.TriggerClick());
+            AddUntilStep("a player set is active", () => store.Sets.Active.IsBuiltIn, () => Is.False);
+            AddAssert("gameplay uses the same active set", () => interfaces.Gameplay.Store.ActiveID, () => Is.EqualTo(store.ActiveID));
+            AddAssert("both screens read one set store", () => interfaces.Gameplay.Store.Sets, () => Is.SameAs(store.Sets));
+            AddUntilStep("the list marks it", () => screen.Panel.Versions.Rows.Single(r => r.IsActive).Set.ID, () => Is.EqualTo(store.ActiveID));
+        }
+
+        [Test]
+        public void DeletingTheActiveSetActivatesLazer()
+        {
+            RitsuInterfaceSet mine = null!;
+
+            AddStep("seed and activate a set", () =>
+            {
+                mine = store.Sets.Get(store.Sets.Edit(System.Guid.NewGuid().ToString(), s => s.Name = "Mine"))!;
+                store.ActiveID = mine.ID;
+            });
+            openWorkshop();
+            AddStep("delete it", () => screen.Editor!.Delete(mine));
+            AddUntilStep("Lazer is active", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+            AddUntilStep("the list follows", () => screen.Panel.Versions.Rows.Single(r => r.IsActive).Set.ID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+            AddUntilStep("the editor is ready again", () => screen.Editor?.Session is { ReloadPending: false });
+        }
+
         private void openWorkshop()
         {
             AddStep("open the interface workshop", () => LoadScreen(screen = new InterfaceWorkshopScreen()));
@@ -138,7 +166,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             return s.DrawableOf(s.Version.Value)!.ScreenSpaceDrawQuad.AABBFloat.TopLeft - s.DefaultScreenBounds.TopLeft;
         }
 
-        private int songSelectFiles() => storage.GetStorageForDirectory("ritsu/interfaces/song-select").GetFiles(".").Count();
+        private int songSelectFiles() => storage.GetStorageForDirectory("ritsu/interfaces/sets").GetFiles(".").Count();
 
         [Test]
         public void OpensOnSongSelect()
@@ -232,7 +260,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddStep("save", () => InputManager.Keys(PlatformAction.Save));
             AddUntilStep("saved with the frame", () => store.Active?.Layers.SelectMany(l => l.Readable()).Any(e => e.info.Type == typeof(RitsuMainComponent)) == true);
-            AddUntilStep("the versions list shows the Song Select version", () => screen.Panel.Versions.Rows.Any(r => r.Version.ID == store.ActiveID));
+            AddUntilStep("the versions list shows the Song Select version", () => screen.Panel.Versions.Rows.Any(r => r.Set.ID == store.ActiveID));
         }
 
         // Song Select slides its components in as it arrives: a drag measured against a place still moving would be off.

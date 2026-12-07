@@ -33,6 +33,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             Vector2 start = Vector2.Zero;
             Vector2? movement = null;
 
+            AddStep("make Lazer the active set", () => store.ActiveID = RitsuBuiltInSets.LAZER);
             loadSongSelect();
             AddAssert("no saved Song Select interface", () => store.Versions.Count, () => Is.Zero);
             AddStep("snapshot the current skin", () => before = skinSnapshot());
@@ -72,7 +73,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 var after = skinSnapshot();
                 Assert.Multiple(() =>
                 {
-                    Assert.That(store.Versions.Select(v => v.Name), Is.EqualTo(new[] { "Song Select" }), "saved interface versions");
+                    Assert.That(store.Versions.Select(v => v.Name), Is.EqualTo(new[] { "Lazer (copy)" }), "saved into a copy of Lazer");
                     Assert.That(store.Active?.Layers.SelectMany(l => l.Readable()).Select(e => RitsuMainComponent.StoredComponentID(e.info))
                                 ?? Enumerable.Empty<string?>(), Does.Contain(id), "saved leaderboard frame");
                     Assert.That(movement?.X, Is.EqualTo(100).Within(2), "leaderboard drag in screen pixels");
@@ -100,6 +101,20 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public void InGameEditorCopiesABuiltInSet()
+        {
+            AddStep("make Stable the active set", () => store.ActiveID = RitsuBuiltInSets.STABLE);
+            loadSongSelect();
+            openEditor();
+            AddStep("save through the editor", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("a copy of Stable is active", () => store.Sets.Active.Name, () => Is.EqualTo("Stable (copy)"));
+            AddAssert("the copy starts from Stable", () => store.Sets.Active.PlayMenuStart, () => Is.EqualTo(RitsuComponentVersion.Stable));
+            AddAssert("the copy holds the Play menu", () => store.Active, () => Is.Not.Null);
+            AddAssert("Stable is unchanged", () => store.Sets.Get(RitsuBuiltInSets.STABLE)!.PlayMenu, () => Is.Null);
+            AddStep("back to Lazer", () => store.ActiveID = RitsuBuiltInSets.LAZER);
+        }
+
+        [Test]
         public void InGameEditorRefusesDelete()
         {
             const string id = RitsuSongSelectComponents.SEARCH;
@@ -121,8 +136,10 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private void loadSongSelect()
         {
-            AddStep("use the default skin and lazer Song Select", () =>
+            AddStep("use the default skin, lazer Song Select and no player set", () =>
             {
+                foreach (var set in store.Sets.Sets.Where(s => !s.IsBuiltIn).ToList())
+                    store.Delete(set.ID);
                 skins.CurrentSkinInfo.SetDefault();
                 Game.LocalConfig.SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false);
             });

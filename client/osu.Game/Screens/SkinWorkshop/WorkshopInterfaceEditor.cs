@@ -66,7 +66,7 @@ namespace osu.Game.Screens.SkinWorkshop
         public (RitsuInterfaceVersion? draft, bool edited) Kept => (Session?.Draft ?? keptDraft, HasUnsavedChanges);
 
         /// <summary>The name of the version being edited, for prompts.</summary>
-        public string EditedName => Session?.Draft?.Name ?? keptDraft?.Name ?? Store.Active?.Name ?? DefaultName;
+        public string EditedName => Store.Sets.Active.Name;
 
         private RitsuInterfaceStore Store => Layouts.Store;
 
@@ -302,14 +302,14 @@ namespace osu.Game.Screens.SkinWorkshop
                 cancel: () => { }));
         }
 
-        public void Activate(RitsuInterfaceVersion version)
+        public void Activate(RitsuInterfaceSet set)
         {
-            if (version.ID == Store.ActiveID && Session?.Draft?.ID == version.ID)
+            if (set.ID == Store.ActiveID)
                 return;
 
             ConfirmLeave(() =>
             {
-                Store.ActiveID = version.ID;
+                Store.ActiveID = set.ID;
                 restart();
             });
         }
@@ -322,7 +322,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
             Session.Capture();
 
-            string name = nextName();
+            string name = Store.Sets.UniqueName("New set");
             var version = Session.Draft?.Duplicate(name) ?? new RitsuInterfaceVersion { Name = name };
 
             // A new set, copied from the active one, holding what is shown for this screen.
@@ -334,38 +334,32 @@ namespace osu.Game.Screens.SkinWorkshop
             restart();
         }
 
-        public void Rename(RitsuInterfaceVersion version, string name)
+        public void Rename(RitsuInterfaceSet set, string name)
         {
-            version.Name = name;
-            Store.Sets.Edit(version.ID, s => s.Name = name);
+            if (set.IsBuiltIn || string.IsNullOrWhiteSpace(name))
+                return;
 
-            // The draft of this version is saved over it later; it keeps the new name.
-            if (Session?.Draft is RitsuInterfaceVersion draft && draft.ID == version.ID)
+            Store.Sets.Edit(set.ID, s => s.Name = name);
+
+            // The draft of this set is saved over it later; it keeps the new name.
+            if (Session?.Draft is RitsuInterfaceVersion draft && draft.ID == set.ID)
                 draft.Name = name;
         }
 
-        public void Duplicate(RitsuInterfaceVersion version) => Store.Save(version.Duplicate($"{version.Name} (copy)"));
+        /// <summary>A copy of the set, named after it, left inactive.</summary>
+        public void Duplicate(RitsuInterfaceSet set) => Store.Sets.Duplicate(set.ID);
 
-        public void Delete(RitsuInterfaceVersion version)
+        public void Delete(RitsuInterfaceSet set)
         {
-            bool edited = Session?.Draft?.ID == version.ID;
+            if (set.IsBuiltIn)
+                return;
 
-            Store.Delete(version.ID);
+            bool shown = set.ID == Store.ActiveID || Session?.Draft?.ID == set.ID;
 
-            if (edited)
+            Store.Delete(set.ID);
+
+            if (shown)
                 restart();
-        }
-
-        private string nextName()
-        {
-            var names = Store.Versions.Select(v => v.Name).ToHashSet();
-
-            for (int i = 1;; i++)
-            {
-                string name = $"{DefaultName} {i}";
-                if (!names.Contains(name))
-                    return name;
-            }
         }
 
         #endregion

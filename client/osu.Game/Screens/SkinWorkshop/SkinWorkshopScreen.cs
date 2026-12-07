@@ -429,7 +429,7 @@ namespace osu.Game.Screens.SkinWorkshop
         // Ritsu: the interface has unsaved changes, in the editor or kept from an earlier visit to Gameplay.
         private bool interfaceUnsaved => GameplayEditor?.HasUnsavedChanges ?? keptInterfaceEdited;
 
-        private string interfaceName => GameplayEditor?.EditedName ?? keptInterfaceDraft?.Name ?? interfaceStore?.Active?.Name ?? "Gameplay";
+        private string interfaceName => GameplayEditor?.EditedName ?? interfaceStore?.Sets.Active.Name ?? "Gameplay";
 
         private void onCategoryChanged(ValueChangedEvent<WorkshopCategory> change)
         {
