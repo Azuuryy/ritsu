@@ -54,20 +54,19 @@ namespace osu.Game.Configuration
         }
 
         /// <summary>
-        /// Returns true if the supplied user is allowed to enable supporter-
-        /// gated cosmetic features (current OR past supporter). Centralised
-        /// so the runtime accent gate and the settings-panel UI gate
-        /// share one definition of "donator tier".
+        /// Returns true if the supplied user is a current or past supporter.
+        /// The accent hue is not gated by supporter status, and
+        /// <see cref="ResolveAccentHue"/> does not call this.
         /// </summary>
         public static bool IsDonatorTier(APIUser? user) => user != null && (user.IsSupporter || user.HasSupported);
 
         /// <summary>
-        /// Resolves the donator-only accent hue. Returns a (hue, hasOverride)
-        /// tuple — when <paramref name="config"/>'s
-        /// <see cref="OsuSetting.CustomUIAccentEnabled"/> is off OR the
-        /// currently-logged-in user isn't a supporter, hasOverride is false
-        /// and the consumer should call <c>ResetAccentToBase()</c> on its
-        /// colour provider so the accent re-syncs with the chrome.
+        /// Resolves the accent hue. Returns a (hue, hasOverride) tuple — when
+        /// <see cref="OsuSetting.CustomUIHueEnabled"/> or
+        /// <see cref="OsuSetting.CustomUIAccentEnabled"/> is off, or the scope's
+        /// hue toggle is off, hasOverride is false and the consumer should call
+        /// <c>ResetAccentToBase()</c> on its colour provider so the accent
+        /// re-syncs with the chrome.
         /// </summary>
         /// <remarks>
         /// The accent ALSO respects the per-scope toggles — turning off the
@@ -75,22 +74,18 @@ namespace osu.Game.Configuration
         /// you'd get the absurd state of a chrome-default overlay with a
         /// pink accent slapped on top.
         /// <para/>
-        /// The supporter check is what stops a non-supporter from inheriting
-        /// a previous supporter user's CustomUIAccentEnabled / CustomUIAccentHue
-        /// values from the per-machine osu.cfg. The values themselves stay in
-        /// config (so a temporary tag expiry doesn't wipe the user's choice)
-        /// — they're just ignored by the runtime resolver while no qualifying
-        /// user is signed in.
+        /// The accent is not gated by the store unlock
+        /// (<see cref="OsuSetting.CustomUIAccentUnlocked"/>) or by supporter
+        /// status. The "Separate accent hue" setting is usable by anyone with
+        /// "Custom UI hue" on. <paramref name="currentUser"/> is kept in the
+        /// signature for callers but does not decide access.
         /// </remarks>
         public static (int hue, bool hasOverride) ResolveAccentHue(OsuConfigManager config, int fallbackHue, CustomUiHueScope scope, APIUser? currentUser = null)
         {
             bool baseEnabled = config.Get<bool>(OsuSetting.CustomUIHueEnabled);
             bool accentEnabled = config.Get<bool>(OsuSetting.CustomUIAccentEnabled);
-            bool unlocked = config.Get<bool>(OsuSetting.CustomUIAccentUnlocked);
 
-            // Gate on the store unlock now, not supporter status. currentUser
-            // stays in the signature for callers but no longer decides access.
-            if (!baseEnabled || !accentEnabled || !unlocked)
+            if (!baseEnabled || !accentEnabled)
                 return (normaliseHue(fallbackHue), false);
 
             bool scopeEnabled = scope switch
@@ -121,11 +116,9 @@ namespace osu.Game.Configuration
         /// stays in sync without any extra wiring at the call site.
         /// </summary>
         /// <remarks>
-        /// Pass <paramref name="api"/> when available so the accent is
-        /// gated on the local user's supporter status — without it the
-        /// accent would still apply for anyone using a machine that
-        /// previously had a supporter signed in (the values persist in
-        /// per-machine osu.cfg, not per-user).
+        /// Pass <paramref name="api"/> when available so the binding
+        /// re-evaluates when the local user changes. The accent is not
+        /// gated by the local user's supporter status.
         /// </remarks>
         public static IDisposable BindFullScheme(OsuConfigManager config, OverlayColourProvider provider, int fallbackHue, CustomUiHueScope scope, IAPIProvider? api = null)
             => new CustomUiFullSchemeBinding(config, provider, fallbackHue, scope, api);
@@ -187,10 +180,9 @@ namespace osu.Game.Configuration
         // OverlayColourProvider in one ColoursChanged firing. Avoids the
         // double-paint that would happen if a consumer wired a plain
         // BindHue + a separate accent binding to the same provider.
-        // Also gates the accent on the locally-signed-in user's supporter
-        // status — re-fires whenever the local user changes (login /
-        // logout / account switch) so a stale supporter config can't
-        // bleed into a non-supporter session.
+        // The accent is not gated by supporter status. The binding still
+        // re-fires whenever the local user changes (login / logout /
+        // account switch) so both hues re-resolve for the new session.
         private sealed class CustomUiFullSchemeBinding : IDisposable
         {
             private readonly OsuConfigManager config;
@@ -203,7 +195,6 @@ namespace osu.Game.Configuration
             private readonly Bindable<float> customHue;
             private readonly Bindable<bool> customAccentEnabled;
             private readonly Bindable<float> customAccentHue;
-            private readonly Bindable<bool> customAccentUnlocked;
             private readonly Bindable<bool> applyToMenu;
             private readonly Bindable<bool> applyToOverlays;
             private readonly Bindable<bool> applyToSettingsPanel;
@@ -221,7 +212,6 @@ namespace osu.Game.Configuration
                 customHue = config.GetBindable<float>(OsuSetting.CustomUIHue);
                 customAccentEnabled = config.GetBindable<bool>(OsuSetting.CustomUIAccentEnabled);
                 customAccentHue = config.GetBindable<float>(OsuSetting.CustomUIAccentHue);
-                customAccentUnlocked = config.GetBindable<bool>(OsuSetting.CustomUIAccentUnlocked);
                 applyToMenu = config.GetBindable<bool>(OsuSetting.CustomUIHueApplyToMenu);
                 applyToOverlays = config.GetBindable<bool>(OsuSetting.CustomUIHueApplyToOverlays);
                 applyToSettingsPanel = config.GetBindable<bool>(OsuSetting.CustomUIHueApplyToSettingsPanel);
@@ -230,7 +220,6 @@ namespace osu.Game.Configuration
                 customHue.BindValueChanged(_ => update());
                 customAccentEnabled.BindValueChanged(_ => update());
                 customAccentHue.BindValueChanged(_ => update());
-                customAccentUnlocked.BindValueChanged(_ => update());
                 applyToMenu.BindValueChanged(_ => update());
                 applyToOverlays.BindValueChanged(_ => update());
 
@@ -268,7 +257,6 @@ namespace osu.Game.Configuration
                 customHue.UnbindAll();
                 customAccentEnabled.UnbindAll();
                 customAccentHue.UnbindAll();
-                customAccentUnlocked.UnbindAll();
                 applyToMenu.UnbindAll();
                 applyToOverlays.UnbindAll();
                 applyToSettingsPanel.UnbindAll();
