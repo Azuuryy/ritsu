@@ -285,13 +285,6 @@ namespace osu.Game.Screens.Ranking
                         Size = new Vector2(414),
                         Action = ToggleDetails,
                     },
-                    new V2ResultsButton(ResultsScreenStrings.MoreInfo, FontAwesome.Regular.ArrowAltCircleRight, Colour4.White, iconOnly: true)
-                    {
-                        Name = "Show score details",
-                        Position = new Vector2(416, 298),
-                        Size = new Vector2(48),
-                        Action = ToggleDetails,
-                    },
                 },
             };
 
@@ -982,7 +975,6 @@ namespace osu.Game.Screens.Ranking
             public ClickableAccuracyCircle(ScoreInfo score, bool withFlair)
             {
                 Name = "Accuracy circle";
-                TooltipText = ResultsScreenStrings.MoreInfo;
                 Child = content = new Container
                 {
                     RelativeSizeAxes = Axes.Both,

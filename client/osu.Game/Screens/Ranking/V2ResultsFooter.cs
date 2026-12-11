@@ -49,7 +49,6 @@ namespace osu.Game.Screens.Ranking
         public ScreenBackButton BackButton { get; private set; } = null!;
         public ScreenFooterButton ExportButton { get; private set; } = null!;
         public ScreenFooterButton RankingButton { get; private set; } = null!;
-        public ScreenFooterButton DetailsButton { get; private set; } = null!;
         public ScreenFooterButton ReplayButton { get; private set; } = null!;
         public ScreenFooterButton RetryButton { get; private set; } = null!;
 
@@ -130,15 +129,6 @@ namespace osu.Game.Screens.Ranking
                     Action = () => RankingAction?.Invoke(),
                     Enabled = { Value = RankingAction != null },
                     TooltipText = SongSelectStrings.Ranking,
-                },
-                DetailsButton = new ScreenFooterButton
-                {
-                    Text = ResultsScreenStrings.MoreInfo,
-                    Icon = FontAwesome.Solid.InfoCircle,
-                    AccentColour = colours.Purple2,
-                    Action = () => DetailsAction?.Invoke(),
-                    Enabled = { Value = DetailsAction != null },
-                    TooltipText = ResultsScreenStrings.MoreInfo,
                 },
                 ReplayButton = new ReplayOptionsButton(
                     () => Score,
@@ -229,12 +219,6 @@ namespace osu.Game.Screens.Ranking
         {
             base.LoadComplete();
             replayState.BindValueChanged(_ => updateReplayState(), true);
-            DetailsVisible.BindValueChanged(visible =>
-            {
-                DetailsButton.Text = visible.NewValue ? ResultsScreenStrings.ScoreOverview : ResultsScreenStrings.MoreInfo;
-                DetailsButton.TooltipText = visible.NewValue ? ResultsScreenStrings.ScoreOverview : ResultsScreenStrings.MoreInfo;
-                DetailsButton.OverlayState.Value = visible.NewValue ? Visibility.Visible : Visibility.Hidden;
-            }, true);
             LeaderboardVisible.BindValueChanged(visible =>
             {
                 RankingButton.OverlayState.Value = visible.NewValue ? Visibility.Visible : Visibility.Hidden;
