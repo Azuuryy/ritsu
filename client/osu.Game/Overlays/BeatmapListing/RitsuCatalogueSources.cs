@@ -226,6 +226,11 @@ namespace osu.Game.Overlays.BeatmapListing
             return All.OrderBy(source => time - source.LastFailure < failure_penalty ? 1 : 0).ToArray();
         }
 
+        internal static IReadOnlyList<RitsuCatalogueSource> OrderForUpdate(RitsuCatalogueProvider preference)
+            => preference == RitsuCatalogueProvider.Automatic
+                ? Order(preference)
+                : All.OrderBy(source => source.Provider == preference ? 0 : 1).ToArray();
+
         /// <summary>
         /// The catalogue that returned a cursor, and the cursor for it.
         /// </summary>

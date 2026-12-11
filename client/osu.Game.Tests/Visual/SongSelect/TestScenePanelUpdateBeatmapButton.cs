@@ -5,6 +5,7 @@ using System;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Game.Beatmaps;
+using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Screens.Select;
 
 namespace osu.Game.Tests.Visual.SongSelect
@@ -12,6 +13,7 @@ namespace osu.Game.Tests.Visual.SongSelect
     public partial class TestScenePanelUpdateBeatmapButton : OsuTestScene
     {
         private PanelUpdateBeatmapButton button = null!;
+        private readonly DateTimeOffset publishedAt = new DateTimeOffset(2026, 11, 26, 18, 10, 46, TimeSpan.Zero);
 
         [SetUp]
         public void SetUp() => Schedule(() =>
@@ -20,6 +22,11 @@ namespace osu.Game.Tests.Visual.SongSelect
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
+                CatalogueRevision = new APIBeatmapSet
+                {
+                    OnlineID = 10,
+                    Beatmaps = new[] { new APIBeatmap { OnlineID = 75, Checksum = "online", LastUpdated = publishedAt } },
+                },
             };
         });
 
@@ -28,13 +35,15 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("non-updated beatmap", () => button.BeatmapSet = new BeatmapSetInfo
             {
+                OnlineID = 10,
                 Beatmaps =
                 {
                     new BeatmapInfo
                     {
-                        MD5Hash = "test",
-                        OnlineMD5Hash = "online",
-                        LastOnlineUpdate = DateTimeOffset.Now,
+                        OnlineID = 75,
+                        MD5Hash = "previous",
+                        OnlineMD5Hash = "previous",
+                        LastOnlineUpdate = publishedAt.AddDays(-1),
                     }
                 }
             });
@@ -54,7 +63,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             AddStep("updated beatmap", () => button.BeatmapSet = new BeatmapSetInfo
             {
-                Beatmaps = { new BeatmapInfo() }
+                OnlineID = 10,
+                Beatmaps = { new BeatmapInfo { OnlineID = 75, MD5Hash = "online", OnlineMD5Hash = "online", LastOnlineUpdate = publishedAt } },
             });
             AddAssert("button invisible", () => button.Alpha == 0f);
         }

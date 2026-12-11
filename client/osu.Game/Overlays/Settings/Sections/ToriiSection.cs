@@ -30,6 +30,8 @@ namespace osu.Game.Overlays.Settings.Sections
         private void load(RulesetStore rulesets)
         {
             Add(new ToriiSongSelectSettings());
+            if (Offline.RitsuOffline.Enabled)
+                Add(new ToriiCatalogueSettings());
             Add(new ToriiMenusSettings());
             Add(new ToriiGraphicsSettings());
             Add(new ToriiGameplaySettings());

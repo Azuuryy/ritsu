@@ -54,6 +54,9 @@ namespace osu.Game.Overlays.BeatmapListing
         public Task<APIBeatmapSet> GetBeatmapSetAsync(int id, CancellationToken cancellationToken)
             => firstAvailable(RitsuCatalogueSources.Order(preference), source => getAsync<APIBeatmapSet>(source.SetUrl(id), cancellationToken), cancellationToken);
 
+        internal Task<APIBeatmapSet> GetBeatmapSetForUpdateAsync(int id, RitsuCatalogueProvider provider, CancellationToken cancellationToken)
+            => firstAvailable(RitsuCatalogueSources.OrderForUpdate(provider), source => getAsync<APIBeatmapSet>(source.SetUrl(id), cancellationToken), cancellationToken);
+
         /// <summary>
         /// Fetches the beatmap set containing the given difficulty (beatmap) ID.
         /// </summary>

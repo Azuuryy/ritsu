@@ -45,11 +45,12 @@ namespace osu.Game.Database
         /// <returns>The request object.</returns>
         protected abstract ArchiveDownloadRequest<T> CreateDownloadRequest(T model, bool minimiseDownloadSize);
 
-        protected bool Download(T model, bool minimiseDownloadSize, TModel? originalModel, Func<string, bool>? validateUpdate = null, Action? onCompleted = null)
+        protected bool Download(T model, bool minimiseDownloadSize, TModel? originalModel, Func<string, Task<string?>>? validateUpdate = null,
+                                Action? onCompleted = null, ArchiveDownloadRequest<T>? preparedRequest = null)
         {
             if (!canDownload(model)) return false;
 
-            var request = CreateDownloadRequest(model, minimiseDownloadSize);
+            var request = preparedRequest ?? CreateDownloadRequest(model, minimiseDownloadSize);
 
             DownloadNotification notification = new DownloadNotification
             {
@@ -72,19 +73,25 @@ namespace osu.Game.Database
                     {
                         if (validateUpdate != null)
                         {
-                            bool isValid = false;
+                            bool shouldImport = false;
                             try
                             {
-                                isValid = validateUpdate(filename);
+                                string? alreadyCurrent = await validateUpdate(filename).ConfigureAwait(false);
+                                if (alreadyCurrent != null)
+                                {
+                                    importSuccessful = true;
+                                    notification.State = ProgressNotificationState.Completed;
+                                    PostNotification?.Invoke(new SimpleNotification { Text = alreadyCurrent });
+                                    return;
+                                }
+
+                                shouldImport = true;
                             }
                             finally
                             {
-                                if (!isValid)
+                                if (!shouldImport)
                                     File.Delete(filename);
                             }
-
-                            if (!isValid)
-                                throw new InvalidDataException("The archive or local revision changed. Check for a beatmap update again.");
                         }
 
                         if (originalModel != null)
@@ -97,7 +104,12 @@ namespace osu.Game.Database
                         notification.State = ProgressNotificationState.Cancelled;
                         Logger.Error(error, $"Failed to import {importer.HumanisedModelName} download", LoggingTarget.Database);
                         if (validateUpdate != null)
-                            PostNotification?.Invoke(new SimpleNotification { Text = "The beatmap update could not be imported. Check for an update again." });
+                            PostNotification?.Invoke(new SimpleNotification
+                            {
+                                Text = error is UpdateValidationException
+                                    ? error.Message
+                                    : "The beatmap update could not be imported. Check for an update again."
+                            });
                     }
                     finally
                     {
@@ -144,8 +156,20 @@ namespace osu.Game.Database
                         PostNotification?.Invoke(new TooManyDownloadsNotification());
                     }
                     else
+                    {
                         Logger.Error(error, $"{importer.HumanisedModelName.Titleize()} download failed!");
+                        if (validateUpdate != null && error is InvalidDataException or UpdateValidationException)
+                            PostNotification?.Invoke(new SimpleNotification { Text = error.Message });
+                    }
                 }
+            }
+        }
+
+        protected sealed class UpdateValidationException : IOException
+        {
+            public UpdateValidationException(string message)
+                : base(message)
+            {
             }
         }
 
