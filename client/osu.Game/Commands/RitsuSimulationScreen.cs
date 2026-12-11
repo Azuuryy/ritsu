@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -24,6 +25,7 @@ using osu.Framework.Screens;
 using osu.Framework.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
@@ -45,7 +47,9 @@ using osu.Game.Screens;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.Play.HUD;
 using osu.Game.Screens.Ranking;
+using osu.Game.Screens.Ranking.Expanded;
 using osu.Game.Screens.Ranking.Expanded.Accuracy;
+using osu.Game.Skinning;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
@@ -80,6 +84,15 @@ namespace osu.Game.Commands
         };
 
         private readonly WorkingBeatmap working;
+        private readonly ScoreInfo? sourceScore;
+        private readonly ResultsScreenStyle? resultsStyle;
+        private readonly Bindable<ScoreInfo> previewScore = new Bindable<ScoreInfo>();
+        private readonly Bindable<StarDifficulty> previewDifficulty = new Bindable<StarDifficulty>();
+        private bool useDefaultLayout;
+        private Container? legacyPreview;
+        private bool restoreSourceScore;
+        private int? preferredCombo;
+        private SimulationInputs? pendingInputs;
         private readonly UserModSelectOverlay modPicker;
         private readonly FillFlowContainer statRow;
         private readonly FillFlowContainer judgementFlow;
@@ -107,6 +120,8 @@ namespace osu.Game.Commands
         private FillFlowContainer heroFlow = null!;
         private OsuTextBox? accuracy;
         private OsuTextBox? combo;
+        private OsuTextBox? performanceTarget;
+        private bool updatingJudgements;
         private CountDisplay? fixedCombo;
         private ScheduledDelegate? queuedCalculation;
         private CancellationTokenSource? preparation;
@@ -120,9 +135,13 @@ namespace osu.Game.Commands
 
         public override string Title => "Score simulation";
 
-        public RitsuSimulationScreen(WorkingBeatmap working)
+        private sealed record SimulationInputs(string Accuracy, string Combo, string Performance, IReadOnlyDictionary<HitResult, string> Judgements);
+
+        public RitsuSimulationScreen(WorkingBeatmap working, ScoreInfo? source = null, ResultsScreenStyle? resultsStyle = null)
         {
             this.working = working;
+            sourceScore = source?.DeepClone();
+            this.resultsStyle = resultsStyle;
             modPicker = new UserModSelectOverlay { Depth = -1, Beatmap = { Value = working } };
 
             statRow = new FillFlowContainer { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y, Direction = FillDirection.Horizontal };
@@ -156,23 +175,52 @@ namespace osu.Game.Commands
                 Text = "Reset",
                 Icon = FontAwesome.Solid.Undo,
                 AccentColour = colours.Blue1,
-                TooltipText = "Reset to a perfect score (F2)",
+                TooltipText = sourceScore != null ? "Reset to the original score and mods (F2)" : "Reset to a perfect score (F2)",
                 Action = resetScore,
             };
             resetButton.Enabled.Value = resetEnabled;
 
-            return new[]
+            modsButton = new ScreenFooterButton
             {
-                modsButton = new ScreenFooterButton
-                {
-                    Text = "Mods",
-                    Icon = FontAwesome.Solid.ExchangeAlt,
-                    AccentColour = colours.Lime1,
-                    TooltipText = "Edit mods and rate (F1)",
-                    Action = toggleMods,
-                },
-                resetButton,
+                Text = "Mods",
+                Icon = FontAwesome.Solid.ExchangeAlt,
+                AccentColour = colours.Lime1,
+                TooltipText = "Edit mods and rate (F1)",
+                Action = toggleMods,
             };
+            var buttons = new List<ScreenFooterButton> { modsButton, resetButton };
+            if (sourceScore != null)
+            {
+                buttons.Add(new ScreenFooterButton
+                {
+                    Text = "SS",
+                    Icon = FontAwesome.Solid.Star,
+                    AccentColour = colours.Yellow,
+                    TooltipText = "Simulate a perfect score",
+                    Action = () =>
+                    {
+                        if (model != null)
+                        {
+                            preferredCombo = null;
+                            rebuildInputs(model);
+                        }
+                    },
+                });
+            }
+
+            if (sourceScore?.Ruleset.OnlineID == 0)
+            {
+                buttons.Add(new ScreenFooterButton
+                {
+                    Text = "Fix choke",
+                    Icon = FontAwesome.Solid.Magic,
+                    AccentColour = colours.Pink1,
+                    TooltipText = "Replace misses with 100s and restore missed slider ticks",
+                    Action = fixChoke,
+                });
+            }
+
+            return buttons;
         }
 
         // Shortcuts press the footer module so they play the same click sound as a mouse click.
@@ -202,8 +250,49 @@ namespace osu.Game.Commands
 
         private void resetScore()
         {
-            if (model != null)
+            if (model == null)
+                return;
+
+            if (sourceScore != null)
+            {
+                pendingInputs = null;
+                restoreSourceScore = true;
+                mods = sourceScore.Mods.Select(mod => mod.DeepClone()).ToArray();
+                modPicker.SelectedMods.Value = mods.Select(mod => mod.DeepClone()).ToArray();
+                prepare();
+            }
+            else
                 rebuildInputs(model);
+        }
+
+        private void fixChoke()
+        {
+            if (model == null || !fields.TryGetValue(HitResult.Miss, out var miss) || !fields.TryGetValue(HitResult.Ok, out var ok))
+                return;
+
+            try
+            {
+                long misses = string.IsNullOrWhiteSpace(miss.Text) ? 0 : parseCount(miss.Text);
+                int hundreds = string.IsNullOrWhiteSpace(ok.Text) ? 0 : parseCount(ok.Text);
+                ok.Text = (misses + hundreds).ToString(CultureInfo.InvariantCulture);
+            }
+            catch (ArgumentException error)
+            {
+                setStatus(error.Message, true);
+                return;
+            }
+            miss.Text = string.Empty;
+            if (fields.TryGetValue(HitResult.LargeTickMiss, out var ticks))
+                ticks.Text = string.Empty;
+            accuracy!.Text = string.Empty;
+            if (performanceTarget != null)
+                performanceTarget.Text = string.Empty;
+            preferredCombo = null;
+            if (combo != null)
+                combo.Text = string.Empty;
+
+            queuedCalculation?.Cancel();
+            calculateScore();
         }
 
         private void setResetEnabled(bool enabled)
@@ -215,14 +304,15 @@ namespace osu.Game.Commands
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        private void load(OsuColour colours, OsuConfigManager config, SkinManager skins)
         {
             this.colours = colours;
+            useDefaultLayout = resultsStyle == ResultsScreenStyle.Default || (resultsStyle == null
+                && !config.Get<bool>(OsuSetting.UseV2ResultsScreen) && !config.Get<bool>(OsuSetting.ToriiStableResults));
+            bool useLegacyLayout = resultsStyle == ResultsScreenStyle.Legacy || (resultsStyle == null && config.Get<bool>(OsuSetting.ToriiStableResults));
             var titleBackground = colourProvider.Background3;
             var stripBackground = colourProvider.Background5;
             var bodyBackground = colourProvider.Background6;
-            var metadata = working.BeatmapInfo.Metadata;
-
             AddInternal(new Box { RelativeSizeAxes = Axes.Both, Colour = new Color4(20, 23, 30, 255) });
             // Same parallax as the menus: ParallaxContainer follows the user's menu parallax settings (off means no movement).
             AddInternal(new ParallaxContainer
@@ -243,6 +333,166 @@ namespace osu.Game.Commands
                 Colour = ColourInfo.GradientHorizontal(Colour4.Black.Opacity(0.3f), Colour4.Black.Opacity(0.5f)),
             });
 
+            if (useDefaultLayout)
+                addDefaultLayout();
+            else if (useLegacyLayout)
+                addLegacyLayout(skins);
+            else
+                addV2Layout(titleBackground, stripBackground, bodyBackground);
+
+            AddInternal(modPicker);
+
+            applyMods.Anchor = Anchor.BottomRight;
+            applyMods.Origin = Anchor.BottomRight;
+            applyMods.Margin = new MarginPadding(16);
+            applyMods.Depth = -2;
+            applyMods.Alpha = 0;
+            AddInternal(applyMods);
+        }
+
+        private FillFlowContainer createCompactHeadline()
+        {
+            ppValue.Font = OsuFont.Numeric.With(size: 56, weight: FontWeight.Light);
+            return new FillFlowContainer
+            {
+                Anchor = Anchor.TopCentre,
+                Origin = Anchor.TopCentre,
+                AutoSizeAxes = Axes.Both,
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(6, 0),
+                Children = new Drawable[]
+                {
+                    ppValue,
+                    new OsuSpriteText
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        Margin = new MarginPadding { Bottom = 16 },
+                        Text = "pp",
+                        Font = OsuFont.Numeric.With(size: 32, weight: FontWeight.Light),
+                    },
+                },
+            };
+        }
+
+        private FillFlowContainer createCompactEditor() => new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 10),
+                Children = new Drawable[] { status, statRow, judgementFlow },
+            };
+
+        private void addDefaultLayout()
+        {
+            previewScore.Value = sourceScore ?? new ScoreInfo(working.BeatmapInfo, working.BeatmapInfo.Ruleset);
+            previewDifficulty.Value = new StarDifficulty(working.BeatmapInfo.StarRating, 0);
+            AddInternal(new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Top = Toolbar.HEIGHT },
+                Child = new DrawSizePreservingFillContainer
+                {
+                    TargetDrawSize = new Vector2(780, 790),
+                    Strategy = DrawSizePreservationStrategy.Minimum,
+                    Child = new Container
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(560, 780),
+                        Masking = true,
+                        CornerRadius = 12,
+                        Children = new Drawable[]
+                        {
+                            new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background5 },
+                            new ExpandedPanelMiddleContent(previewScore.Value, createCompactHeadline(), createCompactEditor(), previewScore, previewDifficulty),
+                        },
+                    },
+                },
+            });
+        }
+
+        private void addLegacyLayout(SkinManager skins)
+        {
+            const float panel_width = 1366;
+            const float panel_height = 768;
+
+            AddInternal(new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Top = Toolbar.HEIGHT },
+                Child = new DrawSizePreservingFillContainer
+                {
+                    TargetDrawSize = new Vector2(1960, 780),
+                    Strategy = DrawSizePreservationStrategy.Minimum,
+                    Child = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Children = new Drawable[]
+                        {
+                            new SkinProvidingContainer(skins.DefaultClassicSkin)
+                            {
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Size = new Vector2(panel_width, panel_height),
+                                Child = new SkinProvidingContainer(skins.CurrentSkin.Value)
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Child = legacyPreview = new Container
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Masking = true,
+                                    },
+                                },
+                            },
+                            new Container
+                            {
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                Size = new Vector2(560, 610),
+                                CornerRadius = 12,
+                                Masking = true,
+                                Children = new Drawable[]
+                                {
+                                    new Box { RelativeSizeAxes = Axes.Both, Colour = colourProvider.Background5 },
+                                    new FillFlowContainer
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Direction = FillDirection.Vertical,
+                                        Padding = new MarginPadding(12),
+                                        Spacing = new Vector2(0, 12),
+                                        Children = new Drawable[]
+                                        {
+                                            new ExpandedPanelMiddleContent.ClickableMetadata(0, working.BeatmapInfo.Metadata),
+                                            createCompactHeadline(),
+                                            createCompactEditor(),
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+
+            if (sourceScore != null)
+                showLegacyPanel(sourceScore);
+        }
+
+        private void showLegacyPanel(ScoreInfo score)
+        {
+            legacyPreview!.Child = new LegacyRankingPanel(score)
+            {
+                ShowActions = false,
+                ShowTotalScore = ReferenceEquals(score, sourceScore),
+            };
+        }
+
+        private void addV2Layout(Colour4 titleBackground, Colour4 stripBackground, Colour4 bodyBackground)
+        {
+            var metadata = working.BeatmapInfo.Metadata;
             var leftColumn = new Container { RelativeSizeAxes = Axes.Y, Width = 700 };
             var rightColumn = new Container
             {
@@ -451,14 +701,6 @@ namespace osu.Game.Commands
                 },
             });
 
-            AddInternal(modPicker);
-
-            applyMods.Anchor = Anchor.BottomRight;
-            applyMods.Origin = Anchor.BottomRight;
-            applyMods.Margin = new MarginPadding(16);
-            applyMods.Depth = -2;
-            applyMods.Alpha = 0;
-            AddInternal(applyMods);
         }
 
         protected override void LoadComplete()
@@ -469,10 +711,30 @@ namespace osu.Game.Commands
                 applyMods.Alpha = change.NewValue == Visibility.Visible ? 1 : 0;
                 if (change.NewValue == Visibility.Hidden)
                 {
+                    if (mods.SequenceEqual(modPicker.SelectedMods.Value))
+                        return;
+
+                    if (accuracy != null)
+                    {
+                        pendingInputs = new SimulationInputs(accuracy.Text, combo?.Text ?? string.Empty, performanceTarget?.Text ?? string.Empty,
+                            fields.ToDictionary(field => field.Key, field => field.Value.Text));
+                    }
+
                     mods = modPicker.SelectedMods.Value.Select(m => m.DeepClone()).ToArray();
                     prepare();
                 }
             });
+
+            if (sourceScore != null)
+            {
+                mode = sourceScore.Ruleset;
+                mods = sourceScore.Mods.Select(mod => mod.DeepClone()).ToArray();
+                modPicker.Ruleset.Value = mode;
+                modPicker.SelectedMods.Value = mods.Select(mod => mod.DeepClone()).ToArray();
+                restoreSourceScore = true;
+                prepare();
+                return;
+            }
 
             Ruleset.BindValueChanged(change =>
             {
@@ -506,6 +768,7 @@ namespace osu.Game.Commands
             counts.Clear();
             accuracy = null;
             combo = null;
+            performanceTarget = null;
             fixedCombo = null;
             lengthStat.Text = "—";
             bpmStat.Text = "—";
@@ -538,7 +801,10 @@ namespace osu.Game.Commands
                     bpmStat.Text = prepared.BpmText;
                     countDisplay.Statistics = prepared.Counts;
                     difficultyDisplay.Statistics = prepared.Attributes;
-                    showDifficulty(prepared);
+                    if (useDefaultLayout)
+                        previewDifficulty.Value = new StarDifficulty(prepared.StarRating, 0);
+                    else if (legacyPreview == null)
+                        showDifficulty(prepared);
                     rebuildInputs(prepared);
                     setResetEnabled(true);
                 });
@@ -640,7 +906,58 @@ namespace osu.Game.Commands
                 }
             }
 
-            calculateScore();
+            if (mode.OnlineID == 0)
+            {
+                var targetField = textBox(string.Empty, 26, 84);
+                performanceTarget = targetField.Input;
+                performanceTarget.Name = "Target PP";
+                judgementFlow.Add(cell("Target PP", HitResult.Great, targetField, false));
+            }
+            else
+                performanceTarget = null;
+
+            if (sourceScore != null && restoreSourceScore)
+            {
+                restoreSourceScore = false;
+                preferredCombo = sourceScore.MaxCombo;
+                foreach (var (result, field) in fields)
+                {
+                    int count = sourceScore.Statistics.GetValueOrDefault(result);
+                    if (count > 0)
+                        field.Text = count.ToString(CultureInfo.InvariantCulture);
+                }
+
+                queuedCalculation?.Cancel();
+                showCalculatedScore(sourceScore);
+            }
+            else
+            {
+                if (pendingInputs is { } inputs)
+                {
+                    pendingInputs = null;
+                    updatingJudgements = true;
+                    try
+                    {
+                        accuracy.Text = inputs.Accuracy;
+                        if (combo != null)
+                            combo.Text = inputs.Combo;
+                        if (performanceTarget != null)
+                            performanceTarget.Text = inputs.Performance;
+
+                        foreach (var (result, text) in inputs.Judgements)
+                        {
+                            if (fields.TryGetValue(result, out var field))
+                                field.Text = text;
+                        }
+                    }
+                    finally
+                    {
+                        updatingJudgements = false;
+                    }
+                }
+
+                calculateScore();
+            }
         }
 
         private static Drawable slantedSeparator(bool visible) => new Box
@@ -715,9 +1032,12 @@ namespace osu.Game.Commands
 
         private ParallelogramField textBox(string hint, float size, float width)
         {
-            var field = new ParallelogramField(size, width) { Input = { PlaceholderText = hint } };
+            var field = new ParallelogramField(size, width) { Input = { PlaceholderText = hint, TabbableContentContainer = this } };
             field.Input.Current.BindValueChanged(_ =>
             {
+                if (updatingJudgements)
+                    return;
+
                 queuedCalculation?.Cancel();
                 queuedCalculation = Scheduler.AddDelayed(calculateScore, 150);
             });
@@ -751,6 +1071,11 @@ namespace osu.Game.Commands
                         throw new ArgumentException("Enter target accuracy between 0 and 100%.");
 
                     target = value / 100;
+                    if (sourceScore != null)
+                    {
+                        foreach (var hit in inputs.Keys.Where(hit => hit is HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Ok or HitResult.Meh).ToArray())
+                            inputs.Remove(hit);
+                    }
                 }
 
                 int? achievedCombo = null;
@@ -763,25 +1088,68 @@ namespace osu.Game.Commands
                     achievedCombo = parseCount(comboText);
                 }
 
-                var calculated = model.Calculate(inputs, target, achievedCombo);
-                ppValue.Text = $"{calculated.PP:0.##}";
-                accuracy.PlaceholderText = $"{calculated.Accuracy:P2}";
-                if (combo != null)
-                    combo.PlaceholderText = $"{calculated.MaxCombo}x";
-                if (fixedCombo != null)
-                    fixedCombo.Set($"{calculated.MaxCombo}");
+                ScoreInfo calculated;
+                if (performanceTarget is { Text: var performanceText } && !string.IsNullOrWhiteSpace(performanceText))
+                {
+                    if (target.HasValue)
+                        throw new ArgumentException("Clear target accuracy before setting a PP target.");
 
-                setStatus(string.Empty, false);
-                foreach (var (hit, text) in counts)
-                    text.Set(calculated.Statistics.TryGetValue(hit, out int count) ? count : 0);
+                    if ((!double.TryParse(performanceText, NumberStyles.Float, CultureInfo.CurrentCulture, out double performance)
+                         && !double.TryParse(performanceText, NumberStyles.Float, CultureInfo.InvariantCulture, out performance))
+                        || !double.IsFinite(performance) || performance < 0)
+                        throw new ArgumentException("Enter a nonnegative PP target.");
 
-                showCircle(calculated);
+                    calculated = model.CalculateForPerformance(inputs, performance, achievedCombo ?? preferredCombo);
+                    updatingJudgements = true;
+                    try
+                    {
+                        foreach (var hit in new[] { HitResult.Miss, HitResult.Ok, HitResult.Meh })
+                        {
+                            if (fields.TryGetValue(hit, out var field))
+                            {
+                                int count = calculated.Statistics.GetValueOrDefault(hit);
+                                field.Text = count > 0 ? count.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        updatingJudgements = false;
+                    }
+                }
+                else
+                    calculated = model.Calculate(inputs, target, achievedCombo, preferredCombo);
+
+                showCalculatedScore(calculated);
             }
             catch (ArgumentException error)
             {
                 ppValue.Text = "—";
                 setStatus(error.Message, true);
             }
+        }
+
+        private void showCalculatedScore(ScoreInfo score)
+        {
+            ppValue.Text = score.PP is double pp ? $"{pp:0.##}" : "—";
+            if (performanceTarget != null)
+                performanceTarget.PlaceholderText = ppValue.Text;
+            accuracy!.PlaceholderText = $"{score.Accuracy:P2}";
+            if (combo != null)
+                combo.PlaceholderText = $"{score.MaxCombo}x";
+            if (fixedCombo != null)
+                fixedCombo.Set($"{score.MaxCombo}");
+
+            setStatus(string.Empty, false);
+            foreach (var (hit, text) in counts)
+                text.Set(score.Statistics.GetValueOrDefault(hit));
+
+            if (useDefaultLayout)
+                previewScore.Value = score;
+            else if (legacyPreview != null)
+                showLegacyPanel(score);
+            else
+                showCircle(score);
         }
 
         /// <summary>Shows the original results accuracy ring and rank for the simulated score.</summary>
@@ -830,6 +1198,11 @@ namespace osu.Game.Commands
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            if (e.Key == Key.Tab && !e.ControlPressed && !e.AltPressed && !e.SuperPressed
+                                 && modPicker.State.Value != Visibility.Visible
+                                 && this.MoveFocusToNextTabStop(e.ShiftPressed, requireFocusedChild: false))
+                return true;
+
             // F1 / F2 alone: mods and reset, matching the footer modules. Combinations are left alone.
             if (!e.Repeat && !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed)
             {
@@ -906,7 +1279,7 @@ namespace osu.Game.Commands
             }
 
             // Same rule as the results score counter: the headline shrinks to fit its column.
-            if (heroFlow.IsLoaded)
+            if (heroFlow?.IsLoaded == true)
                 heroFlow.Scale = new Vector2(Math.Min(1, hero.DrawWidth / Math.Max(1, heroFlow.DrawWidth / heroFlow.Scale.X)));
         }
 
@@ -1173,7 +1546,7 @@ namespace osu.Game.Commands
             return result;
         }
 
-        public ScoreInfo Calculate(IReadOnlyDictionary<HitResult, int> changes, double? target, int? combo)
+        public ScoreInfo Calculate(IReadOnlyDictionary<HitResult, int> changes, double? target, int? combo, int? preferredCombo = null)
         {
             var stats = new Dictionary<HitResult, int>(maximum);
             if (target.HasValue && Groups.SelectMany(g => g.Editable).Any(hit => hit is (HitResult.Perfect or HitResult.Great or HitResult.Good or HitResult.Ok or HitResult.Meh) && changes.ContainsKey(hit)))
@@ -1195,11 +1568,88 @@ namespace osu.Game.Commands
 
             int broken = stats.GetValueOrDefault(HitResult.Miss) + stats.GetValueOrDefault(HitResult.LargeTickMiss);
             int comboLimit = Math.Max(0, MaxCombo - broken);
-            int achieved = combo ?? comboLimit;
+            int achieved = combo ?? Math.Clamp(preferredCombo ?? comboLimit, 0, comboLimit);
             if (achieved < 0 || achieved > comboLimit)
                 throw new ArgumentException($"Combo must be between 0 and {comboLimit} for these judgements.");
 
             return buildScore(stats, achieved);
+        }
+
+        public ScoreInfo CalculateForPerformance(IReadOnlyDictionary<HitResult, int> changes, double target, int? combo)
+        {
+            var mainGroup = Groups.SingleOrDefault(group => group.Best == HitResult.Great);
+            if (mainGroup == null || !mainGroup.Editable.Contains(HitResult.Ok))
+                throw new ArgumentException("This beatmap has no osu!standard judgements for a PP target.");
+
+            var judgements = new Dictionary<HitResult, int>(changes)
+            {
+                [HitResult.Ok] = 0,
+                [HitResult.Meh] = 0,
+            };
+            int misses = judgements.GetValueOrDefault(HitResult.Miss);
+            int total = mainGroup.Count;
+
+            ScoreInfo evaluate(int missCount, int loss)
+            {
+                var (ok, meh) = splitPerformanceLoss(loss, total - missCount);
+                judgements[HitResult.Miss] = missCount;
+                judgements[HitResult.Ok] = ok;
+                judgements[HitResult.Meh] = meh;
+                return Calculate(judgements, null, null, combo);
+            }
+
+            var closest = evaluate(misses, 0);
+            if (closest.PP < target && misses > 0)
+            {
+                int low = 0;
+                int high = misses;
+                while (high - low > 1)
+                {
+                    int mid = (low + high) / 2;
+                    if (evaluate(mid, 0).PP >= target)
+                        low = mid;
+                    else
+                        high = mid;
+                }
+
+                misses = low;
+                closest = evaluate(misses, 0);
+            }
+
+            if (closest.PP <= target)
+                return closest;
+
+            int lowerLoss = 0;
+            int upperLoss = 5 * (total - misses);
+            var worst = evaluate(misses, upperLoss);
+            if (worst.PP >= target)
+                return worst;
+
+            while (upperLoss - lowerLoss > 1)
+            {
+                int mid = (lowerLoss + upperLoss) / 2;
+                if (evaluate(misses, mid).PP <= target)
+                    upperLoss = mid;
+                else
+                    lowerLoss = mid;
+            }
+
+            var above = evaluate(misses, lowerLoss);
+            var below = evaluate(misses, upperLoss);
+            return (above.PP ?? 0) - target <= target - (below.PP ?? 0) ? above : below;
+        }
+
+        private static (int Ok, int Meh) splitPerformanceLoss(int loss, int judgementCount)
+        {
+            for (; loss > 0; loss--)
+            {
+                int meh = Math.Max(loss % 4, loss - 4 * judgementCount);
+                int ok = (loss - 5 * meh) / 4;
+                if (ok >= 0 && ok + meh <= judgementCount && 4 * ok + 5 * meh == loss)
+                    return (ok, meh);
+            }
+
+            return (0, 0);
         }
 
         private void distributeAccuracy(Dictionary<HitResult, int> stats, double target, IReadOnlyDictionary<HitResult, int> changes)
