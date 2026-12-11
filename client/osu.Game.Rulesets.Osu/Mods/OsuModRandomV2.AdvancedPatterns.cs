@@ -16,26 +16,28 @@ namespace osu.Game.Rulesets.Osu.Mods
 {
     public partial class OsuModRandomV2
     {
-        public int LatestTransformationVersion => 2;
+        public int LatestTransformationVersion => 3;
 
-        public int DefaultTransformationVersion => CustomAngle.Value && (SeparatePatterns.Value || MirrorResponses.Value || ProgressiveSpacing.Value) ? 2 : 1;
+        public int DefaultTransformationVersion => 3;
 
-        [SettingSource("Separate pattern selections", "Choose different patterns for jumps, streams and bursts.", SettingControlType = typeof(AdvancedPatternToggle))]
+        private int legacyVersion => CustomAngle.Value && (SeparatePatterns.Value || MirrorResponses.Value || ProgressiveSpacing.Value) ? 2 : 1;
+
+        [SettingSource("Separate pattern selections", "Choose different patterns for jumps, streams and bursts.", 21, SettingControlType = typeof(AdvancedPatternToggle))]
         public BindableBool SeparatePatterns { get; } = new BindableBool();
 
-        [SettingSource("Jump patterns", SettingControlType = typeof(CategoryPatternSetting))]
+        [SettingSource("Jump patterns", "", 25, SettingControlType = typeof(CategoryPatternSetting))]
         public BindableInt JumpPatterns { get; } = new BindableInt();
 
-        [SettingSource("Stream patterns", SettingControlType = typeof(CategoryPatternSetting))]
+        [SettingSource("Stream patterns", "", 27, SettingControlType = typeof(CategoryPatternSetting))]
         public BindableInt StreamPatterns { get; } = new BindableInt();
 
-        [SettingSource("Burst patterns", SettingControlType = typeof(CategoryPatternSetting))]
+        [SettingSource("Burst patterns", "", 29, SettingControlType = typeof(CategoryPatternSetting))]
         public BindableInt BurstPatterns { get; } = new BindableInt();
 
-        [SettingSource("Mirrored responses", "Mirror the last successful pattern in the next phrase of the same type.", SettingControlType = typeof(AdvancedPatternToggle))]
+        [SettingSource("Mirrored responses", "Mirror the last successful pattern in the next phrase of the same type.", 31, SettingControlType = typeof(AdvancedPatternToggle))]
         public BindableBool MirrorResponses { get; } = new BindableBool();
 
-        [SettingSource("Progressive spacing", "Increase spacing for repeated motifs by 4% per repetition, up to 12%.", SettingControlType = typeof(AdvancedPatternToggle))]
+        [SettingSource("Progressive spacing", "Increase spacing for repeated motifs by 4% per repetition, up to 12%.", 32, SettingControlType = typeof(AdvancedPatternToggle))]
         public BindableBool ProgressiveSpacing { get; } = new BindableBool();
 
         private void applyAdvancedPatterns(OsuBeatmap beatmap, IReadOnlyList<ModosuHitObjectGenerationUtils.ObjectPositionInfo> positionInfos)
@@ -121,8 +123,11 @@ namespace osu.Game.Rulesets.Osu.Mods
             private int next;
             private Pattern? last;
 
-            public PatternCycle(int mask)
+            public PatternCycle(int mask, bool reworked = false)
             {
+                if (!reworked)
+                    mask &= ~spiral_pattern_mask;
+
                 Patterns = patterns.Where(pattern => (pattern.Mask & mask) != 0).ToArray();
                 next = Patterns.Length;
             }
@@ -150,6 +155,9 @@ namespace osu.Game.Rulesets.Osu.Mods
         public partial class AdvancedPatternToggle : SettingsCheckbox
         {
             private readonly BindableBool customAngle = new BindableBool();
+            private readonly BindableBool separatePatterns = new BindableBool();
+
+            protected virtual bool? RequiresSeparatePatterns => null;
 
             protected override void LoadComplete()
             {
@@ -157,15 +165,29 @@ namespace osu.Game.Rulesets.Osu.Mods
                 if (SettingSourceObject is OsuModRandomV2 mod)
                 {
                     customAngle.BindTo(mod.CustomAngle);
-                    customAngle.BindValueChanged(value =>
-                    {
-                        if (value.NewValue)
-                            Show();
-                        else
-                            Hide();
-                    }, true);
+                    separatePatterns.BindTo(mod.SeparatePatterns);
+                    customAngle.BindValueChanged(_ => refreshVisibility());
+                    separatePatterns.BindValueChanged(_ => refreshVisibility(), true);
                 }
             }
+
+            private void refreshVisibility()
+            {
+                if (customAngle.Value && (RequiresSeparatePatterns == null || separatePatterns.Value == RequiresSeparatePatterns))
+                    Show();
+                else
+                    Hide();
+            }
+        }
+
+        public partial class SeparatePatternToggle : AdvancedPatternToggle
+        {
+            protected override bool? RequiresSeparatePatterns => true;
+        }
+
+        public partial class SharedPatternToggle : AdvancedPatternToggle
+        {
+            protected override bool? RequiresSeparatePatterns => false;
         }
     }
 }

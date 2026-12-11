@@ -99,7 +99,8 @@ namespace osu.Game.Rulesets.Osu.Mods
             // their own, so only top-level starts are candidates for borrowing.
             var ordered = b.HitObjects.OrderBy(h => h.StartTime).ToArray();
             objectTimes = ordered.Select(h => h.StartTime).ToArray();
-            objectSamples = ordered.Select(h => h.Samples.ToArray()).Cast<IList<HitSampleInfo>>().ToArray();
+            var starts = ordered.Select(h => h is Slider { HeadCircle: SliderHeadCircle head } ? head : h).ToArray();
+            objectSamples = starts.Select(h => h.Samples.ToArray()).Cast<IList<HitSampleInfo>>().ToArray();
 
             // Take the samples off the objects now that we hold a copy. Without
             // this a note you actually hit sounds twice, once from your key and
@@ -107,7 +108,7 @@ namespace osu.Game.Rulesets.Osu.Mods
             // both simpler and the only option: DrawableHitObject.Samples is
             // protected. Nested samples are untouched, so slider ticks and tails
             // still play as the mapper wrote them.
-            foreach (var hitObject in ordered)
+            foreach (var hitObject in starts)
                 hitObject.Samples = Array.Empty<HitSampleInfo>();
         }
 

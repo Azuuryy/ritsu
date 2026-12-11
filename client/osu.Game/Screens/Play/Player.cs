@@ -1000,7 +1000,13 @@ namespace osu.Game.Screens.Play
         /// </summary>
         /// <param name="quickRestart">Whether a quick restart was requested (skipping intro etc.).</param>
         /// <returns>Whether this call resulted in a restart.</returns>
-        public bool Restart(bool quickRestart = false) => restart(quickRestart, false);
+        public bool Restart(bool quickRestart = false)
+        {
+            bool newSeed = quickRestart && GameplayState?.Mods.OfType<IRetrySeededMod>().FirstOrDefault()?.KeepSeedOnEarlyRetry is bool keepEarlySeed
+                            && (!keepEarlySeed || (GameplayState.Beatmap.HitObjects.FirstOrDefault() is { } first
+                                                   && GameplayClockContainer.CurrentTime >= first.StartTime + 10_000));
+            return restart(quickRestart, newSeed);
+        }
 
         private bool canRetrySeededVariant => this is SoloPlayer && Configuration.AllowUserInteraction && Configuration.AllowRestart
                                               && SetVariantSeedForRestart != null && GameplayState?.Mods.OfType<IRetrySeededMod>().FirstOrDefault()?.Seed.Value != null;

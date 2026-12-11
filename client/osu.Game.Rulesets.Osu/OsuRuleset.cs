@@ -184,7 +184,7 @@ namespace osu.Game.Rulesets.Osu
                     return new Mod[]
                     {
                         new OsuModEasy(),
-                        new OsuModHalfStream(),
+                        new OsuModHalfStream { TransformationVersion = { Value = 2 } },
                         new OsuModNoFail(),
                         new MultiMod(new OsuModHalfTime(), new OsuModDaycore()),
                     };
@@ -214,7 +214,12 @@ namespace osu.Game.Rulesets.Osu
                         new OsuModDifficultyAdjust(),
                         new OsuModClassic(),
                         new OsuModCircleGeneration(),
-                        new OsuModRandomV2(),
+                        new OsuModRandomV2
+                        {
+                            TransformationVersion = { Value = 3 },
+                            Seed = { Value = Random.Shared.Next() },
+                            PatternSeed = { Value = Random.Shared.Next() },
+                        },
                         new OsuModRandom(),
                         new MultiMod(new OsuModSpacingAdjust(), new OsuModSpacingOvertime()),
                         new OsuModMirror(),
