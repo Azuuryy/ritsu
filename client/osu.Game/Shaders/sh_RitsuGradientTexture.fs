@@ -73,6 +73,9 @@ void main(void)
     lowp vec4 texel = wrappedSampler(wrappedCoord, v_TexRect, m_Texture, m_Sampler, -0.9);
 
     lowp vec4 tint = gradientAt(t, g_Type == 2);
+    if (g_Padding > 0.5)
+        texel.rgb = vec3(dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722)));
+
     o_Colour = g_TintBorder != 0 ? getRoundedColor(texel, wrappedCoord) * tint : getRoundedColor(texel * tint, wrappedCoord);
 }
 

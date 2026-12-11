@@ -28,6 +28,7 @@ namespace osu.Game.Skinning.Retouches
         public float Angle { get; }
         public RitsuColourSource Source { get; }
         public double Until { get; }
+        public bool Recolour { get; }
 
         /// <summary>How a linear or conic gradient turns during the map; null when it does not turn.</summary>
         public RitsuGradientRotation? Rotation { get; }
@@ -35,9 +36,10 @@ namespace osu.Game.Skinning.Retouches
         public Color4 Rest => Stops[0];
 
         private RitsuColour(RitsuColourKind kind, IReadOnlyList<Color4> stops, RitsuGradientType type = default, float angle = 0, RitsuColourSource source = default, double until = 0,
-                            RitsuGradientRotation? rotation = null)
+                            RitsuGradientRotation? rotation = null, bool recolour = false)
         {
             Rotation = rotation;
+            Recolour = recolour;
             Kind = kind;
             Stops = stops;
             Type = type;
@@ -104,15 +106,17 @@ namespace osu.Game.Skinning.Retouches
 
         private static double clampFraction(double value) => double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
 
-        internal RitsuColour WithAngle(float angle) => Angle.Equals(angle) ? this : new RitsuColour(Kind, Stops, Type, angle, Source, Until, Rotation);
+        internal RitsuColour WithAngle(float angle) => Angle.Equals(angle) ? this : new RitsuColour(Kind, Stops, Type, angle, Source, Until, Rotation, Recolour);
 
-        internal RitsuColour WithUntil(double until) => Until.Equals(until) ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, until, Rotation);
+        internal RitsuColour WithUntil(double until) => Until.Equals(until) ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, until, Rotation, Recolour);
+
+        internal RitsuColour WithRecolour(bool recolour) => Recolour == recolour ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, Until, Rotation, recolour);
 
         /// <summary>This gradient turning as <paramref name="rotation"/> says; a type without an angle keeps no rotation. 0 turns is kept, so the picker's slider can cross 0.</summary>
         internal RitsuColour WithRotation(RitsuGradientRotation? rotation)
         {
             rotation = Kind == RitsuColourKind.Gradient ? keptRotation(Type, rotation) : null;
-            return Rotation == rotation ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, Until, rotation);
+            return Rotation == rotation ? this : new RitsuColour(Kind, Stops, Type, Angle, Source, Until, rotation, Recolour);
         }
 
         public bool Equals(RitsuColour? other)
@@ -121,7 +125,7 @@ namespace osu.Game.Skinning.Retouches
                 return true;
 
             if (other == null || Kind != other.Kind || Type != other.Type || !Angle.Equals(other.Angle) || Source != other.Source
-                || !Until.Equals(other.Until) || Rotation != other.Rotation || Stops.Count != other.Stops.Count)
+                || !Until.Equals(other.Until) || Rotation != other.Rotation || Recolour != other.Recolour || Stops.Count != other.Stops.Count)
                 return false;
 
             for (int i = 0; i < Stops.Count; i++)
@@ -144,6 +148,7 @@ namespace osu.Game.Skinning.Retouches
             hash.Add(Source);
             hash.Add(Until);
             hash.Add(Rotation);
+            hash.Add(Recolour);
 
             foreach (var stop in Stops)
                 hash.Add(stop.ToHex());

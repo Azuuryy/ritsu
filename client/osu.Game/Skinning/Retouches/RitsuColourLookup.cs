@@ -49,6 +49,14 @@ namespace osu.Game.Skinning.Retouches
             _ => shapes,
         };
 
+        /// <summary>
+        /// Whether an element can be recoloured by luminance ("exact colour"): it draws its gradient through the texture gradient shader.
+        /// The cursor trail has its own shader and the slider track and border draw a path gradient, so they are left out.
+        /// </summary>
+        public static bool SupportsExactColour(RitsuColourElement element)
+            => element is not (RitsuColourElement.CursorTrail or RitsuColourElement.SliderTrack or RitsuColourElement.SliderBorder)
+               && GradientTypes(element).Count > 0;
+
         /// <summary>The judgement colour element of a circle's or slider's result; null for results without one (ticks, ignored results).</summary>
         public static RitsuColourElement? ForJudgement(HitResult result) => result switch
         {

@@ -203,6 +203,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private readonly List<ComboSwatch> swatches = new List<ComboSwatch>();
         private readonly Bindable<RitsuColour> pickerColour = new Bindable<RitsuColour>(RitsuColour.Fixed(Colour4.White));
+        private readonly BindableBool exact = new BindableBool();
         private FillFlowContainer<Drawable> swatchFlow = null!;
         private Container pickerHost = null!;
         private int selectedIndex = -1;
@@ -238,6 +239,7 @@ namespace osu.Game.Screens.SkinWorkshop
                                 Colour = RitsuCollectionStyle.SecondaryText,
                                 TooltipText = "Up to eight colours, in order. Right-click a colour to remove it.",
                             },
+                            new FormCheckBox { Caption = "Exact colour", Current = exact },
                             swatchFlow = new FillFlowContainer<Drawable>
                             {
                                 RelativeSizeAxes = Axes.X,
@@ -281,11 +283,27 @@ namespace osu.Game.Screens.SkinWorkshop
                 Edit(d => d.ComboColours = updated);
                 FocusedColour.Value = e.NewValue;
             });
+
+            exact.BindValueChanged(e =>
+            {
+                if (!Refreshing)
+                    Edit(d =>
+                    {
+                        if (e.NewValue)
+                        {
+                            if (!d.ExactColours.Contains(nameof(RitsuColourElement.Combo)))
+                                d.ExactColours.Add(nameof(RitsuColourElement.Combo));
+                        }
+                        else
+                            d.ExactColours.RemoveAll(name => name == nameof(RitsuColourElement.Combo));
+                    });
+            });
         }
 
         protected override bool ReadValue(SkinRetouches draft)
         {
             var colours = draft.ComboColours;
+            exact.Value = draft.ExactColours.Contains(nameof(RitsuColourElement.Combo));
             var shown = colours?.Take(MAX_COLOURS).ToArray()
                         ?? Defaults.ComboColours?.Take(MAX_COLOURS).Select(c => RitsuColour.Fixed(c)).ToArray()
                         ?? Array.Empty<RitsuColour>();
@@ -308,10 +326,14 @@ namespace osu.Game.Screens.SkinWorkshop
                 FocusedColour.Value = focusedIndex >= 0 ? shown[focusedIndex] : null;
             }
 
-            return colours != null;
+            return colours != null || exact.Value;
         }
 
-        protected override void ClearValue(SkinRetouches draft) => draft.ComboColours = null;
+        protected override void ClearValue(SkinRetouches draft)
+        {
+            draft.ComboColours = null;
+            draft.ExactColours.RemoveAll(name => name == nameof(RitsuColourElement.Combo));
+        }
 
         private void updateSwatches()
         {
@@ -469,6 +491,7 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly Action<SkinRetouches, RitsuColour?> set;
         private readonly Func<WorkshopSkinDefaults, Colour4?>? skinValue;
         private readonly Bindable<RitsuColour> current = new Bindable<RitsuColour>(RitsuColour.Fixed(Colour4.White));
+        private readonly BindableBool exact = new BindableBool();
 
         public WorkshopColourRow(string name, LocalisableString caption, RitsuColourElement element, Func<SkinRetouches, RitsuColour?> get,
                                  Action<SkinRetouches, RitsuColour?> set, Action<Action<SkinRetouches>> edit, Func<WorkshopSkinDefaults, Colour4?>? skinValue)
@@ -481,7 +504,7 @@ namespace osu.Game.Screens.SkinWorkshop
             this.skinValue = skinValue;
         }
 
-        protected override Drawable CreateControl() => new WorkshopColourControl(caption, element, current);
+        protected override Drawable CreateControl() => new WorkshopColourControl(caption, element, current, exact);
 
         protected override void LoadComplete()
         {
@@ -492,16 +515,36 @@ namespace osu.Game.Screens.SkinWorkshop
                 if (!Refreshing)
                     Edit(d => set(d, e.NewValue));
             });
+
+            exact.BindValueChanged(e =>
+            {
+                if (!Refreshing)
+                    Edit(d =>
+                    {
+                        if (e.NewValue)
+                        {
+                            if (!d.ExactColours.Contains(element.ToString()))
+                                d.ExactColours.Add(element.ToString());
+                        }
+                        else
+                            d.ExactColours.RemoveAll(name => name == element.ToString());
+                    });
+            });
         }
 
         protected override bool ReadValue(SkinRetouches draft)
         {
             var value = get(draft);
             current.Value = value ?? RitsuColour.Fixed(skinValue?.Invoke(Defaults) ?? Colour4.White);
-            return value != null;
+            exact.Value = draft.ExactColours.Contains(element.ToString());
+            return value != null || exact.Value;
         }
 
-        protected override void ClearValue(SkinRetouches draft) => set(draft, null);
+        protected override void ClearValue(SkinRetouches draft)
+        {
+            set(draft, null);
+            draft.ExactColours.RemoveAll(name => name == element.ToString());
+        }
     }
 
     public partial class WorkshopColourControl : CompositeDrawable
@@ -509,12 +552,14 @@ namespace osu.Game.Screens.SkinWorkshop
         private readonly LocalisableString caption;
         private readonly RitsuColourElement element;
         private readonly Bindable<RitsuColour> current;
+        private readonly BindableBool exact;
 
-        public WorkshopColourControl(LocalisableString caption, RitsuColourElement element, Bindable<RitsuColour> current)
+        public WorkshopColourControl(LocalisableString caption, RitsuColourElement element, Bindable<RitsuColour> current, BindableBool exact)
         {
             this.caption = caption;
             this.element = element;
             this.current = current;
+            this.exact = exact;
 
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
@@ -540,9 +585,13 @@ namespace osu.Game.Screens.SkinWorkshop
                     {
                         new FormFieldCaption { Caption = caption, Colour = RitsuCollectionStyle.SecondaryText },
                         new WorkshopColourPicker(element, current),
-                    },
+                    }.Concat(supportsExactColour(element)
+                        ? new Drawable[] { new FormCheckBox { Caption = "Exact colour", Current = exact } }
+                        : Array.Empty<Drawable>()).ToArray(),
                 },
             };
         }
+
+        private static bool supportsExactColour(RitsuColourElement element) => RitsuColourElements.SupportsExactColour(element);
     }
 }

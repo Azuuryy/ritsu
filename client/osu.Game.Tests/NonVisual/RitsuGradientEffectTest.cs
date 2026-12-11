@@ -31,6 +31,14 @@ namespace osu.Game.Tests.NonVisual
             Assert.That((Vector2)uniforms.Size, Is.EqualTo(size));
         }
 
+        [TestCase(false, 0)]
+        [TestCase(true, 1)]
+        public void UniformsCarryRecolourFlag(bool recolour, int expected)
+        {
+            var colour = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue }).WithRecolour(recolour);
+            Assert.That((float)RitsuGradientEffect.Uniforms(colour, size, 0, 0).Padding, Is.EqualTo(expected));
+        }
+
         [Test]
         public void UniformsDoNotAllocate()
         {

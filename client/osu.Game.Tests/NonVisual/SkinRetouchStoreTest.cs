@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Testing;
@@ -55,6 +56,23 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void ExactColoursClampCloneAndRoundTrip()
+        {
+            var retouches = new SkinRetouches { ExactColours = new() { "CursorTint", "CursorTint", "unknown", "0" } };
+            retouches.Clamp();
+            Assert.That(retouches.ExactColours, Is.EqualTo(new[] { "CursorTint" }));
+            Assert.That(retouches.Clone().ExactColours, Is.EqualTo(retouches.ExactColours));
+            Assert.That(retouches.Clone().ExactColours, Is.Not.SameAs(retouches.ExactColours));
+
+            Guid id = Guid.NewGuid();
+            var store = new SkinRetouchStore(storage);
+            store.Save(id, retouches);
+            Assert.That(store.Load(id).ExactColours, Is.EqualTo(new[] { "CursorTint" }));
+            Assert.That(new SkinRetouches { ExactColours = new() { "ApproachCircle" } }.IsEmpty, Is.False);
+            Assert.That(JsonConvert.SerializeObject(new SkinRetouches()), Does.Not.Contain("ExactColours"));
+        }
+
+        [Test]
         public void OldFileKeepsItsColours()
         {
             Guid id = Guid.NewGuid();
@@ -91,6 +109,7 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(loaded.ComboFontColour, Is.EqualTo("#BBCCDD"));
             Assert.That(loaded.ComboColours!.Select(colour => colour.Kind), Is.All.EqualTo(RitsuColourKind.Fixed));
             Assert.That(loaded.ComboColours!.Select(colour => colour.Rest.ToHex()), Is.EqualTo(new[] { "#FF0000", "#0000FF" }));
+            Assert.That(loaded.ExactColours, Is.Empty);
 
             static void assertFixed(RitsuColour? colour, string hex)
             {

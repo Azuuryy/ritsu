@@ -19,6 +19,18 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(colour.Rest.ToHex(), Is.EqualTo("#FF0000"));
         }
 
+        [Test]
+        public void RecolourParticipatesInEqualityButIsNotSerialized()
+        {
+            var colour = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { Color4.Red, Color4.Blue });
+            var recoloured = colour.WithRecolour(true);
+
+            Assert.That(recoloured, Is.Not.EqualTo(colour));
+            Assert.That(JsonConvert.SerializeObject(recoloured), Does.Not.Contain("Recolour"));
+            Assert.That(colour.WithAngle(30).Recolour, Is.False);
+            Assert.That(recoloured.WithAngle(30).Recolour, Is.True);
+        }
+
         [TestCase("""{ "Kind": "Gradient", "Type": "Linear", "Angle": 90, "Stops": ["#FF66AA", "#66CCFF"] }""", RitsuColourKind.Gradient, RitsuGradientType.Linear, 90, RitsuColourSource.Progression, 0, 2)]
         [TestCase("""{ "Kind": "Gradient", "Type": "Radial", "Stops": ["#FFFFFF", "#FF66AA", "#331122"] }""", RitsuColourKind.Gradient, RitsuGradientType.Radial, 0, RitsuColourSource.Progression, 0, 3)]
         [TestCase("""{ "Kind": "Gradient", "Type": "AlongObject", "Stops": ["#FF66AA", "#66CCFF"] }""", RitsuColourKind.Gradient, RitsuGradientType.AlongObject, 0, RitsuColourSource.Progression, 0, 2)]

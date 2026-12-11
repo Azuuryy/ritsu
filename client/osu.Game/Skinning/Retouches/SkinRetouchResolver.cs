@@ -134,6 +134,16 @@ namespace osu.Game.Skinning.Retouches
                         _ => null,
                     };
 
+                    if (retouched != null && Retouches.ExactColours.Contains(colourLookup.Element.ToString())
+                        && RitsuColourElements.SupportsExactColour(colourLookup.Element))
+                    {
+                        if (retouched.Kind == RitsuColourKind.Fixed)
+                            retouched = RitsuColour.Gradient(RitsuGradientType.Linear, 0, new[] { retouched.Rest, retouched.Rest });
+
+                        if (retouched.Kind == RitsuColourKind.Gradient)
+                            retouched = retouched.WithRecolour(true);
+                    }
+
                     return retouched != null && answer(new Bindable<RitsuColour>(retouched), out value);
 
                 case SkinCustomColourLookup customLookup:

@@ -12,6 +12,9 @@ namespace osu.Game.Skinning.Retouches
         public const int CURRENT_VERSION = 1;
 
         public int Version { get; set; } = CURRENT_VERSION;
+        public List<string> ExactColours { get; set; } = new();
+
+        public bool ShouldSerializeExactColours() => ExactColours.Count > 0;
         public List<RitsuColour>? ComboColours { get; set; }
         public RitsuColour? SliderTrack { get; set; }
         public RitsuColour? SliderBorder { get; set; }
@@ -66,12 +69,13 @@ namespace osu.Game.Skinning.Retouches
                                && CircleScale == null && SliderScale == null && SliderThickness == null && SpinnerScale == null
                                && SliderBorderWidth == null && ApproachCircleColour == null && ApproachCircleScale == null
                                && Judgement300Colour == null && Judgement100Colour == null && Judgement50Colour == null && JudgementMissColour == null
-                               && Images.Count == 0 && Samples.Count == 0 && Config.Count == 0;
+                               && ExactColours.Count == 0 && Images.Count == 0 && Samples.Count == 0 && Config.Count == 0;
 
         public SkinRetouches Clone()
         {
             var clone = (SkinRetouches)MemberwiseClone();
             clone.ComboColours = ComboColours?.ToList();
+            clone.ExactColours = ExactColours.ToList();
             clone.Images = new Dictionary<string, string>(Images);
             clone.Samples = new Dictionary<string, string>(Samples);
             clone.Config = new Dictionary<string, string>(Config);
@@ -84,6 +88,9 @@ namespace osu.Game.Skinning.Retouches
             Images ??= new Dictionary<string, string>();
             Samples ??= new Dictionary<string, string>();
             Config ??= new Dictionary<string, string>();
+            ExactColours ??= new List<string>();
+            ExactColours = ExactColours.Where(name => Enum.GetNames<RitsuColourElement>().Contains(name, StringComparer.Ordinal))
+                                       .Distinct(StringComparer.Ordinal).ToList();
 
             if (ComboColours != null)
             {

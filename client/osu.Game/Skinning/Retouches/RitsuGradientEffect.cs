@@ -172,6 +172,7 @@ namespace osu.Game.Skinning.Retouches
                 FrameOffset = frameOffset,
                 FrameScale = frameScale,
                 TintBorder = tintBorder ? 1 : 0,
+                Padding = gradient.Recolour ? 1 : 0,
             };
         }
 
@@ -197,7 +198,7 @@ namespace osu.Game.Skinning.Retouches
         public UniformInt StopCount;
         public UniformInt Type;
         public UniformFloat Angle;
-        private readonly UniformPadding4 pad1;
+        public UniformFloat Padding;
         public UniformVector2 Size;
         public UniformVector2 FrameOffset;
         public UniformVector2 FrameScale;

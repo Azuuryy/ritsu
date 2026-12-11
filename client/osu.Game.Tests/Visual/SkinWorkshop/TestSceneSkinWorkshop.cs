@@ -111,6 +111,25 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void ExactColourToggleUpdatesDraft()
+        {
+            loadWorkshop(() => classic);
+            AddStep("select circles", () => screen.SelectedCategory.Value = WorkshopCategory.Circles);
+            AddAssert("combo colours offer exact mode", () => row(nameof(SkinRetouches.ComboColours)).ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == "Exact colour"), () => Is.True);
+            AddUntilStep("approach colour row shown", () => row(nameof(SkinRetouches.ApproachCircleColour)).ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == "Exact colour"));
+            AddStep("enable exact colour", () => row(nameof(SkinRetouches.ApproachCircleColour)).ChildrenOfType<FormCheckBox>().Single(c => c.Caption.ToString() == "Exact colour").Current.Value = true);
+            AddAssert("draft stores element name", () => screen.Draft.Value.ExactColours, () => Is.EqualTo(new[] { "ApproachCircle" }));
+            AddAssert("row is marked set", () => row(nameof(SkinRetouches.ApproachCircleColour)).IsSet, () => Is.True);
+            AddStep("reset circles", () => InputManager.Key(Key.F2));
+            AddAssert("category reset clears exact colours", () => screen.Draft.Value.ExactColours, () => Is.Empty);
+            AddStep("select cursor", () => screen.SelectedCategory.Value = WorkshopCategory.Cursor);
+            AddAssert("cursor trail has no exact toggle", () => row(nameof(SkinRetouches.CursorTrailColour)).ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == "Exact colour"), () => Is.False);
+            AddStep("select sliders", () => screen.SelectedCategory.Value = WorkshopCategory.Sliders);
+            AddAssert("path gradients have no exact toggle", () => new[] { nameof(SkinRetouches.SliderTrack), nameof(SkinRetouches.SliderBorder) }
+                .All(name => !row(name).ChildrenOfType<FormCheckBox>().Any(c => c.Caption.ToString() == "Exact colour")), () => Is.True);
+        }
+
+        [Test]
         public void ResetClearsCategory()
         {
             loadWorkshop(() => classic);

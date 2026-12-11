@@ -272,6 +272,12 @@ namespace osu.Game.Screens.SkinWorkshop
             }
         }
 
+        private static void clearExactColours(SkinRetouches draft, params RitsuColourElement[] elements)
+        {
+            var names = elements.Select(element => element.ToString()).ToHashSet(StringComparer.Ordinal);
+            draft.ExactColours.RemoveAll(names.Contains);
+        }
+
         /// <summary>Whether the draft sets any value of a category.</summary>
         public static bool HasValues(SkinRetouches draft, WorkshopCategory category)
         {
@@ -286,6 +292,8 @@ namespace osu.Game.Screens.SkinWorkshop
             switch (category)
             {
                 case WorkshopCategory.Circles:
+                    clearExactColours(draft, RitsuColourElement.Combo, RitsuColourElement.ApproachCircle, RitsuColourElement.Judgement300,
+                        RitsuColourElement.Judgement100, RitsuColourElement.Judgement50, RitsuColourElement.JudgementMiss);
                     draft.ComboColours = null;
                     draft.CircleScale = null;
                     draft.ApproachCircleColour = null;
@@ -299,6 +307,7 @@ namespace osu.Game.Screens.SkinWorkshop
                     break;
 
                 case WorkshopCategory.Sliders:
+                    clearExactColours(draft, RitsuColourElement.SliderTrack, RitsuColourElement.SliderBorder, RitsuColourElement.SliderBall);
                     draft.SliderTrack = null;
                     draft.SliderBorder = null;
                     draft.SliderBall = null;
@@ -309,12 +318,14 @@ namespace osu.Game.Screens.SkinWorkshop
                     break;
 
                 case WorkshopCategory.Spinners:
+                    clearExactColours(draft, RitsuColourElement.SpinnerBackground);
                     draft.SpinnerBackground = null;
                     draft.SpinnerScale = null;
                     foreach (string key in new[] { "spinner-background", "spinner-circle", "spinner-approachcircle" }) draft.Images.Remove(key);
                     break;
 
                 case WorkshopCategory.Cursor:
+                    clearExactColours(draft, RitsuColourElement.CursorTint, RitsuColourElement.CursorPressed, RitsuColourElement.CursorTrail);
                     draft.CursorTint = null;
                     draft.CursorPressedColour = null;
                     draft.CursorScale = null;

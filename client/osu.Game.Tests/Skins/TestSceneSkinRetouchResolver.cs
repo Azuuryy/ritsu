@@ -126,6 +126,66 @@ namespace osu.Game.Tests.Skins
         }
 
         [Test]
+        public void ExactFixedColourUsesTwoStopRecolourGradient()
+        {
+            createResolver(() => new SkinRetouches { CursorTint = "#336699", ExactColours = new() { "CursorTint" } });
+            AddAssert("fixed exact colour becomes repeated linear stops", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.CursorTint), out var value), Is.True);
+                Assert.That(value!.Value.Kind, Is.EqualTo(RitsuColourKind.Gradient));
+                Assert.That(value.Value.Type, Is.EqualTo(RitsuGradientType.Linear));
+                Assert.That(value.Value.Stops, Is.EqualTo(new[] { new Color4(0x33, 0x66, 0x99, 0xff), new Color4(0x33, 0x66, 0x99, 0xff) }));
+                Assert.That(current.TryGetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTint, out var firstStop), Is.True);
+                Assert.That(firstStop!.Value, Is.EqualTo(new Color4(0x33, 0x66, 0x99, 0xff)));
+                return value.Value.Recolour;
+            }, () => Is.True);
+        }
+
+        [Test]
+        public void ExactIsIgnoredForElementsThatCannotRecolour()
+        {
+            var trail = new Color4(0x33, 0x66, 0x99, 0xff);
+            createResolver(() => new SkinRetouches { CursorTrailColour = "#336699", ExactColours = new() { "CursorTrail" } });
+            AddAssert("trail stays a plain fixed colour", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.CursorTrail), out var value), Is.True);
+                Assert.That(value!.Value.Kind, Is.EqualTo(RitsuColourKind.Fixed));
+                Assert.That(value.Value.Recolour, Is.False);
+                return value.Value.Rest;
+            }, () => Is.EqualTo(trail));
+        }
+
+        [Test]
+        public void ExactGradientPreservesItsStopsAndEnablesRecolour()
+        {
+            var original = RitsuColour.Gradient(RitsuGradientType.Radial, 0, new[] { Color4.Red, Color4.Blue });
+            createResolver(() => new SkinRetouches { ApproachCircleColour = original, ExactColours = new() { "ApproachCircle" } });
+            AddAssert("gradient preserved with recolour", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.ApproachCircle), out var value), Is.True);
+                Assert.That(value!.Value, Is.EqualTo(original.WithRecolour(true)));
+                return value.Value.Recolour;
+            }, () => Is.True);
+        }
+
+        [Test]
+        public void ExactDoesNotAlterDynamicOrUnselectedColour()
+        {
+            var dynamic = RitsuColour.Dynamic(RitsuColourSource.Accuracy, 0.9, new[] { Color4.Red, Color4.Blue });
+            createResolver(() => new SkinRetouches { CursorTint = dynamic, CursorPressedColour = "#336699", ExactColours = new() { "CursorTint" } });
+            AddAssert("dynamic remains unchanged", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.CursorTint), out var value), Is.True);
+                return value!.Value;
+            }, () => Is.EqualTo(dynamic));
+            AddAssert("unselected colour remains unchanged", () =>
+            {
+                Assert.That(current.TryGetConfig<RitsuColourLookup, RitsuColour>(new RitsuColourLookup(RitsuColourElement.CursorPressed), out var value), Is.True);
+                return value!.Value;
+            }, () => Is.EqualTo(RitsuColour.Fixed(new Color4(0x33, 0x66, 0x99, 0xff))));
+        }
+
+        [Test]
         public void ComboLookupWrapsLikeTheColourList()
         {
             createResolver(() => new SkinRetouches { ComboColours = new() { "#FF0000", "#00FF00", "#0000FF" } });
