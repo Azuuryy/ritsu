@@ -57,7 +57,7 @@ namespace osu.Game.Screens.Play.HUD
             if (drawableRuleset != null)
             {
                 AlwaysVisible.BindTo(drawableRuleset.HasReplayLoaded);
-                preparedTriggers = controller.Triggers.ToArray();
+                preparedTriggers = controller.GetTriggersSnapshot();
                 rebuildCounters(preparedTriggers);
             }
         }
@@ -66,11 +66,12 @@ namespace osu.Game.Screens.Play.HUD
         {
             base.LoadComplete();
 
-            triggers.BindTo(controller.Triggers);
-            if (preparedTriggers == null || !preparedTriggers.SequenceEqual(triggers))
-                rebuildCounters(triggers);
+            controller.BindTriggers(triggers);
+            triggers.BindCollectionChanged((_, _) => Scheduler.AddOnce(refreshCounters));
+            var currentTriggers = controller.GetTriggersSnapshot();
+            if (preparedTriggers == null || !preparedTriggers.SequenceEqual(currentTriggers))
+                rebuildCounters(currentTriggers);
             preparedTriggers = null;
-            triggers.BindCollectionChanged((_, _) => rebuildCounters(triggers));
 
             AlwaysVisible.BindValueChanged(_ => UpdateVisibility());
             ConfigVisibility.BindValueChanged(_ => UpdateVisibility(), true);
@@ -89,6 +90,8 @@ namespace osu.Game.Screens.Play.HUD
         }
 
         protected abstract KeyCounter CreateCounter(InputTrigger trigger);
+
+        private void refreshCounters() => rebuildCounters(controller.GetTriggersSnapshot());
 
         private void rebuildCounters(IEnumerable<InputTrigger> inputTriggers)
         {
