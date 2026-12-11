@@ -61,7 +61,12 @@ namespace osu.Game.Screens.InterfaceWorkshop
             {
                 if (Session is { ReloadPending: false } session && !Comparing.Value && AttachedPreview is Screens.Select.SongSelect attached
                     && PlacementTarget is { ComponentsLoaded: true } target)
+                {
+                    if (Kept.draft?.StartingPoint is RitsuComponentVersion start)
+                        attached.Slots[RitsuSongSelectComponents.ACTIVE_MODS].ShownByDefault.Value = start == RitsuComponentVersion.Stable;
+
                     RitsuSongSelectFrames.AddMissing(target, attached, session);
+                }
 
                 return;
             }
@@ -122,21 +127,30 @@ namespace osu.Game.Screens.InterfaceWorkshop
         /// </summary>
         public override bool SetStartingPoint(RitsuComponentVersion start)
         {
-            if (Session is not { ReloadPending: false } session || Comparing.Value || start == StartingPoint)
+            if (Session is not { ReloadPending: false } session || Comparing.Value || start == StartingPoint
+                || PlacementTarget is not { ComponentsLoaded: true })
                 return false;
 
-            BeginChange();
+            SaveState();
 
+            var layer = new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME };
             foreach (string id in RitsuSongSelectComponents.All)
             {
-                // A component without that version, or in a locked layer, stays as it is.
-                SetVersion(id, start);
+                var versions = RitsuSongSelectComponents.VersionsOf(id);
+                if (start == RitsuComponentVersion.Lazer && !versions.Contains(start))
+                    continue;
+
+                var version = versions.Contains(start) ? start : versions[0];
+                layer.Add(RitsuMainComponent.For(id, version).CreateSerialisedInfo(), false);
             }
 
-            session.Capture();
-            session.Draft!.StartingPoint = start;
-
-            EndChange();
+            session.Show(new RitsuInterfaceVersion
+            {
+                ID = session.Draft!.ID,
+                Name = session.Draft.Name,
+                StartingPoint = start,
+                Layers = { layer },
+            });
 
             SelectedComponents.Clear();
             return true;

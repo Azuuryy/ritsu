@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using osu.Framework.Platform;
 using osu.Game.Configuration;
 
@@ -17,6 +20,18 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>The display options the sets replace, as they were set.</summary>
         public record OldOptions(bool StableSongSelect, bool LegacyFooter, ResultsScreenStyle Results);
 
+        public static bool RunOnce(Storage gameStorage, RitsuInterfaceSetStore sets, bool alreadyConverted, OldOptions options)
+        {
+            if (sets.ConversionComplete)
+                return false;
+
+            if (!alreadyConverted)
+                Run(gameStorage, sets, options);
+
+            sets.MarkConversionComplete();
+            return !alreadyConverted;
+        }
+
         public static void Run(Storage gameStorage, RitsuInterfaceSetStore sets, OldOptions options)
         {
             var gameplay = new RitsuInterfaceFolder(gameStorage, RitsuInterfaceScreen.Gameplay);
@@ -27,7 +42,11 @@ namespace osu.Game.Skinning.Interfaces
             {
                 foreach (var version in folder.Versions)
                 {
-                    sets.Edit(Guid.NewGuid().ToString(), s =>
+                    string id = "converted-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{folder.Screen}:{version.ID}")));
+                    if (sets.Get(id) != null)
+                        continue;
+
+                    sets.Edit(id, s =>
                     {
                         reset(s);
                         s.Name = sets.UniqueName(version.Name);
@@ -58,14 +77,26 @@ namespace osu.Game.Skinning.Interfaces
                 }
             }
 
-            sets.ActiveID = sets.Edit(Guid.NewGuid().ToString(), s =>
+            const string converted_active_id = "converted-active";
+            if (sets.Get(converted_active_id) != null)
+            {
+                sets.ActiveID = converted_active_id;
+                return;
+            }
+
+            sets.ActiveID = sets.Edit(converted_active_id, s =>
             {
                 reset(s);
                 s.Name = sets.UniqueName(MY_INTERFACE);
                 s.PlayMenuStart = start;
                 s.Results = options.Results;
                 s.Gameplay = activeGameplay?.Duplicate(s.Name);
-                s.PlayMenu = activeSongSelect?.Duplicate(s.Name) ?? (footerMix ? stableFooter(s.Name) : null);
+                s.PlayMenu = activeSongSelect?.Duplicate(s.Name);
+                if (footerMix)
+                {
+                    s.PlayMenu ??= new RitsuInterfaceVersion { Name = s.Name };
+                    addMissingStableFooter(s.PlayMenu);
+                }
             });
         }
 
@@ -79,12 +110,23 @@ namespace osu.Game.Skinning.Interfaces
         }
 
         /// <summary>A lazer Play menu whose bottom bar and Back button are stable: what the old "Legacy footer" option showed.</summary>
-        private static RitsuInterfaceVersion stableFooter(string name)
+        private static void addMissingStableFooter(RitsuInterfaceVersion version)
         {
-            var layer = new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME };
-            layer.Add(RitsuMainComponent.For(RitsuSongSelectComponents.FOOTER, RitsuComponentVersion.Stable).CreateSerialisedInfo(), false);
-            layer.Add(RitsuMainComponent.For(RitsuSongSelectComponents.BACK_BUTTON, RitsuComponentVersion.Stable).CreateSerialisedInfo(), false);
-            return new RitsuInterfaceVersion { Name = name, Layers = { layer } };
+            var existing = version.Layers.SelectMany(l => l.Readable()).Where(e => !e.followsPlayfield)
+                                  .Select(e => RitsuMainComponent.StoredComponentID(e.info)).ToHashSet();
+            var missing = RitsuSongSelectComponents.InFooter.Where(id => !existing.Contains(id)).ToArray();
+            if (missing.Length == 0)
+                return;
+
+            var layer = version.Layers.LastOrDefault(l => !l.Hidden && !l.Locked);
+            if (layer == null)
+            {
+                layer = new RitsuInterfaceLayer { Name = version.Layers.Count == 0 ? RitsuInterfaceVersion.FIRST_LAYER_NAME : "Footer" };
+                version.Layers.Add(layer);
+            }
+
+            foreach (string id in missing)
+                layer.Add(RitsuMainComponent.For(id, RitsuComponentVersion.Stable).CreateSerialisedInfo(), false);
         }
     }
 }

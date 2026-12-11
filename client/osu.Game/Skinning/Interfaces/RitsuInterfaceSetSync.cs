@@ -11,6 +11,8 @@ namespace osu.Game.Skinning.Interfaces
 
         public RitsuInterfaceSetSync(RitsuInterfaceSetStore sets, OsuConfigManager config)
         {
+            config.KeepInterfaceSetOptionsInMemory();
+
             void applyActiveSet()
             {
                 var active = sets.Active;

@@ -101,6 +101,57 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void LegacyFooterCompletesAnOldLayoutWithoutFooterFrames()
+        {
+            writeOld(RitsuInterfaceScreen.SongSelect, "Mine", active: true);
+
+            var sets = convert(legacyFooter: true);
+
+            var mine = sets.Active;
+            Assert.That(mine.Name, Is.EqualTo("My interface"));
+            Assert.That(mine.PlayMenu!.Layers.SelectMany(l => l.Readable()).Count(e => e.info.Type != typeof(RitsuMainComponent)), Is.EqualTo(1), "the old element is kept");
+
+            var applied = mine.PlayMenu.Layers.SelectMany(l => l.Readable()).Select(e => e.info).Where(i => i.Type == typeof(RitsuMainComponent)).Select(f =>
+            {
+                var frame = new RitsuMainComponent();
+                frame.ApplySerialisedInfo(f);
+                return frame;
+            }).ToArray();
+            Assert.That(applied.Select(f => f.ComponentID.Value), Is.EquivalentTo(new[] { RitsuSongSelectComponents.FOOTER, RitsuSongSelectComponents.BACK_BUTTON }));
+            Assert.That(applied.Select(f => f.Version.Value), Is.All.EqualTo(RitsuComponentVersion.Stable));
+        }
+
+        [Test]
+        public void ConversionRunsOnceEvenIfTheSettingIsLost()
+        {
+            writeOld(RitsuInterfaceScreen.SongSelect, "Mine", active: true);
+            var options = new RitsuInterfaceSetConversion.OldOptions(false, false, ResultsScreenStyle.Default);
+
+            var sets = new RitsuInterfaceSetStore(storage);
+            Assert.That(RitsuInterfaceSetConversion.RunOnce(storage, sets, false, options), Is.True);
+            int count = sets.Sets.Count;
+            string active = sets.ActiveID;
+
+            // Another linked folder's settings, without the "converted" value.
+            var reopened = new RitsuInterfaceSetStore(storage);
+            Assert.That(RitsuInterfaceSetConversion.RunOnce(storage, reopened, false, options), Is.False);
+            Assert.That(reopened.Sets, Has.Count.EqualTo(count));
+            Assert.That(reopened.ActiveID, Is.EqualTo(active));
+        }
+
+        [Test]
+        public void ConversionDoneBeforeTheMarkerIsNotRunAgain()
+        {
+            writeOld(RitsuInterfaceScreen.SongSelect, "Mine", active: true);
+            var options = new RitsuInterfaceSetConversion.OldOptions(false, false, ResultsScreenStyle.Default);
+
+            var sets = new RitsuInterfaceSetStore(storage);
+            Assert.That(RitsuInterfaceSetConversion.RunOnce(storage, sets, true, options), Is.False);
+            Assert.That(playerSets(sets), Is.Empty);
+            Assert.That(RitsuInterfaceSetConversion.RunOnce(storage, new RitsuInterfaceSetStore(storage), false, options), Is.False, "the earlier conversion is now marked");
+        }
+
+        [Test]
         public void ConversionTurnsVersionsIntoSets()
         {
             writeOld(RitsuInterfaceScreen.Gameplay, "Competition", active: true);

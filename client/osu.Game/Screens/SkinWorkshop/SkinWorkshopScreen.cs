@@ -643,6 +643,9 @@ namespace osu.Game.Screens.SkinWorkshop
         {
             base.LoadComplete();
 
+            if (interfaceStore != null)
+                interfaceStore.Sets.ActivationRequested += activateSet;
+
             CategoryList.Current.BindTo(SelectedCategory);
             CategoryList.Style.BindTo(Style);
             CategoryList.Draft.BindTo(Draft);
@@ -696,6 +699,49 @@ namespace osu.Game.Screens.SkinWorkshop
                     new Dimension(),
                 };
             }, true);
+        }
+
+        private bool activateSet(RitsuInterfaceSet set)
+        {
+            if (!this.IsCurrentScreen() || interfaceStore == null)
+                return false;
+
+            if (GameplayEditor != null)
+            {
+                GameplayEditor.Activate(set);
+                return true;
+            }
+
+            if (!keptInterfaceEdited || dialogOverlay == null)
+                return false;
+
+            if (dialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog existing)
+                existing.Flash();
+            else
+            {
+                dialogOverlay.Push(WorkshopUnsavedChangesDialog.ForInterface(interfaceName,
+                    save: () =>
+                    {
+                        saveInterface();
+                        interfaceStore.ActiveID = set.ID;
+                    },
+                    discard: () =>
+                    {
+                        discardInterface();
+                        interfaceStore.ActiveID = set.ID;
+                    },
+                    cancel: () => { }));
+            }
+
+            return true;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && interfaceStore != null)
+                interfaceStore.Sets.ActivationRequested -= activateSet;
+
+            base.Dispose(isDisposing);
         }
 
         private void onEditedSkinChanged(ValueChangedEvent<Live<SkinInfo>> change)

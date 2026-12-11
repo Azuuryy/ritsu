@@ -102,7 +102,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 Icon = FontAwesome.Solid.Undo,
                 AccentColour = colours.Blue1,
                 TooltipText = "Return the screen to its default layout (F2)",
-                Action = () => Editor?.RevertToDefault(),
+                Action = resetLayout,
             };
             compareButton = new ScreenFooterButton
             {
@@ -308,11 +308,29 @@ namespace osu.Game.Screens.InterfaceWorkshop
             centre.Add(Results = new WorkshopResultsEditor(interfaces.SongSelect.Store.Sets) { RelativeSizeAxes = Axes.Both, Alpha = 0 });
             Editor.SetDraft = Results;
             Panel.Extra = Results.StyleSwitch;
+            interfaces.SongSelect.Store.Sets.ActivationRequested += activateSet;
 
             SelectedCategory.BindValueChanged(c => showCategory(c.NewValue), true);
 
             FullPreview.BindValueChanged(updateFullPreview);
             updateFooterState();
+        }
+
+        private bool activateSet(RitsuInterfaceSet set)
+        {
+            if (!this.IsCurrentScreen() || Editor == null)
+                return false;
+
+            Editor.Activate(set);
+            return true;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing && interfaces != null)
+                interfaces.SongSelect.Store.Sets.ActivationRequested -= activateSet;
+
+            base.Dispose(isDisposing);
         }
 
         private bool showsLayout => SelectedCategory.Value == InterfaceWorkshopCategory.SongSelect;
@@ -345,6 +363,14 @@ namespace osu.Game.Screens.InterfaceWorkshop
         {
             Editor?.Save();
             updateFooterState();
+        }
+
+        private void resetLayout()
+        {
+            if (showsLayout)
+                Editor?.RevertToDefault();
+            else
+                Results?.ResetLayout();
         }
 
         // Moves the editor to the whole window and back; the toolbar and the footer hide meanwhile.
@@ -404,7 +430,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             }
 
             if (resetButton != null)
-                resetButton.Enabled.Value = showsLayout && Editor?.Session?.Draft?.Layers.Count > 0;
+                resetButton.Enabled.Value = showsLayout ? Editor?.Session?.Draft?.Layers.Count > 0 : Results?.CanResetLayout == true;
         }
 
         private void updateFooterState()
@@ -443,7 +469,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             {
                 if (!e.ControlPressed && e.Key == Key.F2)
                 {
-                    press(resetButton, () => Editor?.RevertToDefault());
+                    press(resetButton, resetLayout);
                     return true;
                 }
 

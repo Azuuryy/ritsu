@@ -225,6 +225,8 @@ namespace osu.Game.Overlays.SkinEditor
                 return;
 
             Draft ??= new RitsuInterfaceVersion { Name = nextName() };
+            if (isSongSelect)
+                Draft.StartingPoint ??= layouts.Store.Sets.Active.PlayMenuStart;
 
             if (Draft.Layers.Count == 0)
                 Draft.Layers.Add(new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME });

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using osu.Game.Configuration;
 
@@ -33,8 +34,11 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>The Play menu (Song Select) layout, or none: the starting point's defaults.</summary>
         public RitsuInterfaceVersion? PlayMenu { get; set; }
 
-        /// <summary>The results screen's style, until results can be arranged.</summary>
+        /// <summary>The results screen's style.</summary>
         public ResultsScreenStyle Results { get; set; } = ResultsScreenStyle.Default;
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RitsuResultsComponent[]? DefaultResultsOrder { get; set; }
 
         [JsonIgnore]
         public bool IsBuiltIn { get; init; }
@@ -47,6 +51,7 @@ namespace osu.Game.Skinning.Interfaces
             PlayMenuStart = PlayMenuStart,
             PlayMenu = PlayMenu?.Duplicate(name),
             Results = Results,
+            DefaultResultsOrder = DefaultResultsOrder?.ToArray(),
         };
 
         public RitsuInterfaceVersion? EntryFor(RitsuInterfaceScreen screen) => screen == RitsuInterfaceScreen.SongSelect ? PlayMenu : Gameplay;

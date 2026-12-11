@@ -18,6 +18,7 @@ namespace osu.Game.Skinning.Interfaces
     public class RitsuInterfaceSetStore
     {
         private const string active_file = "active.json";
+        private const string conversion_marker = "converted";
 
         private readonly Storage storage;
         private readonly List<RitsuInterfaceSet> playerSets = new List<RitsuInterfaceSet>();
@@ -26,6 +27,8 @@ namespace osu.Game.Skinning.Interfaces
 
         /// <summary>Raised after a save, a deletion or a change of the active set.</summary>
         public event Action? Changed;
+
+        internal event Func<RitsuInterfaceSet, bool>? ActivationRequested;
 
         public RitsuInterfaceSetStore(Storage gameStorage)
         {
@@ -56,6 +59,19 @@ namespace osu.Game.Skinning.Interfaces
         }
 
         public RitsuInterfaceSet Active => Get(activeID) ?? RitsuBuiltInSets.All[0];
+
+        internal bool ConversionComplete => storage.Exists(conversion_marker);
+
+        internal void MarkConversionComplete() => LocalDurableFile.WriteText(storage, conversion_marker, "1");
+
+        public void RequestActivation(string id)
+        {
+            if (id == ActiveID || Get(id) is not RitsuInterfaceSet requested)
+                return;
+
+            if (ActivationRequested?.GetInvocationList().Cast<Func<RitsuInterfaceSet, bool>>().Any(handle => handle(requested)) != true)
+                ActiveID = id;
+        }
 
         /// <summary>The set with this ID; built-in sets are returned as fresh copies.</summary>
         public RitsuInterfaceSet? Get(string? id)
@@ -167,8 +183,8 @@ namespace osu.Game.Skinning.Interfaces
 
                 var set = read<RitsuInterfaceSet>(path, s => s.FormatVersion <= RitsuInterfaceSet.CURRENT_FORMAT && !string.IsNullOrEmpty(s.ID)
                                                              && !RitsuBuiltInSets.IsBuiltIn(s.ID)
-                                                             && (s.Gameplay?.FormatVersion ?? 0) <= RitsuInterfaceVersion.CURRENT_FORMAT
-                                                             && (s.PlayMenu?.FormatVersion ?? 0) <= RitsuInterfaceVersion.CURRENT_FORMAT);
+                                                             && (s.Gameplay == null || s.Gameplay.HasValidStructure)
+                                                             && (s.PlayMenu == null || s.PlayMenu.HasValidStructure));
 
                 if (set != null && playerSets.All(s => s.ID != set.ID))
                     playerSets.Add(set);

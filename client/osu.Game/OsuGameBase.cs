@@ -552,16 +552,14 @@ namespace osu.Game
             }
 
             // Ritsu: once, the saved interface versions and the display options become interface sets. The old folders are only read.
-            if (ritsuInterfaceSets != null && ritsuInterfaceStorage != null && !LocalConfig.Get<bool>(OsuSetting.RitsuInterfaceSetsConverted))
+            if (ritsuInterfaceSets != null && ritsuInterfaceStorage != null && !ritsuInterfaceSets.ConversionComplete)
             {
                 bool legacyResults = LocalConfig.Get<bool>(OsuSetting.ToriiStableResults);
                 var results = legacyResults ? ResultsScreenStyle.Legacy : LocalConfig.Get<bool>(OsuSetting.UseV2ResultsScreen) ? ResultsScreenStyle.V2 : ResultsScreenStyle.Default;
 
-                Skinning.Interfaces.RitsuInterfaceSetConversion.Run(ritsuInterfaceStorage, ritsuInterfaceSets, new Skinning.Interfaces.RitsuInterfaceSetConversion.OldOptions(
+                Skinning.Interfaces.RitsuInterfaceSetConversion.RunOnce(ritsuInterfaceStorage, ritsuInterfaceSets,
+                    LocalConfig.Get<bool>(OsuSetting.RitsuInterfaceSetsConverted), new Skinning.Interfaces.RitsuInterfaceSetConversion.OldOptions(
                     LocalConfig.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin), LocalConfig.Get<bool>(OsuSetting.ToriiLegacySongSelectFooter), results));
-
-                LocalConfig.SetValue(OsuSetting.RitsuInterfaceSetsConverted, true);
-                LocalConfig.Save();
             }
 
             if (ritsuInterfaceSets != null)

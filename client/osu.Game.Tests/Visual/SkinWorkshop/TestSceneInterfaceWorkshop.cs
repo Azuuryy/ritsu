@@ -15,6 +15,7 @@ using osu.Game.Database;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
+using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.Toolbar;
@@ -24,6 +25,7 @@ using osu.Game.Screens.InterfaceWorkshop;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Components;
 using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Select;
 using osu.Game.Online;
@@ -220,6 +222,59 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void StartingPointReplacesTheLayoutAndUndoRestoresItAfterSave()
+        {
+            openWorkshop();
+            AddStep("add a custom element", () => Assert.That(editor.Place(typeof(BigBlackBox)), Is.True));
+            pickStartingPoint(RitsuComponentVersion.Stable);
+            AddUntilStep("the custom element was removed", () => !editor.Preview.ChildrenOfType<BigBlackBox>().Any());
+            AddStep("save the Stable starting point", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("the set was saved", () => store.Sets.Active.PlayMenuStart, () => Is.EqualTo(RitsuComponentVersion.Stable));
+            AddStep("undo once", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("the previous starting point is restored", () => editor.StartingPoint, () => Is.EqualTo(RitsuComponentVersion.Lazer));
+            AddUntilStep("the custom element is restored", () => editor.Preview.ChildrenOfType<BigBlackBox>().Any());
+        }
+
+        [Test]
+        public void StartingPointLazerRemovesTheStableOnlyModsFrame()
+        {
+            openWorkshop();
+            pickStartingPoint(RitsuComponentVersion.Stable);
+            AddUntilStep("active mods has a frame", () => frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.ACTIVE_MODS));
+            pickStartingPoint(RitsuComponentVersion.Lazer);
+            AddUntilStep("active mods has no frame", () => frames().All(f => f.ComponentID.Value != RitsuSongSelectComponents.ACTIVE_MODS));
+        }
+
+        [Test]
+        public void NewSetInResultsWorksAfterSwitchingSets()
+        {
+            openWorkshop();
+            AddStep("show Results", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
+            AddUntilStep("the Play menu preview is hidden", () => !editor.IsPresent);
+            AddStep("select g0v0", () => editor.Activate(store.Sets.Get(RitsuBuiltInSets.G0V0)!));
+            AddStep("pick Legacy", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.Legacy).TriggerClick());
+            AddStep("press New set", () => screen.Panel.Versions.NewVersionButton.TriggerClick());
+            AddUntilStep("the new set is active with the draft style", () => !store.Sets.Active.IsBuiltIn && store.Sets.Active.Results == ResultsScreenStyle.Legacy);
+            AddAssert("g0v0 still uses Modern V2", () => store.Sets.Get(RitsuBuiltInSets.G0V0)!.Results, () => Is.EqualTo(ResultsScreenStyle.V2));
+        }
+
+        [Test]
+        public void ExternalSetSelectionPromptsBeforeLeavingTheResultsDraft()
+        {
+            openWorkshop();
+            AddStep("show Results", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
+            AddUntilStep("the results editor shows", () => screen.Results?.IsPresent == true);
+            AddStep("pick Legacy", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.Legacy).TriggerClick());
+            AddStep("request g0v0 from outside the workshop", () => store.Sets.RequestActivation(RitsuBuiltInSets.G0V0));
+            AddUntilStep("the workshop asks about unsaved changes", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog { IsLoaded: true });
+            AddAssert("Lazer is still active", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+            AddStep("save Lazer's draft", () => DialogOverlay.CurrentDialog!.ChildrenOfType<PopupDialogOkButton>().Single().TriggerClick());
+            AddUntilStep("g0v0 becomes active", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.G0V0));
+            AddAssert("the copy of Lazer contains the draft", () => store.Sets.Sets.Single(s => s.Name == "Lazer (copy)").Results, () => Is.EqualTo(ResultsScreenStyle.Legacy));
+            AddAssert("g0v0 still uses Modern V2", () => store.Sets.Active.Results, () => Is.EqualTo(ResultsScreenStyle.V2));
+        }
+
+        [Test]
         public void ResultsStyleOnABuiltInSetSavesACopy()
         {
             openWorkshop();
@@ -244,6 +299,39 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
         [Resolved]
         private Configuration.OsuConfigManager config { get; set; } = null!;
+
+        [Test]
+        public void ResultsSectionsCanBeReorderedAndSaved()
+        {
+            openWorkshop();
+            AddStep("show Results", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
+            AddUntilStep("the results preview is ready", () => screen.Results?.Alpha > 0.99f && panel()?.IsLoaded == true);
+            AddStep("drag the beatmap section below the difficulty", () =>
+            {
+                var sections = panel()!.Components;
+                var start = sections[RitsuResultsComponent.Beatmap].ScreenSpaceDrawQuad.Centre;
+                var end = sections[RitsuResultsComponent.Difficulty].ScreenSpaceDrawQuad.Centre;
+                InputManager.MoveMouseTo(start);
+                InputManager.PressButton(MouseButton.Left);
+                InputManager.MoveMouseTo(Vector2.Lerp(start, end, 0.5f));
+                InputManager.MoveMouseTo(end);
+                InputManager.ReleaseButton(MouseButton.Left);
+            });
+            AddUntilStep("the beatmap section moves after difficulty", () => screen.Results!.ComponentOrder[3] == RitsuResultsComponent.Beatmap);
+            AddAssert("the built-in set is untouched", () => store.Sets.Active.DefaultResultsOrder == null && editor.HasUnsavedChanges);
+            AddStep("save the set", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("the order is saved in a custom set", () =>
+                !store.Sets.Active.IsBuiltIn && store.Sets.Active.DefaultResultsOrder?[3] == RitsuResultsComponent.Beatmap);
+            AddStep("reset and discard", () =>
+            {
+                screen.Results!.ResetLayout();
+                editor.Discard();
+            });
+            AddAssert("discard restores the saved order", () => screen.Results!.ComponentOrder[3] == RitsuResultsComponent.Beatmap && !editor.HasUnsavedChanges);
+
+            osu.Game.Screens.Ranking.Expanded.ExpandedPanelMiddleContent? panel() =>
+                screen.Results?.ChildrenOfType<osu.Game.Screens.Ranking.Expanded.ExpandedPanelMiddleContent>().SingleOrDefault();
+        }
 
         [Test]
         public void PreviewLeavesTheGameAlone()

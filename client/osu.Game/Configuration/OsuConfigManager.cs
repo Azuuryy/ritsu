@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using osu.Framework;
 using osu.Framework.Bindables;
@@ -44,12 +45,45 @@ namespace osu.Game.Configuration
 
         private const string upstream_config_filename = "game.ini";
 
+        private Dictionary<OsuSetting, string>? interfaceOptionValuesOnDisk;
+
         protected override string Filename => TORII_CONFIG_FILENAME;
 
         public OsuConfigManager(Storage storage)
             : base(Offline.RitsuOffline.Enabled ? storage : prepareMigratedStorage(storage))
         {
         }
+
+        internal void KeepInterfaceSetOptionsInMemory()
+        {
+            interfaceOptionValuesOnDisk ??= new Dictionary<OsuSetting, string>
+            {
+                [OsuSetting.ToriiLegacyFooterUseSkin] = Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin).ToString(),
+                [OsuSetting.ToriiLegacySongSelectFooter] = Get<bool>(OsuSetting.ToriiLegacySongSelectFooter).ToString(),
+                [OsuSetting.ToriiStableResults] = Get<bool>(OsuSetting.ToriiStableResults).ToString(),
+                [OsuSetting.UseV2ResultsScreen] = Get<bool>(OsuSetting.UseV2ResultsScreen).ToString(),
+            };
+        }
+
+        protected override void AddBindable<TBindable>(OsuSetting lookup, Bindable<TBindable> bindable)
+        {
+            if (lookup is OsuSetting.ToriiLegacyFooterUseSkin or OsuSetting.ToriiLegacySongSelectFooter or OsuSetting.ToriiStableResults or OsuSetting.UseV2ResultsScreen)
+            {
+                ConfigStore[lookup] = bindable;
+                bindable.ValueChanged += _ =>
+                {
+                    if (interfaceOptionValuesOnDisk == null)
+                        QueueBackgroundSave();
+                };
+            }
+            else
+                base.AddBindable(lookup, bindable);
+        }
+
+        protected override string GetPersistedValue(OsuSetting lookup, IBindable bindable)
+            => interfaceOptionValuesOnDisk != null && interfaceOptionValuesOnDisk.TryGetValue(lookup, out string? value)
+                ? value
+                : base.GetPersistedValue(lookup, bindable);
 
         /// <summary>
         /// migracion de una sola vez: deja torii.ini con el config + token que el usuario ya tenia (en

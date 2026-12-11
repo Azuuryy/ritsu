@@ -48,7 +48,7 @@ namespace osu.Game.Skinning.Interfaces
                 if (Path.GetFileName(path) == active_file)
                     continue;
 
-                var version = read<RitsuInterfaceVersion>(path, v => v.FormatVersion <= RitsuInterfaceVersion.CURRENT_FORMAT && !string.IsNullOrEmpty(v.ID));
+                var version = read<RitsuInterfaceVersion>(path, v => v.HasValidStructure && !string.IsNullOrEmpty(v.ID));
 
                 if (version != null)
                     versions.Add(version);

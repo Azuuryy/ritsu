@@ -42,7 +42,10 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
             dropdown.Current.BindValueChanged(e =>
             {
                 if (!refreshing && sets.Get(e.NewValue.ID) != null)
-                    sets.ActiveID = e.NewValue.ID;
+                {
+                    sets.RequestActivation(e.NewValue.ID);
+                    scheduleRefresh();
+                }
             });
         }
 

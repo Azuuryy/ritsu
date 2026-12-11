@@ -2165,3 +2165,25 @@ index 000000000..8295f7892
 +        }
 +    }
 +}
+diff --git a/osu.Framework/Configuration/IniConfigManager.cs b/osu.Framework/Configuration/IniConfigManager.cs
+index 296b3de22..775494ecb 100644
+--- a/osu.Framework/Configuration/IniConfigManager.cs
++++ b/osu.Framework/Configuration/IniConfigManager.cs
+@@ -24,6 +24,8 @@ public class IniConfigManager<TLookup> : ConfigManager<TLookup>
+         /// </summary>
+         protected virtual string Filename => @"game.ini";
+
++        protected virtual string GetPersistedValue(TLookup lookup, IBindable bindable) => bindable.ToString(CultureInfo.InvariantCulture).AsNonNull();
++
+         private readonly Storage storage;
+
+         // torii: keys leidas del ini que no matchean ningun miembro del enum de ESTE build. las
+@@ -104,7 +106,7 @@ protected override bool PerformSave()
+                 using (var w = new StreamWriter(stream))
+                 {
+                     foreach (var p in ConfigStore)
+-                        w.WriteLine(@"{0} = {1}", p.Key, p.Value.ToString(CultureInfo.InvariantCulture).AsNonNull().Replace("\n", "").Replace("\r", ""));
++                        w.WriteLine(@"{0} = {1}", p.Key, GetPersistedValue(p.Key, p.Value).Replace("\n", "").Replace("\r", ""));
+
+                     // torii: reescribimos las keys que este build no reconoce tal cual las leimos, asi
+                     // los settings/flags del otro stream sobreviven el ida y vuelta.

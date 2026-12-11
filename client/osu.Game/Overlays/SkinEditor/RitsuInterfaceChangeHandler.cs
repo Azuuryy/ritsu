@@ -4,9 +4,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using osu.Framework.Bindables;
 using osu.Game.Screens.Edit;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Overlays.SkinEditor
 {
@@ -28,7 +31,7 @@ namespace osu.Game.Overlays.SkinEditor
                 // Rebuilding the zones from the draft also changes these lists; that is not an edit.
                 list.BindCollectionChanged((_, _) =>
                 {
-                    if (!session.ReloadPending)
+                    if (!session.ReloadPending && target.ComponentsLoaded)
                         SaveState();
                 });
                 components.Add(list);
@@ -60,8 +63,13 @@ namespace osu.Game.Overlays.SkinEditor
         {
             session.Capture();
 
-            if (session.Draft != null)
-                stream.Write(Encoding.UTF8.GetBytes(RitsuInterfaceEditSession.Serialise(session.Draft)));
+            if (session.Draft is not RitsuInterfaceVersion draft)
+                return;
+
+            var state = JObject.FromObject(draft);
+            state.Remove(nameof(RitsuInterfaceVersion.ID));
+            state.Remove(nameof(RitsuInterfaceVersion.Name));
+            stream.Write(Encoding.UTF8.GetBytes(state.ToString(Formatting.None)));
         }
 
         protected override void ApplyStateChange(byte[] previousState, byte[] newState)
@@ -69,8 +77,15 @@ namespace osu.Game.Overlays.SkinEditor
             if (newState.Length == 0)
                 return;
 
+            var draft = RitsuInterfaceEditSession.Deserialise(Encoding.UTF8.GetString(newState));
+            if (session.Draft is RitsuInterfaceVersion current)
+            {
+                draft.ID = current.ID;
+                draft.Name = current.Name;
+            }
+
             restoring = true;
-            session.Show(RitsuInterfaceEditSession.Deserialise(Encoding.UTF8.GetString(newState)));
+            session.Show(draft);
         }
 
         protected override void Dispose(bool isDisposing)

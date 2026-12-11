@@ -55,6 +55,9 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>The layers, back to front.</summary>
         public List<RitsuInterfaceLayer> Layers { get; set; } = new List<RitsuInterfaceLayer>();
 
+        internal bool HasValidStructure => FormatVersion <= CURRENT_FORMAT && Layers != null
+                                           && Layers.All(l => l?.Elements != null && l.Elements.All(e => e?.Info != null));
+
         public const string FIRST_LAYER_NAME = "Layer 1";
 
         /// <summary>The order format 1's zones are drawn in, back to front: the playfield, then the shared HUD, then the osu! HUD above it.</summary>

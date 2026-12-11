@@ -71,6 +71,29 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(sets.ActiveID, Is.EqualTo(RitsuBuiltInSets.G0V0));
         }
 
+        [Test]
+        public void SetOptionsStayInMemoryWhenOtherSettingsAreSaved()
+        {
+            using var storage = new TemporaryNativeStorage("ritsu-interface-sync");
+            using var config = new OsuConfigManager(storage);
+            var sets = new RitsuInterfaceSetStore(storage);
+            config.SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false);
+            config.SetValue(OsuSetting.ToriiLegacySongSelectFooter, true);
+            config.SetValue(OsuSetting.ToriiStableResults, false);
+            config.SetValue(OsuSetting.UseV2ResultsScreen, true);
+
+            var sync = new RitsuInterfaceSetSync(sets, config);
+            sync.StableSwitch.Value = true;
+            assertOptions(config, true, true, false);
+            Assert.That(config.Save(), Is.True);
+
+            using var reopened = new OsuConfigManager(storage);
+            Assert.That(reopened.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin), Is.False);
+            Assert.That(reopened.Get<bool>(OsuSetting.ToriiLegacySongSelectFooter), Is.True);
+            Assert.That(reopened.Get<bool>(OsuSetting.ToriiStableResults), Is.False);
+            Assert.That(reopened.Get<bool>(OsuSetting.UseV2ResultsScreen), Is.True);
+        }
+
         private static void assertOptions(OsuConfigManager config, bool stable, bool legacyResults, bool v2Results)
         {
             Assert.That(config.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin), Is.EqualTo(stable));

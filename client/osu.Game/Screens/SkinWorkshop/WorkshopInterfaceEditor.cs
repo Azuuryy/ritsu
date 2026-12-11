@@ -346,20 +346,20 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>Copies what is shown, unsaved changes included, into a new active version.</summary>
         public void NewVersion()
         {
-            if (Session == null)
-                return;
-
-            Session.Capture();
+            Session?.Capture();
 
             string name = Store.Sets.UniqueName("New set");
-            var version = Session.Draft?.Duplicate(name) ?? new RitsuInterfaceVersion { Name = name };
+            var version = Kept.draft?.Duplicate(name);
 
             // A new set, copied from the active one, holding what is shown for this screen.
             Store.ActiveID = Store.Sets.Edit(Guid.NewGuid().ToString(), s =>
             {
                 s.Name = name;
-                s.SetEntry(Store.Screen, version);
-                SetDraft?.ApplyTo(s);
+                if (version != null)
+                    s.SetEntry(Store.Screen, version);
+
+                if (SetDraft?.HasUnsavedChanges == true)
+                    SetDraft.ApplyTo(s);
             });
             restart();
         }

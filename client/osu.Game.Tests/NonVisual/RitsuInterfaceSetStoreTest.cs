@@ -138,6 +138,29 @@ namespace osu.Game.Tests.NonVisual
                 Assert.That(reader.ReadToEnd(), Is.EqualTo("{"));
         }
 
+        [TestCase("{\"ID\":\"mine\",\"Name\":\"Mine\",\"PlayMenu\":{\"Layers\":null}}")]
+        [TestCase("{\"ID\":\"mine\",\"Name\":\"Mine\",\"Gameplay\":{\"Layers\":[null]}}")]
+        [TestCase("{\"ID\":\"mine\",\"Name\":\"Mine\",\"PlayMenu\":{\"Layers\":[{\"Name\":\"Layer 1\",\"Elements\":null}]}}")]
+        public void MalformedActiveSetFallsBackToLazer(string json)
+        {
+            var folder = storage.GetStorageForDirectory("ritsu/interfaces/sets");
+
+            foreach (var (name, text) in new[] { ("mine.json", json), ("active.json", "{\"ID\":\"mine\"}") })
+            {
+                using var stream = folder.CreateFileSafely(name);
+                using var writer = new StreamWriter(stream);
+                writer.Write(text);
+            }
+
+            var sets = open();
+
+            Assert.That(sets.ActiveID, Is.EqualTo(RitsuBuiltInSets.LAZER));
+            Assert.That(sets.Get("mine"), Is.Null);
+            Assert.That(sets.FailedFiles, Has.Count.EqualTo(1));
+            using (var reader = new StreamReader(folder.GetStream("mine.json")))
+                Assert.That(reader.ReadToEnd(), Is.EqualTo(json));
+        }
+
         [Test]
         public void DeletingTheActivePlayerSetActivatesLazer()
         {
