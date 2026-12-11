@@ -12,8 +12,8 @@ namespace osu.Desktop.Windows
         /// </summary>
         private static readonly string icon_directory = Path.GetDirectoryName(typeof(Icons).Assembly.Location)!;
 
-        public static string Lazer => Path.Join(icon_directory, "torii.ico");
+        public static string Lazer => Path.Join(icon_directory, "ritsu.ico");
 
-        public static string Beatmap => Path.Join(icon_directory, "torii.ico");
+        public static string Beatmap => Path.Join(icon_directory, "ritsu.ico");
     }
 }

@@ -3,14 +3,14 @@
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>WinExe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>Torii Nova, a community rhythm game client.</Description>
+    <Description>Ritsu, a community rhythm game client.</Description>
     <!-- el binario se llama torii.exe igual que la Nova de ahora, asi el update de velopack pisa
          el install existente en vez de dejar dos exes distintos. -->
     <AssemblyName>torii</AssemblyName>
-    <AssemblyTitle>Torii Nova</AssemblyTitle>
-    <Title>Torii Nova</Title>
-    <Product>Torii Nova</Product>
-    <ApplicationIcon>torii.ico</ApplicationIcon>
+    <AssemblyTitle>Ritsu</AssemblyTitle>
+    <Title>Ritsu</Title>
+    <Product>Ritsu</Product>
+    <ApplicationIcon>ritsu.ico</ApplicationIcon>
     <Version>0.0.0</Version>
     <FileVersion>0.0.0</FileVersion>
     <RuntimeIdentifiers>win-x64;linux-x64;osx-x64;osx-arm64</RuntimeIdentifiers>
@@ -44,7 +44,7 @@
     <PackageReference Include="Velopack" Version="0.0.1298" />
   </ItemGroup>
   <ItemGroup Label="Resources">
-    <EmbeddedResource Include="torii.ico" />
+    <EmbeddedResource Include="ritsu.ico" />
     <EmbeddedResource Include="$(RitsuUpdatePublicKey)" LogicalName="Ritsu.UpdatePublicKey.pem" Condition="'$(RitsuUpdatePublicKey)' != ''" />
     <!-- CC BY-NC 4.0 seccion 3(a): la atribucion tiene que viajar con el material -->
     <Content Include="../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -60,8 +60,8 @@
 
   <!-- config de macOS -->
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
-    <CFBundleName>Torii Nova</CFBundleName>
-    <CFBundleDisplayName>Torii Nova</CFBundleDisplayName>
+    <CFBundleName>Ritsu</CFBundleName>
+    <CFBundleDisplayName>Ritsu</CFBundleDisplayName>
     <CFBundleIdentifier>com.shikkesora.torii</CFBundleIdentifier>
     <CFBundleVersion>0.0.0</CFBundleVersion>
     <CFBundlePackageType>APPL</CFBundlePackageType>

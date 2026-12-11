@@ -79,9 +79,9 @@ namespace osu.Game
     public partial class OsuGameBase : Framework.Game, ICanAcceptFiles, IBeatSyncProvider
     {
 #if DEBUG
-        public const string GAME_NAME = "Torii Nova (development)";
+        public const string GAME_NAME = "Ritsu (development)";
 #else
-        public const string GAME_NAME = "Torii Nova";
+        public const string GAME_NAME = "Ritsu";
 #endif
 
         public const string OSU_PROTOCOL = "osu://";
