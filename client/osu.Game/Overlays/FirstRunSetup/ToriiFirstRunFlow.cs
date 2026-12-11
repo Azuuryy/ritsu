@@ -66,7 +66,8 @@ namespace osu.Game.Overlays.FirstRunSetup
                 if (File.Exists(destination))
                     return;
 
-                string source = storage.GetFullPath(OsuConfigManager.TORII_CONFIG_FILENAME);
+                // el archivo que usa la config de esta carpeta (ritsu.ini en la carpeta propia, torii.ini si ya estaba vinculada).
+                string source = storage.GetFullPath(Offline.RitsuDataNames.ConfigFileName(storage));
 
                 if (!File.Exists(source))
                     return;

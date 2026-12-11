@@ -75,7 +75,8 @@ namespace osu.Game.Skinning
             // Stored under the same `torii/` subfolder used by the
             // briefing snapshot, so anyone exporting a backup of "Torii
             // local state" only has to grab one folder.
-            toriiStorage = baseStorage.GetStorageForDirectory(@"torii");
+            Offline.RitsuDataNames.MigrateSidecarFile(baseStorage, filename);
+            toriiStorage = baseStorage.GetStorageForDirectory(Offline.RitsuDataNames.SidecarFolderName(baseStorage));
         }
 
         /// <summary>

@@ -47,11 +47,48 @@ namespace osu.Game.Configuration
 
         private Dictionary<OsuSetting, string>? interfaceOptionValuesOnDisk;
 
-        protected override string Filename => TORII_CONFIG_FILENAME;
+        /// <summary>
+        /// The file this config reads and writes, chosen by <see cref="prepareRitsuStorage"/>.
+        /// </summary>
+        private string? configFilename;
+
+        /// <summary>
+        /// The file chosen for the constructor that is running on this thread. The base constructor loads the file through <see cref="Filename"/>
+        /// before <see cref="configFilename"/> is set, so it is read from here.
+        /// </summary>
+        [ThreadStatic]
+        private static string? constructingFilename;
+
+        protected override string Filename => configFilename ?? constructingFilename ?? TORII_CONFIG_FILENAME;
 
         public OsuConfigManager(Storage storage)
-            : base(Offline.RitsuOffline.Enabled ? storage : prepareMigratedStorage(storage))
+            : base(prepareRitsuStorage(storage))
         {
+            configFilename = constructingFilename;
+            constructingFilename = null;
+        }
+
+        /// <summary>
+        /// Chooses the config file before the base constructor loads it. Own storage uses ritsu.ini: when it does not exist yet, torii.ini is copied to it once.
+        /// The torii.ini original is never moved, changed or deleted. A linked folder is shared with other clients and keeps torii.ini, with nothing copied.
+        /// </summary>
+        private static Storage prepareRitsuStorage(Storage storage)
+        {
+            string filename = Offline.RitsuDataNames.ConfigFileName(storage);
+
+            try
+            {
+                if (Offline.RitsuDataNames.IsOwnStorage(storage))
+                    Offline.RitsuDataNames.CopyLegacyFileOnce(storage, TORII_CONFIG_FILENAME, filename);
+            }
+            catch (Exception ex)
+            {
+                // el peor caso es un ritsu.ini de defaults (login una vez); torii.ini queda intacto.
+                Logger.Log($"[ritsu.ini] copia desde {TORII_CONFIG_FILENAME} fallo: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+            }
+
+            constructingFilename = filename;
+            return storage;
         }
 
         internal void KeepInterfaceSetOptionsInMemory()

@@ -32,9 +32,10 @@ namespace osu.Desktop
         /// Used by the pre-host SDL3 ini read to locate game.ini without
         /// spinning up the full game host.
         /// </summary>
-        private static string resolveDefaultStorageFolder()
+        private static string resolveDefaultStorageFolder(out bool linked)
         {
             string defaultFolder;
+            linked = false;
 
             if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
                 defaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), base_game_name);
@@ -56,7 +57,11 @@ namespace osu.Desktop
                             {
                                 string custom = trimmed[(eq + 1)..].Trim();
                                 if (!string.IsNullOrEmpty(custom) && Directory.Exists(custom))
+                                {
+                                    // same rule as osu.Game.Offline.RitsuDataNames.IsLinkedPath: a set and accessible path.
+                                    linked = osu.Game.Offline.RitsuDataNames.IsLinkedPath(custom, accessible: true);
                                     return custom;
+                                }
                             }
                         }
                     }
@@ -79,12 +84,15 @@ namespace osu.Desktop
         /// OSU_SDL3 BEFORE any framework code runs, so we peek the user's
         /// preference using just the file system.
         /// </summary>
-        private static bool readForceSDL3FromIni(string storageFolder)
+        private static bool readForceSDL3FromIni(string storageFolder, bool linked)
         {
-            // torii escribe su config en torii.ini (el game.ini queda para el cliente oficial),
-            // asi que miramos ese primero. caemos a game.ini para el primer arranque post-update,
-            // antes de que corra la migracion que copia game.ini -> torii.ini.
-            return readForceSDL3FromFile(Path.Combine(storageFolder, "torii.ini"))
+            // ritsu escribe su config en ritsu.ini en su carpeta propia; en una carpeta vinculada (compartida con
+            // otros clientes) sigue en torii.ini. el game.ini queda para el cliente oficial. en la carpeta propia
+            // miramos ritsu.ini primero, y caemos a torii.ini (antes de que corra la copia) y luego a game.ini.
+            bool? ritsuIni = linked ? null : readForceSDL3FromFile(Path.Combine(storageFolder, osu.Game.Offline.RitsuDataNames.CONFIG_FILENAME));
+
+            return ritsuIni
+                   ?? readForceSDL3FromFile(Path.Combine(storageFolder, osu.Game.Offline.RitsuDataNames.LEGACY_CONFIG_FILENAME))
                    ?? readForceSDL3FromFile(Path.Combine(storageFolder, "game.ini"))
                    ?? false;
         }
@@ -124,10 +132,10 @@ namespace osu.Desktop
             return null;
         }
 
-        private static FileStream? beginVulkanSessionRecovery(string storageFolder)
+        private static FileStream? beginVulkanSessionRecovery(string storageFolder, bool linked)
         {
             string frameworkIni = Path.Combine(storageFolder, "framework.ini");
-            string markerPath = Path.Combine(storageFolder, ".torii-vulkan-session");
+            string markerPath = Path.Combine(storageFolder, osu.Game.Offline.RitsuDataNames.VulkanMarkerName(linked));
             FileStream? marker = null;
 
             if (!isVulkanConfigured(frameworkIni))
@@ -391,7 +399,9 @@ namespace osu.Desktop
             // Host.GetSuitableDesktopHost() locks in the backend choice.
             try
             {
-                if (!OperatingSystem.IsWindows() && readForceSDL3FromIni(resolveDefaultStorageFolder()))
+                string sdl3Folder = resolveDefaultStorageFolder(out bool sdl3Linked);
+
+                if (!OperatingSystem.IsWindows() && readForceSDL3FromIni(sdl3Folder, sdl3Linked))
                 {
                     Environment.SetEnvironmentVariable("OSU_SDL3", "1");
                     Logger.Log("[Torii] OSU_SDL3=1 set from ForceSDL3 setting; SDL3 backend will be used.");
@@ -442,9 +452,9 @@ namespace osu.Desktop
                 }
             }
 
-            string storageFolder = resolveDefaultStorageFolder();
+            string storageFolder = resolveDefaultStorageFolder(out bool storageLinked);
 
-            FileStream? vulkanSessionMarker = beginVulkanSessionRecovery(storageFolder);
+            FileStream? vulkanSessionMarker = beginVulkanSessionRecovery(storageFolder, storageLinked);
 
             if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             {

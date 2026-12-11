@@ -127,7 +127,8 @@ namespace osu.Game.Database
             });
         }
 
-        private const string recalc_journal_filename = @"torii-difficulty-recalc.journal";
+        // Ritsu's own data uses the Ritsu journal name (see Offline.RitsuDataNames); a linked folder keeps the torii name.
+        private string recalc_journal_filename => Offline.RitsuDataNames.RecalcJournalName(storage);
 
         // rulesets que necesitan recalculo COMPLETO in-place, separados por causa: el bump de NUESTRA
         // version muestra el popup; el re-own tras un wipe ajeno y los resumes van en silencio.
@@ -313,6 +314,8 @@ namespace osu.Game.Database
         {
             try
             {
+                Offline.RitsuDataNames.MigrateRecalcJournal(storage);
+
                 if (!storage.Exists(recalc_journal_filename))
                     return;
 
