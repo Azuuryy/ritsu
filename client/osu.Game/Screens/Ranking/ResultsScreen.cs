@@ -15,10 +15,14 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
 using osu.Game.Audio;
+using osu.Game.Beatmaps;
+using osu.Game.Commands;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
@@ -65,6 +69,9 @@ namespace osu.Game.Screens.Ranking
 
         [Resolved]
         private Player? player { get; set; }
+
+        [Resolved]
+        private BeatmapManager beatmapManager { get; set; } = null!;
 
         private bool skipExitTransition;
 
@@ -242,10 +249,12 @@ namespace osu.Game.Screens.Ranking
                         panel.ToggleDetails();
                 },
                 RetryAction = player != null && AllowRetry ? restartPlayer : null,
+                SimulateAction = openSimulation,
             });
 
             v2Footer.DetailsVisible.BindTo(V2DetailsVisible);
             v2Footer.LeaderboardVisible.BindTo(V2LeaderboardVisible);
+            SelectedScore.BindValueChanged(change => v2Footer.CanSimulate.Value = change.NewValue?.BeatmapInfo != null, true);
 
             if (Score != null)
             {
@@ -321,6 +330,7 @@ namespace osu.Game.Screens.Ranking
             {
                 Score = { BindTarget = SelectedScore },
             });
+            buttons.Add(CreateSimulationButton());
 
             if (allowHotkeyRetry)
             {
@@ -360,6 +370,36 @@ namespace osu.Game.Screens.Ranking
             {
                 Depth = float.MinValue + 1,
             });
+        }
+
+        internal GrayButton CreateSimulationButton()
+        {
+            var button = new GrayButton(FontAwesome.Solid.Calculator)
+            {
+                Name = "Simulate score",
+                Size = new Vector2(75, 30),
+                TooltipText = "Simulate score",
+                Action = openSimulation,
+            };
+            SelectedScore.BindValueChanged(change => button.Enabled.Value = change.NewValue?.BeatmapInfo != null, true);
+            return button;
+        }
+
+        private void openSimulation()
+        {
+            if (!this.IsCurrentScreen() || SelectedScore.Value is not { BeatmapInfo: { } beatmap } score)
+                return;
+
+            var working = Beatmap.Value.BeatmapInfo.ID == beatmap.ID && Beatmap.Value is not DummyWorkingBeatmap
+                ? Beatmap.Value
+                : beatmapManager.GetWorkingBeatmap(beatmap);
+            if (working is DummyWorkingBeatmap)
+                return;
+
+            var style = useLegacyResults.Value ? ResultsScreenStyle.Legacy
+                : showingV2Layout ? ResultsScreenStyle.V2
+                : ResultsScreenStyle.Default;
+            this.Push(new RitsuSimulationScreen(working, score, style));
         }
 
         protected override void LoadComplete()

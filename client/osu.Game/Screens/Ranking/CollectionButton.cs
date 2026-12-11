@@ -10,7 +10,6 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.Graphics.UserInterface;
 using osu.Game.Beatmaps;
 using osu.Game.Collections;
 using osu.Game.Database;
@@ -23,7 +22,7 @@ using Realms;
 
 namespace osu.Game.Screens.Ranking
 {
-    public partial class CollectionButton : GrayButton, IHasPopover
+    public partial class CollectionButton : GrayButton
     {
         public bool UseV2Style { get; init; }
         public ScoreInfo? Score { get; init; }
@@ -38,6 +37,9 @@ namespace osu.Game.Screens.Ranking
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
+
+        [Resolved(canBeNull: true)]
+        private ManageCollectionsDialog? manageCollectionsDialog { get; set; }
 
         public CollectionButton(BeatmapInfo beatmapInfo)
             : base(FontAwesome.Solid.Book)
@@ -60,7 +62,7 @@ namespace osu.Game.Screens.Ranking
                 Icon.Shear = -Shear;
             }
 
-            Action = this.ShowPopover;
+            Action = () => manageCollectionsDialog?.ShowForBeatmap(beatmapInfo);
         }
 
         protected override void LoadComplete()
@@ -88,7 +90,5 @@ namespace osu.Game.Screens.Ranking
         {
             Background.FadeColour(isInAnyCollection.Value ? colours.Green : UseV2Style ? Colour4.FromHex("#293A35") : colours.Gray4, 500, Easing.InOutExpo);
         }
-
-        public Popover GetPopover() => new CollectionPopover(beatmapInfo, Score);
     }
 }

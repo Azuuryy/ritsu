@@ -18,6 +18,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Collections;
 using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
 using osu.Game.Online;
@@ -40,11 +41,13 @@ namespace osu.Game.Screens.Ranking
         public Action? RankingAction { get; init; }
         public Action? DetailsAction { get; init; }
         public Action? RetryAction { get; init; }
+        public Action? SimulateAction { get; init; }
         public ScoreInfo? Score { get; init; }
         public bool AllowWatchingReplay { get; init; }
 
         public readonly BindableBool DetailsVisible = new BindableBool();
         public readonly BindableBool LeaderboardVisible = new BindableBool();
+        public readonly BindableBool CanSimulate = new BindableBool();
 
         public ScreenBackButton BackButton { get; private set; } = null!;
         public ScreenFooterButton ExportButton { get; private set; } = null!;
@@ -91,6 +94,9 @@ namespace osu.Game.Screens.Ranking
         [Resolved(canBeNull: true)]
         private IAPIProvider? api { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private ManageCollectionsDialog? manageCollectionsDialog { get; set; }
+
         public V2ResultsFooter()
         {
             RelativeSizeAxes = Axes.X;
@@ -102,6 +108,16 @@ namespace osu.Game.Screens.Ranking
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, ScreenshotManager? screenshots)
         {
+            var simulateButton = new ScreenFooterButton
+            {
+                Name = "Simulate score",
+                Text = "Simulate",
+                Icon = FontAwesome.Solid.Calculator,
+                AccentColour = colours.Pink1,
+                Action = () => SimulateAction?.Invoke(),
+            };
+            simulateButton.Enabled.BindTo(CanSimulate);
+
             ScreenFooterButton[] buttons =
             {
                 ExportButton = new ScreenFooterButton
@@ -154,6 +170,17 @@ namespace osu.Game.Screens.Ranking
                     Enabled = { Value = RetryAction != null },
                     TooltipText = ResultsScreenStrings.PlayAgain,
                 },
+                simulateButton,
+                new ScreenFooterButton
+                {
+                    Name = "Collections",
+                    Text = CommonStrings.Collections,
+                    Icon = FontAwesome.Solid.Book,
+                    AccentColour = colours.DarkOrange1,
+                    Action = openCollections,
+                    Enabled = { Value = Score?.BeatmapInfo != null },
+                    TooltipText = CommonStrings.Collections,
+                },
             };
 
             InternalChildren = new Drawable[]
@@ -202,7 +229,7 @@ namespace osu.Game.Screens.Ranking
             {
                 var button = buttons[i];
                 // AppearFromBottom fades the button back in, so alpha alone cannot hide unavailable actions.
-                if (button == RetryButton && RetryAction == null)
+                if ((button == RetryButton && RetryAction == null) || (button == simulateButton && SimulateAction == null))
                     continue;
 
                 buttonsFlow.Add(button);
@@ -244,6 +271,14 @@ namespace osu.Game.Screens.Ranking
                 exportWhenDownloaded = false;
                 _ = scoreManager.Export(Score!);
             }
+        }
+
+        private void openCollections()
+        {
+            if (Score?.BeatmapInfo == null)
+                return;
+
+            manageCollectionsDialog?.ShowForBeatmap(Score.BeatmapInfo);
         }
 
         private void watchReplay()

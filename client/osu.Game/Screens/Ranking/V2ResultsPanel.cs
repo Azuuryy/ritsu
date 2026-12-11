@@ -599,13 +599,6 @@ namespace osu.Game.Screens.Ranking
                     Font = OsuFont.Default.With(size: 22),
                     Shadow = false,
                 },
-                new CollectionButton(beatmap)
-                {
-                    Position = new Vector2(146, 94),
-                    Size = new Vector2(30, 27),
-                    UseV2Style = true,
-                    Score = score,
-                },
                 new Container
                 {
                     Name = "Difficulty indicators",

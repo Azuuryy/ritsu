@@ -120,6 +120,7 @@ namespace osu.Game.Screens.Ranking
             {
                 Score = { BindTarget = screen.SelectedScore },
             });
+            buttons.Add(screen.CreateSimulationButton());
 
             if (screen.Score?.BeatmapInfo != null)
                 buttons.Add(new CollectionButton(screen.Score.BeatmapInfo) { Score = screen.Score });
