@@ -3649,6 +3649,9 @@ namespace osu.Game.LocalPriority
                 // The first rows were loaded with the statistics; "show more" loads the next ones here.
                 LocalScoreEntry.Load(adding, realm);
 
+                // Rows already in the list keep their places; the next one continues the count.
+                int position = flow.Children.OfType<ScoreRow>().Count();
+
                 foreach (var s in adding)
                 {
                     var score = s.Score;
@@ -3656,12 +3659,17 @@ namespace osu.Game.LocalPriority
                     if (score == null)
                         continue;
 
+                    position++;
+
                     // Failed / quit plays aren't saved scores: no results to open and no right-click menu (like on the website), but a click
                     // still goes to the beatmap they were played on, if it's still there.
                     if (s.Unfinished != null)
                     {
                         var showBeatmap = ShowBeatmap;
-                        flow.Add(new ScoreRow(score, null, null, score.BeatmapInfo != null && showBeatmap != null ? () => showBeatmap(score) : null));
+                        flow.Add(new ScoreRow(score, null, null, score.BeatmapInfo != null && showBeatmap != null ? () => showBeatmap(score) : null)
+                        {
+                            ListPosition = position,
+                        });
                         continue;
                     }
 
@@ -3670,6 +3678,7 @@ namespace osu.Game.LocalPriority
                         // Built when the menu opens (it looks up every profile), not for every row shown.
                         CreateContextMenuItems = () => menu(score),
                         NoPerformanceReason = s.NoPerformanceReason,
+                        ListPosition = position,
                     };
 
                     flow.Add(row);
@@ -3780,6 +3789,7 @@ namespace osu.Game.LocalPriority
         private partial class ScoreRow : OsuClickableContainer, IHasContextMenu, IHasCustomTooltip<ScoreRowTooltipContent>
         {
             private const float row_height = 40;
+            private const float number_width = 36;
             private const float performance_width = 100;
             private const float performance_background_shear = 0.45f;
 
@@ -3797,6 +3807,11 @@ namespace osu.Game.LocalPriority
             /// Set for scores that give no PP on the profile: the row is faded (its PP like an unranked play's PP on the results screen).
             /// </summary>
             public string? NoPerformanceReason { get; init; }
+
+            /// <summary>
+            /// The row's place in its list, counted from 1 (shown at the left of the row).
+            /// </summary>
+            public int ListPosition { get; init; }
 
             /// <summary>
             /// The faded look of scores that don't count for PP.
@@ -3852,11 +3867,29 @@ namespace osu.Game.LocalPriority
                     {
                         Children = new Drawable[]
                         {
+                            // The row's place in the list, in a fixed-width column so the rows stay aligned.
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.Y,
+                                Width = number_width,
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Child = new OsuSpriteText
+                                {
+                                    Name = @"rank position",
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                    Text = ListPosition.ToString(),
+                                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                                    Colour = colours.Foreground1,
+                                    Alpha = counts ? 1 : non_counting_content_alpha,
+                                },
+                            },
                             new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Alpha = counts ? 1 : non_counting_content_alpha,
-                                Padding = new MarginPadding { Left = 20, Right = performance_width },
+                                Padding = new MarginPadding { Left = number_width + 20, Right = performance_width },
                                 Children = new Drawable[]
                                 {
                                     new FillFlowContainer
