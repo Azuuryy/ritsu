@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -28,6 +30,8 @@ namespace osu.Game.Collections
         private readonly RitsuFolderPanel panel;
         private readonly RitsuDragGhost ghost;
         private readonly OsuTextBox newCollection;
+        private OsuScrollContainer treeScroll = null!;
+        private Guid? pendingReveal;
 
         internal readonly Bindable<RitsuFolderNode?> Selection = new Bindable<RitsuFolderNode?>();
 
@@ -51,6 +55,10 @@ namespace osu.Game.Collections
         }
 
         internal RitsuFolderTree Tree => tree;
+
+        internal OsuScrollContainer TreeScroll => treeScroll;
+
+        internal OsuTextBox NewCollectionBox => newCollection;
 
         internal RitsuFolderPanel Panel => panel;
 
@@ -91,7 +99,7 @@ namespace osu.Game.Collections
                                             {
                                                 new Drawable[]
                                                 {
-                                                    new OsuScrollContainer
+                                                    treeScroll = new OsuScrollContainer
                                                     {
                                                         RelativeSizeAxes = Axes.Both,
                                                         ScrollbarOverlapsContent = false,
@@ -155,13 +163,44 @@ namespace osu.Game.Collections
 
                 var created = realm.Write(r => r.Add(new BeatmapCollection(name)).ID);
                 newCollection.Text = string.Empty;
+                pendingReveal = created;
                 Selection.Value = new RitsuFolderNode(created, null);
             };
         }
 
         public string Filter
         {
-            set => tree.Filter = value;
+            set
+            {
+                // a filter may hide the collection that was just added, so it is no longer revealed.
+                pendingReveal = null;
+                tree.Filter = value;
+            }
+        }
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+            revealPendingCollection();
+        }
+
+        /// <summary>
+        /// Scrolls the tree so a collection that was just added sits in the middle of the visible part of the tree.
+        /// The scroll never goes past either end of the list. Runs once the new row has been laid out.
+        /// </summary>
+        private void revealPendingCollection()
+        {
+            if (pendingReveal is not { } id)
+                return;
+
+            var row = tree.Rows.FirstOrDefault(r => r.Node.FolderId == null && r.Node.CollectionId == id);
+            if (row == null || !row.IsLoaded)
+                return;
+
+            pendingReveal = null;
+
+            double rowCentre = treeScroll.GetChildPosInContent(row, row.DrawSize / 2);
+            treeScroll.ScrollTo(Math.Clamp(rowCentre - treeScroll.DisplayableContent / 2, 0, treeScroll.ScrollableExtent));
         }
 
         public new MarginPadding Padding
