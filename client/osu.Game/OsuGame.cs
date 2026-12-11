@@ -2538,7 +2538,7 @@ namespace osu.Game
 
             LocalConfig.SetValue(OsuSetting.ToriiNewThemePopupPending, false);
 
-            newDefaultThemeHint?.Present("Torii now opens with a new glass look. We moved your old default over to it. Prefer the classic style? Pick \"Torii Legacy\" any time in Settings, Torii, Interface.");
+            newDefaultThemeHint?.Present("Ritsu now opens with a new glass look. We moved your old default over to it. Prefer the classic style? Pick \"Ritsu Legacy\" any time in Settings, Ritsu, Interface.");
         }
 
         /// <summary>

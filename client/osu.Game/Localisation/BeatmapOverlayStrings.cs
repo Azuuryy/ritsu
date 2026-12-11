@@ -21,7 +21,7 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString UserContentDisclaimerDescription => new TranslatableString(getKey(@"by_turning_off_the_featured"), @"By turning off the ""Featured Artist"" filter, all user-uploaded content will be displayed.
 
-This includes content that may not be correctly licensed for use in Torii. Browse at your own risk.");
+This includes content that may not be correctly licensed for use in Ritsu. Browse at your own risk.");
 
         /// <summary>
         /// "I understand"

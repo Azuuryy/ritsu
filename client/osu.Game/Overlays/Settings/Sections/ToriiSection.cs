@@ -17,7 +17,7 @@ namespace osu.Game.Overlays.Settings.Sections
     /// </summary>
     public partial class ToriiSection : SettingsSection
     {
-        public override LocalisableString Header => "Torii";
+        public override LocalisableString Header => "Ritsu";
 
         // Same torii-gate glyph the client badge uses, rendered like every other
         // settings-section icon (plain monochrome, tinted by the settings panel).

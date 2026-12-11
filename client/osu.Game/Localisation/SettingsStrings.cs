@@ -17,7 +17,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "change the way Torii behaves"
         /// </summary>
-        public static LocalisableString HeaderDescription => new TranslatableString(getKey(@"header_description"), @"change the way Torii behaves");
+        public static LocalisableString HeaderDescription => new TranslatableString(getKey(@"header_description"), @"change the way Ritsu behaves");
 
         /// <summary>
         /// "Copy version"

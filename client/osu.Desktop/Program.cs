@@ -307,7 +307,7 @@ namespace osu.Desktop
 
                 if (OperatingSystem.IsWindows())
                 {
-                    MessageBoxW(IntPtr.Zero, $"{context}:\n\n{ex.Message}\n\nCheck torii-crash.txt for full details.", "Torii - Fatal Error", 0x10);
+                    MessageBoxW(IntPtr.Zero, $"{context}:\n\n{ex.Message}\n\nCheck torii-crash.txt for full details.", "Ritsu - Fatal Error", 0x10);
                 }
             }
             catch
@@ -359,10 +359,10 @@ namespace osu.Desktop
                         // We could also better detect compatibility mode if required:
                         // https://stackoverflow.com/questions/10744651/how-i-can-detect-if-my-application-is-running-under-compatibility-mode#comment58183249_10744730
                         SDL3.SDL_ShowSimpleMessageBox(SDL_MessageBoxFlags.SDL_MESSAGEBOX_ERROR,
-                            "Your operating system is too old to run Torii"u8,
-                            "This version of Torii requires at least Windows 8.1 to run.\n"u8
-                            + "Please upgrade your operating system or consider using an older version of Torii.\n\n"u8
-                            + "If you are running a newer version of windows, please check you don't have \"Compatibility mode\" turned on for Torii"u8, null);
+                            "Your operating system is too old to run Ritsu"u8,
+                            "This version of Ritsu requires at least Windows 8.1 to run.\n"u8
+                            + "Please upgrade your operating system or consider using an older version of Ritsu.\n\n"u8
+                            + "If you are running a newer version of windows, please check you don't have \"Compatibility mode\" turned on for Ritsu"u8, null);
                         return;
                     }
                 }

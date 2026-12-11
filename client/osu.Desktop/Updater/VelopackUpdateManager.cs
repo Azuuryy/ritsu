@@ -312,7 +312,7 @@ namespace osu.Desktop.Updater
 
             runOutsideOfGameplay(() => notificationOverlay.Post(new SimpleNotification
             {
-                Text = $"Torii {target} is out. Click to update: it installs in the background and reopens the game.",
+                Text = $"Ritsu {target} is out. Click to update: it installs in the background and reopens the game.",
                 Icon = FontAwesome.Solid.Download,
                 Activated = () =>
                 {

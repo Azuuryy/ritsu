@@ -76,7 +76,7 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                 {
                     Caption = "Skip directly to the end of breaks",
                     Current = config.GetBindable<bool>(OsuSetting.RitsuSkipBreakToEnd),
-                    HintText = "Use Modosu's break skip target instead of leaving the Torii lead-in.",
+                    HintText = "Use Modosu's break skip target instead of leaving the Ritsu lead-in.",
                 }),
             };
         }

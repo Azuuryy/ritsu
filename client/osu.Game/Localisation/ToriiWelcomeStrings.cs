@@ -9,15 +9,15 @@ namespace osu.Game.Localisation
     {
         private const string prefix = @"osu.Game.Resources.Localisation.ToriiWelcome";
 
-        public static LocalisableString WelcomeTitle => new TranslatableString(getKey(@"welcome_title"), @"Welcome to Torii!");
+        public static LocalisableString WelcomeTitle => new TranslatableString(getKey(@"welcome_title"), @"Welcome to Ritsu!");
 
         public static LocalisableString WelcomeDescription => new TranslatableString(getKey(@"welcome_description"), @"The parts that aren't in stock osu!");
 
-        public static LocalisableString ClickToResumeWelcome => new TranslatableString(getKey(@"click_to_resume_welcome"), @"Click to resume the Torii welcome guide at any point");
+        public static LocalisableString ClickToResumeWelcome => new TranslatableString(getKey(@"click_to_resume_welcome"), @"Click to resume the Ritsu welcome guide at any point");
 
         // ── paso 1: que es torii ──
 
-        public static LocalisableString IntroTitle => new TranslatableString(getKey(@"intro_title"), @"Torii");
+        public static LocalisableString IntroTitle => new TranslatableString(getKey(@"intro_title"), @"Ritsu");
 
         public static LocalisableString IntroDescription => new TranslatableString(getKey(@"intro_description"), @"Torii is a private osu! server with its own client: the same game you know, running against our servers, with a pile of extras built on top.
 
@@ -39,7 +39,7 @@ Everything you play here counts here. Your scores, your pp and your leaderboard 
 
         public static LocalisableString ShortcutsTitle => new TranslatableString(getKey(@"shortcuts_title"), @"Shortcuts");
 
-        public static LocalisableString ShortcutsDescription => new TranslatableString(getKey(@"shortcuts_description"), @"Torii adds a shortcut osu! doesn't have: resize your cursor without opening settings.");
+        public static LocalisableString ShortcutsDescription => new TranslatableString(getKey(@"shortcuts_description"), @"Ritsu adds a shortcut osu! doesn't have: resize your cursor without opening settings.");
 
         public static LocalisableString ShortcutsIncreaseCursorSize => new TranslatableString(getKey(@"shortcuts_increase_cursor_size"), @"Bigger cursor");
 
@@ -55,7 +55,7 @@ Everything you play here counts here. Your scores, your pp and your leaderboard 
 
         public static LocalisableString ThemesTitle => new TranslatableString(getKey(@"themes_title"), @"Themes");
 
-        public static LocalisableString ThemesDescription => new TranslatableString(getKey(@"themes_description"), @"Torii ships its own interface themes. ""Torii"" is the default: translucent glass panels you can see the game through, with soft rounded corners. ""Torii Legacy"" is the classic lazer look if you'd rather keep that. There's also a desaturated monochrome theme and the Midnight family in three hues.
+        public static LocalisableString ThemesDescription => new TranslatableString(getKey(@"themes_description"), @"Ritsu ships its own interface themes. ""Ritsu"" is the default: translucent glass panels you can see the game through, with soft rounded corners. ""Ritsu Legacy"" is the classic lazer look if you'd rather keep that. There's also a desaturated monochrome theme and the Midnight family in three hues.
 
 You can change this whenever you want from Settings, this is just the fastest place to try one.");
 
@@ -67,7 +67,7 @@ You can change this whenever you want from Settings, this is just the fastest pl
 
         public static LocalisableString OptionsTitle => new TranslatableString(getKey(@"options_title"), @"Options");
 
-        public static LocalisableString OptionsDescription => new TranslatableString(getKey(@"options_description"), @"A handful of Torii-only options worth deciding on now. Nothing here is permanent, they all live in Settings > Torii afterwards.");
+        public static LocalisableString OptionsDescription => new TranslatableString(getKey(@"options_description"), @"A handful of Ritsu-only options worth deciding on now. Nothing here is permanent, they all live in Settings > Ritsu afterwards.");
 
         public static LocalisableString OptionsConfirmDangerousButtons => new TranslatableString(getKey(@"options_confirm_dangerous_buttons"), @"Confirm Retry/Quit on long attempts");
 

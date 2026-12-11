@@ -409,8 +409,8 @@ namespace osu.Game.Mapperatorinator
                             customPython = new FormTextBox
                             {
                                 Caption = @"Use my own python (advanced)",
-                                HintText = @"Full path to a python that already has the tool's dependencies. This is the way out when your GPU only works in a setup of your own: a container (distrobox, toolbox), a CUDA-compatibility layer, your own build of pytorch. A .bat/.cmd (Windows) or a shell script works too, so you can wrap whatever your card needs. Leave it empty to use the one Torii installs.",
-                                PlaceholderText = @"empty = use the one Torii installed",
+                                HintText = @"Full path to a python that already has the tool's dependencies. This is the way out when your GPU only works in a setup of your own: a container (distrobox, toolbox), a CUDA-compatibility layer, your own build of pytorch. A .bat/.cmd (Windows) or a shell script works too, so you can wrap whatever your card needs. Leave it empty to use the one Ritsu installs.",
+                                PlaceholderText = @"empty = use the one Ritsu installed",
                             },
                             checkButton = new RoundedButton
                             {
@@ -1191,11 +1191,11 @@ namespace osu.Game.Mapperatorinator
             {
                 log($"WARNING: the driver says this card is {amd.Gfx}, but torch sees {probe.Arch}. "
                     + @"Something in your system is overriding it (HSA_OVERRIDE_GFX_VERSION), and running another chip's "
-                    + @"kernels is what makes the card abort. Torii clears that override for its own runs now.");
+                    + @"kernels is what makes the card abort. Ritsu clears that override for its own runs now.");
             }
 
             log(probe.ArchSupported ? @"this pytorch does carry kernels for your card."
-                : probe.IsCpuOnly ? @"install a pytorch with GPU support into Torii's environment (or point ""Use my own python"" at one that has it) and press Check again."
+                : probe.IsCpuOnly ? @"install a pytorch with GPU support into Ritsu's environment (or point ""Use my own python"" at one that has it) and press Check again."
                 : @"this pytorch does NOT carry kernels for your card: that's the mismatch that faults the GPU.");
         });
 

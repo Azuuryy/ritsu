@@ -44,7 +44,7 @@ namespace osu.Game.Configuration
         /// pierden la seleccion; el label ahora es "Torii" porque es el look
         /// principal. Ya no esta gateado por la store: es gratis y default.
         /// </summary>
-        [Description("Torii")]
+        [Description("Ritsu")]
         LiquidGlass,
 
         /// <summary>
@@ -57,7 +57,7 @@ namespace osu.Game.Configuration
         /// no pierden la seleccion. La migracion one-shot (ver OsuGameBase)
         /// pasa a glass a quien estaba en este valor por default.
         /// </summary>
-        [Description("Torii Legacy")]
+        [Description("Ritsu Legacy")]
         Torii,
 
         /// <summary>

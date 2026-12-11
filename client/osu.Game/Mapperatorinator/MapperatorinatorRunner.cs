@@ -1155,7 +1155,7 @@ print('torii-gpu-ok', torch.cuda.get_device_name(0))";
         private string? pythonProblem()
         {
             if (!string.IsNullOrEmpty(Config.PythonPath) && !File.Exists(Config.PythonPath))
-                return $"the python you pointed at isn't there any more ({Config.PythonPath}). Clear the \"use my own python\" field to go back to the one Torii installed.";
+                return $"the python you pointed at isn't there any more ({Config.PythonPath}). Clear the \"use my own python\" field to go back to the one Ritsu installed.";
 
             return null;
         }

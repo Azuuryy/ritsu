@@ -67,7 +67,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Are you sure you want to exit Torii?"
         /// </summary>
-        public static LocalisableString ConfirmExitHeaderText => new TranslatableString(getKey(@"confirm_exit_header_text"), @"Are you sure you want to exit Torii?");
+        public static LocalisableString ConfirmExitHeaderText => new TranslatableString(getKey(@"confirm_exit_header_text"), @"Are you sure you want to exit Ritsu?");
 
         /// <summary>
         /// "Last chance to turn back"

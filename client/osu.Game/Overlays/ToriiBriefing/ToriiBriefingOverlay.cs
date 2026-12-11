@@ -397,7 +397,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                         Origin = Anchor.CentreRight,
                         Width = 196,
                         Height = 44,
-                        Text = "enter Torii",
+                        Text = "enter Ritsu",
                         BackgroundColour = BriefingTheme.AccentPink,
                         Action = Hide,
                     },
