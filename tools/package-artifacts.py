@@ -46,7 +46,7 @@ def licenses(root):
 
 def stage(root, rid, platform, version, staging):
     source = root / '.cache' / f'Ritsu-{version}-{rid}'
-    executable = 'torii' if rid.startswith('linux') or rid.startswith('osx') else 'torii.exe'
+    executable = 'ritsu' if rid.startswith('linux') or rid.startswith('osx') else 'ritsu.exe'
     if not source.is_dir() or not (source / executable).exists():
         raise SystemExit(f'Missing publish output for {rid}: {source} (run Package.ps1 without -SkipPublish)')
 
@@ -74,7 +74,7 @@ def hash_asset(path):
 
 
 def package_windows(staging, output, version):
-    (staging / 'Launch Ritsu.cmd').write_bytes(b'@echo off\r\nstart "" "%~dp0torii.exe" %*\r\n')
+    (staging / 'Launch Ritsu.cmd').write_bytes(b'@echo off\r\nstart "" "%~dp0ritsu.exe" %*\r\n')
     name = f'Ritsu-{version}-win-x64'
     asset = output / f'{name}.zip'
     with zipfile.ZipFile(asset, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
@@ -90,7 +90,7 @@ def package_windows(staging, output, version):
 def package_linux(staging, output, version):
     write_preview_note(staging, version, 'Linux x64')
     (staging / 'Launch Ritsu.sh').write_text(
-        '#!/bin/sh\nSCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\ncd "$SCRIPT_DIR"\nexec ./torii "$@"\n',
+        '#!/bin/sh\nSCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\ncd "$SCRIPT_DIR"\nexec ./ritsu "$@"\n',
         encoding='utf-8',
         newline='\n',
     )
@@ -101,7 +101,7 @@ def package_linux(staging, output, version):
         base = Path(info.name).name
         if info.isdir():
             info.mode = 0o755
-        elif base in {'torii', 'Launch Ritsu.sh'}:
+        elif base in {'ritsu', 'Launch Ritsu.sh'}:
             info.mode = 0o755
         else:
             info.mode = 0o644
@@ -135,7 +135,7 @@ def package_macos(staging, output, root, version, rid, arch):
         'CFBundleShortVersionString': version,
         'CFBundlePackageType': 'APPL',
         'CFBundleSignature': '????',
-        'CFBundleExecutable': 'torii',
+        'CFBundleExecutable': 'ritsu',
         'CFBundleIconFile': 'torii',
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': True,
@@ -149,7 +149,7 @@ def package_macos(staging, output, root, version, rid, arch):
         for path in sorted(staging.rglob('*')):
             rel = path.relative_to(staging).as_posix()
             arc = f'{name}/{rel}' + ('/' if path.is_dir() else '')
-            mode = (stat.S_IFDIR | 0o755) if path.is_dir() else (stat.S_IFREG | (0o755 if path.name == 'torii' else 0o644))
+            mode = (stat.S_IFDIR | 0o755) if path.is_dir() else (stat.S_IFREG | (0o755 if path.name == 'ritsu' else 0o644))
             info = zipfile.ZipInfo(arc)
             info.external_attr = mode << 16
             if path.is_dir():

@@ -20,7 +20,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENCE-Modosu.txt') -Destinati
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'toriirefresh-framework/LICENCE') -Destination (Join-Path $ritsuPublish 'LICENCE-framework.txt')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'toriirefresh-resources/LICENCE.md') -Destination (Join-Path $ritsuPublish 'LICENCE-resources.md')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination (Join-Path $ritsuPublish 'RITSU-README.md')
-'@echo off', 'start "" "%~dp0torii.exe" %*' | Set-Content -LiteralPath (Join-Path $ritsuPublish 'Launch Ritsu.cmd') -Encoding ASCII
+'@echo off', 'start "" "%~dp0ritsu.exe" %*' | Set-Content -LiteralPath (Join-Path $ritsuPublish 'Launch Ritsu.cmd') -Encoding ASCII
 $ritsuZip = Join-Path $ritsuArtifacts ($ritsuBundleName + '.zip')
 Compress-Archive -Path (Join-Path $ritsuPublish '*') -DestinationPath $ritsuZip -Force -CompressionLevel Optimal
 $ritsuHash = (Get-FileHash -LiteralPath $ritsuZip -Algorithm SHA256).Hash.ToLowerInvariant()

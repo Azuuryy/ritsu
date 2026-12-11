@@ -50,7 +50,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not publish the Windows payload.' }
 
     & $vpkCommand.Source pack --packId Ritsu.Desktop --packVersion $Version --packTitle Ritsu --packDir $payload `
-        --mainExe torii.exe --channel win-x64 --outputDir $releases --releaseNotes $notes --signTemplate $SignTemplate
+        --mainExe ritsu.exe --channel win-x64 --outputDir $releases --releaseNotes $notes --signTemplate $SignTemplate
     if ($LASTEXITCODE -ne 0) { throw 'Velopack packaging or executable signing failed.' }
 
     $packages = @(Get-ChildItem -LiteralPath $releases -Filter '*-full.nupkg' -File)
