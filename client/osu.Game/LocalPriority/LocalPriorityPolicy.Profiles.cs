@@ -14,7 +14,7 @@ namespace osu.Game.LocalPriority
     /// Local profiles: who is playing, and how much of the network they may use.
     /// </summary>
     /// <remarks>
-    /// A local profile sends nothing to osu! servers, unless Settings → Ritsu → "Use the online account for lookups" is on:
+    /// A local profile sends nothing to osu! servers, unless Settings → Local profiles → "Use the online account for lookups" is on:
     /// then the same read-only requests go out with the signed-in online account (the local profile stays the player; nothing is submitted).
     /// </remarks>
     public static partial class LocalPriorityPolicy
@@ -46,7 +46,7 @@ namespace osu.Game.LocalPriority
         private static volatile bool localProfilesUseOnlineAccount;
 
         /// <summary>
-        /// Settings → Ritsu: while a local profile is active, the signed-in online account may still be used for the read-only
+        /// Settings → Local profiles: while a local profile is active, the signed-in online account may still be used for the read-only
         /// requests (beatmap lookup / download, tags, leaderboards). Off by default.
         /// </summary>
         public static bool LocalProfilesUseOnlineAccount
@@ -130,7 +130,7 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu "Count LOCAL maps towards PP": beatmaps changed in the editor can give PP (when counted as ranked).
+        /// Settings → Local profiles "Count LOCAL maps towards PP": beatmaps changed in the editor can give PP (when counted as ranked).
         /// </summary>
         public static bool LocalMapsGivePerformance { get; internal set; }
 

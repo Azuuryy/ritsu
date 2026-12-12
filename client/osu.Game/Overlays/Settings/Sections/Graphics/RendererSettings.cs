@@ -76,6 +76,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                     Caption = "Input/audio thread rate",
                     HintText = "How fast the input, audio and update threads run. Higher rates suit high-polling-rate mice (e.g. 8000 Hz) but cost more CPU. 2000 Hz is a safe default. Applies instantly. Ignored (and greyed out) while 'I am stupid' is on, since that runs everything uncapped.",
                     Current = toriiInputAudioHz,
+                    NewFeatureId = NewFeatureRegistry.InputAudioHz,
                 })
                 {
                     Keywords = new[] { @"hz", @"polling", @"rate", @"input", @"audio", @"thread", @"latency", @"8000", @"performance" },
@@ -115,6 +116,7 @@ namespace osu.Game.Overlays.Settings.Sections.Graphics
                 {
                     Keywords = new[] { @"framerate", @"counter", @"latency", @"performance", @"audio", @"input" },
                 },
+                new PotatoModeToggleAndRestart(),
             };
 
             // Force-SDL3 toggle for Linux / macOS only. Windows + mobile are

@@ -1,4 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+using osu.Game.Offline;
+using osu.Game.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -24,12 +26,12 @@ using osuTK;
 namespace osu.Game.LocalPriority
 {
     /// <summary>
-    /// Settings → "Ritsu" (its own tab, right under Online). Local profiles themselves are managed on their profile page
+    /// Settings → "Local profiles" (its own tab, right under Online). Local profiles themselves are managed on their profile page
     /// and in the switcher (right-click your name in the top bar), not here.
     /// </summary>
     public partial class LocalPrioritySection : SettingsSection
     {
-        public override LocalisableString Header => LocalPriorityPolicy.GAME_NAME;
+        public override LocalisableString Header => @"Local profiles";
 
         public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { @"local", @"offline", @"profile" });
 
@@ -51,9 +53,9 @@ namespace osu.Game.LocalPriority
     }
 
     /// <summary>
-    /// The subsection of Settings → Ritsu that belongs to one part of the local profiles code, titled by its summary
+    /// The subsection of Settings → Local profiles that belongs to one part of the local profiles code, titled by its summary
     /// (Patchsu titles these "Patch N. Summary"; Ritsu has no numbered patches, so only the summary shows).
-    /// Settings → Ritsu finds every subclass by itself, so a subclass only needs a public parameterless constructor.
+    /// Settings → Local profiles finds every subclass by itself, so a subclass only needs a public parameterless constructor.
     /// </summary>
     public abstract partial class PatchSettingsSubsection : SettingsSubsection
     {
@@ -247,7 +249,7 @@ namespace osu.Game.LocalPriority
         }
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuConfigManager config)
         {
             Children = new Drawable[]
             {
@@ -367,6 +369,12 @@ namespace osu.Game.LocalPriority
                 {
                     Caption = @"Gray out scores that do not go towards PP rather instead of hiding",
                     Current = manager.ShowNonCountingScores,
+                }),
+                new SettingsItemV2(new FormEnumDropdown<RitsuPlaytimeMode>
+                {
+                    Caption = "Local profile playtime method",
+                    Current = config.GetBindable<RitsuPlaytimeMode>(OsuSetting.RitsuPlaytimeMode),
+                    HintText = "Estimate from recorded scores, using the playable map length with or without breaks. Failed attempts may be overestimated.",
                 }),
                 new LocalProfileColourSettings(),
                 // Ritsu never signs in to an online account, so the online lookup settings are left out.

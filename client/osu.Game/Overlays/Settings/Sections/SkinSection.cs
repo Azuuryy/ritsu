@@ -115,7 +115,6 @@ namespace osu.Game.Overlays.Settings.Sections
                 },
                 // torii: el dropdown del UI theme cosmetico, mirroreado aca (tambien vive en Torii >
                 // Interface, mismo key) porque quien navega skins espera el switch de paleta cerca.
-                new UIThemeDropdownAndRestart(),
             };
         }
 

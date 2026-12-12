@@ -38,7 +38,17 @@ namespace osu.Game.Overlays.Settings.Sections.Gameplay
                 })
                 {
                     ApplyClassicDefault = c => ((IHasCurrentValue<bool>)c).Current.Value = false,
-                }
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = ToriiSettingsStrings.ConstantHitsoundVolume,
+                    Current = config.GetBindable<bool>(OsuSetting.ToriiConstantHitsoundVolume),
+                    HintText = ToriiSettingsStrings.ConstantHitsoundVolumeHint,
+                    NewFeatureId = NewFeatureRegistry.ConstantHitsoundVolume,
+                })
+                {
+                    Keywords = new[] { @"hitsound", @"hitsounds", @"volume", @"constant", @"quiet", @"silent", @"mcosu", @"torii" },
+                },
             };
         }
     }

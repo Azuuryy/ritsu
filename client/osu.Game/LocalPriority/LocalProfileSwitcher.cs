@@ -189,7 +189,7 @@ namespace osu.Game.LocalPriority
                                     AutoSizeAxes = Axes.Y,
                                     Colour = colourProvider.Content2,
                                     Text = @"Local profiles never connect to osu! servers "
-                                           + @"unless online lookups are turned on in Settings → Ritsu. "
+                                           + @"unless online lookups are turned on in Settings → Local profiles. "
                                            + @"Scores are never submitted from Ritsu to osu!web regardless of this setting. "
                                            + @"Modifying this client past whatever provided and returning full online functionality will get you banned.",
                                 },
@@ -212,7 +212,7 @@ namespace osu.Game.LocalPriority
             localUser.BindValueChanged(_ => Scheduler.AddOnce(refresh));
             apiState.BindValueChanged(_ => Scheduler.AddOnce(refresh), true);
 
-            // Hidden (and so taking no space in the row) unless enabled in Settings → Ritsu.
+            // Hidden (and so taking no space in the row) unless enabled in Settings → Local profiles.
             manager.ProfilesWithModRules.BindValueChanged(v =>
             {
                 modRulesButton.Alpha = v.NewValue ? 1 : 0;

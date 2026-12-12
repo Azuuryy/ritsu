@@ -11,7 +11,7 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
 {
     /// <summary>
     /// Android-specific Torii settings. Constructed unconditionally — the
-    /// gating is done by <see cref="ToriiSection"/> at the section level so
+    /// gating is done by <see cref="AudioSection"/> at the section level so
     /// Desktop / iOS users never see this subsection at all.
     ///
     /// Currently houses the low-latency Oboe audio toggle. Future Android-only

@@ -7,7 +7,7 @@ using osu.Game.Overlays.Dialog;
 namespace osu.Game.LocalPriority
 {
     /// <summary>
-    /// Deleting local profiles from the profile page and the switcher. Asks first, unless Settings → Ritsu says not to.
+    /// Deleting local profiles from the profile page and the switcher. Asks first, unless Settings → Local profiles says not to.
     /// </summary>
     public static partial class LocalProfileDeletion
     {

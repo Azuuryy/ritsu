@@ -16,9 +16,5 @@ namespace osu.Game.Rulesets.Taiko.Tests
 
             Assert.That(mods.Any(mod => mod is ModPitchAdjust), Is.True);
         }
-
-        [Test]
-        public void TestToriiSettingsAreRegistered() =>
-            Assert.That(new TaikoRuleset().CreateToriiSettingsSubsection(), Is.TypeOf<ToriiTaikoSettings>());
     }
 }

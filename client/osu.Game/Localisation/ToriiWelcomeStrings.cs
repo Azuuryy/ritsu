@@ -67,7 +67,7 @@ You can change this whenever you want from Settings, this is just the fastest pl
 
         public static LocalisableString OptionsTitle => new TranslatableString(getKey(@"options_title"), @"Options");
 
-        public static LocalisableString OptionsDescription => new TranslatableString(getKey(@"options_description"), @"A handful of Ritsu-only options worth deciding on now. Nothing here is permanent, they all live in Settings > Ritsu afterwards.");
+        public static LocalisableString OptionsDescription => new TranslatableString(getKey(@"options_description"), @"A handful of Ritsu-only options worth deciding on now. Nothing here is permanent, they all live in Settings afterwards.");
 
         public static LocalisableString OptionsConfirmDangerousButtons => new TranslatableString(getKey(@"options_confirm_dangerous_buttons"), @"Confirm Retry/Quit on long attempts");
 

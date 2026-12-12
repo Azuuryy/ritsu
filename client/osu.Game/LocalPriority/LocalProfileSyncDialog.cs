@@ -25,7 +25,7 @@ namespace osu.Game.LocalPriority
             if (dialogs == null)
                 return;
 
-            // Settings → Ritsu: the automatic suggestion (after creating / renaming) can be turned off; asking from the menu always works.
+            // Settings → Local profiles: the automatic suggestion (after creating / renaming) can be turned off; asking from the menu always works.
             if (!tellWhenNoneFound && !manager.SuggestSyncingSameNamePlays.Value)
                 return;
 

@@ -3288,7 +3288,7 @@ namespace osu.Game.LocalPriority
                     (@"Submitted Plays", stats?.SavedScoreCount.ToString(@"N0") ?? @"-"),
                 };
 
-                // Settings → Ritsu "Calculate and show total hit accuracy".
+                // Settings → Local profiles "Calculate and show total hit accuracy".
                 if (showTotalAccuracy)
                     entryList.Insert(2, (@"Total Accuracy", stats?.TotalAccuracy?.FormatAccuracy().ToString() ?? @"-"));
 

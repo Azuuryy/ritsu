@@ -67,7 +67,18 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     Current = config.GetBindable<bool>(OsuSetting.UnslantedSongSelectUI),
                 })
                 {
-                    Keywords = new[] { "slant", "slanted", "shear", "vertical", "rectangular", "diagonal" },
+                    Keywords = new[] { "slant", "slanted", "unslant", "shear", "vertical", "straight", "rectangular", "diagonal", "song", "select", "torii" },
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Use stable font (Aller)",
+                    Current = config.GetBindable<bool>(OsuSetting.ToriiLegacyFont),
+                    HintText = "The legacy (stable-style) song select uses the modern lazer font by default. Turn this on to use osu!stable's own \"Aller\" font "
+                               + "across it for a 1:1 stable look. Applies next time you open song select.",
+                    NewFeatureId = NewFeatureRegistry.LegacyFont,
+                })
+                {
+                    Keywords = new[] { @"font", @"aller", @"typeface", @"stable", @"legacy", @"song", @"select", @"torii" },
                 },
             };
         }

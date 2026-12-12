@@ -295,7 +295,7 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu → Local profiles (confirmations, sync suggestion, profiles with mod rules).
+        /// Settings → Local profiles (confirmations, sync suggestion, profiles with mod rules).
         /// </summary>
         public LocalProfileOptions Options
         {
@@ -604,7 +604,7 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu: start numbering Sudden Death / Perfect Death / Speedrun profiles from 1 again.
+        /// Settings → Local profiles: start numbering Sudden Death / Perfect Death / Speedrun profiles from 1 again.
         /// </summary>
         public void ResetDeathProfileCounts()
         {
@@ -1287,7 +1287,7 @@ namespace osu.Game.LocalPriority
             public int SpeedrunProfilesCreated { get; set; }
 
             /// <summary>
-            /// Settings → Ritsu: local profiles may use the signed-in online account for beatmap / tag / leaderboard lookups.
+            /// Settings → Local profiles: local profiles may use the signed-in online account for beatmap / tag / leaderboard lookups.
             /// </summary>
             public bool LocalProfilesUseOnlineAccount { get; set; }
 
@@ -1436,7 +1436,7 @@ namespace osu.Game.LocalPriority
     }
 
     /// <summary>
-    /// Settings → Ritsu → Local profiles.
+    /// Settings → Local profiles.
     /// </summary>
     public class LocalProfileOptions : IEquatable<LocalProfileOptions>
     {

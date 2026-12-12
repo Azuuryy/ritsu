@@ -55,7 +55,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     Current = config.GetBindable<osu.Game.Graphics.Cursor.MenuCursorStyle>(OsuSetting.MenuCursorStyle),
                 })
                 {
-                    Keywords = [@"cursor", @"gameplay", @"skin", @"torii"],
+                    Keywords = [@"cursor", @"gameplay", @"skin", @"torii", @"style"],
                 },
                 // Ritsu: a skin's own HUD layout takes over the player's interface when on (Skin Workshop interfaces, part 1).
                 new SettingsItemV2(new FormCheckBox
@@ -83,6 +83,16 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 {
                     Keywords = [@"delay"],
                     ApplyClassicDefault = c => ((IHasCurrentValue<double>)c).Current.Value = 0,
+                },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Auto-hide toolbar",
+                    HintText = "Keep the top toolbar hidden and only reveal it when you move the cursor to the very top of the screen, then it tucks away again on its own. Great with the stable song select, where a hidden toolbar gives the full classic layout.",
+                    Current = config.GetBindable<bool>(OsuSetting.ToriiAutoHideToolbar),
+                    NewFeatureId = NewFeatureRegistry.AutoHideToolbar,
+                })
+                {
+                    Keywords = new[] { @"toolbar", @"taskbar", @"navbar", @"auto", @"hide", @"reveal", @"hover", @"immersive", @"torii" },
                 },
             };
         }
