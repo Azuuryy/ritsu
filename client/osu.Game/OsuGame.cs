@@ -1330,7 +1330,10 @@ namespace osu.Game
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
+            {
                 ritsuFrameProfiler?.StopAndWait();
+                disposeRitsuTwitch();
+            }
 
             if (overlayVisibilityChanged != null)
                 OsuFocusedOverlayContainer.VisibilityChanged -= overlayVisibilityChanged;
@@ -1491,6 +1494,8 @@ namespace osu.Game
             Dependencies.CacheAs(idleTracker = new GameIdleTracker(6000));
             Dependencies.CacheAs(ritsuFrameProfiler = new RitsuFrameProfilerController());
             Add(ritsuFrameProfiler);
+
+            loadRitsuTwitch();
 
             // frame captures show when the separate Max PP process was running, and at which priority.
             performanceWarmup?.WorkerActivity.BindValueChanged(activity => ritsuFrameProfiler.SetActivity("max-pp-worker", activity.NewValue), true);
@@ -2677,6 +2682,9 @@ namespace osu.Game
         {
             ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);
 
+            // Twitch notices held back during a play are also shown when it ends on a results screen.
+            Schedule(flushRitsuTwitchNotices);
+
             // Torii: a results screen means a map was just played — wait for the
             // award pass to settle, then surface the points summary once. Otherwise,
             // reaching a calm menu screen is a chance to catch anything missed.
@@ -2692,6 +2700,9 @@ namespace osu.Game
         private void screenExited(IScreen lastScreen, IScreen newScreen)
         {
             ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);
+
+            // Twitch notices held back during a play are shown once the screen has changed.
+            Schedule(flushRitsuTwitchNotices);
 
             // Coming back from a play is an EXIT (results pops off, song select shows
             // underneath), so the post-play reveal has to fire here too.

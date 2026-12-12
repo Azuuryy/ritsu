@@ -35,6 +35,8 @@ namespace osu.Game.Overlays.Settings.Sections
             Add(new ToriiStorageSettings());
             if (Offline.RitsuOffline.Enabled)
                 Add(new ToriiCatalogueSettings());
+            if (Offline.RitsuOffline.Enabled)
+                Add(new RitsuTwitchSettings());
         }
     }
 }

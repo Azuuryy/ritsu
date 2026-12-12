@@ -441,6 +441,11 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.RitsuLiveStars, true);
             SetDefault(OsuSetting.RitsuPerformanceWorkerPriority, Beatmaps.PerfectPerformanceWorkerPriority.Low);
             SetDefault(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueProvider.Automatic);
+            // Ritsu: Twitch chat requests are off until the player enables them and enters a channel (read-only, anonymous).
+            SetDefault(OsuSetting.RitsuTwitchEnabled, false);
+            SetDefault(OsuSetting.RitsuTwitchChannel, string.Empty);
+            SetDefault(OsuSetting.RitsuTwitchAutoAdd, false);
+            SetDefault(OsuSetting.RitsuTwitchBlockedUsers, string.Empty);
 
             // Torii: hitsounds a volumen constante, ignorando los cambios de volumen del
             // mapa (algunos mapas los silencian por completo y arruinan el reading).
@@ -899,5 +904,9 @@ namespace osu.Game.Configuration
         RitsuLastVersion,
         RitsuPlaytimeMode,
         RitsuLeaderboardScope,
+        RitsuTwitchEnabled,
+        RitsuTwitchChannel,
+        RitsuTwitchAutoAdd,
+        RitsuTwitchBlockedUsers,
     }
 }
