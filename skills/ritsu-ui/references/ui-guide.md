@@ -83,3 +83,11 @@ Use for any new Ritsu background (`RitsuBackground`; design pages in `design/bac
 - Every background moves, slowly, in a way that suits it: matter undulates, water sways, rings leave the centre, discs turn, bubbles and triangles rise, stars twinkle. One checkbox stops all of it.
 - Offer several styles of the same idea and let Nathan choose; rejected: flowing ribbons and a sea of clouds.
 - Small procedural effects must never show their grid, and stay off moons, planets and bright clouds.
+
+## Approved: interface styles for pop-ups (Nathan, 2026-12-12)
+
+Use for any new window or pop-up that should follow **Interface style** (`RitsuPanelBackdrop`, `RitsuInterfacePalette`).
+
+- Three styles: the chosen Ritsu background under a dark gradient (default), a calm flat panel with low waves, and frosted glass.
+- Take buttons, rows, fields and rings from the palette, never from fixed colours; destructive actions stay red in every style.
+- Dialog buttons have no triangles.
