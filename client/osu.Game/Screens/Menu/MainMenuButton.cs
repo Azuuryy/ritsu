@@ -68,7 +68,7 @@ namespace osu.Game.Screens.Menu
         private readonly Container background;
         private readonly Drawable backgroundContent;
         private readonly Box boxHoverLayer;
-        private readonly SpriteIcon icon;
+        private readonly Drawable icon;
 
         private Vector2 initialSize => BaseSize + Padding.Total;
 
@@ -148,20 +148,23 @@ namespace osu.Game.Screens.Menu
                             },
                             Text = text
                         },
-                        icon = new SpriteIcon
+                        icon = CreateIcon(symbol).With(drawable =>
                         {
-                            Shadow = true,
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Size = new Vector2(32),
-                            Position = new Vector2(0, 0),
-                            Margin = new MarginPadding { Top = -4 },
-                            Icon = symbol
-                        }
+                            drawable.Anchor = Anchor.Centre;
+                            drawable.Origin = Anchor.Centre;
+                            drawable.Margin = new MarginPadding { Top = -4 };
+                        })
                     }
                 }
             });
         }
+
+        protected virtual Drawable CreateIcon(IconUsage symbol) => new SpriteIcon
+        {
+            Shadow = true,
+            Size = new Vector2(32),
+            Icon = symbol
+        };
 
         protected virtual Drawable CreateBackground(Colour4 accentColour) => new Container
         {
