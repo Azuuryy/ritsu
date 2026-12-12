@@ -66,3 +66,11 @@ Interface editing, validated by Nathan in game on 2026-12-06 (Gameplay category)
 - **Style rows for main components.** **Opacity** and **Tint** sit under **Element** for every main component; a transparent component keeps working (Nathan, 2026-12-07).
 - **Full preview shows the screen alone.** F4 or the footer's **Full preview** hides the bars and tools; no buttons sit over it; only Tab and Escape act.
 - **Screens other than gameplay get their own workshop.** The Interface Workshop reuses the Skin Workshop's layout and tools; the main menu's **workshop** opens a submenu with both workshops. The top bar, though shared by every screen, is arranged in the Play menu's category and changed on that screen only, like the bottom bar (Nathan, 2026-12-07, replacing an earlier call for a category of its own).
+
+## Approved: local profile banner (framing in place)
+
+Use for choosing and framing a picture shown in the interface (`LocalProfileBannerArea`).
+
+- On hover, the same tool as the profile picture: a 40% black layer with a camera icon. A click chooses a file; right-click offers change, **Reposition** and remove (destructive).
+- Framing happens where the picture is shown, not in a window: drag to move, wheel or slider to zoom, with a small bar at the bottom centre (hint, slider, **Cancel**, **Save**). Nothing is stored before **Save**; closing, hiding or switching cancels.
+- The picture always fills its area: keep a focal point and a zoom, not a cropped file.
