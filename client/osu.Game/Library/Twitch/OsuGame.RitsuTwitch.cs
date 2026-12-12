@@ -33,7 +33,7 @@ namespace osu.Game
                 (id, token) => catalogue.GetBeatmapSetByBeatmapIdAsync(id, token),
                 (id, token) => catalogue.GetBeatmapSetAsync(id, token),
                 hash => RitsuQueue.Snapshot().Any(item => item.Hash == hash),
-                hash => ResolveRitsuQueueBeatmap(hash) is { } map && RitsuQueue.Add(map),
+                (hash, viewer) => ResolveRitsuQueueBeatmap(hash) is { } map && RitsuQueue.Add(map, viewer),
                 set => BeatmapDownloader.Download(set, LocalConfig.GetBindable<bool>(OsuSetting.PreferNoVideo).Value),
                 () => Ruleset.Value.OnlineID,
                 text => postRitsuNotice(text),
@@ -42,7 +42,13 @@ namespace osu.Game
                 LocalConfig.GetBindable<bool>(OsuSetting.RitsuTwitchEnabled),
                 LocalConfig.GetBindable<string>(OsuSetting.RitsuTwitchChannel),
                 LocalConfig.GetBindable<bool>(OsuSetting.RitsuTwitchAutoAdd),
-                LocalConfig.GetBindable<string>(OsuSetting.RitsuTwitchBlockedUsers));
+                LocalConfig.GetBindable<string>(OsuSetting.RitsuTwitchBlockedUsers),
+                new RitsuTwitchRules(
+                    LocalConfig.GetBindable<bool>(OsuSetting.RitsuTwitchQueueOpen),
+                    LocalConfig.GetBindable<int>(OsuSetting.RitsuTwitchQueueLimit),
+                    LocalConfig.GetBindable<int>(OsuSetting.RitsuTwitchViewerLimit),
+                    LocalConfig.GetBindable<double>(OsuSetting.RitsuTwitchStarMinimum),
+                    LocalConfig.GetBindable<double>(OsuSetting.RitsuTwitchStarMaximum)));
 
             Dependencies.CacheAs(ritsuTwitch);
 
@@ -63,7 +69,7 @@ namespace osu.Game
             if (map == null || !RitsuBeatmapQueue.IsAvailable(map) || map.BeatmapSet == null)
                 return null;
 
-            return new RitsuTwitchInstalled(map.MD5Hash, map.BeatmapSet.OnlineID, $"{map.Metadata.Title} [{map.DifficultyName}]");
+            return new RitsuTwitchInstalled(map.MD5Hash, map.BeatmapSet.OnlineID, $"{map.Metadata.Title} [{map.DifficultyName}]", map.StarRating);
         }
 
         // Notices held back during gameplay are shown once the play is over (see screenPushed and screenExited).

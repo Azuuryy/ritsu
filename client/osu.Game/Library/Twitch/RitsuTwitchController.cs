@@ -13,7 +13,7 @@ namespace osu.Game.Library.Twitch
     /// <summary>
     /// A difficulty found in the library for a beatmap online ID.
     /// </summary>
-    internal readonly record struct RitsuTwitchInstalled(string Hash, int SetId, string Title);
+    internal readonly record struct RitsuTwitchInstalled(string Hash, int SetId, string Title, double StarRating = 0);
 
     /// <summary>
     /// Connects the Twitch chat of the channel the player entered to the play queue. Chat, catalogue and library calls are
@@ -27,7 +27,7 @@ namespace osu.Game.Library.Twitch
         private readonly Func<int, CancellationToken, Task<APIBeatmapSet>> lookupBeatmap;
         private readonly Func<int, CancellationToken, Task<APIBeatmapSet>> lookupSet;
         private readonly Func<string, bool> isQueued;
-        private readonly Func<string, bool> addToQueue;
+        private readonly Func<string, string, bool> addToQueue;
         private readonly Action<APIBeatmapSet> download;
         private readonly Func<int> currentRulesetId;
         private readonly Action<string> post;
@@ -37,6 +37,7 @@ namespace osu.Game.Library.Twitch
         private readonly Bindable<string> channel;
         private readonly Bindable<bool> autoAdd;
         private readonly Bindable<string> blockedUsers;
+        private readonly RitsuTwitchRules rules;
         private readonly Bindable<RitsuChatState> state = new Bindable<RitsuChatState>(RitsuChatState.Off);
         private readonly RitsuTwitchRequests requests;
         private readonly List<string> deferredNotices = new List<string>();
@@ -54,7 +55,7 @@ namespace osu.Game.Library.Twitch
         /// <param name="lookupBeatmap">Catalogue lookup of the set containing a beatmap ID.</param>
         /// <param name="lookupSet">Catalogue lookup of a beatmap set ID.</param>
         /// <param name="isQueued">Whether a difficulty, by hash, is in the play queue.</param>
-        /// <param name="addToQueue">Adds an installed difficulty, by hash, to the play queue. Returns whether it was added.</param>
+        /// <param name="addToQueue">Adds an installed difficulty, by hash, and the viewer who requested it, to the play queue. Returns whether it was added.</param>
         /// <param name="download">Starts the download of a set the player chose.</param>
         /// <param name="currentRulesetId">The online ID of the selected ruleset.</param>
         /// <param name="post">Shows a notification.</param>
@@ -64,6 +65,7 @@ namespace osu.Game.Library.Twitch
         /// <param name="channel">The channel typed by the player. Applied when it changes, not on each keystroke.</param>
         /// <param name="autoAdd">Whether installed requests join the play queue without a click.</param>
         /// <param name="blockedUsers">Comma-separated viewer names whose links are ignored.</param>
+        /// <param name="rules">The queue open or closed, the queue and per-viewer limits, and the star rating range.</param>
         /// <param name="now">The current time, for the viewer cooldown.</param>
         public RitsuTwitchController(
             IRitsuChatSource chat,
@@ -71,7 +73,7 @@ namespace osu.Game.Library.Twitch
             Func<int, CancellationToken, Task<APIBeatmapSet>> lookupBeatmap,
             Func<int, CancellationToken, Task<APIBeatmapSet>> lookupSet,
             Func<string, bool> isQueued,
-            Func<string, bool> addToQueue,
+            Func<string, string, bool> addToQueue,
             Action<APIBeatmapSet> download,
             Func<int> currentRulesetId,
             Action<string> post,
@@ -81,6 +83,7 @@ namespace osu.Game.Library.Twitch
             Bindable<string> channel,
             Bindable<bool> autoAdd,
             Bindable<string> blockedUsers,
+            RitsuTwitchRules rules,
             Func<DateTimeOffset>? now = null)
         {
             this.chat = chat;
@@ -98,8 +101,9 @@ namespace osu.Game.Library.Twitch
             this.channel = channel;
             this.autoAdd = autoAdd;
             this.blockedUsers = blockedUsers;
+            this.rules = rules;
 
-            requests = new RitsuTwitchRequests(resolveAsync, isQueued, now ?? (() => DateTimeOffset.UtcNow));
+            requests = new RitsuTwitchRequests(resolveAsync, isQueued, now ?? (() => DateTimeOffset.UtcNow), rules);
             requests.Added += onRequestAdded;
 
             state.Value = chat.State.Value;
@@ -160,7 +164,7 @@ namespace osu.Game.Library.Twitch
                 return;
             }
 
-            if (addToQueue(hash))
+            if (addToQueue(hash, request.Viewer))
             {
                 requests.Queued(beatmapId, hash);
                 notify($"Added {request.Title} to the play queue.");
@@ -316,7 +320,7 @@ namespace osu.Game.Library.Twitch
                 return false;
             }
 
-            if (!addToQueue(hash))
+            if (!addToQueue(hash, request.Viewer))
                 return false;
 
             requests.Queued(request.BeatmapId, hash);
@@ -357,7 +361,7 @@ namespace osu.Game.Library.Twitch
                 var installed = findInstalled(beatmapId);
 
                 if (installed is { } local)
-                    return new RitsuTwitchRequest(string.Empty, local.SetId, beatmapId, local.Title, local.Hash);
+                    return new RitsuTwitchRequest(string.Empty, local.SetId, beatmapId, local.Title, local.Hash, local.StarRating);
 
                 APIBeatmapSet set = await lookupBeatmap(beatmapId, token).ConfigureAwait(true);
 
@@ -366,32 +370,35 @@ namespace osu.Game.Library.Twitch
 
                 // a difficulty installed while the catalogue was answering is queued at once.
                 var found = set.Beatmaps.First(b => b.OnlineID == beatmapId);
-                return new RitsuTwitchRequest(string.Empty, set.OnlineID, beatmapId, $"{set.Title} [{found.DifficultyName}]", findInstalled(beatmapId)?.Hash);
+                return new RitsuTwitchRequest(string.Empty, set.OnlineID, beatmapId, $"{set.Title} [{found.DifficultyName}]", findInstalled(beatmapId)?.Hash, found.StarRating);
             }
 
             if (link.SetId is int setId)
             {
                 APIBeatmapSet set = await lookupSet(setId, token).ConfigureAwait(true);
-                APIBeatmap? difficulty = highestStarDifficulty(set.Beatmaps);
+                APIBeatmap? difficulty = chooseDifficulty(set.Beatmaps);
 
                 if (difficulty == null)
                     return null;
 
-                return new RitsuTwitchRequest(string.Empty, set.OnlineID, difficulty.OnlineID, $"{set.Title} [{difficulty.DifficultyName}]", findInstalled(difficulty.OnlineID)?.Hash);
+                return new RitsuTwitchRequest(string.Empty, set.OnlineID, difficulty.OnlineID, $"{set.Title} [{difficulty.DifficultyName}]", findInstalled(difficulty.OnlineID)?.Hash, difficulty.StarRating);
             }
 
             return null;
         }
 
-        // The highest star rating of the selected ruleset, or of any ruleset when it has none.
-        private APIBeatmap? highestStarDifficulty(IEnumerable<APIBeatmap> difficulties)
+        // The highest star rating of the selected ruleset (or of any ruleset when it has none) that is inside the star range.
+        // When none is inside the range, the highest one is returned and the request is then rejected for its star rating.
+        private APIBeatmap? chooseDifficulty(IEnumerable<APIBeatmap> difficulties)
         {
             var all = difficulties.ToList();
             int ruleset = currentRulesetId();
 
             var ofRuleset = all.Where(b => b.RulesetID == ruleset).ToList();
+            var candidates = ofRuleset.Count > 0 ? ofRuleset : all;
 
-            return (ofRuleset.Count > 0 ? ofRuleset : all).OrderByDescending(b => b.StarRating).FirstOrDefault();
+            return candidates.Where(b => rules.IsInsideStarRange(b.StarRating)).OrderByDescending(b => b.StarRating).FirstOrDefault()
+                   ?? candidates.OrderByDescending(b => b.StarRating).FirstOrDefault();
         }
 
         private RitsuTwitchRequest? findPending(int beatmapId) => requests.Pending.FirstOrDefault(r => r.BeatmapId == beatmapId);

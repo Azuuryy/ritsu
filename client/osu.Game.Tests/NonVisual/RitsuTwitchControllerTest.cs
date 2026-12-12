@@ -181,6 +181,123 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(h.Posts, Has.Count.EqualTo(1));
         }
 
+        [Test]
+        public void SetLinkPicksHighestStarInRange()
+        {
+            var h = new Harness { Ruleset = 0 };
+            h.StarMaximum.Value = 6;
+            h.Sets.Add(new APIBeatmapSet
+            {
+                OnlineID = 500,
+                Title = "Set",
+                Beatmaps = new[]
+                {
+                    Difficulty(201, 0, 3.5),
+                    Difficulty(202, 0, 5.1),
+                    Difficulty(203, 0, 7.0),
+                }
+            });
+            h.Create(enabled: true, channel: "streamer");
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/s/500"));
+
+            Assert.That(h.Controller.Requests.Pending.Select(r => r.BeatmapId), Is.EqualTo(new[] { 202 }));
+        }
+
+        [Test]
+        public void SetWithNoDifficultyInRangeIsRejected()
+        {
+            var h = new Harness { Ruleset = 0 };
+            h.StarMinimum.Value = 4;
+            h.StarMaximum.Value = 8;
+            h.Sets.Add(new APIBeatmapSet
+            {
+                OnlineID = 500,
+                Title = "Set",
+                Beatmaps = new[] { Difficulty(201, 0, 3.5), Difficulty(202, 0, 9.0) }
+            });
+            h.Create(enabled: true, channel: "streamer");
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/s/500"));
+
+            Assert.That(h.Controller.Requests.Pending, Is.Empty);
+            Assert.That(h.Rejections, Is.EqualTo(new[] { ("alice", RitsuTwitchRejection.StarRating) }));
+        }
+
+        [Test]
+        public void InstalledDifficultyOutsideStarRangeIsRejected()
+        {
+            var h = new Harness();
+            h.StarMinimum.Value = 3;
+            h.Installed[75] = new RitsuTwitchInstalled("hash75", 1, "Song", 2.0);
+            h.Create(enabled: true, channel: "streamer", autoAdd: true);
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(h.Added, Is.Empty);
+            Assert.That(h.Controller.Requests.Pending, Is.Empty);
+            Assert.That(h.Rejections, Is.EqualTo(new[] { ("alice", RitsuTwitchRejection.StarRating) }));
+        }
+
+        [Test]
+        public void ClosedQueueAddsNothing()
+        {
+            var h = new Harness();
+            h.Open.Value = false;
+            h.Installed[75] = new RitsuTwitchInstalled("hash75", 1, "Song", 4.0);
+            h.Create(enabled: true, channel: "streamer", autoAdd: true);
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(h.Added, Is.Empty);
+            Assert.That(h.Controller.Requests.Pending, Is.Empty);
+            Assert.That(h.Rejections, Is.EqualTo(new[] { ("alice", RitsuTwitchRejection.Closed) }));
+        }
+
+        [Test]
+        public void QueueLimitFromSettingsIsApplied()
+        {
+            var h = new Harness();
+            h.QueueLimit.Value = 1;
+            h.Installed[75] = new RitsuTwitchInstalled("hash75", 1, "Song", 4.0);
+            h.Installed[76] = new RitsuTwitchInstalled("hash76", 2, "Other", 4.0);
+            h.Create(enabled: true, channel: "streamer");
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/b/75"));
+            h.Chat.Raise(Message("bob", "https://osu.ppy.sh/b/76"));
+
+            Assert.That(h.Controller.Requests.Pending.Select(r => r.Viewer), Is.EqualTo(new[] { "alice" }));
+            Assert.That(h.Rejections, Is.EqualTo(new[] { ("bob", RitsuTwitchRejection.QueueFull) }));
+        }
+
+        [Test]
+        public void AutoAddedRequestKeepsItsViewer()
+        {
+            var h = new Harness();
+            h.Installed[75] = new RitsuTwitchInstalled("hash75", 1, "Song", 4.0);
+            h.Create(enabled: true, channel: "streamer", autoAdd: true);
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(h.Added, Is.EqualTo(new[] { "hash75" }));
+            Assert.That(h.Viewers, Is.EqualTo(new[] { "alice" }));
+        }
+
+        [Test]
+        public void AcceptedRequestKeepsItsViewer()
+        {
+            var h = new Harness();
+            h.Sets.Add(SetWith(2, "Missing song", 76));
+            h.Create(enabled: true, channel: "streamer");
+
+            h.Chat.Raise(Message("bob", "https://osu.ppy.sh/b/76"));
+            h.Installed[76] = new RitsuTwitchInstalled("hash76", 2, "Missing song", 4.0);
+            h.Controller.BeatmapsInstalled();
+            h.Controller.Accept(76);
+
+            Assert.That(h.Viewers, Is.EqualTo(new[] { "bob" }));
+        }
+
         private static RitsuChatMessage Message(string user, string text) => new RitsuChatMessage(user, text);
 
         private static APIBeatmap Difficulty(int id, int ruleset, double stars) => new APIBeatmap
@@ -233,6 +350,8 @@ namespace osu.Game.Tests.NonVisual
             public readonly Dictionary<int, RitsuTwitchInstalled> Installed = new Dictionary<int, RitsuTwitchInstalled>();
             public readonly List<APIBeatmapSet> Sets = new List<APIBeatmapSet>();
             public readonly List<string> Added = new List<string>();
+            public readonly List<string> Viewers = new List<string>();
+            public readonly List<(string Viewer, RitsuTwitchRejection Reason)> Rejections = new List<(string, RitsuTwitchRejection)>();
             public readonly List<APIBeatmapSet> Downloads = new List<APIBeatmapSet>();
             public readonly List<string> Posts = new List<string>();
             public int Ruleset;
@@ -242,6 +361,11 @@ namespace osu.Game.Tests.NonVisual
             public Bindable<string> Channel = new Bindable<string>(string.Empty);
             public Bindable<bool> AutoAdd = new Bindable<bool>();
             public Bindable<string> Blocked = new Bindable<string>(string.Empty);
+            public Bindable<bool> Open = new Bindable<bool>(true);
+            public Bindable<int> QueueLimit = new Bindable<int>(10);
+            public Bindable<int> ViewerLimit = new Bindable<int>(3);
+            public Bindable<double> StarMinimum = new Bindable<double>(0);
+            public Bindable<double> StarMaximum = new Bindable<double>(10);
 
             public RitsuTwitchController Controller = null!;
 
@@ -257,9 +381,10 @@ namespace osu.Game.Tests.NonVisual
                     (id, _) => Task.FromResult(Sets.First(set => set.Beatmaps.Any(b => b.OnlineID == id))),
                     (id, _) => Task.FromResult(Sets.First(set => set.OnlineID == id)),
                     _ => false,
-                    hash =>
+                    (hash, viewer) =>
                     {
                         Added.Add(hash);
+                        Viewers.Add(viewer);
                         return true;
                     },
                     set => Downloads.Add(set),
@@ -271,8 +396,10 @@ namespace osu.Game.Tests.NonVisual
                     Channel,
                     AutoAdd,
                     Blocked,
+                    new RitsuTwitchRules(Open, QueueLimit, ViewerLimit, StarMinimum, StarMaximum),
                     () => start);
 
+                Controller.Requests.Rejected += (viewer, reason) => Rejections.Add((viewer, reason));
             }
         }
     }

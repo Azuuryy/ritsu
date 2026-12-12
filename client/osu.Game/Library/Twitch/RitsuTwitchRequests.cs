@@ -8,8 +8,21 @@ using System.Threading.Tasks;
 
 namespace osu.Game.Library.Twitch
 {
-    // Hash is null while the difficulty is not installed.
-    internal sealed record RitsuTwitchRequest(string Viewer, int SetId, int BeatmapId, string Title, string? Hash);
+    // Hash is null while the difficulty is not installed. StarRating is the installed or catalogue rating, checked against the star range.
+    internal sealed record RitsuTwitchRequest(string Viewer, int SetId, int BeatmapId, string Title, string? Hash, double StarRating = 0);
+
+    /// <summary>
+    /// Why a viewer's link was not added. Cooldowns and blocked viewers are never reported.
+    /// </summary>
+    internal enum RitsuTwitchRejection
+    {
+        Closed,
+        QueueFull,
+        ViewerLimit,
+        StarRating,
+        AlreadyQueued,
+        NotFound
+    }
 
     /// <summary>
     /// The pending Twitch requests for this session. Calls come from the update thread, and resolutions resume on it
@@ -17,12 +30,10 @@ namespace osu.Game.Library.Twitch
     /// </summary>
     internal sealed class RitsuTwitchRequests
     {
-        internal const int MAX_PENDING = 50;
-
         /// <summary>
-        /// How many requests a viewer can have at once, pending or still in the play queue.
+        /// The hard cap on pending requests, whatever the queue limit setting.
         /// </summary>
-        internal const int MAX_PER_VIEWER = 3;
+        internal const int MAX_PENDING = 50;
 
         internal static readonly TimeSpan VIEWER_COOLDOWN = TimeSpan.FromSeconds(1);
 
@@ -31,6 +42,7 @@ namespace osu.Game.Library.Twitch
         private readonly Func<RitsuTwitchLink, CancellationToken, Task<RitsuTwitchRequest?>> resolve;
         private readonly Func<string, bool> isQueued;
         private readonly Func<DateTimeOffset> now;
+        private readonly RitsuTwitchRules rules;
         private readonly object sync = new object();
         private readonly List<RitsuTwitchRequest> pending = new List<RitsuTwitchRequest>();
         // each link being resolved, with the viewer who posted it.
@@ -47,12 +59,14 @@ namespace osu.Game.Library.Twitch
         /// <param name="resolve">Finds the request for a link. The Viewer it returns is replaced by the chatting viewer.</param>
         /// <param name="isQueued">Whether a difficulty, by hash, is already in the play queue.</param>
         /// <param name="now">The current time, used for the viewer cooldown.</param>
+        /// <param name="rules">The queue state and limits. Defaults to the default settings.</param>
         public RitsuTwitchRequests(Func<RitsuTwitchLink, CancellationToken, Task<RitsuTwitchRequest?>> resolve,
-                                   Func<string, bool> isQueued, Func<DateTimeOffset> now)
+                                   Func<string, bool> isQueued, Func<DateTimeOffset> now, RitsuTwitchRules? rules = null)
         {
             this.resolve = resolve;
             this.isQueued = isQueued;
             this.now = now;
+            this.rules = rules ?? RitsuTwitchRules.CreateDefault();
         }
 
         /// <summary>
@@ -94,6 +108,11 @@ namespace osu.Game.Library.Twitch
         public event Action? Changed;
 
         /// <summary>
+        /// Raised when a viewer's link is not added, with the reason. Nothing listens yet.
+        /// </summary>
+        public event Action<string, RitsuTwitchRejection>? Rejected;
+
+        /// <summary>
         /// Reads the links in a chat message and resolves each new one. One cooldown applies per message.
         /// </summary>
         public async Task ReceiveAsync(RitsuChatMessage message)
@@ -104,36 +123,53 @@ namespace osu.Game.Library.Twitch
                 return;
 
             var started = new List<(RitsuTwitchLink Link, int Generation, CancellationToken Token)>();
+            var rejections = new List<RitsuTwitchRejection>();
 
             lock (sync)
             {
                 if (blocked.Contains(message.User))
                     return;
 
-                DateTimeOffset time = now();
-
-                if (lastRequestByViewer.TryGetValue(message.User, out var last) && time - last < VIEWER_COOLDOWN)
-                    return;
-
-                lastRequestByViewer[message.User] = time;
-                pruneViewers(time);
-
-                foreach (var link in links)
+                if (!rules.Open.Value)
                 {
-                    if (inFlight.ContainsKey(link))
-                        continue;
+                    rejections.Add(RitsuTwitchRejection.Closed);
+                }
+                else
+                {
+                    DateTimeOffset time = now();
 
-                    if (requestsOf(message.User) >= MAX_PER_VIEWER)
-                        break;
+                    if (lastRequestByViewer.TryGetValue(message.User, out var last) && time - last < VIEWER_COOLDOWN)
+                        return;
 
-                    // Resolutions in flight count towards the limit, so late results cannot overflow it.
-                    if (pending.Count + inFlight.Count >= MAX_PENDING)
-                        break;
+                    lastRequestByViewer[message.User] = time;
+                    pruneViewers(time);
 
-                    inFlight.Add(link, message.User);
-                    started.Add((link, generation, cancellation.Token));
+                    foreach (var link in links)
+                    {
+                        if (inFlight.ContainsKey(link))
+                            continue;
+
+                        if (requestsOf(message.User) >= rules.EffectiveViewerLimit)
+                        {
+                            rejections.Add(RitsuTwitchRejection.ViewerLimit);
+                            break;
+                        }
+
+                        // Resolutions in flight count towards the limit, so late results cannot overflow it.
+                        if (requestCount() >= rules.EffectiveQueueLimit)
+                        {
+                            rejections.Add(RitsuTwitchRejection.QueueFull);
+                            break;
+                        }
+
+                        inFlight.Add(link, message.User);
+                        started.Add((link, generation, cancellation.Token));
+                    }
                 }
             }
+
+            foreach (var reason in rejections)
+                Rejected?.Invoke(message.User, reason);
 
             if (started.Count == 0)
                 return;
@@ -238,6 +274,7 @@ namespace osu.Game.Library.Twitch
             }
 
             RitsuTwitchRequest? added = null;
+            RitsuTwitchRejection? rejection = null;
 
             lock (sync)
             {
@@ -248,24 +285,22 @@ namespace osu.Game.Library.Twitch
                 inFlight.Remove(link);
 
                 if (resolved == null)
-                    return;
-
-                var request = resolved with { Viewer = viewer };
-
-                if (pending.Count >= MAX_PENDING)
-                    return;
-
-                if (pending.Any(r => r.BeatmapId == request.BeatmapId))
-                    return;
-
-                string? hash = request.Hash;
-
-                if (hash != null && isQueued(hash))
-                    return;
-
-                pending.Add(request);
-                added = request;
+                    rejection = RitsuTwitchRejection.NotFound;
+                else if (rules.IsOutsideStarRange(resolved.StarRating))
+                    rejection = RitsuTwitchRejection.StarRating;
+                else if (pending.Any(r => r.BeatmapId == resolved.BeatmapId) || (resolved.Hash != null && isQueued(resolved.Hash)))
+                    rejection = RitsuTwitchRejection.AlreadyQueued;
+                else if (requestCount() >= rules.EffectiveQueueLimit)
+                    rejection = RitsuTwitchRejection.QueueFull;
+                else
+                {
+                    added = resolved with { Viewer = viewer };
+                    pending.Add(added);
+                }
             }
+
+            if (rejection is { } reason)
+                Rejected?.Invoke(viewer, reason);
 
             if (added == null)
                 return;
@@ -275,10 +310,23 @@ namespace osu.Game.Library.Twitch
         }
 
         // Called under the lock. Forgets the queued requests which were played or removed since.
-        private int requestsOf(string viewer)
+        private void forgetPlayed()
         {
             foreach (string hash in queuedViewers.Keys.Where(hash => !isQueued(hash)).ToList())
                 queuedViewers.Remove(hash);
+        }
+
+        // Called under the lock. Every request holding a place: pending, being resolved, or still in the play queue.
+        private int requestCount()
+        {
+            forgetPlayed();
+            return pending.Count + inFlight.Count + queuedViewers.Count;
+        }
+
+        // Called under the lock.
+        private int requestsOf(string viewer)
+        {
+            forgetPlayed();
 
             return pending.Count(r => isViewer(r.Viewer)) + inFlight.Values.Count(isViewer) + queuedViewers.Values.Count(isViewer);
 

@@ -2,9 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Bindables;
 using osu.Game.Library.Twitch;
 
 namespace osu.Game.Tests.NonVisual
@@ -139,7 +141,7 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public async Task HoldsAtMost50Requests()
         {
-            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start);
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start, Rules(queue: 100));
 
             for (int i = 1; i <= 60; i++)
                 await requests.ReceiveAsync(Message($"viewer{i}", $"https://osu.ppy.sh/b/{i}"));
@@ -236,7 +238,178 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(requests.Pending, Is.Empty);
         }
 
+        [Test]
+        public async Task QueueLimitIsConfigurable()
+        {
+            var rejected = new List<(string Viewer, RitsuTwitchRejection Reason)>();
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start, Rules(queue: 2));
+            requests.Rejected += (viewer, reason) => rejected.Add((viewer, reason));
+
+            await requests.ReceiveAsync(Message("alice", "osu.ppy.sh/b/1"));
+            await requests.ReceiveAsync(Message("bob", "osu.ppy.sh/b/2"));
+            await requests.ReceiveAsync(Message("carol", "osu.ppy.sh/b/3"));
+
+            Assert.That(requests.Pending, Has.Count.EqualTo(2));
+            Assert.That(rejected, Is.EqualTo(new[] { ("carol", RitsuTwitchRejection.QueueFull) }));
+        }
+
+        [Test]
+        public async Task QueueLimitCountsTwitchRequestsStillInThePlayQueue()
+        {
+            var queue = new HashSet<string>();
+            var clock = start;
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, queue.Contains, () => clock, Rules(queue: 2));
+            var rejected = new List<RitsuTwitchRejection>();
+            requests.Rejected += (_, reason) => rejected.Add(reason);
+
+            await requests.ReceiveAsync(Message("alice", "osu.ppy.sh/b/1"));
+
+            queue.Add("hash1");
+            requests.Queued(1, "hash1");
+
+            // the queued request still takes one of the two places.
+            await requests.ReceiveAsync(Message("bob", "osu.ppy.sh/b/2"));
+            Assert.That(requests.Pending, Has.Count.EqualTo(1));
+            Assert.That(rejected, Is.Empty);
+
+            await requests.ReceiveAsync(Message("carol", "osu.ppy.sh/b/3"));
+            Assert.That(rejected, Is.EqualTo(new[] { RitsuTwitchRejection.QueueFull }));
+
+            // played: the slot is free again (a second later, past the viewer cooldown).
+            queue.Remove("hash1");
+            clock = start.AddSeconds(2);
+            await requests.ReceiveAsync(Message("carol", "osu.ppy.sh/b/3"));
+            Assert.That(requests.Pending, Has.Count.EqualTo(2));
+        }
+
+        [Test]
+        public async Task ViewerLimitIsConfigurable()
+        {
+            var rejected = new List<(string Viewer, RitsuTwitchRejection Reason)>();
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start, Rules(viewer: 1));
+            requests.Rejected += (viewer, reason) => rejected.Add((viewer, reason));
+
+            await requests.ReceiveAsync(Message("alice", "osu.ppy.sh/b/1 osu.ppy.sh/b/2"));
+
+            Assert.That(requests.Pending, Has.Count.EqualTo(1));
+            Assert.That(rejected, Is.EqualTo(new[] { ("alice", RitsuTwitchRejection.ViewerLimit) }));
+        }
+
+        [Test]
+        public async Task ViewerLimitIsCappedAtTen()
+        {
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start, Rules(queue: 50, viewer: 50));
+
+            await requests.ReceiveAsync(Message("alice", string.Join(' ', Enumerable.Range(1, 12).Select(i => $"osu.ppy.sh/b/{i}"))));
+
+            Assert.That(requests.Pending, Has.Count.EqualTo(10));
+        }
+
+        [Test]
+        public async Task ClosedQueueIgnoresLinksUntilOpened()
+        {
+            var open = new Bindable<bool>(false);
+            var rejected = new List<(string Viewer, RitsuTwitchRejection Reason)>();
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start, Rules(open: open));
+            requests.Rejected += (viewer, reason) => rejected.Add((viewer, reason));
+
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(requests.Pending, Is.Empty);
+            Assert.That(rejected, Is.EqualTo(new[] { ("alice", RitsuTwitchRejection.Closed) }));
+
+            open.Value = true;
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(requests.Pending, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public async Task StarMinimumRejectsLowerDifficulties()
+        {
+            var rejected = new List<RitsuTwitchRejection>();
+            var requests = new RitsuTwitchRequests(ResolveWithStars(2.5), _ => false, () => start, Rules(min: 3));
+            requests.Rejected += (_, reason) => rejected.Add(reason);
+
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(requests.Pending, Is.Empty);
+            Assert.That(rejected, Is.EqualTo(new[] { RitsuTwitchRejection.StarRating }));
+        }
+
+        [Test]
+        public async Task StarMaximumRejectsHigherDifficulties()
+        {
+            var rejected = new List<RitsuTwitchRejection>();
+            var requests = new RitsuTwitchRequests(ResolveWithStars(8), _ => false, () => start, Rules(max: 7));
+            requests.Rejected += (_, reason) => rejected.Add(reason);
+
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(requests.Pending, Is.Empty);
+            Assert.That(rejected, Is.EqualTo(new[] { RitsuTwitchRejection.StarRating }));
+        }
+
+        [Test]
+        public async Task StarMaximumOfTenMeansNoMaximum()
+        {
+            var requests = new RitsuTwitchRequests(ResolveWithStars(12), _ => false, () => start, Rules(max: 10));
+
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(requests.Pending, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public async Task AlreadyQueuedIsReported()
+        {
+            var rejected = new List<(string Viewer, RitsuTwitchRejection Reason)>();
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start);
+            requests.Rejected += (viewer, reason) => rejected.Add((viewer, reason));
+
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+            await requests.ReceiveAsync(Message("bob", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(requests.Pending, Has.Count.EqualTo(1));
+            Assert.That(rejected, Is.EqualTo(new[] { ("bob", RitsuTwitchRejection.AlreadyQueued) }));
+        }
+
+        [Test]
+        public async Task UnresolvedLinkIsReportedAsNotFound()
+        {
+            var rejected = new List<RitsuTwitchRejection>();
+            var requests = new RitsuTwitchRequests((_, _) => Task.FromResult<RitsuTwitchRequest?>(null), _ => false, () => start);
+            requests.Rejected += (_, reason) => rejected.Add(reason);
+
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/75"));
+
+            Assert.That(rejected, Is.EqualTo(new[] { RitsuTwitchRejection.NotFound }));
+        }
+
+        [Test]
+        public async Task CooldownAndBlockedViewersAreNotReported()
+        {
+            var rejected = new List<RitsuTwitchRejection>();
+            var requests = new RitsuTwitchRequests(ResolveBeatmap, _ => false, () => start, Rules(queue: 1))
+            {
+                Blocked = new[] { "troll" }
+            };
+            requests.Rejected += (_, reason) => rejected.Add(reason);
+
+            await requests.ReceiveAsync(Message("troll", "https://osu.ppy.sh/b/75"));
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/76"));
+            await requests.ReceiveAsync(Message("alice", "https://osu.ppy.sh/b/77"));
+
+            Assert.That(rejected, Is.Empty);
+        }
+
         private static RitsuChatMessage Message(string user, string text) => new RitsuChatMessage(user, text);
+
+        private static RitsuTwitchRules Rules(Bindable<bool>? open = null, int queue = 10, int viewer = 3, double min = 0, double max = 10) =>
+            new RitsuTwitchRules(open ?? new Bindable<bool>(true), new Bindable<int>(queue), new Bindable<int>(viewer), new Bindable<double>(min), new Bindable<double>(max));
+
+        private static Func<RitsuTwitchLink, CancellationToken, Task<RitsuTwitchRequest?>> ResolveWithStars(double stars) =>
+            (link, _) => Task.FromResult<RitsuTwitchRequest?>(new RitsuTwitchRequest(string.Empty, 1, link.BeatmapId ?? 0, "Title", $"hash{link.BeatmapId}", stars));
 
         private static Task<RitsuTwitchRequest?> ResolveBeatmap(RitsuTwitchLink link, CancellationToken _) =>
             Task.FromResult<RitsuTwitchRequest?>(new RitsuTwitchRequest(string.Empty, 1, link.BeatmapId ?? 0, "Title", $"hash{link.BeatmapId}"));

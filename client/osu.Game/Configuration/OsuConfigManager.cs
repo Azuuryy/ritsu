@@ -16,6 +16,7 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Input;
 using osu.Game.Input.Bindings;
+using osu.Game.Library.Twitch;
 using osu.Game.Localisation;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
@@ -446,6 +447,11 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.RitsuTwitchChannel, string.Empty);
             SetDefault(OsuSetting.RitsuTwitchAutoAdd, false);
             SetDefault(OsuSetting.RitsuTwitchBlockedUsers, string.Empty);
+            SetDefault(OsuSetting.RitsuTwitchQueueOpen, true);
+            SetDefault(OsuSetting.RitsuTwitchQueueLimit, RitsuTwitchRules.DEFAULT_QUEUE_LIMIT);
+            SetDefault(OsuSetting.RitsuTwitchViewerLimit, RitsuTwitchRules.DEFAULT_VIEWER_LIMIT);
+            SetDefault(OsuSetting.RitsuTwitchStarMinimum, 0.0);
+            SetDefault(OsuSetting.RitsuTwitchStarMaximum, RitsuTwitchRules.NO_MAXIMUM_STARS);
 
             // Torii: hitsounds a volumen constante, ignorando los cambios de volumen del
             // mapa (algunos mapas los silencian por completo y arruinan el reading).
@@ -908,5 +914,10 @@ namespace osu.Game.Configuration
         RitsuTwitchChannel,
         RitsuTwitchAutoAdd,
         RitsuTwitchBlockedUsers,
+        RitsuTwitchQueueOpen,
+        RitsuTwitchQueueLimit,
+        RitsuTwitchViewerLimit,
+        RitsuTwitchStarMinimum,
+        RitsuTwitchStarMaximum,
     }
 }

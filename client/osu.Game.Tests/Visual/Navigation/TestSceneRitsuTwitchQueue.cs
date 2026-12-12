@@ -65,6 +65,17 @@ namespace osu.Game.Tests.Visual.Navigation
         }
 
         [Test]
+        public void AcceptedTwitchItemShowsTheViewer()
+        {
+            setUpQueue(enabled: true);
+
+            AddStep("a viewer posts a link to an installed difficulty", () => { _ = twitch.Requests.ReceiveAsync(new RitsuChatMessage("viewer", $"https://osu.ppy.sh/b/{installed_beatmap_id}")); });
+            AddUntilStep("the request is listed", () => shows("requested by viewer"));
+            AddStep("click Add", () => clickButton("Add"));
+            AddUntilStep("the queued row shows the viewer's name", () => shows("viewer") && Game.RitsuQueue.Snapshot().Single().Viewer == "viewer");
+        }
+
+        [Test]
         public void MissingMapOffersDownload()
         {
             setUpQueue(enabled: true);
@@ -162,7 +173,7 @@ namespace osu.Game.Tests.Visual.Navigation
             (_, _) => Task.FromResult(missingSet()),
             (_, _) => Task.FromResult(missingSet()),
             hash => Game.RitsuQueue.Snapshot().Any(item => item.Hash == hash),
-            hash => Game.ResolveRitsuQueueBeatmap(hash) is { } map && Game.RitsuQueue.Add(map),
+            (hash, viewer) => Game.ResolveRitsuQueueBeatmap(hash) is { } map && Game.RitsuQueue.Add(map, viewer),
             set => downloads.Add(set),
             () => 0,
             notices.Add,
@@ -171,7 +182,8 @@ namespace osu.Game.Tests.Visual.Navigation
             Game.LocalConfig.GetBindable<bool>(OsuSetting.RitsuTwitchEnabled),
             new Bindable<string>(string.Empty),
             new Bindable<bool>(),
-            new Bindable<string>(string.Empty));
+            new Bindable<string>(string.Empty),
+            RitsuTwitchRules.CreateDefault());
 
         private bool shows(string text) => queue.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == text);
 
