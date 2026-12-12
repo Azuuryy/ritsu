@@ -121,7 +121,8 @@ namespace osu.Game.Overlays.Settings
 
         protected override void Dispose(bool isDisposing)
         {
-            if (isDisposing)
+            // Ritsu: it can be disposed before it has loaded, without a colour provider.
+            if (isDisposing && colourProvider != null)
                 colourProvider.ColoursChanged -= updateDisplay;
 
             base.Dispose(isDisposing);

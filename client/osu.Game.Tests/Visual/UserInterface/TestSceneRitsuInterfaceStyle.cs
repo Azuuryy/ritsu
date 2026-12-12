@@ -8,14 +8,18 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Platform;
 using osu.Framework.Testing;
+using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Backdrops;
 using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Music;
 using osuTK;
 using osuTK.Graphics;
 
@@ -28,11 +32,105 @@ namespace osu.Game.Tests.Visual.UserInterface
         private OsuDropdown<string> dropdown = null!;
         private OsuContextMenu contextMenu = null!;
         private OsuPopover popover = null!;
+        private SettingsOverlay settings = null!;
+        private NotificationOverlay notifications = null!;
+        private PlaylistOverlay playlist = null!;
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(GameHost host)
         {
             Dependencies.Cache(localConfig = new OsuConfigManager(LocalStorage));
+            Dependencies.Cache(beatmapManager = new BeatmapManager(LocalStorage, Realm, null, Audio, Resources, host, Beatmap.Default));
+        }
+
+        private BeatmapManager beatmapManager = null!;
+
+        [TestCase(RitsuInterfaceStyle.Background)]
+        [TestCase(RitsuInterfaceStyle.Calm)]
+        [TestCase(RitsuInterfaceStyle.Glass)]
+        public void TestSettingsBackdropDrawsWhenShown(RitsuInterfaceStyle style)
+        {
+            AddStep("set style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, style));
+            AddStep("create settings", () => Child = settings = new SettingsOverlay());
+            AddUntilStep("settings loaded", () => settings.IsLoaded);
+
+            AddAssert("never shown settings draw no backdrop", () => !hasBackdropContent(settingsBackdrop()));
+
+            AddStep("show settings", () => settings.State.Value = Visibility.Visible);
+            AddAssert("shown settings draw style", () => drawsStyle(settingsBackdrop(), style));
+            AddAssert("settings backdrop is untinted", () => isUntinted(settingsBackdrop()));
+
+            // Disposing the overlay before its sections load trips a pre-existing null reference in SettingsRevertToDefaultButton.
+            AddUntilStep("settings sections loaded", () => settings.SectionsContainer.Any());
+
+            AddStep("hide settings", () => settings.State.Value = Visibility.Hidden);
+            AddUntilStep("hidden settings backdrop is not drawn", () => !isDrawn(settingsBackdrop()));
+        }
+
+        [TestCase(RitsuInterfaceStyle.Background)]
+        [TestCase(RitsuInterfaceStyle.Calm)]
+        [TestCase(RitsuInterfaceStyle.Glass)]
+        public void TestNotificationBackdropDrawsWhenShown(RitsuInterfaceStyle style)
+        {
+            AddStep("set style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, style));
+            AddStep("create notifications", () => Child = notifications = new NotificationOverlay());
+            AddUntilStep("notifications loaded", () => notifications.IsLoaded);
+
+            AddAssert("never shown notifications draw no backdrop", () => !hasBackdropContent(notifications.ChildrenOfType<RitsuPanelBackdrop>().Single()));
+
+            AddStep("show notifications", () => notifications.State.Value = Visibility.Visible);
+            AddAssert("shown notifications draw style", () => drawsStyle(notifications.ChildrenOfType<RitsuPanelBackdrop>().Single(), style));
+            AddAssert("notifications backdrop is untinted", () => isUntinted(notifications.ChildrenOfType<RitsuPanelBackdrop>().Single()));
+
+            AddStep("hide notifications", () => notifications.State.Value = Visibility.Hidden);
+            AddUntilStep("hidden notifications backdrop is not drawn", () => !isDrawn(notifications.ChildrenOfType<RitsuPanelBackdrop>().Single()));
+        }
+
+        [TestCase(RitsuInterfaceStyle.Background)]
+        [TestCase(RitsuInterfaceStyle.Calm)]
+        [TestCase(RitsuInterfaceStyle.Glass)]
+        public void TestPlaylistBackdropDrawsWhenShown(RitsuInterfaceStyle style)
+        {
+            AddStep("set style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, style));
+            AddStep("create playlist", () => Child = new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Size = new Vector2(300, 500),
+                Child = playlist = new PlaylistOverlay
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.X,
+                    State = { Value = Visibility.Hidden },
+                },
+            });
+            AddUntilStep("playlist loaded", () => playlist.IsLoaded);
+
+            AddAssert("never shown playlist draws no backdrop", () => !hasBackdropContent(playlist.ChildrenOfType<RitsuPanelBackdrop>().Single()));
+
+            AddStep("show playlist", () => playlist.State.Value = Visibility.Visible);
+            AddUntilStep("shown playlist has faded in", () => playlist.Alpha == 1);
+            AddAssert("shown playlist draws style", () => drawsStyle(playlist.ChildrenOfType<RitsuPanelBackdrop>().Single(), style));
+            AddAssert("playlist backdrop is untinted", () => isUntinted(playlist.ChildrenOfType<RitsuPanelBackdrop>().Single()));
+
+            AddStep("hide playlist", () => playlist.State.Value = Visibility.Hidden);
+            AddUntilStep("hidden playlist backdrop is not drawn", () => !isDrawn(playlist.ChildrenOfType<RitsuPanelBackdrop>().Single()));
+        }
+
+        // The settings panel also holds its sub-panels, each with a backdrop of its own: only the panel's own backdrop is wanted.
+        private RitsuPanelBackdrop settingsBackdrop() => settings.ChildrenOfType<RitsuPanelBackdrop>().Single(b => b.Parent?.Parent == settings);
+
+        // A drawable is drawn only when it and every ancestor is present: a hidden overlay hides its backdrop through its parents.
+        private static bool isDrawn(Drawable drawable)
+        {
+            for (Drawable? current = drawable; current != null; current = current.Parent)
+            {
+                if (!current.IsPresent)
+                    return false;
+            }
+
+            return true;
         }
 
         [TestCase(RitsuInterfaceStyle.Background)]
@@ -52,15 +150,15 @@ namespace osu.Game.Tests.Visual.UserInterface
         {
             AddStep("set background style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Background));
             showDialog();
-            AddAssert("backdrop draws background", () => backdropDraws(RitsuInterfaceStyle.Background));
+            AddUntilStep("backdrop draws background", () => backdropDraws(RitsuInterfaceStyle.Background));
 
             AddStep("switch to glass", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Glass));
-            AddAssert("backdrop draws glass", () => backdropDraws(RitsuInterfaceStyle.Glass));
-            AddAssert("buttons follow glass", () => buttonsUsePalette(RitsuInterfaceStyle.Glass));
+            AddUntilStep("backdrop draws glass", () => backdropDraws(RitsuInterfaceStyle.Glass));
+            AddUntilStep("buttons follow glass", () => buttonsUsePalette(RitsuInterfaceStyle.Glass));
 
             AddStep("switch to calm", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Calm));
-            AddAssert("backdrop draws calm", () => backdropDraws(RitsuInterfaceStyle.Calm));
-            AddAssert("buttons follow calm", () => buttonsUsePalette(RitsuInterfaceStyle.Calm));
+            AddUntilStep("backdrop draws calm", () => backdropDraws(RitsuInterfaceStyle.Calm));
+            AddUntilStep("buttons follow calm", () => buttonsUsePalette(RitsuInterfaceStyle.Calm));
         }
 
         private void showDialog() => AddStep("show dialog", () =>

@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Backdrops;
+using osuTK.Graphics;
 
 namespace osu.Game.Graphics.Backgrounds
 {
@@ -27,9 +28,19 @@ namespace osu.Game.Graphics.Backgrounds
         // A menu or popover is smaller, so its calm waves are a strip of this height at the bottom.
         private const float compact_calm_wave_height = 80;
 
+        // A tall side panel (settings, notifications, playlist) shows a strip of calm waves at the bottom.
+        private const float panel_calm_wave_height = 220;
+
+        /// <summary>
+        /// The alpha of the opaque fills that sit over a side panel's backdrop, so that the style shows through them while their text stays readable.
+        /// </summary>
+        public const float PANEL_FILL_ALPHA = 0.6f;
+
         private readonly Bindable<RitsuInterfaceStyle> style = new Bindable<RitsuInterfaceStyle>();
 
         private readonly bool compact;
+        private readonly bool panel;
+        private readonly bool deferred;
         private bool activated;
 
         [Resolved(CanBeNull = true)]
@@ -45,25 +56,38 @@ namespace osu.Game.Graphics.Backgrounds
         /// For a small surface such as a menu or a popover. It is drawn behind the items of its owner, its background is darker
         /// and not animated, and nothing is drawn until <see cref="Activate"/> is called.
         /// </param>
-        public RitsuPanelBackdrop(bool compact = false)
+        /// <param name="panel">
+        /// For a tall side panel with long lists of text (settings, notifications, playlist). Its background is animated when the
+        /// animation setting is on, its calm waves are taller, its glass has no border, and nothing is drawn until <see cref="Activate"/> is called.
+        /// It is drawn behind the content of its owner, which must be its sibling or a child of it.
+        /// </param>
+        public RitsuPanelBackdrop(bool compact = false, bool panel = false)
         {
             this.compact = compact;
+            this.panel = panel;
+            deferred = compact || panel;
 
             RelativeSizeAxes = Axes.Both;
             Masking = true;
 
-            // A higher depth is drawn behind, so the items of a menu or popover stay above the panel.
-            if (compact)
+            // A higher depth is drawn behind, so the items of a menu, popover or side panel stay above the backdrop.
+            if (deferred)
                 Depth = 1;
         }
 
         /// <summary>
-        /// Ritsu: draws a compact panel for the first time, when its owner is opened. Calling this again does nothing.
+        /// Ritsu: the colour of a fill that sits over a side panel's backdrop: translucent when <paramref name="overBackdrop"/> is true,
+        /// so that the interface style shows through it.
+        /// </summary>
+        public static Color4 OverBackdrop(Color4 colour, bool overBackdrop) => overBackdrop ? colour.Opacity(PANEL_FILL_ALPHA) : colour;
+
+        /// <summary>
+        /// Ritsu: draws a compact panel or a side panel for the first time, when its owner is opened. Calling this again does nothing.
         /// Later changes of the interface style are drawn live.
         /// </summary>
         public void Activate()
         {
-            if (!compact || activated)
+            if (!deferred || activated)
                 return;
 
             activated = true;
@@ -82,8 +106,8 @@ namespace osu.Game.Graphics.Backgrounds
             style.BindTo(config.GetBindable<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle));
             style.BindValueChanged(e =>
             {
-                // A compact panel stays empty until it is activated.
-                if (!compact || activated)
+                // A compact or side panel stays empty until it is activated.
+                if (!deferred || activated)
                     rebuild(e.NewValue);
             }, true);
         }
@@ -132,18 +156,23 @@ namespace osu.Game.Graphics.Backgrounds
             bool animate = !compact && config.Get<bool>(OsuSetting.RitsuBackgroundAnimation);
 
             AddInternal(new RitsuBackground(backgroundStyle, animate) { RelativeSizeAxes = Axes.Both });
-            // A compact panel uses a stronger gradient so that its rows stay readable over the background.
             AddInternal(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = compact
-                    ? ColourInfo.GradientVertical(
-                        Color4Extensions.FromHex(@"161934").Opacity(0.75f),
-                        Color4Extensions.FromHex(@"161934").Opacity(0.92f))
-                    : ColourInfo.GradientVertical(
-                        Color4Extensions.FromHex(@"161934").Opacity(0.6f),
-                        Color4Extensions.FromHex(@"161934").Opacity(0.9f)),
+                Colour = backgroundGradient(),
             });
+        }
+
+        private ColourInfo backgroundGradient()
+        {
+            // A compact panel uses a stronger gradient so that its rows stay readable over the background.
+            // A side panel uses its own gradient.
+            float top = compact ? 0.75f : panel ? 0.78f : 0.6f;
+            float bottom = compact ? 0.92f : 0.9f;
+
+            return ColourInfo.GradientVertical(
+                Color4Extensions.FromHex(@"161934").Opacity(top),
+                Color4Extensions.FromHex(@"161934").Opacity(bottom));
         }
 
         private void buildCalm()
@@ -158,8 +187,9 @@ namespace osu.Game.Graphics.Backgrounds
                 Anchor = Anchor.BottomCentre,
                 Origin = Anchor.BottomCentre,
                 RelativeSizeAxes = Axes.X,
-                Height = compact ? compact_calm_wave_height : calm_wave_height,
-                FillMode = FillMode.Stretch,
+                Height = compact ? compact_calm_wave_height : panel ? panel_calm_wave_height : calm_wave_height,
+                // A side panel is wider than its waves, so they fill it without being stretched.
+                FillMode = panel ? FillMode.Fill : FillMode.Stretch,
                 Texture = textures.Get(@"Ritsu/calm-waves"),
             });
         }
@@ -174,6 +204,10 @@ namespace osu.Game.Graphics.Backgrounds
                 BlurInEveryTheme = true,
                 TintColour = Color4Extensions.FromHex(@"1c192d").Opacity(backdropProvider?.Available == true ? 0.55f : 0.92f),
             });
+
+            // A side panel has no frame: the panel it replaces had none.
+            if (panel)
+                return;
 
             BorderThickness = 2;
             BorderColour = Color4Extensions.FromHex(@"b9b8fb").Opacity(0.6f);

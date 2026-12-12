@@ -20,6 +20,7 @@ using osu.Framework.Threading;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Backdrops;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Online.API;
 using osu.Game.Overlays.Notifications;
@@ -58,6 +59,8 @@ namespace osu.Game.Overlays
         private IDisposable? customUiHueBinding;
         // torii DARK GLASS: GlassBackdrop en vez de Box plano para el fondo del panel de notis.
         private GlassBackdrop background = null!;
+        // Ritsu: the interface style backdrop, built the first time the panel is shown.
+        private RitsuPanelBackdrop ritsuBackdrop = null!;
 
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
         {
@@ -113,10 +116,12 @@ namespace osu.Game.Overlays
                     },
                     Children = new Drawable[]
                     {
+                        ritsuBackdrop = new RitsuPanelBackdrop(panel: true),
                         background = new GlassBackdrop
                         {
                             RelativeSizeAxes = Axes.Both,
                             TintColour = colourProvider.Background4.Opacity(ThemeAware.GlassAlpha(0.8f)), // torii dark glass
+                            Alpha = 0, // Ritsu: hidden, the interface style backdrop replaces it.
                         },
                         new OsuScrollContainer
                         {
@@ -255,6 +260,8 @@ namespace osu.Game.Overlays
 
         protected override void PopIn()
         {
+            ritsuBackdrop.Activate();
+
             this.MoveToX(0, TRANSITION_LENGTH, Easing.OutQuint);
             mainContent.FadeTo(1, TRANSITION_LENGTH / 2, Easing.OutQuint);
             mainContent.FadeEdgeEffectTo(WaveContainer.SHADOW_OPACITY, WaveContainer.APPEAR_DURATION, Easing.Out);
