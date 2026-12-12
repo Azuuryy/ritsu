@@ -28,6 +28,7 @@ using osu.Game.Skinning;
 using osu.Game.Storyboards;
 using osu.Game.Storyboards.Drawables;
 using osu.Game.Tests.Beatmaps;
+using osuTK;
 
 namespace osu.Game.Tests.Visual.Background
 {
@@ -248,7 +249,7 @@ namespace osu.Game.Tests.Visual.Background
         }
 
         [Test]
-        public void TestTogglingSupporterTogglesBeatmapBackground()
+        public void TestTogglingSupporterDoesNotChangeBeatmapBackground()
         {
             setSourceMode(BackgroundSource.Beatmap);
 
@@ -256,10 +257,70 @@ namespace osu.Game.Tests.Visual.Background
             AddUntilStep("is beatmap background", () => getCurrentBackground() is BeatmapBackground);
 
             setSupporter(false);
-            AddUntilStep("is default background", () => !(getCurrentBackground() is BeatmapBackground));
+            AddUntilStep("is still beatmap background", () => getCurrentBackground() is BeatmapBackground);
+        }
 
-            setSupporter(true);
-            AddUntilStep("is beatmap background", () => getCurrentBackground() is BeatmapBackground);
+        [Test]
+        public void TestRitsuSourceShowsChosenStyleForNonSupporter()
+        {
+            setSupporter(false);
+            setSourceMode(BackgroundSource.Ritsu);
+            setRitsuStyle(RitsuBackgroundStyle.Waves);
+
+            AddUntilStep("is ritsu waves background", () => getCurrentBackground() is RitsuBackground { Style: RitsuBackgroundStyle.Waves });
+        }
+
+        [TestCase(RitsuBackgroundStyle.SoftClouds)]
+        [TestCase(RitsuBackgroundStyle.PaintedClouds)]
+        [TestCase(RitsuBackgroundStyle.Veils)]
+        public void TestRitsuCloudStylesLoad(RitsuBackgroundStyle style)
+        {
+            setSourceMode(BackgroundSource.Ritsu);
+            setRitsuStyle(style);
+
+            AddUntilStep("cloud background loaded", () => getCurrentBackground() is RitsuBackground ritsu && ritsu.Style == style && ritsu.IsLoaded);
+        }
+
+        [Test]
+        public void TestChangingRitsuStyleReplacesBackground()
+        {
+            setSourceMode(BackgroundSource.Ritsu);
+            setRitsuStyle(RitsuBackgroundStyle.Waves);
+
+            Graphics.Backgrounds.Background last = null;
+
+            AddUntilStep("waves loaded", () => getCurrentBackground() is RitsuBackground { Style: RitsuBackgroundStyle.Waves });
+            AddStep("store background", () => last = getCurrentBackground());
+
+            setRitsuStyle(RitsuBackgroundStyle.Bubbles);
+
+            AddUntilStep("bubbles shown", () => getCurrentBackground() is RitsuBackground { Style: RitsuBackgroundStyle.Bubbles } && getCurrentBackground() != last);
+        }
+
+        [TestCase(RitsuBackgroundStyle.SoftClouds)]
+        [TestCase(RitsuBackgroundStyle.PaintedClouds)]
+        [TestCase(RitsuBackgroundStyle.Veils)]
+        public void TestBlurringRitsuCloudBackgroundDoesNotThrow(RitsuBackgroundStyle style)
+        {
+            setSourceMode(BackgroundSource.Ritsu);
+            setRitsuStyle(style);
+
+            AddUntilStep("cloud background loaded", () => getCurrentBackground() is RitsuBackground ritsu && ritsu.Style == style && ritsu.IsLoaded);
+            AddStep("blur background", () => getCurrentBackground().BlurTo(new Vector2(20)));
+            AddUntilStep("blur applied", () => getCurrentBackground().BlurSigma.X > 0);
+        }
+
+        [Test]
+        public void TestEveryRitsuStyleHasTextureOrShader([Values] RitsuBackgroundStyle style)
+        {
+            if (style == RitsuBackgroundStyle.Rotation)
+                return;
+
+            RitsuBackground background = null;
+
+            AddStep("create background", () => Child = background = new RitsuBackground(style, false));
+            AddUntilStep("background loaded", () => background.IsLoaded);
+            AddAssert("has texture or shader", () => background.Sprite.Texture != null || background.Sprite.ShaderEffect != null);
         }
 
         [TestCase(BackgroundSource.Beatmap, typeof(BeatmapBackground))]
@@ -289,6 +350,9 @@ namespace osu.Game.Tests.Visual.Background
 
         private void setSourceMode(BackgroundSource source) =>
             AddStep($"set background mode to {source}", () => config.SetValue(OsuSetting.MenuBackgroundSource, source));
+
+        private void setRitsuStyle(RitsuBackgroundStyle style) =>
+            AddStep($"set ritsu background style to {style}", () => config.SetValue(OsuSetting.RitsuBackgroundStyle, style));
 
         private void setSupporter(bool isSupporter) =>
             AddStep($"set supporter {isSupporter}", () => ((DummyAPIAccess)API).LocalUser.Value = new APIUser

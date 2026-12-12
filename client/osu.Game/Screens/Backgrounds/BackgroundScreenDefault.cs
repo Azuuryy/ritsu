@@ -3,6 +3,8 @@
 
 #nullable disable
 
+using System;
+using System.Linq;
 using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -31,6 +33,8 @@ namespace osu.Game.Screens.Backgrounds
         private Bindable<Skin> skin;
         private Bindable<BackgroundSource> source;
         private Bindable<IntroSequence> introSequence;
+        private Bindable<RitsuBackgroundStyle> ritsuStyle;
+        private Bindable<bool> ritsuAnimate;
         private readonly SeasonalBackgroundLoader seasonalBackgroundLoader = new SeasonalBackgroundLoader();
 
         [Resolved]
@@ -53,6 +57,17 @@ namespace osu.Game.Screens.Backgrounds
             skin = skinManager.CurrentSkin.GetBoundCopy();
             source = config.GetBindable<BackgroundSource>(OsuSetting.MenuBackgroundSource);
             introSequence = config.GetBindable<IntroSequence>(OsuSetting.IntroSequence);
+            ritsuStyle = config.GetBindable<RitsuBackgroundStyle>(OsuSetting.RitsuBackgroundStyle);
+            ritsuAnimate = config.GetBindable<bool>(OsuSetting.RitsuBackgroundAnimation);
+
+            // Local users' skin setting had no effect before Ritsu backgrounds; those on the skin background move to Ritsu once.
+            if (!config.GetBindable<bool>(OsuSetting.RitsuBackgroundMigrated).Value)
+            {
+                if (source.Value == BackgroundSource.Skin)
+                    source.Value = BackgroundSource.Ritsu;
+
+                config.SetValue(OsuSetting.RitsuBackgroundMigrated, true);
+            }
 
             AddInternal(seasonalBackgroundLoader);
         }
@@ -66,6 +81,8 @@ namespace osu.Game.Screens.Backgrounds
             source.ValueChanged += _ => Scheduler.AddOnce(next);
             beatmap.ValueChanged += _ => Scheduler.AddOnce(next);
             introSequence.ValueChanged += _ => Scheduler.AddOnce(next);
+            ritsuStyle.ValueChanged += _ => Scheduler.AddOnce(next);
+            ritsuAnimate.ValueChanged += _ => Scheduler.AddOnce(next);
             seasonalBackgroundLoader.SeasonalBackgroundChanged += () => Scheduler.AddOnce(next);
 
             currentDisplay = RNG.Next(0, background_count);
@@ -144,7 +161,7 @@ namespace osu.Game.Screens.Backgrounds
             // seasonal background loading gets highest priority.
             Background newBackground = seasonalBackgroundLoader.LoadNextBackground();
 
-            if (newBackground == null && user.Value?.IsSupporter == true)
+            if (newBackground == null)
             {
                 switch (source.Value)
                 {
@@ -157,6 +174,10 @@ namespace osu.Game.Screens.Backgrounds
 
                         break;
                     }
+
+                    case BackgroundSource.Ritsu:
+                        newBackground = createRitsuBackground();
+                        break;
 
                     case BackgroundSource.Skin:
                         switch (skin.Value)
@@ -185,6 +206,20 @@ namespace osu.Game.Screens.Backgrounds
             newBackground.Depth = currentDisplay;
 
             return newBackground;
+        }
+
+        private Background createRitsuBackground()
+        {
+            var style = ritsuStyle.Value;
+
+            if (style == RitsuBackgroundStyle.Rotation)
+            {
+                // Rotation shows the other styles in turn, in enum order.
+                var styles = Enum.GetValues<RitsuBackgroundStyle>().Where(s => s != RitsuBackgroundStyle.Rotation).ToArray();
+                style = styles[currentDisplay % styles.Length];
+            }
+
+            return new RitsuBackground(style, ritsuAnimate.Value);
         }
 
         private string getBackgroundTextureName()

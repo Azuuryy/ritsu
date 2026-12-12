@@ -504,7 +504,10 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.IntroSequence, IntroSequence.Circles);
 
-            SetDefault(OsuSetting.MenuBackgroundSource, BackgroundSource.Skin);
+            SetDefault(OsuSetting.MenuBackgroundSource, BackgroundSource.Ritsu);
+            SetDefault(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Rotation);
+            SetDefault(OsuSetting.RitsuBackgroundAnimation, true);
+            SetDefault(OsuSetting.RitsuBackgroundMigrated, false);
             SetDefault(OsuSetting.SeasonalBackgroundMode, SeasonalBackgroundMode.Sometimes);
 
             SetDefault(OsuSetting.DiscordRichPresence, DiscordRichPresenceMode.Full);
@@ -746,6 +749,9 @@ namespace osu.Game.Configuration
         HitLighting,
         StarFountains,
         MenuBackgroundSource,
+        RitsuBackgroundStyle,
+        RitsuBackgroundAnimation,
+        RitsuBackgroundMigrated,
         GameplayDisableWinKey,
         SeasonalBackgroundMode,
         EditorWaveformOpacity,
