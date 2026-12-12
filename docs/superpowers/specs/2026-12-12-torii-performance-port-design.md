@@ -11,6 +11,9 @@ Make Ritsu smoother, first in Song Select, without changing gameplay results, PP
 ## Sources
 Torii (MIT), `nova` branch: [`10f4075e`](https://github.com/ShikkesoraSIM/torii-osu/commit/10f4075e) (12 files) and [`073ecdcc`](https://github.com/ShikkesoraSIM/torii-osu/commit/073ecdcc) (40 files); framework [`b2808e53`](https://github.com/ShikkesoraSIM/torii-framework/commit/b2808e53) (16 lines). Both diffs were read in full and dry-run file by file against `client/`. "Applies" below means textually only: nothing has been built or measured.
 
+## Order
+Nathan (2026-12-12): apply the changes together, after he records a baseline with a Release build of the current code; then compare with a continuous recording. One commit per lot, so a regression can still be isolated. The data-risk and value-changing items below stay out.
+
 ## Lot 1: Song Select stutters
 | Change | State in Ritsu | Risk and adaptation |
 | --- | --- | --- |
@@ -26,7 +29,7 @@ Torii (MIT), `nova` branch: [`10f4075e`](https://github.com/ShikkesoraSIM/torii-
 ## Lot 2: gameplay, small and safe
 Fail conditions without reflection; rank and playfield mods cached; sorted alive hit objects cached (checked: the container updates its alive set before notifying, so the cache cannot go stale that way; add a test for start time changes); legacy hit policy without a list per click; slider path search; slider and Argon circle redundant updates; Argon health bar, hit error meters and PP counter (PP then shows one frame later).
 
-## Lot 3: only if measurements justify it
+## Lot 3: the rest, rewritten on our code
 - Cursor trail drawing only live parts. Likely the most useful for Ritsu, whose Skin Workshop allows up to 2048 parts; conflicts and must be rewritten on our trail.
 - Legacy sample lookup without allocations, legacy slider body colours: conflict with our changes.
 - Opting the game process out of Windows power throttling (Ritsu only does it for the PP worker).
@@ -34,7 +37,7 @@ Fail conditions without reflection; rank and playfield mods cached; sorted alive
 
 ## Not ported
 - **Cached database configuration**: it keeps the old full path after the data folder is moved. Data risk.
-- **Difficulty calculator and evaluator changes**: Ritsu has its own optimisations there (conflicts), and turning a class into a struct in the rhythm evaluator could change star and PP values.
+- **Difficulty evaluator changes**: already in Ritsu (compared 2026-12-12: the rhythm island struct with a reused list, the reading loop without an iterator, the flashlight mod flags), beside its shared calculation. Only the one-pass object and skill lookups in `OsuDifficultyCalculator` are new; they may be taken, value-neutral, checked by the PP reference tests.
 - Ribbon trail "rebuild only when moved" (a settings change could stay invisible), custom cosmetic image cache (never emptied), project file framework paths.
 - Cosmetics, Discord, NVAPI and BPM rewrites: little gain for Ritsu.
 - Torii's later audio engine replacement, LiquidGlass and redesigns: out of scope.
