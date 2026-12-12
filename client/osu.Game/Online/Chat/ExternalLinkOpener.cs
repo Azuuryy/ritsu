@@ -45,13 +45,44 @@ namespace osu.Game.Online.Chat
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default)
         {
-            if (Offline.RitsuOffline.Enabled)
+            if (Offline.RitsuOffline.Enabled && IsServerLink(url, api.Endpoints.WebsiteUrl, api.Endpoints.APIUrl))
             {
-                notificationOverlay?.Post(new SimpleNotification { Text = "This build is offline. External links are disabled." });
+                notificationOverlay?.Post(new SimpleNotification { Text = "This build is offline. Links to osu! and Torii are disabled." });
                 return;
             }
 
             openUrl(url, warnMode);
+        }
+
+        private static readonly string[] server_domains = { "ppy.sh", "toriinova.com" };
+
+        /// <summary>
+        /// Ritsu: whether a link leads to osu!, Torii or the configured server. Those stay closed; other links open.
+        /// A relative link is a page of the server.
+        /// </summary>
+        internal static bool IsServerLink(string url, params string[] serverUrls)
+        {
+            if (url.StartsWith('/'))
+                return true;
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? address))
+                return false;
+
+            string host = address.IdnHost.TrimEnd('.');
+
+            foreach (string domain in server_domains)
+            {
+                if (string.Equals(host, domain, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            foreach (string server in serverUrls)
+            {
+                if (Uri.TryCreate(server, UriKind.Absolute, out Uri? configured) && string.Equals(host, configured.IdnHost, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
 
         internal void OpenBeatmapRecommendations(int beatmapId)
