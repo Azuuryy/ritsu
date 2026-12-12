@@ -12,6 +12,7 @@ using osu.Framework.Development;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game;
+using osu.Game.Beatmaps;
 using osu.Game.IPC;
 using osu.Game.Tournament;
 using SDL;
@@ -380,7 +381,11 @@ namespace osu.Desktop
             // Lazer and stable share the same executable name.
             // Stable sets this setting to "Off", which may not be what we want, so let's force it back to the default "Auto" on startup.
             if (OperatingSystem.IsWindows())
+            {
+                // Ritsu: the game opts out of execution-speed and timer-resolution throttling, as the PP worker does for its execution speed.
+                PerfectPerformanceWorker.DisablePowerThrottling(PerfectPerformanceWorker.PowerThrottlingExecutionSpeed | PerfectPerformanceWorker.PowerThrottlingIgnoreTimerResolution);
                 NVAPI.ThreadedOptimisations = NvThreadControlSetting.OGL_THREAD_CONTROL_DEFAULT;
+            }
 
             // This is a safe default. Localised usages should specify lower values as required.
             AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromMilliseconds(1000));

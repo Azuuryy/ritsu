@@ -31,6 +31,9 @@ namespace osu.Game.Overlays.Mods
 
         private IReadOnlyList<ModState> availableMods = Array.Empty<ModState>();
 
+        // one shared handler, so that it can be unbound from the previous mods when the list changes.
+        private readonly Action<ValueChangedEvent<bool>> onModStateChanged;
+
         /// <summary>
         /// Sets the list of mods to show in this column.
         /// </summary>
@@ -41,13 +44,23 @@ namespace osu.Game.Overlays.Mods
             {
                 Debug.Assert(value.All(mod => mod.Mod.Type == ModType));
 
+                // unbind from the previous mods, so that mod states no longer in this column stop updating it.
+                for (int i = 0; i < availableMods.Count; i++)
+                {
+                    var oldMod = availableMods[i];
+                    oldMod.Active.ValueChanged -= onModStateChanged;
+                    oldMod.MatchingTextFilter.ValueChanged -= onModStateChanged;
+                    oldMod.ValidForSelection.ValueChanged -= onModStateChanged;
+                }
+
                 availableMods = value;
 
-                foreach (var mod in availableMods)
+                for (int i = 0; i < availableMods.Count; i++)
                 {
-                    mod.Active.BindValueChanged(_ => updateState());
-                    mod.MatchingTextFilter.BindValueChanged(_ => updateState());
-                    mod.ValidForSelection.BindValueChanged(_ => updateState());
+                    var mod = availableMods[i];
+                    mod.Active.BindValueChanged(onModStateChanged);
+                    mod.MatchingTextFilter.BindValueChanged(onModStateChanged);
+                    mod.ValidForSelection.BindValueChanged(onModStateChanged);
                 }
 
                 updateState();
@@ -92,6 +105,8 @@ namespace osu.Game.Overlays.Mods
 
         public ModColumn(ModType modType, bool allowIncompatibleSelection)
         {
+            onModStateChanged = _ => updateState();
+
             ModType = modType;
             this.allowIncompatibleSelection = allowIncompatibleSelection;
 
@@ -164,18 +179,37 @@ namespace osu.Game.Overlays.Mods
 
         private void updateState()
         {
-            Alpha = availableMods.All(mod => !mod.Visible) ? 0 : 1;
+            bool anyModVisible = false;
+            bool anyPanelsVisible = false;
+            bool allPanelsActive = true;
+
+            for (int i = 0; i < availableMods.Count; i++)
+            {
+                var mod = availableMods[i];
+                if (!mod.Visible)
+                    continue;
+
+                anyModVisible = true;
+
+                // only mods that can be toggled from here, or are active, count towards the toggle-all state.
+                if (!mod.CanActivate && !mod.Active.Value)
+                    continue;
+
+                anyPanelsVisible = true;
+
+                if (!mod.Active.Value)
+                    allPanelsActive = false;
+            }
+
+            Alpha = anyModVisible ? 1 : 0;
 
             if (toggleAllCheckbox != null && !SelectionAnimationRunning)
             {
-                var visiblePanels = availableMods.Where(panel => panel.Visible && (panel.CanActivate || panel.Active.Value));
-                bool anyPanelsVisible = visiblePanels.Any();
-
                 toggleAllCheckbox.Alpha = anyPanelsVisible ? 1 : 0;
 
-                // checking `anyPanelsVisible` is important since `.All()` returns `true` for empty enumerables.
+                // checking `anyPanelsVisible` is important since empty collections should not toggle on.
                 if (anyPanelsVisible)
-                    toggleAllCheckbox.Current.Value = visiblePanels.All(panel => panel.Active.Value);
+                    toggleAllCheckbox.Current.Value = allPanelsActive;
             }
         }
 

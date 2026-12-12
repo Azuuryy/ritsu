@@ -62,11 +62,24 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // Ritsu: the Skin Workshop border width widens or narrows the border band (BorderSize is 1 unless retouched).
             public static float BorderEnd(float borderSize) => Math.Min(shadow_portion + (border_portion - shadow_portion) * borderSize, 0.95f);
 
+            private bool coloursInitialised;
+            private Color4 lastAccentColour;
+            private Color4 cachedOuterColour;
+            private Color4 cachedInnerColour;
+
             protected override Color4 ColourAt(float position)
             {
+                // The outer and inner colours depend only on the accent colour, so they are recalculated only when it changes.
+                Color4 accent = AccentColour;
+                if (!coloursInitialised || accent != lastAccentColour)
+                {
+                    lastAccentColour = accent;
+                    cachedOuterColour = accent.Darken(0.1f);
+                    cachedInnerColour = lighten(accent, 0.5f);
+                    coloursInitialised = true;
+                }
+
                 Color4 shadow = new Color4(0, 0, 0, 0.25f);
-                Color4 outerColour = AccentColour.Darken(0.1f);
-                Color4 innerColour = lighten(AccentColour, 0.5f);
 
                 if (position <= shadow_portion)
                     return LegacyUtils.InterpolateNonLinear(position, Color4.Black.Opacity(0f), shadow, 0, shadow_portion);
@@ -76,7 +89,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 if (position <= border)
                     return BorderColour;
 
-                return LegacyUtils.InterpolateNonLinear(position, outerColour, innerColour, border, 1);
+                return LegacyUtils.InterpolateNonLinear(position, cachedOuterColour, cachedInnerColour, border, 1);
             }
 
             /// <summary>

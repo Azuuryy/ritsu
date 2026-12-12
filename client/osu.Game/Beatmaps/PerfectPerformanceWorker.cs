@@ -341,12 +341,24 @@ namespace osu.Game.Beatmaps
         /// Windows may treat a process without a window as an efficiency-mode background process and run it on efficiency cores or at lower clocks.
         /// The worker already runs below normal priority, so it opts out of that throttling to finish sooner.
         /// </summary>
-        private static void disablePowerThrottling()
+        private static void disablePowerThrottling() => DisablePowerThrottling(PowerThrottlingExecutionSpeed);
+
+        /// <summary>Power throttling control bit for execution speed (EcoQoS).</summary>
+        public const uint PowerThrottlingExecutionSpeed = 1;
+
+        /// <summary>Power throttling control bit for timer resolution.</summary>
+        public const uint PowerThrottlingIgnoreTimerResolution = 4;
+
+        /// <summary>
+        /// Opts the current process out of the Windows power throttling named by <paramref name="controlMask"/>.
+        /// Does nothing on other platforms.
+        /// </summary>
+        public static void DisablePowerThrottling(uint controlMask)
         {
             if (!OperatingSystem.IsWindows())
                 return;
 
-            var state = new PowerThrottlingState { Version = 1, ControlMask = 1, StateMask = 0 };
+            var state = new PowerThrottlingState { Version = 1, ControlMask = controlMask, StateMask = 0 };
             SetProcessInformation(Process.GetCurrentProcess().Handle, 4, ref state, Marshal.SizeOf<PowerThrottlingState>());
         }
 

@@ -82,6 +82,11 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         private readonly TrailPart[] parts = new TrailPart[max_sprites];
         private Anchor trailOrigin = Anchor.Centre;
         private int currentIndex;
+
+        // The live parts are the ring from tailIndex, activeCount long: parts are added in time order, so the oldest is at the tail.
+        private int tailIndex;
+        private int activeCount;
+        private bool hadActiveParts;
         private IShader shader;
 
         // Ritsu: used instead of shader while a retouched trail colour applies, so the colour replaces the texture's hue.
@@ -195,12 +200,23 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// The life left to the oldest part shown when every slot holds a live part (the trail is cut before its parts fade), so the gradient
         /// still reaches its last stop; 0 otherwise.
         /// </summary>
-        internal static float OldestRemaining(TrailPart[] parts, float fadeClock)
+        internal static float OldestRemaining(TrailPart[] parts, float fadeClock) => OldestRemaining(parts, parts.Length, fadeClock);
+
+        /// <summary>
+        /// As <see cref="OldestRemaining(TrailPart[], float)"/>, but only the first <paramref name="count"/> parts are the live ones.
+        /// </summary>
+        internal static float OldestRemaining(TrailPart[] parts, int count, float fadeClock)
         {
+            // a slot outside the live parts is empty, so every slot is only live when the count covers the whole ring.
+            if (count < parts.Length)
+                return 0;
+
             float oldest = 1;
 
-            foreach (var part in parts)
+            for (int i = 0; i < count; i++)
             {
+                var part = parts[i];
+
                 if (part.InvalidationID == -1 || fadeClock - part.Time >= 1)
                     return 0;
 
@@ -216,14 +232,26 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             base.Update();
 
-            Invalidate(Invalidation.DrawNode);
-
             const int fade_clock_reset_threshold = 1000000;
 
             // Ritsu: the retouched trail length scales the fade.
             time = (float)((Time.Current - timeOffset) / EffectiveFadeDuration);
             if (time > fade_clock_reset_threshold)
                 resetTime();
+
+            // drop the parts that have faded from the tail, so that only live parts are copied and drawn.
+            while (activeCount > 0 && (parts[tailIndex].InvalidationID == -1 || time - parts[tailIndex].Time >= 1))
+            {
+                tailIndex = (tailIndex + 1) % max_sprites;
+                activeCount--;
+            }
+
+            // the draw node is refreshed while parts are live, and once more when the last of them fades.
+            if (activeCount > 0 || hadActiveParts)
+            {
+                Invalidate(Invalidation.DrawNode);
+                hadActiveParts = activeCount > 0;
+            }
         }
 
         private void resetTime()
@@ -307,6 +335,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             ++parts[currentIndex].InvalidationID;
 
             currentIndex = (currentIndex + 1) % max_sprites;
+
+            // a full ring reuses its oldest slot, which is now the one after the new part; otherwise the live parts grow by one.
+            if (activeCount == max_sprites)
+                tailIndex = currentIndex;
+            else
+                activeCount++;
         }
 
         protected override DrawNode CreateDrawNode() => new TrailDrawNode(this);
@@ -333,6 +367,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             private Vector2 cursorScale;
 
             private readonly TrailPart[] parts = new TrailPart[max_sprites];
+            private int activeCount;
             private Vector2 originPosition;
 
             private IVertexBatch<TexturedTrailVertex> vertexBatch;
@@ -366,7 +401,20 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 else if (Source.TrailOrigin.HasFlag(Anchor.y2))
                     originPosition.Y = 1f;
 
-                Source.parts.CopyTo(parts, 0);
+                // only the live parts are copied, from the tail, wrapping around the ring.
+                int count = Source.activeCount;
+                activeCount = count;
+
+                if (count > 0)
+                {
+                    int start = Source.tailIndex;
+                    int firstChunk = Math.Min(count, max_sprites - start);
+                    Array.Copy(Source.parts, start, parts, 0, firstChunk);
+
+                    int remaining = count - firstChunk;
+                    if (remaining > 0)
+                        Array.Copy(Source.parts, 0, parts, firstChunk, remaining);
+                }
             }
 
             private IUniformBuffer<CursorTrailParameters> cursorTrailParameters;
@@ -374,6 +422,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             protected override void Draw(IRenderer renderer)
             {
                 base.Draw(renderer);
+
+                if (activeCount == 0)
+                    return;
 
                 vertexBatch ??= renderer.CreateQuadBatch<TexturedTrailVertex>(max_sprites, 1);
 
@@ -400,10 +451,12 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 var corners = (drawColour.BottomLeft.Linear, drawColour.BottomRight.Linear, drawColour.TopRight.Linear, drawColour.TopLeft.Linear);
 
                 // Ritsu: a trail cut before its parts fade still ends on the gradient's last stop.
-                float oldest = gradient is null ? 0 : OldestRemaining(parts, time);
+                float oldest = gradient is null ? 0 : OldestRemaining(parts, activeCount, time);
 
-                foreach (var part in parts)
+                for (int i = 0; i < activeCount; i++)
                 {
+                    var part = parts[i];
+
                     if (part.InvalidationID == -1)
                         continue;
 
