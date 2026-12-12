@@ -2,11 +2,15 @@
 
 using System;
 using System.Linq;
+using Newtonsoft.Json;
 using osu.Framework.Allocation;
 using osu.Framework.Screens;
 using osu.Game.Beatmaps;
 using osu.Game.Library;
 using osu.Game.Offline;
+using osu.Game.Online.API;
+using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Screens;
 using osu.Game.Screens.Select;
 
@@ -17,6 +21,77 @@ namespace osu.Game
         private readonly RitsuBeatmapQueue ritsuQueue = new RitsuBeatmapQueue();
 
         internal void QueueRitsuBeatmap(BeatmapInfo beatmap) => ritsuQueue.Add(beatmap);
+
+        internal bool ApplyRitsuCollectionMods(Guid collectionId, string hash)
+        {
+            var saved = Dependencies.Get<RitsuLibrary>().GetCollectionMods(collectionId, hash);
+            if (saved == null)
+                return false;
+
+            if (Ruleset.Disabled || SelectedMods.Disabled)
+            {
+                postRitsuNotice("Collection mods were not restored: mods cannot be changed here.");
+                return false;
+            }
+
+            var ruleset = RulesetStore.GetRuleset(saved.Ruleset);
+            var mods = ruleset == null ? null : readRitsuMods(ruleset, saved.Mods);
+            if (ruleset == null || mods == null)
+            {
+                postRitsuNotice($"Collection mods were not restored: {describeUnavailableMods(ruleset, saved)}.");
+                return false;
+            }
+
+            Ruleset.Value = ruleset;
+            SelectedMods.Value = mods;
+            return true;
+        }
+
+        private static string describeUnavailableMods(RulesetInfo? ruleset, RitsuCollectionMods saved)
+        {
+            if (ruleset == null)
+                return $"the {saved.Ruleset} ruleset is not installed";
+
+            try
+            {
+                var instance = ruleset.CreateInstance();
+                string[] unknown = JsonConvert.DeserializeObject<APIMod[]>(saved.Mods)!
+                                              .Where(m => instance.CreateModFromAcronym(m.Acronym) == null)
+                                              .Select(m => m.Acronym)
+                                              .ToArray();
+
+                if (unknown.Length > 0)
+                    return $"{string.Join(", ", unknown)} unavailable";
+            }
+            catch (JsonException)
+            {
+            }
+
+            return "the saved mods are not valid";
+        }
+
+        internal Mod[]? GetRitsuCollectionMods(Guid collectionId, string hash)
+        {
+            var saved = Dependencies.Get<RitsuLibrary>().GetCollectionMods(collectionId, hash);
+            var ruleset = saved == null ? null : RulesetStore.GetRuleset(saved.Ruleset);
+            return saved == null || ruleset == null ? null : readRitsuMods(ruleset, saved.Mods);
+        }
+
+        internal void GoToRitsuCollectionBeatmap(Guid collectionId, BeatmapInfo map)
+        {
+            ApplyRitsuCollectionMods(collectionId, map.MD5Hash);
+            GoToRitsuBeatmap(map);
+        }
+
+        internal void CaptureRitsuCollectionMods(Guid collectionId, System.Collections.Generic.IEnumerable<string> hashes, bool noMod = false)
+        {
+            var library = Dependencies.Get<RitsuLibrary>();
+            string? mods = noMod ? "[]" : SelectedMods.Value.Any(m => m.Type != ModType.System)
+                ? JsonConvert.SerializeObject(SelectedMods.Value.Where(m => m.Type != ModType.System).Select(m => new APIMod(m)))
+                : null;
+            foreach (string hash in hashes.Where(h => !string.IsNullOrEmpty(h)))
+                library.SaveCollectionMods(collectionId, hash, Ruleset.Value.ShortName, mods);
+        }
 
         internal RitsuBeatmapQueue RitsuQueue => ritsuQueue;
 

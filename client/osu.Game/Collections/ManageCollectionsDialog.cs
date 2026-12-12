@@ -61,6 +61,9 @@ namespace osu.Game.Collections
         [Resolved(canBeNull: true)]
         private RitsuLibrary? library { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private OsuGame? game { get; set; }
+
         internal RitsuLibrary? Library => library;
 
         /// <summary>
@@ -105,10 +108,14 @@ namespace osu.Game.Collections
 
         internal void ChangeMembership(Guid collectionId, IEnumerable<string> hashes, bool add)
         {
+            string[] targets = hashes.Where(h => !string.IsNullOrEmpty(h)).Distinct().ToArray();
             if (add)
-                RitsuCollectionMenu.Add(realm, collectionId, hashes);
+            {
+                if (RitsuCollectionMenu.Add(realm, collectionId, targets))
+                    game?.CaptureRitsuCollectionMods(collectionId, targets);
+            }
             else
-                RemoveMembers(collectionId, null, hashes);
+                RemoveMembers(collectionId, null, targets);
 
             if (library != null)
                 RitsuMenuOrdering.RecordUse(library, RitsuMenuOrdering.Collections, collectionId.ToString());
@@ -228,10 +235,16 @@ namespace osu.Game.Collections
         }
 
         /// <summary>Adds difficulties to the collection and, when given, to one of its folders.</summary>
-        internal void AddToFolder(Guid collectionId, Guid? folderId, IEnumerable<string> hashes)
+        internal void AddToFolder(Guid collectionId, Guid? folderId, IEnumerable<string> hashes, bool captureMods = true)
         {
             string[] added = hashes.Where(h => !string.IsNullOrEmpty(h)).Distinct().ToArray();
-            if (added.Length == 0 || !RitsuCollectionMenu.Add(realm, collectionId, added) || folderId == null || library == null)
+            if (added.Length == 0 || !RitsuCollectionMenu.Add(realm, collectionId, added))
+                return;
+
+            if (captureMods)
+                game?.CaptureRitsuCollectionMods(collectionId, added);
+
+            if (folderId == null || library == null)
                 return;
 
             var before = library.Subgroups.Where(f => f.CollectionId == collectionId).ToArray();
@@ -273,17 +286,30 @@ namespace osu.Game.Collections
 
         /// <summary>
         /// Adds difficulties to another collection (and one of its folders when given), as one step that the undo button reverts.
-        /// With <paramref name="moveFromCollection"/>, they are also removed from that collection, so they move instead of being copied.
+        /// The mods saved with them in <paramref name="fromCollection"/> go along. With <paramref name="move"/>, they are also removed from
+        /// that collection, so they move instead of being copied.
         /// </summary>
-        internal void CopyMembers(Guid toCollection, Guid? toFolder, IReadOnlyCollection<string> hashes, Guid? moveFromCollection)
+        internal void CopyMembers(Guid toCollection, Guid? toFolder, IReadOnlyCollection<string> hashes, Guid fromCollection, bool move)
         {
+            Guid? moveFromCollection = move ? fromCollection : null;
+
             var before = realm.Run(r => r.Find<BeatmapCollection>(toCollection)?.BeatmapMD5Hashes.ToHashSet());
             if (before == null)
                 return;
 
             var foldersBefore = library?.Subgroups.Where(f => f.CollectionId == toCollection).ToArray();
             string[] added = hashes.Where(h => !string.IsNullOrEmpty(h) && !before.Contains(h)).Distinct().ToArray();
-            AddToFolder(toCollection, toFolder, hashes);
+            AddToFolder(toCollection, toFolder, hashes, false);
+
+            // Only the difficulties that are new to the target take the source's entry (or lose a stale one); the others keep theirs.
+            if (library != null && fromCollection != toCollection)
+            {
+                foreach (string hash in added)
+                {
+                    var saved = library.GetCollectionMods(fromCollection, hash);
+                    library.SaveCollectionMods(toCollection, hash, saved?.Ruleset ?? string.Empty, saved?.Mods);
+                }
+            }
 
             Action? undoRemoval = null;
             if (moveFromCollection is { } source && source != toCollection)

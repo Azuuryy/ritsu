@@ -113,6 +113,7 @@ namespace osu.Game
                 return;
 
             bool added = false;
+            Guid favouritesId = Guid.Empty;
             Dependencies.Get<RealmAccess>().Write(realm =>
             {
                 var favourites = realm.All<BeatmapCollection>().FirstOrDefault(c => c.Name == "Ritsu favourites")
@@ -121,7 +122,12 @@ namespace osu.Game
                 if (added)
                     favourites.BeatmapMD5Hashes.Add(hash);
                 favourites.LastModified = DateTimeOffset.UtcNow;
+                favouritesId = favourites.ID;
             });
+
+            if (added)
+                CaptureRitsuCollectionMods(favouritesId, new[] { hash });
+
             postRitsuNotice(added ? "Added to Ritsu favourites." : "Removed from Ritsu favourites.");
         }
 

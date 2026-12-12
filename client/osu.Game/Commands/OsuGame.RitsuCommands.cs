@@ -267,7 +267,7 @@ namespace osu.Game
             });
         }
 
-        private static Mod[]? readRitsuMods(RulesetInfo info, string json)
+        internal static Mod[]? readRitsuMods(RulesetInfo info, string json)
         {
             try
             {

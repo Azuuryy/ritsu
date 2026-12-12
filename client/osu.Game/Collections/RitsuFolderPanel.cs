@@ -22,8 +22,10 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Library;
+using osu.Game.Localisation;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Rulesets.UI;
 using osuTK;
 using osuTK.Graphics;
 
@@ -592,7 +594,10 @@ namespace osu.Game.Collections
                 return;
 
             manager.Hide();
-            game.GoToRitsuBeatmap(map);
+            if (selection.Value is { } node)
+                game.GoToRitsuCollectionBeatmap(node.CollectionId, map);
+            else
+                game.GoToRitsuBeatmap(map);
         }
 
         private void playNow(string hash)
@@ -601,6 +606,8 @@ namespace osu.Game.Collections
                 return;
 
             manager.Hide();
+            if (selection.Value is { } node)
+                game.ApplyRitsuCollectionMods(node.CollectionId, map.MD5Hash);
             game.PlayRitsuBeatmapNow(map);
         }
 
@@ -652,9 +659,12 @@ namespace osu.Game.Collections
             {
                 new OsuMenuItem("Go to map", MenuItemType.Highlighted, available ? () => goTo(row.Entry.Hash) : null),
                 new OsuMenuItem("Play now", MenuItemType.Standard, available ? () => playNow(row.Entry.Hash) : null),
+                library.GetCollectionMods(selection.Value?.CollectionId ?? Guid.Empty, row.Entry.Hash) is { } savedMods
+                    ? new OsuMenuItem(SongSelectStrings.UseTheseMods, MenuItemType.Standard, () => game?.ApplyRitsuCollectionMods(savedMods.CollectionId, row.Entry.Hash))
+                    : null!,
                 new OsuMenuItem($"Add{count} to play queue", MenuItemType.Standard, game != null ? () => game.AddToRitsuQueue(targets) : null),
                 new OsuMenuItem($"Remove{count} from collection", MenuItemType.Destructive, () => remove(targets)),
-            };
+            }.Where(item => item != null).ToArray();
         }
 
         private void beginDrag(MapRow row, Vector2 position)
@@ -691,7 +701,7 @@ namespace osu.Game.Collections
             if (target.CollectionId == source.CollectionId)
                 manager.MoveMembers(source.CollectionId, source.FolderId, target.FolderId, hashes, includeSubfolders.Current.Value);
             else
-                manager.CopyMembers(target.CollectionId, target.FolderId, hashes, control ? source.CollectionId : null);
+                manager.CopyMembers(target.CollectionId, target.FolderId, hashes, source.CollectionId, control);
 
             selected.Clear();
             Refresh();
@@ -893,7 +903,7 @@ namespace osu.Game.Collections
             {
                 RelativeSizeAxes = Axes.X,
                 Height = 22,
-                ColumnDimensions = new[] { new Dimension(GridSizeMode.AutoSize), new Dimension(), new Dimension(GridSizeMode.AutoSize) },
+                ColumnDimensions = new[] { new Dimension(GridSizeMode.AutoSize), new Dimension(), new Dimension(GridSizeMode.AutoSize), new Dimension(GridSizeMode.AutoSize) },
                 Content = new[]
                 {
                     new Drawable[]
@@ -908,6 +918,7 @@ namespace osu.Game.Collections
                             Text = Entry.Difficulty,
                             Font = OsuFont.GetFont(size: 14),
                         },
+                        collectionModsDisplay(),
                         new OsuSpriteText
                         {
                             Text = RitsuQueuePanel.formatLength(Entry.Length),
@@ -919,6 +930,23 @@ namespace osu.Game.Collections
                     },
                 },
             };
+
+            private Drawable collectionModsDisplay()
+            {
+                var saved = panel.library.GetCollectionMods(panel.selection.Value?.CollectionId ?? Guid.Empty, Entry.Hash);
+                if (saved == null || panel.game?.GetRitsuCollectionMods(saved.CollectionId, Entry.Hash) is not { } mods)
+                    return Empty();
+                if (mods.Length == 0)
+                    return new OsuSpriteText { Text = "NM", Colour = RitsuCollectionStyle.SecondaryText, Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold) };
+
+                return new FillFlowContainer<ModIcon>
+                {
+                    AutoSizeAxes = Axes.Both,
+                    Direction = FillDirection.Horizontal,
+                    Spacing = new Vector2(2),
+                    ChildrenEnumerable = mods.Select(m => new ModIcon(m, showTooltip: false, showExtendedInformation: false) { Scale = new Vector2(0.28f) }),
+                };
+            }
 
             private static Drawable folderTag(string name) => new Container
             {
