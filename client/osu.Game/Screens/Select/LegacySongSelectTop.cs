@@ -107,6 +107,8 @@ namespace osu.Game.Screens.Select
                     // unos px de padding a la izquierda asi el badge de status + el texto no quedan pegados al borde.
                     Position = new Vector2(5, 0),
                     Alpha = ShowsBeatmapInfo ? 1 : 0,
+                    // Ritsu: the panel is only in use when this top shows the beatmap info.
+                    ActiveSource = new BindableBool(ShowsBeatmapInfo),
                 },
                 // label Group + dropdown (stable: x = WidthScaled-140-118-sortLabelWidth). todo el
                 // cluster de la derecha tiene que entrar arriba del contorno azul del panel (~y78), asi

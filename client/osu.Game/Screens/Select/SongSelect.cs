@@ -640,7 +640,11 @@ namespace osu.Game.Screens.Select
             Origin = Anchor.TopLeft,
             // unos px de padding a la izquierda asi el badge de status + el texto no quedan pegados al borde.
             Position = legacy_info_position,
+            // Ritsu: in use whenever its slot shows the stable version, whatever the option says (no work while it is not shown).
+            ActiveSource = stableBeatmapInfoShown,
         };
+
+        private readonly Bindable<bool> stableBeatmapInfoShown = new Bindable<bool>();
 
         private Drawable createLegacyLeaderboard() => new OsuContextMenuContainer
         {
@@ -766,6 +770,7 @@ namespace osu.Game.Screens.Select
             skinSource.SourceChanged += onSkinChangedWhileLegacy;
 
             slots[RitsuSongSelectComponents.LEADERBOARD].Version.BindValueChanged(v => stableLeaderboardShown.Value = v.NewValue == RitsuComponentVersion.Stable, true);
+            slots[RitsuSongSelectComponents.BEATMAP_INFO].Version.BindValueChanged(v => stableBeatmapInfoShown.Value = v.NewValue == RitsuComponentVersion.Stable, true);
 
             modSelectOverlayRegistration = overlayManager?.RegisterBlockingOverlay(modSelectOverlay);
 
@@ -784,6 +789,9 @@ namespace osu.Game.Screens.Select
             });
         }
 
+        // Ritsu: the column dimensions are only reassigned when the width bonus changes, not every frame.
+        private float lastWidescreenBonusWidth = float.NaN;
+
         protected override void Update()
         {
             base.Update();
@@ -792,12 +800,17 @@ namespace osu.Game.Screens.Select
 
             float widescreenBonusWidth = Math.Max(0, DrawWidth / DrawHeight - 2f);
 
-            mainGridContainer.ColumnDimensions = new[]
+            if (widescreenBonusWidth != lastWidescreenBonusWidth)
             {
-                new Dimension(GridSizeMode.Relative, 0.5f, maxSize: 700 + widescreenBonusWidth * 100),
-                new Dimension(),
-                new Dimension(GridSizeMode.Relative, 0.5f, minSize: 500, maxSize: 700 + widescreenBonusWidth * 300),
-            };
+                lastWidescreenBonusWidth = widescreenBonusWidth;
+
+                mainGridContainer.ColumnDimensions = new[]
+                {
+                    new Dimension(GridSizeMode.Relative, 0.5f, maxSize: 700 + widescreenBonusWidth * 100),
+                    new Dimension(),
+                    new Dimension(GridSizeMode.Relative, 0.5f, minSize: 500, maxSize: 700 + widescreenBonusWidth * 300),
+                };
+            }
 
             if (this.IsCurrentScreen())
                 updateDebounce();

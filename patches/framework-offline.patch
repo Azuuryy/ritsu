@@ -2187,3 +2187,30 @@ index 296b3de22..775494ecb 100644
 
                      // torii: reescribimos las keys que este build no reconoce tal cual las leimos, asi
                      // los settings/flags del otro stream sobreviven el ida y vuelta.
+diff --git a/osu.Framework/Audio/Track/Track.cs b/osu.Framework/Audio/Track/Track.cs
+index 2b491b322..a2c45ddf1 100644
+--- a/osu.Framework/Audio/Track/Track.cs
++++ b/osu.Framework/Audio/Track/Track.cs
+@@ -21,6 +21,22 @@ public abstract class Track : AdjustableAudioComponent, ITrack, IAudioChannel
+ 
+         public double RestartPoint { get; set; }
+ 
++        /// <summary>
++        /// Computes and assigns <see cref="RestartPoint"/> from the track's <see cref="Length"/> once loaded,
++        /// without blocking the caller while the track is still loading on the audio thread.
++        /// Runs in order ahead of any later <see cref="RestartAsync"/>.
++        /// </summary>
++        public void SetRestartPointWhenLoaded(Func<double, double> computeRestartPoint)
++        {
++            if (IsLoaded)
++            {
++                RestartPoint = computeRestartPoint(Length);
++                return;
++            }
++
++            EnqueueAction(() => RestartPoint = computeRestartPoint(Length));
++        }
++
+         public virtual bool Looping { get; set; }
+ 
+         public string Name { get; }

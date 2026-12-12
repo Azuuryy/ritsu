@@ -758,7 +758,7 @@ namespace osu.Game.Screens.Select
             if (set == null)
                 return;
 
-            bool canMakeVisible = !grouping.GroupItems.Any() || isGroupOpen(set.Group);
+            bool canMakeVisible = grouping.GroupItems.Count == 0 || isGroupOpen(set.Group);
 
             if (grouping.SetItems.TryGetValue(set, out var items))
             {
