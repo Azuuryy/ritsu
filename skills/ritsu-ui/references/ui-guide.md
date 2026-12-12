@@ -74,3 +74,12 @@ Use for choosing and framing a picture shown in the interface (`LocalProfileBann
 - On hover, the same tool as the profile picture: a 40% black layer with a camera icon. A click chooses a file; right-click offers change, **Reposition** and remove (destructive).
 - Framing happens where the picture is shown, not in a window: drag to move, wheel or slider to zoom, with a small bar at the bottom centre (hint, slider, **Cancel**, **Save**). Nothing is stored before **Save**; closing, hiding or switching cancels.
 - The picture always fills its area: keep a focal point and a zoom, not a cropped file.
+
+## Approved: menu backgrounds (Nathan, 2026-12-12)
+
+Use for any new Ritsu background (`RitsuBackground`; design pages in `design/backgrounds/`).
+
+- Night blues and lilac, calm enough for the logo and menu to stay the subject. Clouds sit between painted and realistic: soft shapes with visible texture, neither airbrushed nor photographic.
+- Every background moves, slowly, in a way that suits it: matter undulates, water sways, rings leave the centre, discs turn, bubbles and triangles rise, stars twinkle. One checkbox stops all of it.
+- Offer several styles of the same idea and let Nathan choose; rejected: flowing ribbons and a sea of clouds.
+- Small procedural effects must never show their grid, and stay off moons, planets and bright clouds.
