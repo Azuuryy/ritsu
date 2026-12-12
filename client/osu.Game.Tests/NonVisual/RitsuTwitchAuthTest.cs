@@ -328,6 +328,84 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(result, Is.EqualTo(allowed));
         }
 
+        [Test]
+        public async Task ValidateKeepsSessionWhenTwitchConfirmsIt()
+        {
+            store.Session = RitsuTwitchFakeHandler.SignedIn(start.AddHours(4));
+            handler.Respond(validate_url, HttpStatusCode.OK, validate_body);
+
+            using var auth = createAuth("test-client");
+
+            Assert.That(await auth.ValidateAsync(), Is.True);
+
+            var request = handler.Requests.Single();
+            Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+            Assert.That(request.Url, Is.EqualTo(validate_url));
+            Assert.That(request.Authorization, Is.EqualTo("OAuth access-1"));
+            Assert.That(store.Session, Is.Not.Null);
+            Assert.That(store.Deletes, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task ValidateRefreshesOnceWhenRejectedAndKeepsTheSessionWhenRefreshed()
+        {
+            store.Session = RitsuTwitchFakeHandler.SignedIn(start.AddHours(4));
+            handler.Respond(validate_url, HttpStatusCode.Unauthorized, "{}");
+            handler.Respond(token_url, HttpStatusCode.OK, token_body);
+
+            using var auth = createAuth("test-client");
+
+            Assert.That(await auth.ValidateAsync(), Is.True);
+            Assert.That(handler.Requests.Select(r => r.Url), Is.EqualTo(new[] { validate_url, token_url }));
+            Assert.That(decodeForm(handler.Requests[1].Body), Does.Contain("grant_type=refresh_token"));
+            Assert.That(store.Session, Is.Not.Null);
+            Assert.That(store.Deletes, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task ValidateDropsTheSessionWhenTheRefreshIsRefused()
+        {
+            store.Session = RitsuTwitchFakeHandler.SignedIn(start.AddHours(4));
+            handler.Respond(validate_url, HttpStatusCode.Unauthorized, "{}");
+            handler.Respond(token_url, HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}");
+
+            using var auth = createAuth("test-client");
+            int ended = 0;
+            auth.SessionEnded += () => ended++;
+
+            Assert.That(await auth.ValidateAsync(), Is.False);
+            Assert.That(store.Session, Is.Null);
+            Assert.That(auth.Login, Is.Null);
+            Assert.That(ended, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ValidateKeepsTheSessionWhenTwitchCannotBeReached()
+        {
+            store.Session = RitsuTwitchFakeHandler.SignedIn(start.AddHours(4));
+
+            // No response is queued, so the fake handler fails the request as a network error would.
+            using var auth = createAuth("test-client");
+
+            Assert.ThrowsAsync<RitsuTwitchAuthException>(() => auth.ValidateAsync());
+            Assert.That(store.Session, Is.Not.Null);
+            Assert.That(auth.Login, Is.EqualTo("nomi"));
+        }
+
+        [Test]
+        public async Task ValidateSendsNothingWithoutASessionOrClientId()
+        {
+            using (var signedOut = createAuth("test-client"))
+                Assert.That(await signedOut.ValidateAsync(), Is.False);
+
+            store.Session = RitsuTwitchFakeHandler.SignedIn(start.AddHours(4));
+
+            using (var noClientId = createAuth(string.Empty))
+                Assert.That(await noClientId.ValidateAsync(), Is.False);
+
+            Assert.That(handler.Requests, Is.Empty);
+        }
+
         private RitsuTwitchAuth createAuth(string clientId)
             => new RitsuTwitchAuth(clientId, handler, store, (duration, token) =>
             {

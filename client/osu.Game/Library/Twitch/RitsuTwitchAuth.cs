@@ -70,6 +70,11 @@ namespace osu.Game.Library.Twitch
 
         private RitsuTwitchSession? session;
 
+        /// <summary>
+        /// Raised when Twitch refuses the refresh token, so the session has been removed. May be raised off the update thread.
+        /// </summary>
+        public event Action? SessionEnded;
+
         /// <param name="clientId">The Twitch application's client id. Empty means sign-in is unavailable.</param>
         /// <param name="handler">The HTTP handler. Defaults to the system handler; tests pass a fake.</param>
         /// <param name="store">Where the session is kept between runs.</param>
@@ -287,6 +292,33 @@ namespace osu.Game.Library.Twitch
             }
         }
 
+        /// <summary>
+        /// Checks with Twitch that the signed-in token is still accepted. A rejected token is refreshed once; when that refresh is refused, the session is removed.
+        /// Sends nothing when signed out or when no client id is set.
+        /// </summary>
+        /// <returns>False when signed out or when the session was removed; true when the sign-in is still valid.</returns>
+        /// <exception cref="RitsuTwitchAuthException">Twitch could not be reached or answered unexpectedly. The session is kept.</exception>
+        public async Task<bool> ValidateAsync(CancellationToken ct = default)
+        {
+            if (!IsAvailable)
+                return false;
+
+            RitsuTwitchSession? current = currentSession();
+
+            if (current == null)
+                return false;
+
+            HttpStatusCode status = await validateStatusAsync(current.AccessToken, ct).ConfigureAwait(false);
+
+            if (isSuccess(status))
+                return true;
+
+            if (status != HttpStatusCode.Unauthorized)
+                throw new RitsuTwitchAuthException($"Twitch did not confirm the sign-in (HTTP {(int)status}).");
+
+            return (await GetAccessTokenAsync(ct, current.AccessToken).ConfigureAwait(false)) != null;
+        }
+
         public void Dispose()
         {
             http.Dispose();
@@ -312,6 +344,7 @@ namespace osu.Game.Library.Twitch
                 }
 
                 store.Delete();
+                SessionEnded?.Invoke();
                 return null;
             }
 
@@ -336,6 +369,22 @@ namespace osu.Game.Library.Twitch
                 session = refreshed;
 
             return refreshed.AccessToken;
+        }
+
+        private async Task<HttpStatusCode> validateStatusAsync(string accessToken, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, RitsuTwitchEndpoints.ValidateUri);
+            request.Headers.Authorization = new AuthenticationHeaderValue("OAuth", accessToken);
+
+            try
+            {
+                using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
+                return response.StatusCode;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                throw new RitsuTwitchAuthException("Could not reach Twitch to confirm the sign-in.");
+            }
         }
 
         private async Task storeSignInAsync(string tokenBody, CancellationToken ct)

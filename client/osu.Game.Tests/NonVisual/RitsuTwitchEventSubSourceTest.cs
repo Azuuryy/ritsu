@@ -368,6 +368,40 @@ namespace osu.Game.Tests.NonVisual
             return socket;
         }
 
+        [Test]
+        public async Task MessagesOfTheSignedInAccountAreNotDelivered()
+        {
+            handler.Respond(subscriptions_url, HttpStatusCode.Accepted, "{}");
+
+            var socket = addSocket();
+            source.Connect(string.Empty);
+
+            await waitFor(() => connections.Count == 1);
+            socket.Push(welcome("sess-1"));
+            await waitFor(() => handler.Requests.Count == 1);
+
+            // The replies this client posts under the streamer's name must not be read as requests. The streamer's own links are.
+            socket.Push(notificationFrom("nomi", "123", "@viewer1 added: Title"));
+            socket.Push(notificationFrom("nomi", "123", "https://osu.ppy.sh/b/1"));
+            socket.Push(notificationFrom("viewer1", "456", "sentinel"));
+
+            await waitFor(() => received.Count == 2);
+            await Task.Delay(50);
+
+            Assert.That(received.Select(m => m.Text).ToArray(), Is.EqualTo(new[] { "https://osu.ppy.sh/b/1", "sentinel" }));
+        }
+
+        private string notificationFrom(string login, string userId, string text)
+        {
+            string id = $"n-{Interlocked.Increment(ref notificationCounter)}";
+
+            return json(new
+            {
+                metadata = new { message_id = id, message_type = "notification", subscription_type = "channel.chat.message", subscription_version = "1" },
+                payload = new { @event = new { chatter_user_id = userId, chatter_user_login = login, message = new { text } } }
+            });
+        }
+
         private string notification(string login, string text, string? messageId = null)
         {
             string id = messageId ?? $"n-{Interlocked.Increment(ref notificationCounter)}";

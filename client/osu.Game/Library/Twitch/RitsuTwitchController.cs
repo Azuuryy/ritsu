@@ -37,6 +37,7 @@ namespace osu.Game.Library.Twitch
         private readonly Bindable<string> channel;
         private readonly Bindable<bool> autoAdd;
         private readonly Bindable<string> blockedUsers;
+        private readonly Bindable<bool> signedIn;
         private readonly RitsuTwitchRules rules;
         private readonly Bindable<RitsuChatState> state = new Bindable<RitsuChatState>(RitsuChatState.Off);
         private readonly RitsuTwitchRequests requests;
@@ -44,7 +45,10 @@ namespace osu.Game.Library.Twitch
         private readonly List<Action> unsubscribers = new List<Action>();
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
 
-        private string? connectedChannel;
+        // The connection target: a channel, or the signed-in account's own chat.
+        private const string account_target = "signed-in";
+
+        private string? connectedTarget;
 
         // Incremented on each connection change. A message raised before a change is dropped after it.
         private int generation;
@@ -67,6 +71,7 @@ namespace osu.Game.Library.Twitch
         /// <param name="blockedUsers">Comma-separated viewer names whose links are ignored.</param>
         /// <param name="rules">The queue open or closed, the queue and per-viewer limits, and the star rating range.</param>
         /// <param name="now">The current time, for the viewer cooldown.</param>
+        /// <param name="signedIn">Whether the player is signed in to Twitch. Signed in, the account's own chat is read and the typed channel is ignored. Changing it reconnects.</param>
         public RitsuTwitchController(
             IRitsuChatSource chat,
             Func<int, RitsuTwitchInstalled?> findInstalled,
@@ -84,7 +89,8 @@ namespace osu.Game.Library.Twitch
             Bindable<bool> autoAdd,
             Bindable<string> blockedUsers,
             RitsuTwitchRules rules,
-            Func<DateTimeOffset>? now = null)
+            Func<DateTimeOffset>? now = null,
+            Bindable<bool>? signedIn = null)
         {
             this.chat = chat;
             this.findInstalled = findInstalled;
@@ -102,6 +108,11 @@ namespace osu.Game.Library.Twitch
             this.autoAdd = autoAdd;
             this.blockedUsers = blockedUsers;
             this.rules = rules;
+
+            this.signedIn = new Bindable<bool>();
+
+            if (signedIn != null)
+                this.signedIn.BindTo(signedIn);
 
             requests = new RitsuTwitchRequests(resolveAsync, isQueued, now ?? (() => DateTimeOffset.UtcNow), rules);
             requests.Added += onRequestAdded;
@@ -125,6 +136,7 @@ namespace osu.Game.Library.Twitch
                     queueInstalled();
             });
             subscribe(blockedUsers, e => requests.Blocked = parseBlocked(e.NewValue));
+            subscribe(this.signedIn, _ => applyConnection());
 
             requests.Blocked = parseBlocked(blockedUsers.Value);
             applyConnection();
@@ -241,6 +253,8 @@ namespace osu.Game.Library.Twitch
 
             unsubscribers.Clear();
 
+            signedIn.UnbindAll();
+
             lifetime.Cancel();
             lifetime.Dispose();
 
@@ -262,25 +276,27 @@ namespace osu.Game.Library.Twitch
             });
         }
 
-        // Connects only for an enabled, valid channel. Changing the channel clears the requests of the previous one.
+        // Connects for an enabled, valid channel, or for the signed-in account's own chat. Changing the target clears the requests of the previous one.
         private void applyConnection()
         {
             if (disposed)
                 return;
 
-            string? login = enabled.Value ? RitsuTwitchIrcSource.NormaliseChannel(channel.Value) : null;
+            bool account = signedIn.Value;
+            string? login = enabled.Value && !account ? RitsuTwitchIrcSource.NormaliseChannel(channel.Value) : null;
+            string? target = !enabled.Value ? null : account ? account_target : login == null ? null : "channel:" + login;
 
-            if (login == connectedChannel)
+            if (target == connectedTarget)
                 return;
 
             Interlocked.Increment(ref generation);
 
             chat.Disconnect();
             requests.Clear();
-            connectedChannel = login;
+            connectedTarget = target;
 
-            if (login != null)
-                chat.Connect(login);
+            if (target != null)
+                chat.Connect(account ? string.Empty : login!);
         }
 
         private void subscribe<T>(Bindable<T> bindable, Action<ValueChangedEvent<T>> handler)

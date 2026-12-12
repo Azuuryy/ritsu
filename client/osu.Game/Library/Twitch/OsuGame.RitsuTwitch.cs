@@ -5,6 +5,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.IO;
 using osu.Game.Database;
 using osu.Game.Library;
 using osu.Game.Library.Twitch;
@@ -18,6 +19,9 @@ namespace osu.Game
         private RitsuTwitchController? ritsuTwitch;
         private RitsuCatalogueClient? ritsuTwitchCatalogue;
         private IDisposable? ritsuTwitchBeatmaps;
+        private RitsuTwitchAccount? ritsuTwitchAccount;
+        private RitsuTwitchChatSender? ritsuTwitchSender;
+        private RitsuTwitchReplier? ritsuTwitchReplier;
 
         /// <summary>
         /// Connects the opt-in Twitch chat requests to the library, the catalogues and the play queue.
@@ -27,8 +31,18 @@ namespace osu.Game
         {
             var catalogue = ritsuTwitchCatalogue = new RitsuCatalogueClient();
 
+            // The sign-in is kept in Ritsu's own data, like the library: never in a linked osu!lazer folder.
+            var dataStorage = Storage is OsuStorage osuStorage ? Host.GetStorage(osuStorage.DefaultStoragePath) : Storage;
+            var auth = new RitsuTwitchAuth(RitsuTwitchEndpoints.CLIENT_ID, null, new RitsuTwitchFileTokenStore(dataStorage));
+            var account = ritsuTwitchAccount = new RitsuTwitchAccount(auth, LocalConfig.GetBindable<bool>(OsuSetting.RitsuTwitchEnabled), action => Schedule(action));
+
+            // Signed out, the typed channel is read anonymously; signed in, the account's own chat is read over EventSub.
+            var anonymous = new RitsuTwitchIrcSource();
+            var accountChat = new RitsuTwitchEventSubSource(auth);
+            var sender = ritsuTwitchSender = new RitsuTwitchChatSender(auth);
+
             ritsuTwitch = new RitsuTwitchController(
-                new RitsuTwitchIrcSource(),
+                new RitsuTwitchChatRouter(anonymous, accountChat, account.SignedIn),
                 findRitsuTwitchInstalled,
                 (id, token) => catalogue.GetBeatmapSetByBeatmapIdAsync(id, token),
                 (id, token) => catalogue.GetBeatmapSetAsync(id, token),
@@ -48,9 +62,14 @@ namespace osu.Game
                     LocalConfig.GetBindable<int>(OsuSetting.RitsuTwitchQueueLimit),
                     LocalConfig.GetBindable<int>(OsuSetting.RitsuTwitchViewerLimit),
                     LocalConfig.GetBindable<double>(OsuSetting.RitsuTwitchStarMinimum),
-                    LocalConfig.GetBindable<double>(OsuSetting.RitsuTwitchStarMaximum)));
+                    LocalConfig.GetBindable<double>(OsuSetting.RitsuTwitchStarMaximum)),
+                signedIn: account.SignedIn);
+
+            // Replies in the signed-in account's chat, only when the player turns them on.
+            ritsuTwitchReplier = new RitsuTwitchReplier(ritsuTwitch.Requests, LocalConfig.GetBindable<bool>(OsuSetting.RitsuTwitchReplies), account.SignedIn, sender.Send);
 
             Dependencies.CacheAs(ritsuTwitch);
+            Dependencies.CacheAs(account);
 
             // A new beatmap set fills the hashes of pending requests, and may be queued (auto add).
             ritsuTwitchBeatmaps = Dependencies.Get<RealmAccess>().RegisterForNotifications(
@@ -78,7 +97,10 @@ namespace osu.Game
         private void disposeRitsuTwitch()
         {
             ritsuTwitchBeatmaps?.Dispose();
+            ritsuTwitchReplier?.Dispose();
             ritsuTwitch?.Dispose();
+            ritsuTwitchSender?.Dispose();
+            ritsuTwitchAccount?.Dispose();
             ritsuTwitchCatalogue?.Dispose();
         }
     }

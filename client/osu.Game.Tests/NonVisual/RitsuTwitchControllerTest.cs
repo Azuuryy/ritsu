@@ -298,6 +298,49 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(h.Viewers, Is.EqualTo(new[] { "bob" }));
         }
 
+        [Test]
+        public void SignedInReadsTheAccountChannelAndIgnoresTheTypedOne()
+        {
+            var h = new Harness();
+
+            h.Create(enabled: true, channel: "typed");
+            h.SignedIn.Value = true;
+
+            Assert.That(h.Chat.Connected, Is.EqualTo(new[] { "typed", string.Empty }));
+
+            h.Channel.Value = "other";
+
+            Assert.That(h.Chat.Connected, Is.EqualTo(new[] { "typed", string.Empty }));
+        }
+
+        [Test]
+        public void SigningInAndOutClearsPendingRequestsAndReconnects()
+        {
+            var h = new Harness();
+            h.Installed[75] = new RitsuTwitchInstalled("hash75", 1, "Song");
+            h.Create(enabled: true, channel: "streamer");
+
+            h.Chat.Raise(Message("alice", "https://osu.ppy.sh/b/75"));
+            Assert.That(h.Controller.Requests.Pending, Has.Count.EqualTo(1));
+
+            h.SignedIn.Value = true;
+            Assert.That(h.Controller.Requests.Pending, Is.Empty);
+
+            h.SignedIn.Value = false;
+            Assert.That(h.Chat.Connected, Is.EqualTo(new[] { "streamer", string.Empty, "streamer" }));
+        }
+
+        [Test]
+        public void NothingConnectsWhileReadChatIsOffEvenWhenSignedIn()
+        {
+            var h = new Harness();
+
+            h.Create(enabled: false, channel: "streamer");
+            h.SignedIn.Value = true;
+
+            Assert.That(h.Chat.Connected, Is.Empty);
+        }
+
         private static RitsuChatMessage Message(string user, string text) => new RitsuChatMessage(user, text);
 
         private static APIBeatmap Difficulty(int id, int ruleset, double stars) => new APIBeatmap
@@ -366,6 +409,7 @@ namespace osu.Game.Tests.NonVisual
             public Bindable<int> ViewerLimit = new Bindable<int>(3);
             public Bindable<double> StarMinimum = new Bindable<double>(0);
             public Bindable<double> StarMaximum = new Bindable<double>(10);
+            public Bindable<bool> SignedIn = new Bindable<bool>(false);
 
             public RitsuTwitchController Controller = null!;
 
@@ -397,7 +441,8 @@ namespace osu.Game.Tests.NonVisual
                     AutoAdd,
                     Blocked,
                     new RitsuTwitchRules(Open, QueueLimit, ViewerLimit, StarMinimum, StarMaximum),
-                    () => start);
+                    () => start,
+                    SignedIn);
 
                 Controller.Requests.Rejected += (viewer, reason) => Rejections.Add((viewer, reason));
             }

@@ -65,6 +65,10 @@ namespace osu.Game.Library
         [Resolved(canBeNull: true)]
         private RitsuTwitchController? twitch { get; set; }
 
+        // Null when Twitch sign-in is not available: the popover then shows that instead of the connect button.
+        [Resolved(canBeNull: true)]
+        private RitsuTwitchAccount? account { get; set; }
+
         // the sheared buttons read it; Song Select provides the same scheme.
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
@@ -345,7 +349,7 @@ namespace osu.Game.Library
                         }
                     },
                 },
-                new RequestsSettingsButton(config) { Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
+                new RequestsSettingsButton(config, account) { Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
             }
         };
 
@@ -463,10 +467,12 @@ namespace osu.Game.Library
         private partial class RequestsSettingsButton : IconButton, IHasPopover
         {
             private readonly OsuConfigManager config;
+            private readonly RitsuTwitchAccount? account;
 
-            public RequestsSettingsButton(OsuConfigManager config)
+            public RequestsSettingsButton(OsuConfigManager config, RitsuTwitchAccount? account)
             {
                 this.config = config;
+                this.account = account;
 
                 Icon = FontAwesome.Solid.Cog;
                 Size = new Vector2(22);
@@ -482,7 +488,7 @@ namespace osu.Game.Library
                 };
             }
 
-            public osu.Framework.Graphics.UserInterface.Popover GetPopover() => new RequestsSettingsPopover(config);
+            public osu.Framework.Graphics.UserInterface.Popover GetPopover() => new RequestsSettingsPopover(config, account);
         }
 
         // The Twitch settings of the play queue. Every control is bound to the configuration, as in Settings › General.
@@ -492,12 +498,13 @@ namespace osu.Game.Library
             private readonly Bindable<string> blocked;
             private readonly Bindable<bool> enabled;
             private readonly Bindable<bool> autoAdd;
+            private readonly Bindable<bool> signedIn = new Bindable<bool>();
             private readonly BindableNumber<int> queueLimit = new BindableNumber<int> { MinValue = 1, MaxValue = RitsuTwitchRequests.MAX_PENDING };
             private readonly BindableNumber<int> viewerLimit = new BindableNumber<int> { MinValue = 1, MaxValue = RitsuTwitchRules.MAX_VIEWER_LIMIT };
             private readonly BindableNumber<double> starMinimum = new BindableNumber<double> { MinValue = 0, MaxValue = RitsuTwitchRules.NO_MAXIMUM_STARS, Precision = 0.1 };
             private readonly BindableNumber<double> starMaximum = new BindableNumber<double> { MinValue = 0, MaxValue = RitsuTwitchRules.NO_MAXIMUM_STARS, Precision = 0.1 };
 
-            public RequestsSettingsPopover(OsuConfigManager config)
+            public RequestsSettingsPopover(OsuConfigManager config, RitsuTwitchAccount? account)
             {
                 channel = config.GetBindable<string>(OsuSetting.RitsuTwitchChannel);
                 blocked = config.GetBindable<string>(OsuSetting.RitsuTwitchBlockedUsers);
@@ -519,6 +526,12 @@ namespace osu.Game.Library
                 };
                 channelField.OnCommit += (_, _) => channel.Value = channelText.Value.Trim();
 
+                // Signed in, the account's own channel is read, so the typed channel is not needed.
+                if (account != null)
+                    signedIn.BindTo(account.SignedIn);
+
+                signedIn.BindValueChanged(e => channelText.Disabled = e.NewValue, true);
+
                 var blockedText = new Bindable<string>(blocked.Value);
                 blocked.BindValueChanged(e => blockedText.Value = e.NewValue);
                 var blockedField = new FormTextBox
@@ -539,6 +552,7 @@ namespace osu.Game.Library
                     {
                         new OsuSpriteText { Text = "Twitch requests", Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold) },
                         new FormCheckBox { Caption = "Read requests from Twitch chat", Current = enabled },
+                        new RitsuTwitchAccountControl(account, config),
                         channelField,
                         new FormCheckBox { Caption = "Add requests automatically", Current = autoAdd },
                         new FormSliderBar<int> { Caption = "Queue limit", Current = queueLimit, KeyboardStep = 1 },
@@ -570,6 +584,7 @@ namespace osu.Game.Library
                     blocked.UnbindAll();
                     enabled.UnbindAll();
                     autoAdd.UnbindAll();
+                    signedIn.UnbindAll();
                     queueLimit.UnbindAll();
                     viewerLimit.UnbindAll();
                     starMinimum.UnbindAll();

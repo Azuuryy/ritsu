@@ -358,6 +358,9 @@ namespace osu.Game.Library.Twitch
                 return;
 
             JToken? ev = root["payload"]?["event"];
+
+            if (isOwnReply(ev))
+                return;
             string login = (string?)ev?["chatter_user_login"] ?? string.Empty;
             string? text = (string?)ev?["message"]?["text"];
 
@@ -365,6 +368,22 @@ namespace osu.Game.Library.Twitch
                 return;
 
             MessageReceived?.Invoke(new RitsuChatMessage(login, text));
+        }
+
+        // The replies this client posts come back as the streamer's own messages; they all start with "@" and are never read as
+        // requests. The streamer's other messages are, so they can post a link themselves.
+        private bool isOwnReply(JToken? ev)
+        {
+            if (ev == null || ((string?)ev["message"]?["text"])?.StartsWith('@') != true)
+                return false;
+
+            string? userId = auth.UserId;
+            string? login = auth.Login;
+            string chatterId = (string?)ev["chatter_user_id"] ?? string.Empty;
+            string chatter = (string?)ev["chatter_user_login"] ?? string.Empty;
+
+            return (userId != null && chatterId.Length > 0 && chatterId == userId)
+                   || (login != null && chatter.Length > 0 && string.Equals(chatter, login, StringComparison.OrdinalIgnoreCase));
         }
 
         private static async Task<string?> receiveAsync(IRitsuTwitchSocket target, int keepaliveSeconds, CancellationToken ct)

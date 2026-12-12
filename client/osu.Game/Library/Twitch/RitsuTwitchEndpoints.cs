@@ -10,6 +10,9 @@ namespace osu.Game.Library.Twitch
     /// </summary>
     internal static class RitsuTwitchEndpoints
     {
+        /// <summary>The public client id of Ritsu's Twitch application (no secret: the device code flow needs none).</summary>
+        internal const string CLIENT_ID = "b2ql8h7e82crw4atx081p4swajzj76";
+
         /// <summary>The only scopes requested: reading and writing chat.</summary>
         internal const string SCOPES = "user:read:chat user:write:chat";
 

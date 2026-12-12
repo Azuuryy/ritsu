@@ -452,6 +452,8 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.RitsuTwitchViewerLimit, RitsuTwitchRules.DEFAULT_VIEWER_LIMIT);
             SetDefault(OsuSetting.RitsuTwitchStarMinimum, 0.0);
             SetDefault(OsuSetting.RitsuTwitchStarMaximum, RitsuTwitchRules.NO_MAXIMUM_STARS);
+            // Ritsu: replies in the signed-in account's chat about requests. Off by default; only shown while signed in.
+            SetDefault(OsuSetting.RitsuTwitchReplies, false);
 
             // Torii: hitsounds a volumen constante, ignorando los cambios de volumen del
             // mapa (algunos mapas los silencian por completo y arruinan el reading).
@@ -919,5 +921,6 @@ namespace osu.Game.Configuration
         RitsuTwitchViewerLimit,
         RitsuTwitchStarMinimum,
         RitsuTwitchStarMaximum,
+        RitsuTwitchReplies,
     }
 }

@@ -20,9 +20,16 @@ namespace osu.Game.Overlays.Settings.Sections.General
         [Resolved(canBeNull: true)]
         private RitsuTwitchController? twitch { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private RitsuTwitchAccount? account { get; set; }
+
         private SettingsNote? status;
         private IBindable<RitsuChatState>? state;
         private Bindable<string> channelConfig = new Bindable<string>(string.Empty);
+        private Bindable<string> channelText = new Bindable<string>(string.Empty);
+        private SettingsItemV2 channelItem = null!;
+        private readonly Bindable<bool> signedInCopy = new Bindable<bool>();
+        private bool isSignedIn;
 
         // Bound to the configuration: the same values as the play queue's Twitch settings.
         private readonly BindableNumber<int> queueLimit = new BindableNumber<int> { MinValue = 1, MaxValue = RitsuTwitchRequests.MAX_PENDING };
@@ -40,7 +47,7 @@ namespace osu.Game.Overlays.Settings.Sections.General
             channelConfig = config.GetBindable<string>(OsuSetting.RitsuTwitchChannel);
 
             // The channel and the blocked list are written to the config on commit only, so typing does not reconnect.
-            var channelText = new Bindable<string>(channelConfig.Value);
+            channelText = new Bindable<string>(channelConfig.Value);
 
             // A change made elsewhere (the play queue's Twitch settings) shows here too.
             channelConfig.BindValueChanged(e => channelText.Value = e.NewValue);
@@ -51,7 +58,7 @@ namespace osu.Game.Overlays.Settings.Sections.General
                 HintText = "The chat of this channel is read for beatmap requests. Only the name is used: no account is connected.",
                 Current = channelText,
             };
-            var channelItem = new SettingsItemV2(channelField)
+            channelItem = new SettingsItemV2(channelField)
             {
                 // the text field keeps its own value, so the revert button would not reset the configuration.
                 ShowRevertToDefaultButton = false,
@@ -84,6 +91,14 @@ namespace osu.Game.Overlays.Settings.Sections.General
             {
                 Keywords = new[] { "twitch", "chat", "requests" },
             });
+
+            Add(new RitsuTwitchAccountControl(account, config));
+
+            // Signed in, the chat of the account's own channel is read: the typed channel is not needed then.
+            if (account != null)
+                signedInCopy.BindTo(account.SignedIn);
+
+            signedInCopy.BindValueChanged(e => updateChannelNeeded(e.NewValue), true);
 
             Add(channelItem);
             channelItem.Note.Value = invalidChannelNote(channelConfig.Value);
@@ -166,9 +181,27 @@ namespace osu.Game.Overlays.Settings.Sections.General
             }
         }
 
+        private void updateChannelNeeded(bool signedIn)
+        {
+            isSignedIn = signedIn;
+            channelText.Disabled = signedIn;
+
+            channelItem.Note.Value = signedIn
+                ? new SettingsNote.Data("Not needed while signed in: the chat of your own channel is read.", SettingsNote.Type.Informational)
+                : invalidChannelNote(channelConfig.Value);
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (isDisposing)
+                signedInCopy.UnbindAll();
+
+            base.Dispose(isDisposing);
+        }
+
         private SettingsNote.Data describe(RitsuChatState state)
         {
-            string channel = channelConfig.Value;
+            string channel = isSignedIn ? "your channel" : channelConfig.Value;
 
             string text = state switch
             {
