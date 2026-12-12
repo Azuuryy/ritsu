@@ -8,13 +8,12 @@ Each local profile can have its own image in the empty cover area at the top of 
 - B. Drag to reposition on the page.
 - C. Crop window at import (move and zoom).
 
-Nathan (2026-12-12): **B and C**, with the same hover tool as the profile picture. Both edit the same three values, so they share one framing model.
+Nathan (2026-12-12): a **mix of B and C**, with the same hover tool as the profile picture: one framing mode on the page, used both at import and later.
 
 ## Design
 - **Where:** the 250-high cover of `LocalProfileOverlay`. Without a banner, the gradient stays. The existing show/hide toggle also hides the banner and its tools.
 - **Hover tool:** as on the picture: a dimmed layer with a camera icon. Click chooses a file. Right-click: "Change banner", and with a banner also "Reposition" and "Remove banner".
-- **Crop window (C):** opens after a file is chosen. Preview at the banner's current shape; drag to move, slider or wheel to zoom from 1x (fills the area) to 4x. "Save" stores it, "Cancel" keeps what was there.
-- **Reposition (B):** on the page itself: drag to move, wheel to zoom, "Save" and "Cancel" buttons over the banner.
+- **One framing mode, on the page** (Nathan, 2026-12-12, a mix of B and C; no separate window): choosing a file shows it in place, already in this mode; "Reposition" opens the same mode. Drag to move, a zoom slider and the wheel from 1x (fills the area) to 4x, "Cancel" and "Save" over the banner. Cancel restores what was there and leaves no file behind. Closing the page or switching profile cancels.
 - **Framing model:** focal point (x, y from 0 to 1) and zoom. The image always fills the area, never leaving an empty edge. The area's width changes with the window, so the framing is kept around the focal point rather than baked into the file.
 - **Storage:** a PNG copy in `ritsu/local-profiles/banners`, scaled down to fit 2560 x 1440. Never written to a linked folder or the realm. The original file is not touched. Replacing or removing deletes the old copy; deleting a profile deletes its banner; a cloned profile keeps it.
 - **Formats:** PNG and JPG. No animated GIF. A file that cannot be read leaves the banner unchanged and logs an error, as for the picture.
