@@ -73,6 +73,14 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     DisplayAsPercentage = true,
                     LabelFormat = v => v == 0 ? CommonStrings.Disabled : FormSliderBar<float>.DefaultLabelFormat(v, true),
                 }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Parallax during gameplay",
+                    Current = config.GetBindable<bool>(OsuSetting.GameplayParallax),
+                })
+                {
+                    Keywords = [@"parallax", @"background", @"gameplay", @"motion"],
+                },
                 new SettingsItemV2(new FormSliderBar<double>
                 {
                     Caption = UserInterfaceStrings.HoldToConfirmActivationTime,

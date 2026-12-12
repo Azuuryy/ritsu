@@ -303,6 +303,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.MenuParallax, true);
 #pragma warning restore CS0612 // Type or member is obsolete
             SetDefault(OsuSetting.MenuParallaxScale, 1.0f, 0.0f, 2.0f, 0.1f);
+            SetDefault(OsuSetting.GameplayParallax, true);
 
             // See https://stackoverflow.com/a/63307411 for default sourcing.
             SetDefault(OsuSetting.Prefer24HourTime, !CultureInfoHelper.SystemCulture.DateTimeFormat.ShortTimePattern.Contains(@"tt"));
@@ -687,6 +688,7 @@ namespace osu.Game.Configuration
         MenuParallax, // todo: can be removed 20270101
 
         MenuParallaxScale,
+        GameplayParallax,
         Prefer24HourTime,
         BeatmapDetailTab,
         BeatmapLeaderboardSortMode,

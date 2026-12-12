@@ -72,7 +72,7 @@ namespace osu.Game.Screens.Play
 
         protected override UserActivity InitialActivity => new UserActivity.InSoloGame(Beatmap.Value.BeatmapInfo, Ruleset.Value);
 
-        public override float BackgroundParallaxAmount => 0.1f;
+        public override float BackgroundParallaxAmount => gameplayParallax.Value ? 0.1f : 0;
 
         public override bool HideOverlaysOnEnter => true;
 
@@ -112,6 +112,9 @@ namespace osu.Game.Screens.Play
         private bool skipExitTransition;
 
         private readonly Bindable<bool> storyboardReplacesBackground = new Bindable<bool>();
+
+        // Ritsu: the background follows the menu parallax only when this is on (General settings).
+        private readonly Bindable<bool> gameplayParallax = new Bindable<bool>(true);
 
         public IBindable<bool> LocalUserPlaying => localUserPlaying;
 
@@ -280,6 +283,7 @@ namespace osu.Game.Screens.Play
         {
             // torii: capturado aca porque loadPlayableBeatmap corre adentro de este load.
             constantHitsoundVolume = config.Get<bool>(OsuSetting.ToriiConstantHitsoundVolume);
+            config.BindWith(OsuSetting.GameplayParallax, gameplayParallax);
 
             var gameplayMods = Mods.Value.Select(m => m.DeepClone()).ToArray();
             if (this is SoloPlayer && RestartVariantSeed is int seed && gameplayMods.OfType<IRetrySeededMod>().FirstOrDefault() is { } seededMod)

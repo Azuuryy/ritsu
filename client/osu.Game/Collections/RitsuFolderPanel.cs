@@ -835,12 +835,7 @@ namespace osu.Game.Collections
                                         Direction = FillDirection.Vertical,
                                         Children = new Drawable[]
                                         {
-                                            new TruncatingSpriteText
-                                            {
-                                                RelativeSizeAxes = Axes.X,
-                                                Text = Entry.Title,
-                                                Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
-                                            },
+                                            titleLine(),
                                             !Entry.InLibrary
                                                 ? new OsuSpriteText { Text = "Not in this library", Colour = colours.Red1, Font = OsuFont.GetFont(size: 13) }
                                                 : difficultyLine(),
@@ -899,6 +894,30 @@ namespace osu.Game.Collections
                 updateState();
             }
 
+            /// <summary>The title, with the saved mods at its end. The title truncates first so the mods stay visible.</summary>
+            private Drawable titleLine() => new GridContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 20,
+                ColumnDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.AutoSize) },
+                Content = new[]
+                {
+                    new Drawable[]
+                    {
+                        new TruncatingSpriteText
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Padding = new MarginPadding { Right = 6 },
+                            Text = Entry.Title,
+                            Font = OsuFont.GetFont(size: 15, weight: FontWeight.SemiBold),
+                        },
+                        collectionModsDisplay(),
+                    },
+                },
+            };
+
             private Drawable difficultyLine() => new GridContainer
             {
                 RelativeSizeAxes = Axes.X,
@@ -918,7 +937,6 @@ namespace osu.Game.Collections
                             Text = Entry.Difficulty,
                             Font = OsuFont.GetFont(size: 14),
                         },
-                        collectionModsDisplay(),
                         new OsuSpriteText
                         {
                             Text = RitsuQueuePanel.formatLength(Entry.Length),
@@ -937,11 +955,13 @@ namespace osu.Game.Collections
                 if (saved == null || panel.game?.GetRitsuCollectionMods(saved.CollectionId, Entry.Hash) is not { } mods)
                     return Empty();
                 if (mods.Length == 0)
-                    return new OsuSpriteText { Text = "NM", Colour = RitsuCollectionStyle.SecondaryText, Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold) };
+                    return new OsuSpriteText { Text = "NM", Colour = RitsuCollectionStyle.SecondaryText, Font = OsuFont.GetFont(size: 12, weight: FontWeight.Bold), Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft };
 
                 return new FillFlowContainer<ModIcon>
                 {
                     AutoSizeAxes = Axes.Both,
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(2),
                     ChildrenEnumerable = mods.Select(m => new ModIcon(m, showTooltip: false, showExtendedInformation: false) { Scale = new Vector2(0.28f) }),
