@@ -14,6 +14,10 @@ Torii (MIT), `nova` branch: [`10f4075e`](https://github.com/ShikkesoraSIM/torii-
 ## Order
 Nathan (2026-12-12): apply the changes together, after he records a baseline with a Release build of the current code; then compare with a continuous recording. One commit per lot, so a regression can still be isolated. The data-risk and value-changing items below stay out.
 
+## Baseline (Nathan, 2026-12-12, before any change)
+Release net11.0, Direct3D11, 1920x1080 fullscreen, 240 Hz, draw limit 960. Recording `%APPDATA%/Ritsu/ritsu/profiles/frame/continuous-20261212-104000-c73b221586e4433e8813a32b81179b1e`.
+SoloSongSelect, Update: 1% low 77 FPS, p99 6.93 ms, max 134 ms, 29.4 KB per frame. Draw: 1% low 64 FPS, p99 9.76 ms, max 101 ms. Gameplay (replay) Update and Draw p99: 1.26 and 1.55 ms.
+
 ## Lot 1: Song Select stutters
 | Change | State in Ritsu | Risk and adaptation |
 | --- | --- | --- |
