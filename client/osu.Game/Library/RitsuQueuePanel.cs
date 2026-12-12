@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -14,11 +15,13 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Library.Twitch;
 using osu.Game.Overlays;
 using osu.Game.Screens.Select;
 using osuTK;
@@ -33,6 +36,9 @@ namespace osu.Game.Library
     internal partial class RitsuQueuePanel : OverlayContainer
     {
         private const float spacing = 8;
+        private const int maxVisibleRequests = 2;
+        private const float requestRowHeight = 44;
+        private const float requestRowSpacing = 5;
         private static readonly Color4 background = new Color4(25, 24, 34, 255);
         private static readonly Color4 surface = new Color4(35, 33, 47, 255);
         private static readonly Color4 secondaryText = new Color4(157, 153, 179, 255);
@@ -40,9 +46,14 @@ namespace osu.Game.Library
         private readonly OsuGame game;
         private readonly SongSelect songSelect;
         private readonly Bindable<WorkingBeatmap> selection = new Bindable<WorkingBeatmap>();
+        private readonly Bindable<bool> twitchEnabled = new Bindable<bool>();
 
         [Resolved]
         private OsuColour colours { get; set; } = null!;
+
+        // Null when the Twitch controller is not available: the requests section is then never shown.
+        [Resolved(canBeNull: true)]
+        private RitsuTwitchController? twitch { get; set; }
 
         // the sheared buttons read it; Song Select provides the same scheme.
         [Cached]
@@ -51,6 +62,7 @@ namespace osu.Game.Library
         private OsuSpriteText summary = null!;
         private Container runningBadge = null!;
         private Container selectedCard = null!;
+        private Container requestsContainer = null!;
         private Drawable upNextActions = null!;
         private QueueList list = null!;
         private Container emptyState = null!;
@@ -73,6 +85,10 @@ namespace osu.Game.Library
         [BackgroundDependencyLoader]
         private void load()
         {
+            // read from the game's dependencies: a test scene may provide another configuration to the panel.
+            twitchEnabled.BindTo(game.Dependencies.Get<OsuConfigManager>().GetBindable<bool>(OsuSetting.RitsuTwitchEnabled));
+            twitchEnabled.BindValueChanged(_ => scheduleRequestsRefresh());
+
             InternalChildren = new Drawable[]
             {
                 new Box { RelativeSizeAxes = Axes.Both, Colour = background },
@@ -82,6 +98,7 @@ namespace osu.Game.Library
                     Padding = new MarginPadding(12),
                     RowDimensions = new[]
                     {
+                        new Dimension(GridSizeMode.AutoSize),
                         new Dimension(GridSizeMode.AutoSize),
                         new Dimension(GridSizeMode.AutoSize),
                         new Dimension(GridSizeMode.AutoSize),
@@ -107,6 +124,7 @@ namespace osu.Game.Library
                                 }
                             }
                         },
+                        new Drawable[] { requestsContainer = new Container { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y } },
                         new Drawable[] { createUpNextHeader() },
                         new Drawable[]
                         {
@@ -144,6 +162,9 @@ namespace osu.Game.Library
         {
             base.LoadComplete();
             game.RitsuQueue.Changed += Refresh;
+            if (twitch != null)
+                twitch.Requests.Changed += scheduleRequestsRefresh;
+
             selection.BindTo(songSelect.BeatmapForQueue);
             selection.BindValueChanged(_ => Refresh(), true);
         }
@@ -187,9 +208,139 @@ namespace osu.Game.Library
             startButton.TextColour = queue.Running ? Color4.White : colours.Blue4;
 
             refreshSelectedCard();
+            refreshRequests();
         }
 
         private bool syncing;
+
+        // Requests can arrive in a burst, and while the panel is closed: rebuild the section once per frame at most.
+        private void scheduleRequestsRefresh() => Scheduler.AddOnce(refreshRequests);
+
+        private void refreshRequests()
+        {
+            if (!IsLoaded)
+                return;
+
+            requestsContainer.Clear();
+
+            var controller = twitch;
+            var pending = controller?.Requests.Pending ?? Array.Empty<RitsuTwitchRequest>();
+
+            if (controller == null || !(twitchEnabled.Value || pending.Count > 0))
+                return;
+
+            requestsContainer.Add(createRequestsSection(controller, pending));
+        }
+
+        private Drawable createRequestsSection(RitsuTwitchController controller, IReadOnlyList<RitsuTwitchRequest> pending)
+        {
+            var section = new FillFlowContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(0, 4),
+                Margin = new MarginPadding { Top = spacing + 4 },
+                Children = new Drawable[] { sectionLabel("Twitch requests") },
+            };
+
+            if (pending.Count == 0)
+            {
+                section.Add(new OsuSpriteText { Text = "No requests yet.", Colour = secondaryText, Font = OsuFont.GetFont(size: 13) });
+                return section;
+            }
+
+            // the list is capped at a few rows so that it does not push the queue out of view: the rest scrolls.
+            int visible = Math.Min(pending.Count, maxVisibleRequests);
+
+            section.Add(new OsuScrollContainer
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = visible * requestRowHeight + (visible - 1) * requestRowSpacing,
+                ScrollbarOverlapsContent = false,
+                Child = new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    Spacing = new Vector2(0, requestRowSpacing),
+                    Children = pending.Select(request => createRequestRow(controller, request)).ToArray(),
+                },
+            });
+
+            return section;
+        }
+
+        private Drawable createRequestRow(RitsuTwitchController controller, RitsuTwitchRequest request)
+        {
+            int beatmapId = request.BeatmapId;
+
+            return new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = requestRowHeight,
+                Masking = true,
+                CornerRadius = 6,
+                Children = new Drawable[]
+                {
+                    new Box { RelativeSizeAxes = Axes.Both, Colour = surface },
+                    new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Left = 10, Right = 8 },
+                        ColumnDimensions = new[] { new Dimension(), new Dimension(GridSizeMode.AutoSize) },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Anchor = Anchor.CentreLeft,
+                                    Origin = Anchor.CentreLeft,
+                                    Direction = FillDirection.Vertical,
+                                    Children = new Drawable[]
+                                    {
+                                        new TruncatingSpriteText
+                                        {
+                                            RelativeSizeAxes = Axes.X,
+                                            Text = request.Title,
+                                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                                        },
+                                        new OsuSpriteText { Text = $"requested by {request.Viewer}", Colour = secondaryText, Font = OsuFont.GetFont(size: 12) },
+                                    }
+                                },
+                                new FillFlowContainer
+                                {
+                                    AutoSizeAxes = Axes.Both,
+                                    Anchor = Anchor.CentreRight,
+                                    Origin = Anchor.CentreRight,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(12, 0),
+                                    Padding = new MarginPadding { Left = 6 },
+                                    Children = new Drawable[]
+                                    {
+                                        request.Hash != null
+                                            ? new TextAction(FontAwesome.Solid.Plus, "Add", () => controller.Accept(beatmapId))
+                                            {
+                                                Colour = colours.Pink1,
+                                                TooltipText = "Add to the play queue",
+                                            }
+                                            : new TextAction(FontAwesome.Solid.Download, "Download", () => controller.Download(beatmapId))
+                                            {
+                                                Colour = colours.Pink1,
+                                                TooltipText = "Download this difficulty from the catalogues",
+                                            },
+                                        new TextAction(FontAwesome.Solid.Times, "Dismiss", () => controller.Dismiss(beatmapId)) { Colour = secondaryText },
+                                    }
+                                },
+                            }
+                        }
+                    },
+                }
+            };
+        }
 
         private void onListChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
@@ -549,6 +700,10 @@ namespace osu.Game.Library
             {
                 game.RitsuQueue.Changed -= Refresh;
                 selection.UnbindAll();
+                twitchEnabled.UnbindAll();
+
+                if (twitch != null)
+                    twitch.Requests.Changed -= scheduleRequestsRefresh;
             }
 
             base.Dispose(isDisposing);
