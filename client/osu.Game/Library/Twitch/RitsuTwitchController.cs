@@ -162,7 +162,7 @@ namespace osu.Game.Library.Twitch
 
             if (addToQueue(hash))
             {
-                requests.Remove(beatmapId);
+                requests.Queued(beatmapId, hash);
                 notify($"Added {request.Title} to the play queue.");
                 return;
             }
@@ -319,7 +319,7 @@ namespace osu.Game.Library.Twitch
             if (!addToQueue(hash))
                 return false;
 
-            requests.Remove(request.BeatmapId);
+            requests.Queued(request.BeatmapId, hash);
             return true;
         }
 

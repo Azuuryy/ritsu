@@ -19,7 +19,12 @@ namespace osu.Game.Library.Twitch
     {
         internal const int MAX_PENDING = 50;
 
-        internal static readonly TimeSpan VIEWER_COOLDOWN = TimeSpan.FromSeconds(30);
+        /// <summary>
+        /// How many requests a viewer can have at once, pending or still in the play queue.
+        /// </summary>
+        internal const int MAX_PER_VIEWER = 3;
+
+        internal static readonly TimeSpan VIEWER_COOLDOWN = TimeSpan.FromSeconds(1);
 
         private const int max_tracked_viewers = 256;
 
@@ -28,7 +33,11 @@ namespace osu.Game.Library.Twitch
         private readonly Func<DateTimeOffset> now;
         private readonly object sync = new object();
         private readonly List<RitsuTwitchRequest> pending = new List<RitsuTwitchRequest>();
-        private readonly HashSet<RitsuTwitchLink> inFlight = new HashSet<RitsuTwitchLink>();
+        // each link being resolved, with the viewer who posted it.
+        private readonly Dictionary<RitsuTwitchLink, string> inFlight = new Dictionary<RitsuTwitchLink, string>();
+
+        // the viewer of each request moved to the play queue, by difficulty hash.
+        private readonly Dictionary<string, string> queuedViewers = new Dictionary<string, string>();
         private readonly Dictionary<string, DateTimeOffset> lastRequestByViewer = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
 
         private HashSet<string> blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -111,14 +120,17 @@ namespace osu.Game.Library.Twitch
 
                 foreach (var link in links)
                 {
-                    if (inFlight.Contains(link))
+                    if (inFlight.ContainsKey(link))
                         continue;
+
+                    if (requestsOf(message.User) >= MAX_PER_VIEWER)
+                        break;
 
                     // Resolutions in flight count towards the limit, so late results cannot overflow it.
                     if (pending.Count + inFlight.Count >= MAX_PENDING)
                         break;
 
-                    inFlight.Add(link);
+                    inFlight.Add(link, message.User);
                     started.Add((link, generation, cancellation.Token));
                 }
             }
@@ -141,6 +153,21 @@ namespace osu.Game.Library.Twitch
 
             if (removed)
                 Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Removes the pending request for a beatmap which went to the play queue. It counts for its viewer until it leaves the queue.
+        /// </summary>
+        public void Queued(int beatmapId, string hash)
+        {
+            lock (sync)
+            {
+                var request = pending.FirstOrDefault(r => r.BeatmapId == beatmapId);
+                if (request != null)
+                    queuedViewers[hash] = request.Viewer;
+            }
+
+            Remove(beatmapId);
         }
 
         /// <summary>
@@ -185,6 +212,7 @@ namespace osu.Game.Library.Twitch
                 generation++;
                 inFlight.Clear();
                 pending.Clear();
+                queuedViewers.Clear();
                 lastRequestByViewer.Clear();
 
                 previous = cancellation;
@@ -244,6 +272,17 @@ namespace osu.Game.Library.Twitch
 
             Added?.Invoke(added);
             Changed?.Invoke();
+        }
+
+        // Called under the lock. Forgets the queued requests which were played or removed since.
+        private int requestsOf(string viewer)
+        {
+            foreach (string hash in queuedViewers.Keys.Where(hash => !isQueued(hash)).ToList())
+                queuedViewers.Remove(hash);
+
+            return pending.Count(r => isViewer(r.Viewer)) + inFlight.Values.Count(isViewer) + queuedViewers.Values.Count(isViewer);
+
+            bool isViewer(string name) => string.Equals(name, viewer, StringComparison.OrdinalIgnoreCase);
         }
 
         // Called under the lock. Forgets cooldowns that have expired once there are too many viewers.
