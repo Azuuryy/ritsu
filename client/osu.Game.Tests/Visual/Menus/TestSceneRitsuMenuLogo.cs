@@ -19,6 +19,7 @@ namespace osu.Game.Tests.Visual.Menus
         {
             AddStep("show the logo", () => Child = new OsuLogo { Anchor = Anchor.Centre, Origin = Anchor.Centre });
             AddAssert("the Ritsu circle texture loads", () => textures.Get(@"Ritsu/circle"), () => Is.Not.Null);
+            AddAssert("it is drawn as large as the circle it replaces", () => textures.Get(@"Ritsu/circle").DisplayWidth, () => Is.EqualTo(textures.Get(@"Torii/cookie").DisplayWidth));
         }
     }
 }

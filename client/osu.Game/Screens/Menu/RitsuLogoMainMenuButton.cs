@@ -27,7 +27,7 @@ namespace osu.Game.Screens.Menu
         protected override Drawable CreateIcon(IconUsage symbol) => new LogoSprite
         {
             // The texture has a transparent border, so it is drawn larger than the font icons.
-            Size = new Vector2(48),
+            Size = new Vector2(58),
         };
 
         private partial class LogoSprite : Sprite
