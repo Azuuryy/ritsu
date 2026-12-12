@@ -760,6 +760,8 @@ namespace osu.Game
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default) => waitForReady(() => externalLinkOpener, _ => externalLinkOpener.OpenUrlExternally(url, warnMode));
 
+        internal void OpenTwitchSignIn(Uri address) => waitForReady(() => externalLinkOpener, opener => opener.OpenTwitchSignIn(address));
+
         internal void OpenBeatmapRecommendations(int beatmapId) => waitForReady(() => externalLinkOpener, opener => opener.OpenBeatmapRecommendations(beatmapId));
 
         /// <summary>

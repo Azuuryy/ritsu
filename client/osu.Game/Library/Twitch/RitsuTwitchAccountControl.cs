@@ -132,7 +132,7 @@ namespace osu.Game.Library.Twitch
         private void openVerificationPage()
         {
             if (code != null)
-                game?.OpenUrlExternally(code.VerificationUri.ToString());
+                game?.OpenTwitchSignIn(code.VerificationUri);
         }
 
         private static string describe(RitsuTwitchAccountState value) => value.Status switch

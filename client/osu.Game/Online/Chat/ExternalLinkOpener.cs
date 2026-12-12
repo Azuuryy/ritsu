@@ -60,6 +60,13 @@ namespace osu.Game.Online.Chat
                 openUrl(FormattableString.Invariant($"https://bobert-web.pages.dev/recommendations?beatmap={beatmapId}"), LinkWarnMode.Default);
         }
 
+        // Ritsu: the Twitch sign-in page, opened from the player's click. Only an https address on twitch.tv is accepted.
+        internal void OpenTwitchSignIn(Uri address)
+        {
+            if (Library.Twitch.RitsuTwitchEndpoints.IsAllowedVerification(address))
+                openUrl(address.AbsoluteUri, LinkWarnMode.NeverWarn);
+        }
+
         private void openUrl(string url, LinkWarnMode warnMode)
         {
 
