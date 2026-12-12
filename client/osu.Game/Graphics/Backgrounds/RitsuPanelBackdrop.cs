@@ -24,7 +24,13 @@ namespace osu.Game.Graphics.Backgrounds
         // Tall enough to show above a pop-up's full width buttons.
         private const float calm_wave_height = 320;
 
+        // A menu or popover is smaller, so its calm waves are a strip of this height at the bottom.
+        private const float compact_calm_wave_height = 80;
+
         private readonly Bindable<RitsuInterfaceStyle> style = new Bindable<RitsuInterfaceStyle>();
+
+        private readonly bool compact;
+        private bool activated;
 
         [Resolved(CanBeNull = true)]
         private IBackdropProvider? backdropProvider { get; set; }
@@ -35,10 +41,36 @@ namespace osu.Game.Graphics.Backgrounds
         /// <summary>The style currently drawn, or <c>null</c> before the backdrop has loaded.</summary>
         public RitsuInterfaceStyle? CurrentStyle { get; private set; }
 
-        public RitsuPanelBackdrop()
+        /// <param name="compact">
+        /// For a small surface such as a menu or a popover. It is drawn behind the items of its owner, its background is darker
+        /// and not animated, and nothing is drawn until <see cref="Activate"/> is called.
+        /// </param>
+        public RitsuPanelBackdrop(bool compact = false)
         {
+            this.compact = compact;
+
             RelativeSizeAxes = Axes.Both;
             Masking = true;
+
+            // A higher depth is drawn behind, so the items of a menu or popover stay above the panel.
+            if (compact)
+                Depth = 1;
+        }
+
+        /// <summary>
+        /// Ritsu: draws a compact panel for the first time, when its owner is opened. Calling this again does nothing.
+        /// Later changes of the interface style are drawn live.
+        /// </summary>
+        public void Activate()
+        {
+            if (!compact || activated)
+                return;
+
+            activated = true;
+
+            // The configuration is set by load. IsLoaded is not used: it is set after load, so a panel can load after this call.
+            if (config != null)
+                rebuild(style.Value);
         }
 
         [BackgroundDependencyLoader]
@@ -48,7 +80,12 @@ namespace osu.Game.Graphics.Backgrounds
             this.textures = textures;
 
             style.BindTo(config.GetBindable<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle));
-            style.BindValueChanged(e => rebuild(e.NewValue), true);
+            style.BindValueChanged(e =>
+            {
+                // A compact panel stays empty until it is activated.
+                if (!compact || activated)
+                    rebuild(e.NewValue);
+            }, true);
         }
 
         protected override void Dispose(bool isDisposing)
@@ -62,6 +99,10 @@ namespace osu.Game.Graphics.Backgrounds
             ClearInternal();
             CurrentStyle = newStyle;
             BorderThickness = 0;
+
+            // A compact panel is clipped by its owner. Masking again here would hide the owner's border, so only the
+            // frosted glass, which draws its own border, masks itself.
+            Masking = !compact || newStyle == RitsuInterfaceStyle.Glass;
 
             switch (newStyle)
             {
@@ -87,15 +128,21 @@ namespace osu.Game.Graphics.Backgrounds
             if (backgroundStyle == RitsuBackgroundStyle.Rotation)
                 backgroundStyle = RitsuBackgroundStyle.PaintedClouds;
 
-            bool animate = config.Get<bool>(OsuSetting.RitsuBackgroundAnimation);
+            // A compact panel is never animated: it is a background behind small, frequently read rows.
+            bool animate = !compact && config.Get<bool>(OsuSetting.RitsuBackgroundAnimation);
 
             AddInternal(new RitsuBackground(backgroundStyle, animate) { RelativeSizeAxes = Axes.Both });
+            // A compact panel uses a stronger gradient so that its rows stay readable over the background.
             AddInternal(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = ColourInfo.GradientVertical(
-                    Color4Extensions.FromHex(@"161934").Opacity(0.6f),
-                    Color4Extensions.FromHex(@"161934").Opacity(0.9f)),
+                Colour = compact
+                    ? ColourInfo.GradientVertical(
+                        Color4Extensions.FromHex(@"161934").Opacity(0.75f),
+                        Color4Extensions.FromHex(@"161934").Opacity(0.92f))
+                    : ColourInfo.GradientVertical(
+                        Color4Extensions.FromHex(@"161934").Opacity(0.6f),
+                        Color4Extensions.FromHex(@"161934").Opacity(0.9f)),
             });
         }
 
@@ -111,7 +158,7 @@ namespace osu.Game.Graphics.Backgrounds
                 Anchor = Anchor.BottomCentre,
                 Origin = Anchor.BottomCentre,
                 RelativeSizeAxes = Axes.X,
-                Height = calm_wave_height,
+                Height = compact ? compact_calm_wave_height : calm_wave_height,
                 FillMode = FillMode.Stretch,
                 Texture = textures.Get(@"Ritsu/calm-waves"),
             });
