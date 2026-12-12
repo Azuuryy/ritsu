@@ -91,3 +91,4 @@ Use for any new window or pop-up that should follow **Interface style** (`RitsuP
 - Three styles: the chosen Ritsu background under a dark gradient (default), a calm flat panel with low waves, and frosted glass.
 - Take buttons, rows, fields and rings from the palette, never from fixed colours; destructive actions stay red in every style.
 - Dialog buttons have no triangles.
+- Small surfaces (menus, popovers) use the compact panel: a still background, built the first time it opens, that keeps the owner's border (Nathan, 2026-12-12).
