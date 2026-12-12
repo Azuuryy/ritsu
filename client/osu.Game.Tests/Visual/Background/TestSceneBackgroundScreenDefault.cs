@@ -323,6 +323,45 @@ namespace osu.Game.Tests.Visual.Background
             AddAssert("has texture or shader", () => background.Sprite.Texture != null || background.Sprite.ShaderEffect != null);
         }
 
+        [Test]
+        public void TestRitsuStylesLoadAndBlur([Values] RitsuBackgroundStyle style, [Values] bool animate)
+        {
+            if (style == RitsuBackgroundStyle.Rotation)
+                return;
+
+            RitsuBackground background = null;
+
+            AddStep("create background", () => Child = background = new RitsuBackground(style, animate));
+            AddUntilStep("background loaded", () => background.IsLoaded);
+            AddStep("blur background", () => background.BlurTo(new Vector2(20)));
+            AddUntilStep("blur applied", () => background.BlurSigma.X > 0);
+        }
+
+        [TestCase(RitsuBackgroundStyle.Waves)]
+        [TestCase(RitsuBackgroundStyle.Bubbles)]
+        [TestCase(RitsuBackgroundStyle.WavesAndBubbles)]
+        [TestCase(RitsuBackgroundStyle.Currents)]
+        [TestCase(RitsuBackgroundStyle.Triangles)]
+        [TestCase(RitsuBackgroundStyle.Silk)]
+        [TestCase(RitsuBackgroundStyle.Ripples)]
+        [TestCase(RitsuBackgroundStyle.NightHills)]
+        [TestCase(RitsuBackgroundStyle.Galaxy)]
+        [TestCase(RitsuBackgroundStyle.MilkyWay)]
+        [TestCase(RitsuBackgroundStyle.Nebula)]
+        [TestCase(RitsuBackgroundStyle.CrescentMoon)]
+        [TestCase(RitsuBackgroundStyle.ShootingStars)]
+        [TestCase(RitsuBackgroundStyle.Constellations)]
+        [TestCase(RitsuBackgroundStyle.RingedPlanet)]
+        public void TestRitsuStaticStylesHaveNoMotionWhenAnimationOff(RitsuBackgroundStyle style)
+        {
+            RitsuBackground background = null;
+
+            AddStep("create background", () => Child = background = new RitsuBackground(style, false));
+            AddUntilStep("background loaded", () => background.IsLoaded);
+            AddAssert("no shader effect", () => background.Sprite.ShaderEffect == null);
+            AddAssert("no particles", () => !background.ChildrenOfType<RitsuParticles>().Any());
+        }
+
         [TestCase(BackgroundSource.Beatmap, typeof(BeatmapBackground))]
         [TestCase(BackgroundSource.BeatmapWithStoryboard, typeof(BeatmapBackgroundWithStoryboard))]
         [TestCase(BackgroundSource.Skin, typeof(SkinBackground))]

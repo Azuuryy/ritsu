@@ -23,6 +23,7 @@ namespace osu.Game.Tests.NonVisual
         [TestCase("sh_Texture2D.vs", "sh_RitsuGradientTexture.fs")]
         [TestCase("sh_Texture2D.vs", "sh_RitsuGradientPath.fs")]
         [TestCase("sh_RitsuGradientTriangle.vs", "sh_RitsuGradientTriangle.fs")]
+        [TestCase("sh_Texture2D.vs", "sh_RitsuMotion.fs")]
         public void TestCompilesForEveryRenderer(string vertexName, string fragmentName)
         {
             var framework = new NamespacedResourceStore<byte[]>(new DllResourceStore(typeof(IShader).Assembly), @"Resources/Shaders");

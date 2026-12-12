@@ -83,7 +83,7 @@ namespace osu.Game.Localisation
 
         public static LocalisableString InterfaceStyle => new TranslatableString(getKey(@"interface_style"), @"Interface style");
 
-        public static LocalisableString RitsuBackgroundAnimation => new TranslatableString(getKey(@"ritsu_background_animation"), @"Animate cloud backgrounds");
+        public static LocalisableString RitsuBackgroundAnimation => new TranslatableString(getKey(@"ritsu_background_animation"), @"Animate backgrounds");
 
         /// <summary>
         /// "Seasonal backgrounds"

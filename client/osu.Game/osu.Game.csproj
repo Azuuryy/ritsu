@@ -72,6 +72,7 @@
     <EmbeddedResource Include="Shaders\sh_RitsuGradientTriangle.fs" />
     <EmbeddedResource Include="Textures\Ritsu\Backgrounds\*.png" />
     <EmbeddedResource Include="Shaders\sh_RitsuClouds.fs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuMotion.fs" />
     <EmbeddedResource Include="Textures\Ritsu\collection-set-*.png" />
     <EmbeddedResource Include="Textures\Icons\Mods\ritsu-*.png" />
     <EmbeddedResource Include="..\..\VERSION" LogicalName="Ritsu.VERSION" />
