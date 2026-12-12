@@ -15,6 +15,7 @@ using osu.Framework.Localisation;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
@@ -89,7 +90,7 @@ namespace osu.Game.Overlays
                                         new Box
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Colour = ColourProvider.Background6,
+                                            Colour = RitsuPanelBackdrop.OverBackdrop(ColourProvider.Background6, OverRitsuBackdrop),
                                         },
                                         loading = new LoadingSpinner(),
                                         new Container

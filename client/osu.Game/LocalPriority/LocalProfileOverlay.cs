@@ -35,6 +35,7 @@ using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
@@ -242,6 +243,8 @@ namespace osu.Game.LocalPriority
                 // "New 'Speedrun' profile": the goal window, in the middle above everything.
                 speedrunGoalLayer = new Container { RelativeSizeAxes = Axes.Both },
             };
+
+            updatePageFills();
         }
 
         protected override void LoadComplete()
@@ -381,8 +384,7 @@ namespace osu.Game.LocalPriority
             pageFlow.SetLayoutPosition(Header, -1);
 
             UpdateColours();
-            lastLookBackground.Colour = BackgroundColour;
-            sectionsBackground.Colour = ColourProvider.Background5;
+            updatePageFills();
 
             // The top part is kept between refreshes when nothing in it changed: build it again in the new colours.
             currentTopSignature = null;
@@ -509,6 +511,17 @@ namespace osu.Game.LocalPriority
         private Container pageContent = null!;
 
         /// <summary>
+        /// Ritsu: the page's own fills are translucent so that the interface style shows through them. A dying profile's last look
+        /// is greyed as one opaque copy of the page, so they stay opaque while the page is in the grey-fading buffer.
+        /// </summary>
+        private void updatePageFills()
+        {
+            bool translucent = OverRitsuBackdrop && pageContent.Parent != lastLookFade;
+            lastLookBackground.Colour = RitsuPanelBackdrop.OverBackdrop(BackgroundColour, translucent);
+            sectionsBackground.Colour = RitsuPanelBackdrop.OverBackdrop(ColourProvider.Background5, translucent);
+        }
+
+        /// <summary>
         /// Moves the page into the grey-fading buffer (a dying profile's last look) or back out of it.
         /// </summary>
         private void usePageBuffer(bool buffered)
@@ -520,6 +533,7 @@ namespace osu.Game.LocalPriority
 
             ((Container<Drawable>)pageContent.Parent!).Remove(pageContent, false);
             target.Add(pageContent);
+            updatePageFills();
         }
         private Box lastLookBackground = null!;
         private Container countdownLayer = null!;

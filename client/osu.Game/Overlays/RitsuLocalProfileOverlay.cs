@@ -18,6 +18,7 @@ using osu.Game.Library;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
@@ -55,6 +56,7 @@ namespace osu.Game.Overlays
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
         private readonly LoadingLayer loading;
+        private readonly Box headerBackground;
         private ProfileSection? lastSection;
         private int refreshVersion;
         private RitsuPlaytime playtime = null!;
@@ -73,7 +75,7 @@ namespace osu.Game.Overlays
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopCentre,
                 },
-                HeaderBackground = new Box { RelativeSizeAxes = Axes.Both, Colour = ColourProvider.Background5 },
+                HeaderBackground = headerBackground = new Box { RelativeSizeAxes = Axes.Both, Colour = ColourProvider.Background5 },
             };
 
             base.Content.AddRange(new Drawable[]
@@ -117,6 +119,9 @@ namespace osu.Game.Overlays
         [BackgroundDependencyLoader]
         private void load(BeatmapManager beatmaps, OsuConfigManager config)
         {
+            // Ritsu: translucent when the interface style backdrop is drawn behind the page.
+            headerBackground.Colour = RitsuPanelBackdrop.OverBackdrop(ColourProvider.Background5, OverRitsuBackdrop);
+
             playtime = new RitsuPlaytime(beatmaps);
             playtimeMode = config.GetBindable<RitsuPlaytimeMode>(OsuSetting.RitsuPlaytimeMode).GetBoundCopy();
             playtimeMode.BindValueChanged(_ => Schedule(() => { if (State.Value == Visibility.Visible) refresh(); }));

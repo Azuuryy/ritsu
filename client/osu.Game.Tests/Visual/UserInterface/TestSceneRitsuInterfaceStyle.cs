@@ -19,6 +19,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
+using osu.Game.Overlays.Mods;
 using osu.Game.Overlays.Music;
 using osuTK;
 using osuTK.Graphics;
@@ -35,6 +36,8 @@ namespace osu.Game.Tests.Visual.UserInterface
         private SettingsOverlay settings = null!;
         private NotificationOverlay notifications = null!;
         private PlaylistOverlay playlist = null!;
+        private TestFullscreenOverlay fullscreen = null!;
+        private ModSelectOverlay modSelect = null!;
 
         [BackgroundDependencyLoader]
         private void load(GameHost host)
@@ -117,6 +120,68 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddStep("hide playlist", () => playlist.State.Value = Visibility.Hidden);
             AddUntilStep("hidden playlist backdrop is not drawn", () => !isDrawn(playlist.ChildrenOfType<RitsuPanelBackdrop>().Single()));
         }
+
+        [TestCase(RitsuInterfaceStyle.Background)]
+        [TestCase(RitsuInterfaceStyle.Calm)]
+        [TestCase(RitsuInterfaceStyle.Glass)]
+        public void TestFullscreenBackdropDrawsWhenShown(RitsuInterfaceStyle style)
+        {
+            AddStep("set style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, style));
+            AddStep("create fullscreen overlay", () => Child = fullscreen = new TestFullscreenOverlay());
+            AddUntilStep("fullscreen overlay loaded", () => fullscreen.IsLoaded);
+
+            AddAssert("never shown fullscreen overlay draws no backdrop", () => !hasBackdropContent(fullscreenBackdrop()));
+
+            AddStep("show fullscreen overlay", () => fullscreen.Show());
+            AddAssert("shown fullscreen overlay draws style", () => drawsStyle(fullscreenBackdrop(), style));
+            AddAssert("fullscreen backdrop is untinted", () => isUntinted(fullscreenBackdrop()));
+            AddAssert("shown fullscreen overlay title strip is translucent", () => titleStripIsTranslucent());
+
+            AddStep("hide fullscreen overlay", () => fullscreen.Hide());
+            AddUntilStep("hidden fullscreen backdrop is not drawn", () => !isDrawn(fullscreenBackdrop()));
+        }
+
+        [Test]
+        public void TestFullscreenSwitchingStyleWhileOpen()
+        {
+            AddStep("set background style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Background));
+            AddStep("create fullscreen overlay", () => Child = fullscreen = new TestFullscreenOverlay());
+            AddUntilStep("fullscreen overlay loaded", () => fullscreen.IsLoaded);
+            AddStep("show fullscreen overlay", () => fullscreen.Show());
+            AddAssert("fullscreen draws background", () => drawsStyle(fullscreenBackdrop(), RitsuInterfaceStyle.Background));
+
+            AddStep("switch to glass", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Glass));
+            AddAssert("fullscreen draws glass", () => drawsStyle(fullscreenBackdrop(), RitsuInterfaceStyle.Glass));
+            AddAssert("fullscreen title strip stays translucent", () => titleStripIsTranslucent());
+        }
+
+        [TestCase(RitsuInterfaceStyle.Background)]
+        [TestCase(RitsuInterfaceStyle.Calm)]
+        [TestCase(RitsuInterfaceStyle.Glass)]
+        public void TestModSelectBackdropDrawsWhenShown(RitsuInterfaceStyle style)
+        {
+            AddStep("set style", () => localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, style));
+            AddStep("create mod select", () => Child = modSelect = new ModSelectOverlay());
+            AddUntilStep("mod select loaded", () => modSelect.IsLoaded);
+
+            AddAssert("never shown mod select draws no backdrop", () => !hasBackdropContent(modSelectBackdrop()));
+
+            AddStep("show mod select", () => modSelect.Show());
+            AddAssert("shown mod select draws style", () => drawsStyle(modSelectBackdrop(), style));
+            AddUntilStep("mod select backdrop is untinted", () => isUntinted(modSelectBackdrop()));
+
+            AddStep("hide mod select", () => modSelect.Hide());
+            AddUntilStep("hidden mod select backdrop is not drawn", () => !isDrawn(modSelectBackdrop()));
+        }
+
+        private RitsuPanelBackdrop fullscreenBackdrop() => fullscreen.ChildrenOfType<RitsuPanelBackdrop>().Single();
+
+        // Dropdowns and popovers in the overlay draw their own backdrops too: only the overlay's own, under its content, is wanted.
+        private RitsuPanelBackdrop modSelectBackdrop() => modSelect.ChildrenOfType<RitsuPanelBackdrop>().Single(b => b.Parent?.Parent == modSelect);
+
+        // The title strip of the overlay header is the only box with the translucent fill of the header.
+        private bool titleStripIsTranslucent() => fullscreen.Header.ChildrenOfType<Box>()
+                                                             .Any(b => b.Colour.TopLeft.Linear.A > 0 && b.Colour.TopLeft.Linear.A < 1);
 
         // The settings panel also holds its sub-panels, each with a backdrop of its own: only the panel's own backdrop is wanted.
         private RitsuPanelBackdrop settingsBackdrop() => settings.ChildrenOfType<RitsuPanelBackdrop>().Single(b => b.Parent?.Parent == settings);
@@ -302,6 +367,27 @@ namespace osu.Game.Tests.Visual.UserInterface
                    && dialog.Ok.TextColour == palette.PrimaryButtonText
                    && dialog.Cancel.ButtonColour == palette.SecondaryButton
                    && dialog.Cancel.TextColour == palette.SecondaryButtonText;
+        }
+
+        private partial class TestFullscreenOverlay : FullscreenOverlay<TestFullscreenHeader>
+        {
+            public TestFullscreenOverlay()
+                : base(OverlayColourScheme.Pink)
+            {
+                // Like the real overlays, the header is part of the content: it loads with the overlay and takes its colours.
+                Add(Header);
+            }
+
+            protected override TestFullscreenHeader CreateHeader() => new TestFullscreenHeader();
+        }
+
+        private partial class TestFullscreenHeader : OverlayHeader
+        {
+            protected override OverlayTitle CreateTitle() => new TestFullscreenTitle();
+
+            private partial class TestFullscreenTitle : OverlayTitle
+            {
+            }
         }
 
         private partial class TestPopupDialog : PopupDialog
