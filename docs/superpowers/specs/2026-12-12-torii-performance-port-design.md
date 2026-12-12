@@ -18,6 +18,9 @@ Nathan (2026-12-12): apply the changes together, after he records a baseline wit
 Release net11.0, Direct3D11, 1920x1080 fullscreen, 240 Hz, draw limit 960. Recording `%APPDATA%/Ritsu/ritsu/profiles/frame/continuous-20261212-104000-c73b221586e4433e8813a32b81179b1e`.
 SoloSongSelect, Update: 1% low 77 FPS, p99 6.93 ms, max 134 ms, 29.4 KB per frame. Draw: 1% low 64 FPS, p99 9.76 ms, max 101 ms. Gameplay (replay) Update and Draw p99: 1.26 and 1.55 ms.
 
+## Status (2026-12-12)
+The three lots are ported and committed (c959481c8c, 2abdddffc8, and the lot 3 commit). Left out in addition: the filter collection cache (folder subgroups would make it stale). Not measured or checked in game yet.
+
 ## Lot 1: Song Select stutters
 | Change | State in Ritsu | Risk and adaptation |
 | --- | --- | --- |
