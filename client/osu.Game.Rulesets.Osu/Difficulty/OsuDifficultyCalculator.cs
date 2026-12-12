@@ -52,24 +52,55 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             if (beatmap.HitObjects.Count == 0)
                 return new OsuDifficultyAttributes { Mods = mods };
 
-            var flashlight = skills.OfType<Flashlight>().SingleOrDefault();
-            var reading = skills.OfType<Reading>().Single();
+            // one pass over the skills (the reading skill is always present, the flashlight skill only with the flashlight mod).
+            Flashlight? flashlight = null;
+            Reading? reading = null;
+
+            for (int i = 0; i < skills.Length; i++)
+            {
+                if (skills[i] is Reading r)
+                    reading = r;
+                else if (skills[i] is Flashlight f)
+                    flashlight = f;
+            }
+
+            if (reading == null)
+                throw new InvalidOperationException("Required osu! difficulty skills were not present.");
+
             double clockRate = ModUtils.CalculateRateWithMods(mods);
             var motion = getMotionDifficulty(skills, clockRate);
             double readingDifficultyValue = reading.DifficultyValue();
             double readingDifficultNoteCount = reading.CountTopWeightedObjectDifficulties(readingDifficultyValue);
             double overallDifficulty = CalculateRateAdjustedOverallDifficulty(beatmap.Difficulty.OverallDifficulty, clockRate);
 
-            int hitCircleCount = beatmap.HitObjects.Count(h => h is HitCircle and not DecoyCircle);
-            int sliderCount = beatmap.HitObjects.Count(h => h is Slider);
-            int spinnerCount = beatmap.HitObjects.Count(h => h is Spinner);
-
+            int hitCircleCount = 0;
+            int sliderCount = 0;
+            int spinnerCount = 0;
             int decoyCount = 0;
             int weightedDecoyCount = 0;
-            foreach (var decoy in beatmap.HitObjects.OfType<DecoyCircle>())
+
+            // one pass over the objects. Decoys are HitCircles, so they are matched first and kept out of the circle count.
+            foreach (var hitObject in beatmap.HitObjects)
             {
-                decoyCount++;
-                weightedDecoyCount += decoy.Style == DecoyCircleStyle.Grayscale ? 1 : 2;
+                switch (hitObject)
+                {
+                    case DecoyCircle decoy:
+                        decoyCount++;
+                        weightedDecoyCount += decoy.Style == DecoyCircleStyle.Grayscale ? 1 : 2;
+                        break;
+
+                    case HitCircle:
+                        hitCircleCount++;
+                        break;
+
+                    case Slider:
+                        sliderCount++;
+                        break;
+
+                    case Spinner:
+                        spinnerCount++;
+                        break;
+                }
             }
 
             int totalHits = beatmap.HitObjects.Count - decoyCount;
