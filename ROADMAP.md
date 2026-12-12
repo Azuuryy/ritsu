@@ -14,6 +14,10 @@
 
 Torii remains the primary upstream. Record the client, framework, and resources revisions and rerun the relevant checks on each upstream update.
 
+## Twitch beatmap requests
+
+Planned: with the option turned on, Ritsu reads the chat of the player's Twitch channel without an account and turns beatmap links into requests for the play queue. A Twitch sign-in and replies in chat may follow.
+
 ## Upstream revisions and backports
 
 [`dependencies.json`](dependencies.json) is the source of truth for the build. Ritsu's client started from Torii `v2026.1026.0-torii` (`27291c03874c`). The framework and resources remain pinned at `25e68d530f71` and `2a516e45ba41` respectively. The framework backports are applied through `patches/framework-offline.patch`.
