@@ -29,17 +29,18 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 {
     public partial class TestSceneSkinWorkshop : ScreenTestScene
     {
+        // In panel order: the colours section first, then the settings section.
         private static readonly string[] cursor_settings =
         {
             nameof(SkinRetouches.CursorTint),
             nameof(SkinRetouches.CursorPressedColour),
+            nameof(SkinRetouches.CursorTrailColour),
             nameof(SkinRetouches.CursorScale),
             nameof(SkinRetouches.CursorPressedScale),
             nameof(SkinRetouches.CursorTrailEnabled),
             nameof(SkinRetouches.CursorTrailLength),
             nameof(SkinRetouches.CursorTrailDensity),
             nameof(SkinRetouches.CursorTrailWidth),
-            nameof(SkinRetouches.CursorTrailColour),
         };
 
         [Resolved]

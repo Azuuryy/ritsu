@@ -584,10 +584,9 @@ namespace osu.Game.Screens.SkinWorkshop
                     Children = new Drawable[]
                     {
                         new FormFieldCaption { Caption = caption, Colour = RitsuCollectionStyle.SecondaryText },
-                        new WorkshopColourPicker(element, current),
                     }.Concat(supportsExactColour(element)
                         ? new Drawable[] { new FormCheckBox { Caption = "Exact colour", Current = exact } }
-                        : Array.Empty<Drawable>()).ToArray(),
+                        : Array.Empty<Drawable>()).Append(new WorkshopColourPicker(element, current)).ToArray(),
                 },
             };
         }

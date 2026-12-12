@@ -180,13 +180,31 @@ namespace osu.Game.Screens.SkinWorkshop
             refreshFileRows();
         }
 
+        private static bool isColourRow(WorkshopSettingRow row) => row is WorkshopColourRow or WorkshopComboColoursRow;
+
         private void rebuild()
         {
             titleIcon.Icon = WorkshopCategoryList.IconFor(Category.Value);
             title.Text = Category.Value.GetLocalisableDescription();
             rows.Clear();
 
-            rows.AddRange(CreateRows(Category.Value, Style.Value, edit));
+            var valueRows = CreateRows(Category.Value, Style.Value, edit).ToList();
+
+            // Ritsu: colour rows and the other values are titled sections; a title appears only when its section has rows.
+            var colourRows = valueRows.Where(isColourRow).ToList();
+            var settingRows = valueRows.Where(row => !isColourRow(row)).ToList();
+
+            if (colourRows.Count > 0)
+            {
+                rows.Add(new WorkshopSectionTitle("Colours"));
+                rows.AddRange(colourRows);
+            }
+
+            if (settingRows.Count > 0)
+            {
+                rows.Add(new WorkshopSectionTitle("Settings"));
+                rows.AddRange(settingRows);
+            }
 
             foreach (var comboRow in rows.OfType<WorkshopComboColoursRow>())
                 comboRow.FocusedColour.BindValueChanged(c => FocusedComboColour.Value = c.NewValue);
