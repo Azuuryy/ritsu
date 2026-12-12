@@ -624,7 +624,10 @@ namespace osu.Game.LocalPriority
             glowProfileId = null;
             glowProgress = 1;
             if (currentTop != null)
+            {
                 currentTop.CountdownEnd = null;
+                currentTop.CancelBannerFraming();
+            }
 
             base.PopOut();
         }
@@ -1820,13 +1823,12 @@ namespace osu.Game.LocalPriority
                                     Direction = FillDirection.Vertical,
                                     Children = new Drawable[]
                                     {
-                                        // Local profiles have no online cover; a soft gradient in the overlay's colours instead (shown / hidden like the profile cover).
-                                        cover = new Box
+                                        // The profile's banner, or a soft gradient without one (shown / hidden like the profile cover).
+                                        cover = new LocalProfileBannerArea(profile.Id, profile.Banner, manager)
                                         {
                                             RelativeSizeAxes = Axes.X,
                                             Height = 0,
                                             Alpha = 0,
-                                            Colour = ColourInfo.GradientVertical(colours.Dark1, colours.Background3),
                                         },
                                         new Container
                                         {
@@ -1972,7 +1974,7 @@ namespace osu.Game.LocalPriority
             private const float header_content_height = 65;
             private const float header_vertical_padding = 10;
 
-            private Box cover = null!;
+            private LocalProfileBannerArea cover = null!;
             private FillFlowContainer headerFlow = null!;
             private AvatarButton avatar = null!;
             private ToggleCoverButton coverToggle = null!;
@@ -2004,11 +2006,16 @@ namespace osu.Game.LocalPriority
 
             private Bindable<bool> coverExpanded = null!;
 
+            public void CancelBannerFraming() => cover?.Cancel();
+
             private void updateCoverState()
             {
                 const float transition_duration = 500;
 
                 bool expanded = coverToggle.CoverExpanded.Value;
+
+                if (!expanded)
+                    cover.Cancel();
 
                 cover.ResizeHeightTo(expanded ? 250 : 0, transition_duration, Easing.OutQuint);
 

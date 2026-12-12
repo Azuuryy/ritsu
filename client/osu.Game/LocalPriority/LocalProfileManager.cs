@@ -217,10 +217,33 @@ namespace osu.Game.LocalPriority
             }
         }
 
+        /// <summary>
+        /// Textures for local profile banners (files in "ritsu/local-profiles/banners").
+        /// </summary>
+        public LargeTextureStore BannerTextures { get; private set; } = null!;
+
+        private readonly Dictionary<string, Texture?> bannerTextureCache = new Dictionary<string, Texture?>();
+
+        /// <summary>
+        /// A banner's texture, decoded once and shared by every view showing it. Safe to call from background loading threads.
+        /// </summary>
+        public Texture? GetBannerTexture(string file)
+        {
+            lock (bannerTextureCache)
+            {
+                // Same reference rules as <see cref="GetAvatarTexture"/>: the cache keeps one reference, every caller gets its own.
+                if (!bannerTextureCache.ContainsKey(file))
+                    bannerTextureCache[file] = BannerTextures.Get(file);
+
+                return bannerTextureCache[file] == null ? null : BannerTextures.Get(file);
+            }
+        }
+
         [BackgroundDependencyLoader]
         private void load(GameHost host, IRenderer renderer)
         {
             AvatarTextures = new LargeTextureStore(renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(Store.AvatarStorage)));
+            BannerTextures = new LargeTextureStore(renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(Store.BannerStorage)));
         }
 
         public LocalProfileManager(LocalProfileStore store, RitsuProfileManager profiles, bool linkedStorage, bool migratingProfiles)
