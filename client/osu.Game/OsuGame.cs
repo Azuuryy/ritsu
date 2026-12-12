@@ -469,7 +469,11 @@ namespace osu.Game
         /// </summary>
         private Drawable wrapSceneCaptureIfGlass(Drawable sceneContent)
         {
-            if (!OsuColour.IsGlassTheme || Performance.PotatoMode.Active)
+            // Ritsu: the frosted glass interface style needs the same capture. Both are read once, at startup.
+            bool wantsGlass = OsuColour.IsGlassTheme
+                              || LocalConfig.Get<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle) == RitsuInterfaceStyle.Glass;
+
+            if (!wantsGlass || Performance.PotatoMode.Active)
                 return sceneContent;
 
             sceneCaptureBuffer = new BufferedContainer(cachedFrameBuffer: false)

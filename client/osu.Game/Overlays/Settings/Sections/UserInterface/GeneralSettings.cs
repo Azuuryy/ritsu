@@ -35,6 +35,15 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     KeyboardStep = 0.01f,
                     LabelFormat = v => $"{v:0.##}x"
                 }),
+                // Ritsu: the look of pop-up dialogs and other panels (see RitsuInterfacePalette).
+                new SettingsItemV2(new FormEnumDropdown<RitsuInterfaceStyle>
+                {
+                    Caption = UserInterfaceStrings.InterfaceStyle,
+                    Current = config.GetBindable<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle),
+                })
+                {
+                    Keywords = [@"interface", @"style", @"popup", @"dialog", @"panel", @"glass", @"calm", @"ritsu"],
+                },
                 // Torii: three-way menu cursor style.
                 //   LazerDefault → upstream menu cursor (the textured
                 //                  arrow with the additive flash).

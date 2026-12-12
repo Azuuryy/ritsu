@@ -2,10 +2,14 @@
 
 using System;
 using System.Linq;
+using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
+using osu.Game.Configuration;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -27,6 +31,8 @@ namespace osu.Game.Commands
         private RitsuPaletteEntry[] entries = Array.Empty<RitsuPaletteEntry>();
         private RitsuPaletteEntry[] visibleEntries = Array.Empty<RitsuPaletteEntry>();
         private int selection;
+        private Bindable<RitsuInterfaceStyle> interfaceStyle = null!;
+        private RitsuInterfacePalette palette = RitsuInterfacePalette.For(RitsuInterfaceStyle.Background);
 
         public RitsuCommandPalette(RitsuCommandRegistry registry, string? prefix = null)
         {
@@ -72,6 +78,29 @@ namespace osu.Game.Commands
             };
         }
 
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config)
+        {
+            interfaceStyle = RitsuInterfacePalette.Track(config, p =>
+            {
+                palette = p;
+                search.ApplyPalette(p);
+                applyRowPalette();
+            });
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            interfaceStyle?.UnbindAll();
+            base.Dispose(isDisposing);
+        }
+
+        private void applyRowPalette()
+        {
+            foreach (var (row, index) in rows.Children.OfType<PaletteRow>().Select((row, index) => (row, index)))
+                row.ApplyPalette(palette, index == selection);
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -114,14 +143,14 @@ namespace osu.Game.Commands
 
             foreach (var (entry, index) in visibleEntries.Select((entry, index) => (entry, index)))
             {
-                rows.Add(new RoundedButton
+                var row = new PaletteRow
                 {
-                    RelativeSizeAxes = Axes.X,
-                    Height = 28,
                     Text = $"{entry.Title}   {entry.Alias} {entry.Command.Options}".TrimEnd(),
                     Alpha = index == selection ? 1 : 0.65f,
                     Action = () => invoke(entry),
-                });
+                };
+                row.ApplyPalette(palette, index == selection);
+                rows.Add(row);
             }
         }
 
@@ -134,6 +163,7 @@ namespace osu.Game.Commands
                 selection = Math.Clamp(selection + direction, 0, visibleEntries.Length - 1);
                 rows[previous].Alpha = 0.65f;
                 rows[selection].Alpha = 1;
+                applyRowPalette();
                 scroll.ScrollIntoView(rows[selection]);
                 return true;
             }
@@ -212,15 +242,77 @@ namespace osu.Game.Commands
             GetContainingFocusManager()?.ChangeFocus(search);
         }
 
+        private partial class PaletteRow : RoundedButton
+        {
+            private RitsuInterfacePalette palette = RitsuInterfacePalette.For(RitsuInterfaceStyle.Background);
+            private bool selected;
+
+            public PaletteRow()
+            {
+                RelativeSizeAxes = Axes.X;
+                Height = 28;
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                // Ritsu: palette rows are flat, without the animated triangles.
+                Triangles?.Hide();
+                applyColours();
+            }
+
+            public void ApplyPalette(RitsuInterfacePalette newPalette, bool isSelected)
+            {
+                palette = newPalette;
+                selected = isSelected;
+                applyColours();
+            }
+
+            private void applyColours()
+            {
+                BackgroundColour = selected ? palette.SelectedRow : palette.ListRow;
+                SpriteText.Colour = selected ? palette.SelectedRowText : palette.RowText;
+            }
+        }
+
         private partial class PaletteSearch : OsuTextBox
         {
             private readonly Func<Key, bool> handleKey;
+            private RitsuInterfacePalette? palette;
 
             public override bool RequestsFocus => true;
 
             public PaletteSearch(Func<Key, bool> handleKey)
             {
                 this.handleKey = handleKey;
+            }
+
+            /// <summary>
+            /// Ritsu: the field fill and border of the interface style, in place of the yellow focus border.
+            /// </summary>
+            public void ApplyPalette(RitsuInterfacePalette newPalette)
+            {
+                palette = newPalette;
+                applyColours();
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+                applyColours();
+            }
+
+            private void applyColours()
+            {
+                // Applied after the text box's own loader, which sets the yellow border.
+                if (palette == null)
+                    return;
+
+                BackgroundUnfocused = palette.FieldFill;
+                BackgroundFocused = palette.FieldFill;
+                BackgroundCommit = palette.FieldBorder;
+                BorderColour = palette.FieldBorder;
             }
 
             protected override bool OnKeyDown(KeyDownEvent e) => handleKey(e.Key) || base.OnKeyDown(e);

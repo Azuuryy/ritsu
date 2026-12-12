@@ -27,6 +27,7 @@ namespace osu.Game.Graphics.UserInterface
 
         private const float hover_duration = 400;
         private const float click_duration = 200;
+        private const float triangles_alpha = 0.1f;
 
         public event Action<SelectionState>? StateChanged;
 
@@ -75,6 +76,15 @@ namespace osu.Game.Graphics.UserInterface
             }
         }
 
+        /// <summary>
+        /// The colour of the button's label.
+        /// </summary>
+        public Color4 TextColour
+        {
+            get => spriteText.Colour;
+            set => spriteText.Colour = value;
+        }
+
         protected readonly Container ColourContainer;
 
         private readonly Container glowContainer;
@@ -82,7 +92,16 @@ namespace osu.Game.Graphics.UserInterface
         private readonly Box centerGlow;
         private readonly Box rightGlow;
         private readonly SpriteText spriteText;
+        private readonly TrianglesV2 triangles;
         private Vector2 hoverSpacing => new Vector2(1.4f, 0f);
+
+        /// <summary>
+        /// Whether the animated triangles drawn over the button are shown. Popup dialog buttons hide them.
+        /// </summary>
+        protected bool ShowTriangles
+        {
+            set => triangles.Alpha = value ? triangles_alpha : 0;
+        }
 
         public DialogButton(HoverSampleSet sampleSet = HoverSampleSet.Button)
             : base(sampleSet)
@@ -162,10 +181,10 @@ namespace osu.Game.Graphics.UserInterface
                                     MaskingSmoothness = 0,
                                     Children = new[]
                                     {
-                                        new TrianglesV2
+                                        triangles = new TrianglesV2
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Alpha = 0.1f,
+                                            Alpha = triangles_alpha,
                                             Velocity = 0.7f,
                                             Blending = BlendingParameters.Additive,
                                             Shear = -OsuGame.SHEAR,

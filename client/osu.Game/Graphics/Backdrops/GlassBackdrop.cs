@@ -71,6 +71,11 @@ namespace osu.Game.Graphics.Backdrops
         public float FrameBufferScale { get; init; } = frame_buffer_scale;
 
         /// <summary>
+        /// Ritsu: blurs whatever the UI theme is, for panels of the frosted glass interface style.
+        /// </summary>
+        public bool BlurInEveryTheme { get; init; }
+
+        /// <summary>
         /// Escala del buffer por eje, cuando no alcanza con la misma en los dos. Si es null se
         /// usa <see cref="FrameBufferScale"/> pareja.
         /// </summary>
@@ -144,7 +149,7 @@ namespace osu.Game.Graphics.Backdrops
         [BackgroundDependencyLoader]
         private void load()
         {
-            if (!OsuColour.IsGlassTheme || backdrop?.Available != true)
+            if ((!OsuColour.IsGlassTheme && !BlurInEveryTheme) || backdrop?.Available != true)
                 return;
 
             var sceneView = backdrop.CreateSceneView();

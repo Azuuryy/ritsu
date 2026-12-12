@@ -507,6 +507,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.MenuBackgroundSource, BackgroundSource.Ritsu);
             SetDefault(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Rotation);
             SetDefault(OsuSetting.RitsuBackgroundAnimation, true);
+            SetDefault(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Background);
             SetDefault(OsuSetting.RitsuBackgroundMigrated, false);
             SetDefault(OsuSetting.SeasonalBackgroundMode, SeasonalBackgroundMode.Sometimes);
 
@@ -752,6 +753,7 @@ namespace osu.Game.Configuration
         RitsuBackgroundStyle,
         RitsuBackgroundAnimation,
         RitsuBackgroundMigrated,
+        RitsuInterfaceStyle,
         GameplayDisableWinKey,
         SeasonalBackgroundMode,
         EditorWaveformOpacity,
