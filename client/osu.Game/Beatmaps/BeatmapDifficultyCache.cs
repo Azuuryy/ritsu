@@ -215,6 +215,11 @@ namespace osu.Game.Beatmaps
 
             var equivalent = (ModRateAdjust)Activator.CreateInstance(type)!;
             equivalent.SpeedChange.Value = speed;
+
+            // A difficulty change must stay part of the key.
+            if (source is IKeepArOdRate from && equivalent is IKeepArOdRate to)
+                to.KeepArAndOd.Value = from.KeepArAndOd.Value;
+
             return equivalent;
         }
 
