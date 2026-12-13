@@ -153,7 +153,7 @@ namespace osu.Game.Screens.Select
                 titleText = line(new Vector2(34, -3), 28, FontWeight.Light, depth: 1),
                 mapperText = line(new Vector2(37, 19), 18, FontWeight.Light),
                 lengthLine = flowLine(new Vector2(2, 38)),
-                countsText = line(new Vector2(2, 58), 18, FontWeight.Bold),
+                countsText = line(new Vector2(2, 58), 18, FontWeight.Regular),
                 statsLine = flowLine(new Vector2(2, 78)),
             };
 
@@ -163,7 +163,8 @@ namespace osu.Game.Screens.Select
                 Origin = Anchor.TopLeft,
                 Position = position,
                 Font = LegacyFonts.Get(size, weight),
-                Shadow = true,
+                // Stable writes the header flat, unlike the leaderboard's outlined text.
+                Shadow = false,
                 Depth = depth,
             };
 
@@ -187,7 +188,7 @@ namespace osu.Game.Screens.Select
                 {
                     Text = text,
                     Font = LegacyFonts.Get(size, weight),
-                    Shadow = true,
+                    Shadow = false,
                     Colour = colour,
                 });
             }
@@ -425,7 +426,7 @@ namespace osu.Game.Screens.Select
 
             segments.Add(($"   Star Rating: {stars:0.0}", starColour));
 
-            setSegments(statsLine, 13, FontWeight.Bold, segments);
+            setSegments(statsLine, 13, FontWeight.Regular, segments);
         }
 
         protected override void Dispose(bool isDisposing)

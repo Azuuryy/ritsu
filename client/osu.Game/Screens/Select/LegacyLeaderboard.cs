@@ -505,10 +505,10 @@ namespace osu.Game.Screens.Select
                 };
 
                 if (modString.Length > 0)
-                    rightColumn.Add(shadowed(modString, 14, FontWeight.Bold, Anchor.TopRight));
+                    rightColumn.Add(shadowed(modString, 14, FontWeight.Regular, Anchor.TopRight));
 
-                rightColumn.Add(shadowed($"{score.Accuracy:0.00%}", 16, FontWeight.Bold, Anchor.TopRight));
-                rightColumn.Add(shadowed(scoreDiff is long d ? $"+{d:#,0}" : @"-", 13, FontWeight.Regular, Anchor.TopRight, new Color4(0.82f, 0.86f, 0.9f, 1f)));
+                rightColumn.Add(shadowed($"{score.Accuracy:0.00%}", 16, FontWeight.Regular, Anchor.TopRight));
+                rightColumn.Add(shadowed(scoreDiff is long d ? $"+{d:#,0}" : @"-", 13, FontWeight.Regular, Anchor.TopRight));
 
                 Children = new Drawable[]
                 {
@@ -570,7 +570,7 @@ namespace osu.Game.Screens.Select
                         Direction = FillDirection.Vertical,
                         Children = new Drawable[]
                         {
-                            shadowed(displayName, 25, FontWeight.Regular, Anchor.TopLeft),
+                            shadowed(displayName, 25, FontWeight.Light, Anchor.TopLeft),
                             shadowed($"Score: {score.TotalScore:#,0} ({score.MaxCombo:#,0}x)", 17, FontWeight.Regular, Anchor.TopLeft),
                         },
                     },
