@@ -135,7 +135,9 @@ namespace osu.Game.Screens.Ranking
 
             var children = new System.Collections.Generic.List<Drawable>();
 
-            // fondo: el 3-slice del dialog de stable, blanco al 86% (Color(255,255,255,220)).
+            // fondo: el 3-slice del dialog de stable.
+            // Ritsu: opaque, not stable's 86%: a skin's ranking-panel may paint its own second page (labels, table cells,
+            // checkboxes) under the dialog, and it showed through behind the dialog's text.
             var bgLeft = tex(@"ranking-dialog-left");
             var bgMiddle = tex(@"ranking-dialog-middle");
             var bgRight = tex(@"ranking-dialog-right");
@@ -143,7 +145,6 @@ namespace osu.Game.Screens.Ranking
             children.Add(new Sprite
             {
                 Texture = bgLeft,
-                Alpha = 220 / 255f,
             });
             children.Add(new Container
             {
@@ -153,7 +154,6 @@ namespace osu.Game.Screens.Ranking
                 {
                     RelativeSizeAxes = Axes.Both,
                     Texture = bgMiddle,
-                    Alpha = 220 / 255f,
                 },
             });
             children.Add(new Sprite
@@ -161,7 +161,6 @@ namespace osu.Game.Screens.Ranking
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
                 Texture = bgRight,
-                Alpha = 220 / 255f,
             });
 
             // "You achieved the #N score on local rankings!" — sobre la franja dorada
