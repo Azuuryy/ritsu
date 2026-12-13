@@ -203,15 +203,15 @@ namespace osu.Game.Screens.Footer
                 onSkinChanged();
         }
 
-        // Ritsu: the osu! Play button is lent to Song Select while it leads and no overlay holds the footer. Then the stable button (a skin with menu-osu)
-        // replaces the logo, and a frame's scale reaches the logo. Elsewhere the logo is drawn as its owner sets it (Interface Workshop, part 2b).
+        // Ritsu: the osu! Play button is lent to Song Select while it leads and no overlay holds the footer. In the stable version the logo is not drawn:
+        // the stable button (the skin's menu-osu, nothing for a skin without it) takes its place. A frame's scale reaches the logo. Elsewhere the logo is drawn as its owner sets it (Interface Workshop, part 2b).
         private void refreshPlayButton()
         {
             bool lent = screenTracker.LeadingScreen is OsuScreen { AllowLegacyFooterSkinning: true } && !Footer.HasActiveOverlay;
             bool hiddenByLayer = PlayButtonSlot.Driver is RitsuHiddenMainComponent && !PlayButtonSlot.Photographing;
-            bool stableShown = lent && !hiddenByLayer && PlayButtonSlot.Version.Value == RitsuComponentVersion.Stable && stablePlayButton.HasTexture;
+            bool stableShown = lent && !hiddenByLayer && PlayButtonSlot.Version.Value == RitsuComponentVersion.Stable;
 
-            float stableAlpha = stableShown ? 1 : 0;
+            float stableAlpha = stableShown && stablePlayButton.HasTexture ? 1 : 0;
 
             if (stablePlayButton.Alpha != stableAlpha)
                 stablePlayButton.Alpha = stableAlpha;

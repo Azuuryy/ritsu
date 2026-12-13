@@ -17,6 +17,7 @@ using osu.Game.Online;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Select;
+using osu.Game.Screens.Select.Filter;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
 using osu.Game.Tests.Visual.Online;
@@ -200,6 +201,26 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("all beatmaps again", () => dropdown().Current.Value = dropdown().Items.First());
             AddUntilStep("hidden again", () => dropdown().Alpha == 0);
             AddStep("no collection filter", () => Config.SetValue(OsuSetting.SongSelectCollectionFilter, string.Empty));
+        }
+
+        [TestCase(GroupMode.None, false)]
+        [TestCase(GroupMode.Collections, false)]
+        [TestCase(GroupMode.None, true)]
+        public void StableListIsSeen(GroupMode group, bool switchedOnTheScreen)
+        {
+            for (int i = 0; i < 3; i++)
+                ImportBeatmapForRuleset(0);
+
+            AddStep("group", () => Config.SetValue(OsuSetting.SongSelectGroupMode, group));
+            if (!switchedOnTheScreen) setStable(true);
+            LoadSongSelect();
+            if (switchedOnTheScreen) setStable(true);
+            AddWaitStep("let it settle", 20);
+
+            AddUntilStep("a stable panel is on screen and drawn", () => SongSelect.ChildrenOfType<Screens.Select.Stable.StableCarouselPanel>()
+                .Any(panel => panel.Item != null && panel.Body.DrawColourInfo.Colour.AverageColour.Linear.A > 0.5f
+                              && SongSelect.ScreenSpaceDrawQuad.AABBFloat.Contains(panel.Body.ScreenSpaceDrawQuad.TopLeft + new Vector2(150, 20))));
+            AddStep("group back", () => Config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
         }
 
         [Test]

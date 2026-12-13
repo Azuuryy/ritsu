@@ -30,11 +30,10 @@ namespace osu.Game.Screens.Select
     {
         public Bindable<GroupMode> Current { get; } = new Bindable<GroupMode>();
 
-        // Ritsu: stable draws the skin's whole selection-tab, 74 of its units apart (x1.6), the tabs overlapping. Skins that paint the
+        // Ritsu: stable draws the skin's whole selection-tab at its own size, the tabs 74 of its units apart (x1.6) and overlapping. Skins that paint the
         // tabs in an image above leave holes where it shows, so its size and place matter.
         private const float step = 118.4f;
         private const float tab_height = 38.4f;
-        private const float scale = 1.6f;
 
         /// <summary>Where the strip sits in the 1366x768 space.</summary>
         public static readonly Vector2 POSITION = new Vector2(733.8f, 46.8f);
@@ -77,7 +76,7 @@ namespace osu.Game.Screens.Select
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.Centre,
                     X = i * step + step / 2,
-                    Size = tabTexture == null ? Vector2.Zero : new Vector2(tabTexture.DisplayWidth, tabTexture.DisplayHeight) * scale,
+                    Size = tabTexture == null ? Vector2.Zero : new Vector2(tabTexture.DisplayWidth, tabTexture.DisplayHeight),
                     Texture = tabTexture,
                     Colour = crimson,
                 });

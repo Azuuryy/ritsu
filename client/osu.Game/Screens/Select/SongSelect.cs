@@ -868,6 +868,12 @@ namespace osu.Game.Screens.Select
             inputManager = GetContainingInputManager()!;
 
             FilterControl.CriteriaChanged += criteriaChanged;
+
+            // Ritsu: the lazer filter bar is what sends the list its filter. The stable screen never shows it, so it is kept
+            // present while hidden until it has loaded; hidden, it takes no input.
+            var filterPart = slots[RitsuSongSelectComponents.SEARCH].PartOf(RitsuComponentVersion.Lazer)!;
+            FilterControl.AlwaysPresent = filterPart.AlwaysPresent = true;
+            FilterControl.OnLoadComplete += _ => Schedule(() => FilterControl.AlwaysPresent = filterPart.AlwaysPresent = false);
             carousel.PerformanceProgressChanged += updatePerformanceStatus;
 
             modSelectOverlay.State.BindValueChanged(v =>

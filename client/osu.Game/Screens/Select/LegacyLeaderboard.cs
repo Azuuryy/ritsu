@@ -352,6 +352,7 @@ namespace osu.Game.Screens.Select
                 noRecords.ClearTransforms();
                 noRecords.ScaleTo(0.9f).Then().ScaleTo(1f, 600, Easing.OutQuint);
                 noRecords.FadeInFromZero(300, Easing.OutQuint);
+                addPersonalBest(result, 0);
                 return;
             }
 
@@ -367,6 +368,12 @@ namespace osu.Game.Screens.Select
                 addAnimated(scoreContainer, new LegacyScoreRow(list[i], list[i].User.Username, diff) { Y = i * row_step }, cascade++);
             }
 
+            addPersonalBest(result, cascade);
+        }
+
+        // Ritsu: stable keeps the personal best under the list, also when the list is empty.
+        private void addPersonalBest(LeaderboardScores result, int cascade)
+        {
             // seccion Personal Best, pegada abajo del scroll (las posiciones son relativas a personalBest).
             addAnimated(personalBest, new StrokedLegacyText
             {

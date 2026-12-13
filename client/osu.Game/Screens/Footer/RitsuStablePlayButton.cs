@@ -13,7 +13,7 @@ namespace osu.Game.Screens.Footer
 {
     /// <summary>
     /// Ritsu: the osu!stable Play button, drawn with the skin's <c>menu-osu</c> image at its size, in the stable 1366x768 space, bottom right
-    /// (Interface Workshop, part 2b). Without the image it draws nothing, and the osu! logo stays: <see cref="HasTexture"/> tells which.
+    /// (Interface Workshop, part 2b). Without the image it draws nothing and takes no click; the osu! logo is not drawn either.
     /// A click does what a click on the logo does.
     /// </summary>
     public partial class RitsuStablePlayButton : CompositeDrawable

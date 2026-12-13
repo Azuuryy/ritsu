@@ -112,14 +112,14 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
-        public void StableWithoutTextureKeepsTheLogo()
+        public void StableWithoutTextureShowsNoLogo()
         {
             setMenuOsu(false);
             setStable(true);
             LoadSongSelect();
 
             AddAssert("no stable button", () => !stableButton.HasTexture);
-            AddUntilStep("logo shown", () => logo.Alpha == 1);
+            AddUntilStep("no logo, as in stable", () => logo.Alpha == 0);
         }
 
         [Test]
@@ -131,7 +131,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("stable button shown", () => stableButton.HasTexture && logo.Alpha == 0);
 
             setMenuOsu(false);
-            AddUntilStep("logo back without a texture", () => !stableButton.HasTexture && logo.Alpha == 1);
+            AddUntilStep("no logo without a texture either", () => !stableButton.HasTexture && logo.Alpha == 0);
 
             setMenuOsu(true);
             AddUntilStep("stable button back", () => stableButton.HasTexture && logo.Alpha == 0);
