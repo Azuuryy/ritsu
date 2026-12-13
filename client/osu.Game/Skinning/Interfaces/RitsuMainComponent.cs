@@ -142,6 +142,17 @@ namespace osu.Game.Skinning.Interfaces
         }
     }
 
+    /// <summary>Ritsu: what the editors call an element: a screen's component or a copied piece by its own name, anything else by its type.</summary>
+    internal static class RitsuElementNames
+    {
+        public static string Of(object element) => element switch
+        {
+            RitsuMainComponent frame => frame.DisplayName,
+            RitsuSkinPiece piece => piece.DisplayName,
+            _ => element.GetType().Name,
+        };
+    }
+
     /// <summary>Ritsu: keeps a hidden layer's component out of the screen and its frame out of the editor.</summary>
     internal partial class RitsuHiddenMainComponent : Component
     {

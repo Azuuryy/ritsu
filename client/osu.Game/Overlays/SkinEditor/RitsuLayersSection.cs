@@ -177,7 +177,7 @@ namespace osu.Game.Overlays.SkinEditor
                         selection.Clear();
                         selection.Add(item);
                     } : null;
-                    elements.Add(addElementRow(new ElementRow(this, (item as RitsuSkinPiece)?.DisplayName ?? item.GetType().Name, row.ID, followsPlayfield, select, select != null ? drawable : null)));
+                    elements.Add(addElementRow(new ElementRow(this, RitsuElementNames.Of(item), row.ID, followsPlayfield, select, select != null ? drawable : null)));
                 }
             }
 

@@ -12,8 +12,10 @@ using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
+using osu.Game.Overlays.SkinEditor;
 using osu.Game.Overlays.Toolbar;
 using osu.Game.Rulesets;
 using osu.Game.Screens.InterfaceWorkshop;
@@ -130,6 +132,15 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         });
 
         private bool anyInput(Drawable d) => InputManager.PositionalInputQueue.Contains(d) || InputManager.NonPositionalInputQueue.Contains(d);
+
+        [Test]
+        public void ElementsAreCalledByTheirComponentName()
+        {
+            AddUntilStep("the outlines are named", () => screen.Editor!.ChildrenOfType<SkinBlueprint>()
+                                                                        .Select(blueprint => blueprint.ChildrenOfType<OsuSpriteText>().First().Text.ToString())
+                                                                        .ToArray(),
+                () => Does.Contain("Top bar").And.Contain("Search").And.Not.Contain(nameof(RitsuMainComponent)));
+        }
 
         [Test]
         public void PreviewShowsItsScreenAsTheGameWould()

@@ -11,6 +11,7 @@ using osu.Game.Overlays.Settings;
 using osu.Game.Screens.Edit;
 using osu.Game.Screens.Edit.Components;
 using osuTK;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Overlays.SkinEditor
 {
@@ -24,7 +25,7 @@ namespace osu.Game.Overlays.SkinEditor
         private readonly Drawable component;
 
         public SkinSettingsToolbox(Drawable component)
-            : base(SkinEditorStrings.Settings(component.GetType().Name))
+            : base(SkinEditorStrings.Settings(RitsuElementNames.Of(component)))
         {
             this.component = component;
 
