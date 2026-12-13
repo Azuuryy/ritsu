@@ -131,45 +131,51 @@ namespace osu.Game.Skinning.Select
         {
             public readonly RulesetInfo Ruleset;
 
-            private readonly Drawable picture;
+            private readonly Container picture;
 
             public ModeEntry(RulesetInfo ruleset, Framework.Graphics.Textures.Texture? texture)
             {
                 Ruleset = ruleset;
                 Enabled.Value = true;
 
+                picture = new Container { RelativeSizeAxes = Axes.Both };
+
                 // The image's middle stands over the button, 20 to the right of the entry's left edge.
-                picture = texture != null
-                    ? new Sprite
+                if (texture != null)
+                {
+                    picture.Add(new Sprite
                     {
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.Centre,
                         X = 20,
                         Size = new Vector2(texture.DisplayWidth, texture.DisplayHeight),
                         Texture = texture,
-                    }
-                    : new OsuSpriteText
-                    {
-                        Anchor = Anchor.CentreLeft,
-                        Origin = Anchor.CentreLeft,
-                        X = 40,
-                        Font = LegacyFonts.Get(36, FontWeight.Bold),
-                        Text = ruleset.Name,
-                        Shadow = true,
-                    };
+                    });
+                }
+
+                // Stable writes the mode's name on the image, past the circle which holds its icon.
+                picture.Add(new OsuSpriteText
+                {
+                    Anchor = Anchor.CentreLeft,
+                    Origin = Anchor.CentreLeft,
+                    X = 103,
+                    Font = LegacyFonts.Get(32, FontWeight.Bold),
+                    Text = ruleset.Name,
+                    Shadow = true,
+                });
 
                 Add(picture);
             }
 
             protected override bool OnHover(HoverEvent e)
             {
-                picture.MoveToX(picture is Sprite ? 32 : 52, 150, Easing.OutQuint);
+                picture.MoveToX(12, 150, Easing.OutQuint);
                 return true;
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
-                picture.MoveToX(picture is Sprite ? 20 : 40, 150, Easing.OutQuint);
+                picture.MoveToX(0, 150, Easing.OutQuint);
                 base.OnHoverLost(e);
             }
         }

@@ -9,9 +9,11 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Pooling;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
 using osu.Game.Beatmaps;
@@ -163,15 +165,7 @@ namespace osu.Game.Screens.Select.Stable
             var texture = StableCarouselSkin.Texture(skin, skins, "menu-button-background");
 
             if (texture != null)
-                // Stable draws the image at its own height, over the panel's edges, around its middle.
-                return new Sprite
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    RelativeSizeAxes = Axes.X,
-                    Height = texture.DisplayHeight,
-                    Texture = texture,
-                };
+                return createSlicedImage(texture);
 
             return new Container
             {
@@ -183,6 +177,51 @@ namespace osu.Game.Screens.Select.Stable
                 Child = new Box { RelativeSizeAxes = Axes.Both, Alpha = 0.8f },
             };
         }
+
+        // How much of the image's width each end keeps: the thumbnail's place on the left, the skin's ornament on the right.
+        private const float left_end = 0.25f;
+        private const float right_end = 0.15f;
+
+        // Stable draws the image at its own height, over the panel's edges, around its middle. The panel widens as it slides,
+        // so only the image's middle is stretched: the thumbnail's place painted on the left must stay where the thumbnail is.
+        private static Drawable createSlicedImage(Texture texture)
+        {
+            float leftWidth = texture.DisplayWidth * left_end;
+            float rightWidth = texture.DisplayWidth * right_end;
+
+            return new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.X,
+                Height = texture.DisplayHeight,
+                Children = new Drawable[]
+                {
+                    slice(texture, 0, left_end).With(s => s.Width = leftWidth),
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding { Left = leftWidth, Right = rightWidth },
+                        Child = slice(texture, left_end, 1 - left_end - right_end).With(s => s.RelativeSizeAxes = Axes.Both),
+                    },
+                    slice(texture, 1 - right_end, right_end).With(s =>
+                    {
+                        s.Anchor = Anchor.TopRight;
+                        s.Origin = Anchor.TopRight;
+                        s.Width = rightWidth;
+                    }),
+                }
+            };
+        }
+
+        /// <summary>The part of the image from <paramref name="x"/> over <paramref name="width"/>, both as shares of its width.</summary>
+        private static Sprite slice(Texture texture, float x, float width) => new Sprite
+        {
+            RelativeSizeAxes = Axes.Y,
+            Texture = texture,
+            TextureRelativeSizeAxes = Axes.Both,
+            TextureRectangle = new RectangleF(x, 0, width, 1),
+        };
 
         /// <summary>Follows the panel's state once its texts have their colour.</summary>
         protected virtual void UpdateTexts()

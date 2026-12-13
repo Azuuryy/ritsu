@@ -94,6 +94,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("it shows the mode's icon", () => Game.ChildrenOfType<LegacyRulesetFooterButton>().Last().ModeIcon.Texture != null);
             clickOnce(() => Game.ChildrenOfType<LegacyRulesetFooterButton>().Last(b => b.IsPresent));
             AddUntilStep("the modes are offered", () => menu().State.Value == Visibility.Visible);
+            AddAssert("each is named", () => menu().Entry("taiko").ChildrenOfType<OsuSpriteText>().Single().Text.ToString() == "osu!taiko");
             clickOnce(() => menu().Entry("taiko"));
             AddUntilStep("the mode changes", () => Game.Ruleset.Value.ShortName == "taiko");
             AddAssert("the menu closes", () => menu().State.Value == Visibility.Hidden);
