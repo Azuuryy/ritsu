@@ -150,6 +150,11 @@ namespace osu.Game.Beatmaps
 
         #endregion
 
+        /// <summary>Ritsu: whether <paramref name="beatmap"/> only fills a place: at most two objects, and not a map being worked on.</summary>
+        internal static bool IsFiller(BeatmapInfo beatmap)
+            => beatmap.TotalObjectCount is >= 0 and <= 2
+               && beatmap.Status is not (BeatmapOnlineStatus.WIP or BeatmapOnlineStatus.LocallyModified);
+
         private class BeatmapManagerWorkingBeatmap : WorkingBeatmap
         {
             [NotNull]
@@ -261,6 +266,10 @@ namespace osu.Game.Beatmaps
                 }
             }
 
+            // Ritsu: map packs hold filler difficulties which name a file they do not ship. A map being worked on keeps its report.
+            private void reportMissingAudio(string message)
+                => Logger.Log(message, level: IsFiller(BeatmapInfo) ? LogLevel.Verbose : LogLevel.Error);
+
             protected override Track GetBeatmapTrack()
             {
                 if (string.IsNullOrEmpty(Metadata?.AudioFile))
@@ -276,7 +285,7 @@ namespace osu.Game.Beatmaps
 
                     if (track == null)
                     {
-                        Logger.Log($"Beatmap failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).", level: LogLevel.Error);
+                        reportMissingAudio($"Beatmap failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).");
                         return null;
                     }
 
@@ -305,7 +314,7 @@ namespace osu.Game.Beatmaps
 
                     if (trackData == null)
                     {
-                        Logger.Log($"Beatmap waveform failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).", level: LogLevel.Error);
+                        reportMissingAudio($"Beatmap waveform failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).");
                         return null;
                     }
 
