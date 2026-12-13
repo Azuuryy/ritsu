@@ -139,7 +139,13 @@ namespace osu.Game.Screens.Select
         {
             // Stable's panels are all as far apart, and overlap.
             if (panelStyle == RitsuListStyle.Stable)
+            {
+                // An open set's panel is not drawn: its first difficulty takes its place.
+                if (top.Model is GroupedBeatmapSet && top.IsExpanded)
+                    return -top.DrawHeight;
+
                 return StableCarouselPanel.PITCH - top.DrawHeight;
+            }
 
             // Group panels do not overlap with any other panel but should overlap with themselves.
             if ((top.Model is GroupDefinition) ^ (bottom.Model is GroupDefinition))

@@ -33,24 +33,24 @@ namespace osu.Game.Screens.Select.Stable
             RelativeSizeAxes = Axes.Both,
             Children = new Drawable[]
             {
-                thumbnail = new StableThumbnail { Position = new Vector2(8, 7), Size = new Vector2(112, HEIGHT - 14) },
-                new FillFlowContainer
-                {
-                    Position = new Vector2(132, 14),
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Children = new Drawable[]
-                    {
-                        title = Text(22),
-                        artist = Text(16),
-                    }
-                },
+                thumbnail = new StableThumbnail { Position = new Vector2(8, 4), Size = new Vector2(114, 85) },
+                title = Text(26, 136, 22),
+                artist = Text(20, 136, 42),
             }
         };
 
         protected override Color4 RestingColour => Played(set) ? PLAYED : NOT_PLAYED;
 
         protected override bool IsOpen => Expanded.Value;
+
+        // Stable replaces a set's panel with its difficulties once it is open: it stays in the list, unseen and unclickable.
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => !Expanded.Value && base.ReceivePositionalInputAt(screenSpacePos);
+
+        protected override void Update()
+        {
+            base.Update();
+            Body.Alpha = Expanded.Value ? 0 : 1;
+        }
 
         protected override void PrepareForUse()
         {

@@ -39,7 +39,11 @@ namespace osu.Game.Screens.Select
         private void load()
         {
             AutoSizeAxes = Axes.Both;
-            var historyControls = FilterControl.CreateSearchHistoryControls(this);
+            var historyControls = history = FilterControl.CreateSearchHistoryControls(this);
+
+            // Stable has no star there: it shows under the mouse only.
+            historyControls.Alpha = 0;
+            historyControls.AlwaysPresent = true;
 
             // Only the input: its backing and label are drawn by the stable top, under the skin's own image.
             InternalChild = new FillFlowContainer
@@ -56,7 +60,8 @@ namespace osu.Game.Screens.Select
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
                         Width = 200,
-                        Height = 24,
+                        Height = 26,
+                        FontSize = 22,
                         Current = { BindTarget = Current },
                         SearchClicked = historyControls.ShowHistory,
                         CompletionControls = historyControls,
@@ -64,6 +69,20 @@ namespace osu.Game.Screens.Select
                     historyControls,
                 },
             };
+        }
+
+        private SearchHistoryControls history = null!;
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            history.FadeIn(150);
+            return base.OnHover(e);
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e)
+        {
+            history.FadeOut(150);
+            base.OnHoverLost(e);
         }
 
         private partial class SearchTextBox : FocusedTextBox

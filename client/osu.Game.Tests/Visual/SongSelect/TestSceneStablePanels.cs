@@ -148,8 +148,9 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             show(false);
 
-            AddUntilStep("six stars", () => difficultyPanel.Stars.Count, () => Is.EqualTo(6));
-            AddAssert("the last one half size", () => difficultyPanel.Stars.Children.Last().ChildrenOfType<Sprite>().Single().Scale.X, () => Is.EqualTo(0.5f).Within(0.01f));
+            AddUntilStep("ten places", () => difficultyPanel.Stars.Count, () => Is.EqualTo(10));
+            AddAssert("six filled", () => difficultyPanel.Stars.Children.Count(s => s.Alpha == 1), () => Is.EqualTo(6));
+            AddAssert("the sixth half size", () => difficultyPanel.Stars.Children[5].ChildrenOfType<Sprite>().Single().Scale.X, () => Is.EqualTo(0.5f).Within(0.01f));
         }
 
         [Test]

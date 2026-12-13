@@ -32,10 +32,10 @@ namespace osu.Game.Screens.Select.Stable
     public abstract partial class StableCarouselPanel : PoolableDrawable, ICarouselPanel, IHasContextMenu
     {
         public const float WIDTH = 690;
-        public const float HEIGHT = 90;
+        public const float HEIGHT = 93;
 
-        /// <summary>From one panel's top to the next's.</summary>
-        public const float PITCH = 66;
+        /// <summary>From one panel's top to the next's, as measured on stable.</summary>
+        public const float PITCH = 93;
 
         public const float SELECTED_OFFSET = -80;
         public const float OPEN_OFFSET = -40;
@@ -62,6 +62,8 @@ namespace osu.Game.Screens.Select.Stable
         private BeatmapCarousel? carousel { get; set; }
 
         internal Container Background => background;
+
+        internal Container Body => body;
 
         internal float BodyX => body.X;
 
@@ -99,10 +101,16 @@ namespace osu.Game.Screens.Select.Stable
         /// <summary>Whether the panel heads something open below it.</summary>
         protected virtual bool IsOpen => false;
 
-        /// <summary>A text following the skin's song select text colours.</summary>
-        protected OsuSpriteText Text(float size, bool bold = false)
+        /// <summary>A text following the skin's song select text colours, centred <paramref name="y"/> below the panel's top.</summary>
+        protected OsuSpriteText Text(float size, float x, float y, bool bold = false)
         {
-            var text = new OsuSpriteText { Font = OsuFont.GetFont(size: size, weight: bold ? FontWeight.Bold : FontWeight.Regular) };
+            var text = new OsuSpriteText
+            {
+                // In a flow the position is the flow's; on its own, the text sits where asked.
+                Origin = y == 0 ? Anchor.TopLeft : Anchor.CentreLeft,
+                Position = new Vector2(x, y),
+                Font = LegacyFonts.Get(size, bold ? FontWeight.Bold : FontWeight.Regular),
+            };
             texts.Add(text);
             return text;
         }
@@ -149,6 +157,11 @@ namespace osu.Game.Screens.Select.Stable
             };
         }
 
+        /// <summary>Follows the panel's state once its texts have their colour.</summary>
+        protected virtual void UpdateTexts()
+        {
+        }
+
         /// <summary>Takes the textures the content draws from the skin.</summary>
         protected virtual void ApplySkin()
         {
@@ -165,6 +178,8 @@ namespace osu.Game.Screens.Select.Stable
 
             foreach (var text in texts)
                 text.Colour = textColour;
+
+            UpdateTexts();
 
             float x = Selected.Value ? SELECTED_OFFSET : IsOpen ? OPEN_OFFSET : IsHovered || KeyboardSelected.Value ? HOVERED_OFFSET : 0;
             body.MoveToX(x, animated ? MoveDuration : 0, Easing.OutQuint);

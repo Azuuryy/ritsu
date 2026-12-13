@@ -23,8 +23,8 @@ namespace osu.Game.Screens.Select.Stable
             Spacing = new Vector2(12, 0),
             Children = new Drawable[]
             {
-                title = Text(24, true),
-                count = Text(18),
+                title = Text(24, 0, 0, true),
+                count = Text(18, 0, 0),
             }
         };
 

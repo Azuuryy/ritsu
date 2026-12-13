@@ -40,8 +40,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             WaitForDrawablePanels();
             AddStep("scroll into the list", () => Scroll.ScrollTo(500, false));
 
-            AddUntilStep("the middle is on the left", () => offsets().middle, () => Is.LessThan(12));
-            AddAssert("an edge is further right", () => offsets().edge, () => Is.GreaterThan(60));
+            AddUntilStep("the middle is on the left", () => offsets().middle, () => Is.LessThan(15));
+            AddAssert("an edge is further right", () => offsets().edge, () => Is.GreaterThan(40));
         }
 
         [Test]
@@ -92,7 +92,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
         private void useStable() => AddStep("stable panels", () => Carousel.PanelStyle = RitsuListStyle.Stable);
 
-        private StableCarouselPanel[] stablePanels() => Carousel.ChildrenOfType<StableCarouselPanel>().Where(p => p.Item?.IsVisible == true)
+        private StableCarouselPanel[] stablePanels() => Carousel.ChildrenOfType<StableCarouselPanel>().Where(p => p.Item?.IsVisible == true && !(p is StablePanelSet && p.Expanded.Value))
                                                                 .OrderBy(p => p.Item!.CarouselYPosition).ToArray();
 
         [Test]

@@ -336,8 +336,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddUntilStep("a click selects", () => carousel().CurrentBeatmap, () => Is.Not.EqualTo(selected));
 
             AddStep("search nothing", () => filter.Search("nothing matches this"));
-            AddUntilStep("the message shows", () => tried.ChildrenOfType<NoResultsPlaceholder>().Single().State.Value,
-                () => Is.EqualTo(osu.Framework.Graphics.Containers.Visibility.Visible));
+            AddUntilStep("nothing is listed", () => stablePanels().Length, () => Is.Zero);
+            AddAssert("and no message covers the list", () => tried.ChildrenOfType<NoResultsPlaceholder>().Single().State.Value,
+                () => Is.EqualTo(osu.Framework.Graphics.Containers.Visibility.Hidden));
             AddStep("clear the search", () => filter.Search(string.Empty));
             AddUntilStep("the panels come back", () => stablePanels().Length, () => Is.GreaterThan(0));
         }

@@ -49,7 +49,7 @@ namespace osu.Game.Screens.Select.Stable
             }
 
             [BackgroundDependencyLoader]
-            private void load(BeatmapManager beatmaps) => Texture = beatmaps.GetWorkingBeatmap(beatmap).GetPanelBackground();
+            private void load(BeatmapManager beatmaps) => Texture = beatmaps.GetWorkingBeatmap(beatmap).GetThumbnail();
 
             protected override void LoadComplete()
             {

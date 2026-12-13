@@ -212,7 +212,26 @@ namespace osu.Game.Screens.Select
                 },
             });
 
+            AddInternal(found = new OsuSpriteText
+            {
+                Position = new Vector2(1012, 113),
+                Font = LegacyFonts.Get(16, FontWeight.Bold),
+                Shadow = true,
+            });
+
             rebuildTopLayers();
+        }
+
+        private OsuSpriteText found = null!;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            found.Alpha = string.IsNullOrEmpty(FilterControl.SearchQuery.Value) ? 0 : 1;
+
+            if (found.Alpha > 0)
+                found.Text = FilterControl.StatusText;
         }
 
         protected override void LoadComplete()

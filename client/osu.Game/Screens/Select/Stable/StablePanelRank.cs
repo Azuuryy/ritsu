@@ -1,5 +1,6 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
@@ -15,6 +16,11 @@ namespace osu.Game.Screens.Select.Stable
         private readonly Sprite letter;
 
         private ScoreRank? rank;
+
+        /// <summary>Told when the letter appears or goes.</summary>
+        public Action? Changed { get; set; }
+
+        public bool Shown => rank != null;
 
         [Resolved]
         private ISkinSource skin { get; set; } = null!;
@@ -32,6 +38,7 @@ namespace osu.Game.Screens.Select.Stable
             this.rank = rank;
             letter.Texture = rank == null ? null : StableCarouselSkin.Texture(skin, skins, $"ranking-{rank}-small");
             letter.Alpha = rank == null ? 0 : 1;
+            Changed?.Invoke();
         }
 
         /// <summary>Draws the letter again with the current skin's image.</summary>

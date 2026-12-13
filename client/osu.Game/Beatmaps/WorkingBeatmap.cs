@@ -74,6 +74,9 @@ namespace osu.Game.Beatmaps
         protected abstract IBeatmap GetBeatmap();
         public abstract Texture GetBackground();
         public virtual Texture GetPanelBackground() => GetBackground();
+
+        /// <summary>Ritsu: the whole background, small.</summary>
+        public virtual Texture GetThumbnail() => GetBackground();
         protected abstract Track GetBeatmapTrack();
 
         /// <summary>

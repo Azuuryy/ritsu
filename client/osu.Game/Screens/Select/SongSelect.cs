@@ -1495,7 +1495,11 @@ namespace osu.Game.Screens.Select
                     });
                 }
 
-                noResultsPlaceholder.Show();
+                if (carousel.PanelStyle == RitsuListStyle.Stable && !string.IsNullOrEmpty(FilterControl.SearchQuery.Value))
+                    noResultsPlaceholder.Hide();
+                else
+                    noResultsPlaceholder.Show();
+
                 noResultsPlaceholder.Filter = carousel.Criteria!;
 
                 rightGradientBackground.ResizeWidthTo(3, 1000, Easing.OutPow10);

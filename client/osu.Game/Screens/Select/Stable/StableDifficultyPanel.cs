@@ -23,13 +23,20 @@ namespace osu.Game.Screens.Select.Stable
     {
         private const float star_size = 18;
 
+        // Stable keeps ten places, this far apart, whatever the difficulty.
+        private const float star_spacing = 27;
+
+        private const float text_x = 136;
+        private const float column_width = 30;
+
         private StableThumbnail thumbnail = null!;
         private OsuSpriteText title = null!;
         private OsuSpriteText artist = null!;
         private OsuSpriteText difficulty = null!;
         private Container modeHolder = null!;
         private StablePanelRank rank = null!;
-        private FillFlowContainer stars = null!;
+        private Container stars = null!;
+        private bool hasModeIcon;
 
         private IBindable<StarDifficulty>? starDifficulty;
         private CancellationTokenSource? cancellation;
@@ -44,7 +51,7 @@ namespace osu.Game.Screens.Select.Stable
         [Resolved]
         private ISongSelect? songSelect { get; set; }
 
-        internal FillFlowContainer Stars => stars;
+        internal Container Stars => stars;
 
         protected BeatmapInfo Beatmap => ((GroupedBeatmap)Item!.Model).Beatmap;
 
@@ -53,22 +60,13 @@ namespace osu.Game.Screens.Select.Stable
             RelativeSizeAxes = Axes.Both,
             Children = new Drawable[]
             {
-                thumbnail = new StableThumbnail { Position = new Vector2(8, 7), Size = new Vector2(112, HEIGHT - 14) },
-                modeHolder = new Container { Position = new Vector2(128, 10), Size = new Vector2(26) },
-                rank = new StablePanelRank { Position = new Vector2(128, 44) },
-                new FillFlowContainer
-                {
-                    Position = new Vector2(162, 6),
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Children = new Drawable[]
-                    {
-                        title = Text(21),
-                        artist = Text(15),
-                        difficulty = Text(16, true),
-                        stars = new FillFlowContainer { AutoSizeAxes = Axes.X, Height = star_size, Direction = FillDirection.Horizontal },
-                    }
-                },
+                thumbnail = new StableThumbnail { Position = new Vector2(8, 4), Size = new Vector2(114, 85) },
+                modeHolder = new Container { Position = new Vector2(128, 14), Size = new Vector2(26) },
+                rank = new StablePanelRank { Position = new Vector2(128, 46), Changed = placeTexts },
+                title = Text(26, text_x, 22),
+                artist = Text(20, text_x, 42),
+                difficulty = Text(19, text_x, 59, true),
+                stars = new Container { Y = 69, Size = new Vector2(star_spacing * 10, star_size) },
             }
         };
 
@@ -112,6 +110,9 @@ namespace osu.Game.Screens.Select.Stable
             var ruleset = Beatmap.Ruleset.ShortName;
             var texture = StableCarouselSkin.Texture(Skin, Skins, $"mode-{ruleset}-small");
 
+            // A skin hides the icon with an empty image: it then takes no room.
+            hasModeIcon = texture == null || texture.Width > 1;
+
             Drawable icon = texture != null
                 ? new Sprite { FillMode = FillMode.Fit, Texture = texture }
                 : rulesets.GetRuleset(ruleset)?.CreateInstance().CreateIcon() ?? Empty();
@@ -120,26 +121,46 @@ namespace osu.Game.Screens.Select.Stable
             modeHolder.Child = icon;
 
             rank.Refresh();
+            placeTexts();
             showStars(starRating);
         }
 
-        // Up to ten of the skin's star, the last one drawn smaller by what is left over, as stable does.
+        // The mode and the rank have their column only when one of them shows.
+        private void placeTexts()
+        {
+            float x = text_x + (hasModeIcon || rank.Shown ? column_width : 0);
+
+            title.X = artist.X = difficulty.X = stars.X = x;
+        }
+
+        protected override void UpdateTexts()
+        {
+            // Stable fades the names of the other difficulties of the open set.
+            bool faded = this is StablePanelBeatmap && !Selected.Value;
+
+            title.Alpha = artist.Alpha = faded ? 0.2f : 1;
+            difficulty.Alpha = stars.Alpha = faded ? 0.8f : 1;
+        }
+
+        // Ten places of the skin's star: full ones, one smaller by what is left over, and the rest small and faint.
         private void showStars(double rating)
         {
             starRating = rating;
 
             var texture = StableCarouselSkin.Texture(Skin, Skins, "star");
-            int count = (int)Math.Ceiling(Math.Clamp(rating, 0, 10) - 0.001);
 
             stars.Clear();
 
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < 10; i++)
             {
-                float part = (float)Math.Min(1, rating - i);
+                float part = (float)Math.Clamp(rating - i, 0, 1);
+                bool filled = part > 0.001f;
 
                 stars.Add(new Container
                 {
+                    X = i * star_spacing,
                     Size = new Vector2(star_size),
+                    Alpha = filled ? 1 : 0.2f,
                     Child = new Sprite
                     {
                         Anchor = Anchor.Centre,
@@ -147,7 +168,7 @@ namespace osu.Game.Screens.Select.Stable
                         RelativeSizeAxes = Axes.Both,
                         FillMode = FillMode.Fit,
                         Texture = texture,
-                        Scale = new Vector2(part),
+                        Scale = new Vector2(filled ? Math.Max(0.5f, part) : 0.5f),
                     }
                 });
             }
