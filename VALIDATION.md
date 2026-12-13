@@ -279,3 +279,9 @@ Nathan validated the stable beatmap list, the stable bottom bar's profile card a
 
 - Automated tests in `osu.Game.Tests`: the carousel and stable panel tests pass (58 with the Play menu workshop tests). In the last run of the footer, Song Select and leaderboard tests, 67 of 68 passed; `TestLocalStatusChangesWithProfile` fails there as it did before this work.
 - Not covered: other skins, the stable movement setting's feel, and the full test suite, which does not run to its end. No test checks that the footer image is drawn once.
+
+## Features validated in game — 2026-12-13
+
+Nathan validated in game, on `feat/skin-workshop-retouches`: the change of name to Ritsu, Twitch requests, **Keep AR and OD**, **Exact colour**, mods kept in collections, attempt counting, the accent hue settings and score simulation.
+
+- Not covered by this validation: other platforms than Windows x64, replays or scores read by another client, and updating from an installation with `torii.exe`, which is known not to work.

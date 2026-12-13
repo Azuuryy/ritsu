@@ -1,7 +1,7 @@
 # Ritsu — quick start
 
 1. Extract the entire ZIP into a new folder.
-2. Open **Launch Ritsu.cmd** (**Launch Ritsu.sh** on Linux). The program is still named `torii.exe` and keeps parts of the Torii identity while Ritsu transitions from Torii.
+2. Open **Launch Ritsu.cmd** (**Launch Ritsu.sh** on Linux). The program is `ritsu.exe`. An older installation with `torii.exe` does not update itself into it: install it again.
 3. Choose the detected osu!lazer folder or select one manually to share its data. You can also keep local storage. Reopen the game after confirming; no account is required.
 4. Drag `.osz` maps or `.osk` skins into the window. Import is also available through **Settings → Maintenance → Import files**.
 5. Choose **Play → Solo**. Modosu mods are available in the shared osu! mod list.
@@ -12,7 +12,7 @@ Original archives are kept after import.
 
 ## Profiles and training
 
-The active profile decides who is playing: new scores are saved under it, and its page shows recent plays, best performances and play statistics. Failed and quit plays appear in recent plays for 24 hours, without PP, and are never saved as scores. A profile can have its own colour (**Settings › Ritsu › Profile Colors**), mod rules that select, allow only or block mods, and auto-switch rules that change the active profile when a beatmap starts.
+The active profile decides who is playing: new scores are saved under it, and its page shows recent plays, best performances and play statistics. Failed and quit plays appear in recent plays for 24 hours, without PP, and are never saved as scores. They count in your play statistics once one object has been judged. A profile can have its own colour (**Settings › Ritsu › Profile Colors**), mod rules that select, allow only or block mods, and auto-switch rules that change the active profile when a beatmap starts.
 
 Three special profiles add a challenge. **Sudden Death** and **Perfect Death** profiles always play with their mod, and their first failed play ends them: the profile's scores stay on screen for 30 seconds (a minute with the matching setting), then the profile and the scores played with it are deleted. A **Speedrun** profile sets a PP or estimated rank goal and times how long the profile is active until the goal is reached.
 
@@ -51,11 +51,22 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 - Right-click a pinned search and choose **Create smart collection**. Select it from the collection dropdown. For practice, try `length<2m pbmisses>=1 pbmisses<=3 playedthisweek=no`. The personal best follows the active profile's local score ranking, and the week starts on Monday in local time. The `length` filter uses Song Select's existing duration rounding.
 - Open the command palette with **Ctrl+Shift+P** from the main menu, Song Select or results. Use `/recent` to open the latest score in the active mode, `/mods` to load a mod preset, and `/queue` to manage the session's play queue. **Select next queued difficulty** brings the map into Song Select. Use `/session save` in Song Select to capture the current mods, speed, skin, HUD settings and starting search.
 - Use **Set target BPM** in Song Select to preview and apply a fixed playback rate, choosing the reference section on maps with changing BPM.
+- A collection keeps the mods selected when you add a map to it, and restores them when you open the map from that collection with **Go to map** or **Play now**. **Add as NoMod** stores no mods; a map added without any mod selected keeps your current mods. The row shows the saved mods.
+- **Keep AR and OD**, in the settings of **Double Time**, **Half Time**, **Nightcore** and **Daycore** (osu! only, off by default), keeps approach rate and hit timing as at normal speed.
+- Right-click a saved score and choose **Simulate score** to open it in the score simulation; results screens have the same button.
 - Open the **play queue** with **Tab** in Song Select. **Ctrl+Q** adds the selected difficulty and **Ctrl+Shift+Q** (or **Play next** in the beatmap menu) puts it first. **Start queue** plays the first difficulty; returning to Song Select after a queued play selects the next one, ready to play. Entries can be dragged to reorder them, played now or removed, and **Shuffle** and **Clear** act on the whole queue.
 - The beatmap listing can search and download from Torii or from the **hinai** mirror of hinamizawa.ai, without an account. The coloured dot above the listing shows whether each catalogue answers, and its menu chooses the catalogue: **Automatic** uses Torii and switches to hinai when Torii fails.
 - In the volume overlay, **Music**, **Effect** and **Hitsound** have a mute button like **Master**. Muting keeps the volume level, and mutes last until the game is closed; for example, mute the music while mapping to hear only the hitsounds.
 - In the editor, **Preview mods** in Compose shows the map as in gameplay, with or without mods, and hides the editor interface until the cursor moves to its edges.
 - **Max PP** values are precalculated in the background. **Settings › Maintenance › Max PP › Precalculation priority** sets how much this competes with the game, and **Precalculate full Max PP grid** covers the common mod combinations in advance.
+
+## Twitch requests
+
+Off by default. In **Settings › General › Twitch requests** (or from the play queue, **Tab** in Song Select), enter your channel and turn on **Read requests from Twitch chat**. The chat is read anonymously and nothing is sent to Twitch.
+
+- Each beatmap link becomes a request in the play queue: **Add** it, **Download** a missing map from the catalogues, copy its link or dismiss it. **Add requests automatically** queues installed difficulties by itself and downloads nothing.
+- **Queue limit**, **Requests per viewer**, the star rating range and **Blocked viewers** limit what arrives. Requests last until the game is closed.
+- You can connect your Twitch account instead of typing a channel: your own chat is then read, and Ritsu can reply in it (off by default). The token is kept in Ritsu's data; disconnecting revokes and removes it.
 
 ## Skin Workshop
 
@@ -144,12 +155,12 @@ Decoy Circles can display a fixed number from 0 to 99 instead of the cross. Set 
 
 ## Data and updates
 
-By default, data is stored in `%APPDATA%\Ritsu`. If you choose an osu!lazer folder, Ritsu uses it directly: changes to maps, scores, skins, or collections may be visible in both clients. Avoid running both clients against the same data at the same time. The setting is also available under **Settings → Torii → Data source**. The configuration file is still named `torii.ini`. Development launches and published builds using the standard Ritsu data folder share this configuration and the selected library. Close one before launching the other. Existing `torii.dev.ini` files are left in place.
+By default, data is stored in `%APPDATA%\Ritsu`. If you choose an osu!lazer folder, Ritsu uses it directly: changes to maps, scores, skins, or collections may be visible in both clients. Avoid running both clients against the same data at the same time. The setting is also available under **Settings → Torii → Data source**. The configuration file is `ritsu.ini`; an older `torii.ini` is copied once and left in place. A linked folder keeps the Torii file names. Development launches and published builds using the standard Ritsu data folder share this configuration and the selected library. Close one before launching the other. Existing `torii.dev.ini` files are left in place.
 
 To update, close the game and extract the new package into a different folder. Archive installations do not update themselves; see [INSTALLATION.md](INSTALLATION.md#update-and-remove). No system file associations are installed.
 
 ## Online and offline behaviour
 
-Everything except the beatmap catalogue works without a connection. With a connection, the catalogue (Torii or the hinai mirror) searches and downloads maps without an account, and **Look for similar** opens BoBERT recommendations in your browser when you choose it. These requests identify themselves as `Ritsu/<version> (+https://github.com/Azuuryy/ritsu)`, naming the client and the project but not you. Sign-in, the store, online leaderboards, chat, presence, telemetry and report submission are unavailable. Discord, WebSocket server, and legacy local TCP integrations are disabled. The map generator that installs external tools is not offered; the classic map editor remains available.
+Everything except the beatmap catalogue works without a connection. With a connection, the catalogue (Torii or the hinai mirror) searches and downloads maps without an account, and **Look for similar** opens BoBERT recommendations in your browser when you choose it. These requests identify themselves as `Ritsu/<version> (+https://github.com/Azuuryy/ritsu)`, naming the client and the project but not you. The optional Twitch chat requests (below) are the only other connection, and the Twitch account you may connect for them the only sign-in. osu! sign-in, the store, online leaderboards, chat, presence, telemetry and report submission are unavailable. Discord, WebSocket server, and legacy local TCP integrations are disabled. The map generator that installs external tools is not offered; the classic map editor remains available.
 
-Local logs are available from **Settings → General → Open Torii folder**, then `logs`. Do not use legacy Modosu firewall or DLL installation tools with this client.
+Local logs are available from **Settings → General → Open Ritsu folder**, then `logs`. Do not use legacy Modosu firewall or DLL installation tools with this client.

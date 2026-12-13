@@ -6,6 +6,11 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ### Added
 
+- **Twitch beatmap requests**, off by default. Turn on **Read requests from Twitch chat** in **Settings › General** and enter your channel: beatmap links posted in chat become requests in the play queue, where you add or download them. Reading is anonymous; connecting your Twitch account is optional and also allows replies in chat, which are off by default. Viewer blocking, queue and per-viewer limits and a star rating range are available.
+- **Keep AR and OD**, a setting of **Double Time**, **Half Time**, **Nightcore** and **Daycore** in osu!, off by default: approach rate and hit timing stay as at normal speed, and stars and PP are calculated for that. Another client would play such a replay with the usual values.
+- Collections keep the mods you had selected when you added a map, and restore them when you open it from the collection. **Add as NoMod** adds it with no mods. The mods are stored in Ritsu's data, not in the collection, so other clients do not see them.
+- **Exact colour** in the Skin Workshop shows the picked colour as it is instead of mixing it with the element's own colours. It is off by default.
+- **Simulate score** on a saved score, from the leaderboard's right-click menu and from the results screens, which also have a collections button.
 - The stable bottom bar shows your local profile (picture, name, performance, accuracy and estimated rank) and opens it on a click, and has the game mode button left of **mods**, which opens a menu of the modes.
 
 - **Interface style** for pop-ups and menus. **Settings › User Interface › General › Interface style** restyles confirmation dialogs, the command palette, dropdown menus, context menus and popovers: **Ritsu background** (default; your Ritsu menu background behind the content, painted clouds with **Rotation**), **Calm panel** or **Frosted glass**. Menus and popovers use a still background. Buttons and list rows follow the style, except the row colours of tab menus; destructive buttons stay red. The blur of **Frosted glass** starts after a restart. Side panels, large screens, the editor menu bar and the menus of the stable-style Song Select keep their look for now.
@@ -18,6 +23,9 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ### Changed
 
+- The client is now called **Ritsu** everywhere, with its own icon, and the program is `ritsu.exe`. **An installation with `torii.exe` does not update itself into this version: install it again.** Settings and Ritsu's data are copied to Ritsu names the first time, and the old Torii files are left untouched; a linked folder keeps its Torii names.
+- Retries, fails and quits count as plays as soon as one object has been judged, including in **Most played**. Attempts made before this below the old threshold cannot be recovered.
+- **Accent hue** and **Separate accent hue** no longer need a cosmetic unlock.
 - **Song Select** stutters less when you change songs and scroll, using performance fixes from Torii, which also lighten some per-frame work during gameplay and for the cursor trail. In one recording before and one after on the same PC (about a minute of browsing each, measured by a user), freezes over 33 ms went from 11 to 4; the frame rate and smaller stutters changed little, and a gameplay replay measured the same.
 - The main menu shows **edit beatmap**, which opens the beatmap editor directly, and **workshop** (**W**) in place of **browse**; it opens **skin workshop** (**W**) and **interface workshop** (**I**). The beatmap listing stays in the top bar. The skin layout editor is no longer in the main menu; open it with **Ctrl+Shift+S** or **Settings › Skin › Skin layout editor**.
 - Requests to the beatmap catalogues, beatmap downloads and catalogue covers and previews identify the client as `Ritsu/<version> (+https://github.com/Azuuryy/ritsu)`, as the hinai mirror asks of long-term clients, so the services can recognise Ritsu and contact the project before limiting it. Before, catalogue and download requests sent only `Ritsu`, and covers and previews sent no client name. It names the client and the project, never the player.
