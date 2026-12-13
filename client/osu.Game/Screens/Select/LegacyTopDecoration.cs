@@ -29,6 +29,8 @@ namespace osu.Game.Screens.Select
         // coincide con LegacyFooter.buttons_pos_16_9 (140 * 1.6), la X del cluster de botones del footer.
         private const float components_x = 140 * 1.6f;
 
+        private const float icon_y = -35 * 1.6f;
+
         [Resolved]
         private ISkinSource skin { get; set; } = null!;
 
@@ -58,22 +60,25 @@ namespace osu.Game.Screens.Select
                     {
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
-                        Child = background = new Sprite
+                        Children = new Drawable[]
                         {
-                            Anchor = Anchor.BottomLeft,
-                            Origin = Anchor.BottomLeft,
-                            Position = new Vector2(components_x, 0),
+                            background = new Sprite
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                Position = new Vector2(components_x, 0),
+                            },
+                            // icono mode-*-small: con offset desde el bottom-left del boton (como LegacyRulesetFooterButton).
+                            icon = new Sprite
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.Centre,
+                                Position = new Vector2(components_x + 57.6f / 2 * 1.6f, icon_y),
+                                // stable dibuja el iconito de modo aditivo (brilla sobre la decoracion).
+                                Blending = BlendingParameters.Additive,
+                            },
                         },
                     },
-                },
-                // icono mode-*-small: con offset desde el bottom-left del boton (como LegacyRulesetFooterButton).
-                icon = new Sprite
-                {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.Centre,
-                    Position = new Vector2(components_x + 57.6f / 2 * 1.6f, -35 * 1.6f),
-                    // stable dibuja el iconito de modo aditivo (brilla sobre la decoracion).
-                    Blending = BlendingParameters.Additive,
                 },
             };
         }
@@ -97,6 +102,7 @@ namespace osu.Game.Screens.Select
                 backgroundArea.Padding = new MarginPadding { Bottom = left };
                 // The image keeps its place: only what is below the area is cut off.
                 background.Y = left;
+                icon.Y = icon_y + left;
             }
         }
 

@@ -248,11 +248,9 @@ namespace osu.Game.Screens.Select
         }
 
         /// <summary>
-        /// rearma las dos capas apiladas del songselect-top, como stable:
-        ///   (atras) el top classic "default" bundleado, siempre; su panel opaco a la izquierda banca la
-        ///           info del beatmap asi se lee aunque el top propio del skin sea transparente ahi.
-        ///   (medio) el songselect-top PROPIO del skin, solo si trae uno (muchos skins no traen).
-        /// con su Depth mas alto quedan detras de la decoracion (Depth 2) y del chrome.
+        /// rearma el songselect-top, como stable: el del skin si trae uno, si no el classic bundleado.
+        /// Ritsu: never both, the classic one's blue edge showed beside the skin's panel.
+        /// con su Depth mas alto queda detras de la decoracion (Depth 2) y del chrome.
         /// </summary>
         private void rebuildTopLayers()
         {
@@ -267,10 +265,9 @@ namespace osu.Game.Screens.Select
             var bundledTop = skins.DefaultClassicSkin.GetTexture(@"songselect-top");
             var skinTop = skins.CurrentSkin.Value.GetTexture(@"songselect-top");
 
-            topLayers.Add(topLayer(bundledTop, depth: 4));
-
-            if (skinTop != null && skins.CurrentSkin.Value != skins.DefaultClassicSkin)
-                topLayers.Add(topLayer(skinTop, depth: 3));
+            topLayers.Add(skinTop != null && skins.CurrentSkin.Value != skins.DefaultClassicSkin
+                ? skinTopLayer(skinTop)
+                : topLayer(bundledTop, depth: 4));
 
             AddRangeInternal(topLayers);
         }
@@ -282,6 +279,15 @@ namespace osu.Game.Screens.Select
 
             base.Dispose(isDisposing);
         }
+
+        // Ritsu: stable draws a skin's songselect-top at its own size from the top left, whole: a skin may make it wider than the screen
+        // and paint its panel's curve and shadow below the classic one's height. Fitted to the screen's width, it shrank.
+        private static Drawable skinTopLayer(Texture texture) => new Sprite
+        {
+            Texture = texture,
+            Size = new Vector2(texture.DisplayWidth, texture.DisplayHeight),
+            Depth = 3,
+        };
 
         /// <summary>
         /// una capa de textura songselect-top: full-width a su aspecto natural (pegada arriba), recortada
