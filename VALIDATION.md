@@ -285,3 +285,7 @@ Nathan validated the stable beatmap list, the stable bottom bar's profile card a
 Nathan validated in game, on `feat/skin-workshop-retouches`: the change of name to Ritsu, Twitch requests, **Keep AR and OD**, **Exact colour**, mods kept in collections, attempt counting, the accent hue settings and score simulation.
 
 - Not covered by this validation: other platforms than Windows x64, replays or scores read by another client, and updating from an installation with `torii.exe`, which is known not to work.
+
+## Interface background — 2026-12-13
+
+Nathan validated in game that the interfaces follow the menu's background and the **Interface background** setting. Not covered: every background source and picture, and other platforms than Windows x64.

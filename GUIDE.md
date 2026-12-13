@@ -60,6 +60,10 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 - In the editor, **Preview mods** in Compose shows the map as in gameplay, with or without mods, and hides the editor interface until the cursor moves to its edges.
 - **Max PP** values are precalculated in the background. **Settings › Maintenance › Max PP › Precalculation priority** sets how much this competes with the game, and **Precalculate full Max PP grid** covers the common mod combinations in advance.
 
+## Interface background
+
+With **Interface style** on **Ritsu background**, pop-ups, menus and side panels show what the main menu shows: the Ritsu background in use (with **Rotation**, the current one), or the beatmap or skin picture, darkened. **Settings › User Interface › General › Interface background** is **Same as the menu** by default; pick a Ritsu background there if a picture reads badly.
+
 ## Twitch requests
 
 Off by default. In **Settings › General › Twitch requests** (or from the play queue, **Tab** in Song Select), enter your channel and turn on **Read requests from Twitch chat**. The chat is read anonymously and nothing is sent to Twitch.

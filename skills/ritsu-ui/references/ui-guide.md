@@ -112,3 +112,8 @@ Use for any stable-version component of Song Select.
 - The slide takes about 1.4 s, fast at first and ever slower (`Easing.OutExpo`).
 - The open beatmap set stands apart: every other panel rests 80 units further right.
 - One skin image drawn by two layers (screen and footer) must be drawn by only one of them in any band.
+
+## Approved: interface background (Nathan, 2026-12-13)
+
+- Pop-ups, menus and panels show the menu's background by default, in sync with its rotation, never a background of their own.
+- A picture (beatmap or skin) is darkened more than a Ritsu style, and a setting lets the player fix a Ritsu style instead.
