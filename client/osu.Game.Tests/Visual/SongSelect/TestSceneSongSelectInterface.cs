@@ -224,6 +224,37 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public void HoveredStablePanelMeetsTheScreensEdge()
+        {
+            Screens.Select.Stable.StableCarouselPanel panel = null!;
+
+            for (int i = 0; i < 3; i++)
+                ImportBeatmapForRuleset(0);
+
+            setStable(true);
+            LoadSongSelect();
+            AddWaitStep("let it settle", 20);
+
+            AddUntilStep("point at a panel", () =>
+            {
+                foreach (var candidate in SongSelect.ChildrenOfType<Screens.Select.Stable.StableCarouselPanel>().Where(p => p.Item != null && p.Alpha > 0))
+                {
+                    InputManager.MoveMouseTo(candidate.Body.ScreenSpaceDrawQuad.TopLeft + new Vector2(150, 40));
+
+                    if (InputManager.HoveredDrawables.Contains(candidate))
+                    {
+                        panel = candidate;
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+            AddUntilStep("its right end comes to the screen's edge", () => panel.Body.ScreenSpaceDrawQuad.TopRight.X,
+                () => Is.EqualTo(SongSelect.ScreenSpaceDrawQuad.TopRight.X).Within(2));
+        }
+
+        [Test]
         public void MixedVersionsWork()
         {
             ImportBeatmapForRuleset(0);

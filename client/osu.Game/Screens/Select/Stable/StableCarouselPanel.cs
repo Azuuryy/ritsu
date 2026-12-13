@@ -1,5 +1,6 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -39,10 +40,9 @@ namespace osu.Game.Screens.Select.Stable
 
         // Panels rest to the right of their place, their image running off the screen, so one can slide left whole without
         // showing a gap at the screen's edge. Stable sets the open beatmap set apart: every other panel rests further right.
-        // The panel under the cursor slides left from where it rests; the selected one does not.
+        // The panel under the cursor slides until its right end meets the list's, so the whole image shows; the selected one does not.
         public const float REST_OFFSET = 80;
         public const float CLOSED_OFFSET = 80;
-        public const float HOVERED_OFFSET = -80;
         public const float KEYBOARD_OFFSET = -25;
 
         public static readonly Color4 NOT_PLAYED = new Color4(235, 73, 153, 255);
@@ -179,6 +179,30 @@ namespace osu.Game.Screens.Select.Stable
         {
         }
 
+        private float slideTarget;
+
+        private float targetX()
+        {
+            float rest = REST_OFFSET + (IsOpen ? 0 : CLOSED_OFFSET);
+
+            if (IsHovered)
+            {
+                // The list is narrower than its panels, and its curve pushes them further right: both are taken back.
+                return Math.Min(rest, (carousel == null ? 0 : carousel.DrawWidth - WIDTH) - X);
+            }
+
+            return rest + (KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // The list scrolling under a still cursor moves the hovered panel along its curve.
+            if (IsHovered && item != null && Math.Abs(targetX() - slideTarget) > 0.5f)
+                updateState(true);
+        }
+
         private void updateState(bool animated)
         {
             if (body == null || item == null)
@@ -193,8 +217,8 @@ namespace osu.Game.Screens.Select.Stable
 
             UpdateTexts();
 
-            float x = REST_OFFSET + (IsOpen ? 0 : CLOSED_OFFSET) + (IsHovered ? HOVERED_OFFSET : KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
-            body.MoveToX(x, animated ? SLIDE_DURATION : 0, Easing.OutExpo);
+            slideTarget = targetX();
+            body.MoveToX(slideTarget, animated ? SLIDE_DURATION : 0, Easing.OutExpo);
         }
 
         protected override void PrepareForUse()
