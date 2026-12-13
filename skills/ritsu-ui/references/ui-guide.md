@@ -102,3 +102,13 @@ Use for any new window or pop-up that should follow **Interface style** (`RitsuP
 - Take buttons, rows, fields and rings from the palette, never from fixed colours; destructive actions stay red in every style.
 - Dialog buttons have no triangles.
 - Small surfaces (menus, popovers) use the compact panel: a still background, built the first time it opens, that keeps the owner's border (Nathan, 2026-12-12).
+
+## Approved: stable beatmap list (Nathan, 2026-12-13)
+
+Use for any stable-version component of Song Select.
+
+- Draw it with the skin's images, colours and font; fall back to the classic skin. Draw a skin's image whole, never sliced to fit.
+- A panel rests past the screen's right edge and slides whole on hover, until its right end meets the edge (a few units further). The image is never stretched.
+- The slide takes about 1.4 s, fast at first and ever slower (`Easing.OutExpo`).
+- The open beatmap set stands apart: every other panel rests 80 units further right.
+- One skin image drawn by two layers (screen and footer) must be drawn by only one of them in any band.

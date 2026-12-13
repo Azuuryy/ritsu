@@ -114,17 +114,25 @@ Open **workshop** in the main menu (**W**), then **interface workshop** (**I**).
 
 - The preview is a real Song Select listing your beatmaps. Clicking selects a component to move; it never starts a play, opens another screen or changes the game's beatmap, mods or music. The outline marks the screen, and what reaches past it is dimmed.
 - **Starting point** (**lazer** or **stable**) gives the version of every component you have not chosen. Changing it in a set with a layout resets the layout to the new starting point.
-- The main components are **Beatmap list**, **Beatmap info**, **Search**, **Leaderboard**, **Active mods**, the bottom bar, **Back**, **Top bar** and **Play button**. Each can be moved and resized, and takes a **lazer** or **stable** version: pick it in the library's **Components** tab (**Tab**), where each version has a picture, or with **Version** under **Element**. **Beatmap list** only has its lazer version for now.
+- The main components are **Beatmap list**, **Beatmap info**, **Search**, **Leaderboard**, **Active mods**, the bottom bar, **Back**, **Top bar** and **Play button**. Each can be moved and resized, and takes a **lazer** or **stable** version: pick it in the library's **Components** tab (**Tab**), where each version has a picture, or with **Version** under **Element**. The stable **Beatmap list** is described below.
 - The stable **Top bar** draws nothing (**No top bar**): the bar is chosen and removed from the library and the **Layers** list. The stable **Play button** is the skin's `menu-osu` image, or the lazer logo if the skin has none.
 - The top bar and the bottom bar change only on the Play menu; elsewhere, and under overlays such as mod select for the bottom bar, they are back to normal.
 - Every main component has **Opacity** and **Tint** under **Element**. A transparent component still works. Main components can't be copied, pasted or deleted; hiding their layer hides them.
 - **Test** (**F5**) lets you use the preview: scroll the list and leaderboard, select a beatmap, search, sort, group and change tabs. Nothing else reacts, nothing can be moved and nothing is written. **Escape** leaves Test mode.
 
+### Stable beatmap list
+
+- Panels are drawn with the skin's `menu-button-background`, star and rank images, its song select text colours and its font. A skin without them gets the classic ones, or a plain panel.
+- The open beatmap set stands apart from the others. The panel under the cursor slides out until its right end shows.
+- A click selects, a click on the selected difficulty plays, and right-click opens the same menu as the lazer list.
+- **Settings › Debug › Stable list movement** picks **Lazer** (default) or **Stable** for the curve and scrolling, while the two are being compared.
+- On a stable bottom bar, the profile card opens your local profile and the button left of **mods** picks the game mode.
+
 ### Results
 
 Pick the **Style**: **Default**, **Modern V2** or **Legacy**. With **Default**, drag the sections of the panel to reorder them.
 
-The in-game skin layout editor (**Ctrl+Shift+S**) saves Song Select to the active set, not to the skin. Added elements and the stable beatmap list come in later parts.
+The in-game skin layout editor (**Ctrl+Shift+S**) saves Song Select to the active set, not to the skin. Added elements come in a later part.
 
 ## Diagnostics
 

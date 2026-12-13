@@ -272,3 +272,10 @@ Run the local graphical scenario with `.\Verify.ps1 -IncludeGameScenarios`. Add 
 - On 2026-11-09, 16 variant tests and the mod selection UI test passed with One Eye. Hard Rock and Difficulty Adjust produced the same final AR in both mod orders, in Song Select and on the playable chart. The previous HFR identifier remains readable. Bootstrap and the desktop build passed.
 - On 2026-11-09, 10 targeted tests passed. Decoy Circles loaded with the Classic skin and applied one miss on a decoy hit. An untouched decoy remained neutral. Directional Flicks remained visible in search and could not be activated by click, Enter or Select All. Bootstrap and the Windows desktop build passed.
 - On 2026-11-09, 27 targeted variant tests passed. Coverage includes both decoy appearances across Argon and Classic, hidden judgement feedback on ignored decoys, and star and PP calculations with zero, five or twenty decoys. Bootstrap and the Windows desktop build passed. The custom skin in the screenshot was not tested in a manual run.
+
+## Stable beatmap list and stable screen retouches (part 2e) — 2026-12-13
+
+Nathan validated the stable beatmap list, the stable bottom bar's profile card and mode button, and the footer image fix in game on 2026-12-13, at commit `ff45986398` of `feat/skin-workshop-retouches`, with one legacy skin.
+
+- Automated tests in `osu.Game.Tests`: the carousel and stable panel tests pass (58 with the Play menu workshop tests). In the last run of the footer, Song Select and leaderboard tests, 67 of 68 passed; `TestLocalStatusChangesWithProfile` fails there as it did before this work.
+- Not covered: other skins, the stable movement setting's feel, and the full test suite, which does not run to its end. No test checks that the footer image is drawn once.
