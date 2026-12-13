@@ -12,8 +12,8 @@ using osu.Game.Screens.Select.Filter;
 namespace osu.Game.Screens.InterfaceWorkshop
 {
     /// <summary>
-    /// Ritsu: the settings of the Interface Workshop's preview (part 2b). It starts from the saved settings, follows the game's for what Song
-    /// Select lets the player change, and is never saved: sorting or grouping in the preview leaves the game as it was.
+    /// Ritsu: the settings of the Interface Workshop's preview (part 2b). It starts from the game's settings, follows them for what Song
+    /// Select lets the player change, and reads and writes no file: sorting or grouping in the preview leaves the game as it was.
     /// </summary>
     public class WorkshopPreviewConfig : OsuConfigManager
     {
@@ -26,6 +26,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             : base(storage)
         {
             this.game = game;
+            CopyValuesFrom(game);
 
             follow<SortMode>(OsuSetting.SongSelectSortingMode);
             follow<GroupMode>(OsuSetting.SongSelectGroupMode);
@@ -47,6 +48,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
             source.BindValueChanged(value => SetValue(setting, value.NewValue), true);
             followed.Add(source);
         }
+
+        // No file: the game may be writing its own while the preview loads.
+        protected override string Filename => string.Empty;
 
         protected override bool PerformSave() => true;
 

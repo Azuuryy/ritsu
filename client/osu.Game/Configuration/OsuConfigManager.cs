@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
 using osu.Framework;
@@ -90,6 +91,19 @@ namespace osu.Game.Configuration
 
             constructingFilename = filename;
             return storage;
+        }
+
+        /// <summary>
+        /// Ritsu: takes every value <paramref name="source"/> holds, unsaved ones included, without reading its file (the Interface Workshop's
+        /// preview, part 2b).
+        /// </summary>
+        internal void CopyValuesFrom(OsuConfigManager source)
+        {
+            foreach (var (lookup, value) in source.ConfigStore)
+            {
+                if (ConfigStore.TryGetValue(lookup, out var mine) && mine is IParseable parseable)
+                    parseable.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            }
         }
 
         internal void KeepInterfaceSetOptionsInMemory()

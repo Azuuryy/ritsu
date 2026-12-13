@@ -53,6 +53,12 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         [Resolved]
         private osu.Framework.Platform.Storage storage { get; set; } = null!;
 
+        [Resolved]
+        private osu.Game.Library.RitsuLibrary library { get; set; } = null!;
+
+        [Resolved]
+        private osu.Framework.Audio.AudioManager audio { get; set; } = null!;
+
         private InterfaceWorkshopScreen screen = null!;
 
         private WorkshopSongSelectPreview tried => screen.Editor!.Preview;
@@ -254,6 +260,70 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("the title and details do not", () => tried.ChildrenOfType<BeatmapTitleWedge>().SelectMany(w => w.ChildrenOfType<Drawable>())
                                                                 .Concat(tried.ChildrenOfType<BeatmapMetadataWedge>().SelectMany(w => w.ChildrenOfType<Drawable>()))
                                                                 .Any(anyInput), () => Is.False);
+        }
+
+        [Test]
+        public void DropdownPicksAreNotRecorded()
+        {
+            int changes = 0;
+            void count() => changes++;
+
+            startTesting();
+            AddStep("watch the library", () => library.Changed += count);
+            AddStep("open the sort list", () =>
+            {
+                InputManager.MoveMouseTo(sortDropdown().ChildrenOfType<osu.Framework.Graphics.UserInterface.DropdownHeader>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddStep("pick with the keyboard", () =>
+            {
+                InputManager.Key(Key.Down);
+                InputManager.Key(Key.Enter);
+            });
+            AddStep("open it again and click a choice", () =>
+            {
+                InputManager.MoveMouseTo(sortDropdown().ChildrenOfType<osu.Framework.Graphics.UserInterface.DropdownHeader>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the choice takes the mouse", () =>
+            {
+                var item = sortDropdown().ChildrenOfType<osu.Framework.Graphics.UserInterface.Menu.DrawableMenuItem>().LastOrDefault(i => i.IsPresent);
+                if (item == null) return false;
+
+                InputManager.MoveMouseTo(item);
+                return InputManager.PositionalInputQueue.Contains(item);
+            });
+            AddStep("click it", () => InputManager.Click(MouseButton.Left));
+            AddWaitStep("let it save", 5);
+            AddAssert("the library is untouched", () => changes, () => Is.Zero);
+            AddStep("stop watching", () => library.Changed -= count);
+        }
+
+        [Test]
+        public void VolumeAndDroppedFilesAreLeftAlone()
+        {
+            double volume = 0;
+
+            AddAssert("a drop is imported as usual while editing", () => screen.HandleDroppedFile("a.osz"), () => Is.False);
+            startTesting();
+            AddAssert("a drop is ignored while testing", () => screen.HandleDroppedFile("a.osz"), () => Is.True);
+            AddStep("note the volume", () => volume = audio.Volume.Value);
+            AddStep("alt scroll over the preview", () =>
+            {
+                InputManager.MoveMouseTo(tried);
+                InputManager.PressKey(Key.AltLeft);
+                InputManager.ScrollVerticalBy(-3);
+                InputManager.ReleaseKey(Key.AltLeft);
+            });
+            AddStep("ctrl F4", () =>
+            {
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(Key.F4);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddWaitStep("let it act", 5);
+            AddAssert("the volume is unchanged", () => audio.Volume.Value, () => Is.EqualTo(volume));
+            AddAssert("no full preview", () => screen.FullPreview.Value, () => Is.False);
         }
 
         [Test]

@@ -32,7 +32,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
     /// Workshop's Gameplay category does for gameplay: the screens on the left, the screen itself in the centre, its versions, layers and
     /// selected element on the right.
     /// </summary>
-    public partial class InterfaceWorkshopScreen : OsuScreen
+    public partial class InterfaceWorkshopScreen : OsuScreen, IHandleDroppedFile
     {
         private const float category_width = 220;
         private const float settings_width = 320;
@@ -393,6 +393,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (TestMode.Value || canTest)
                 TestMode.Toggle();
         }
+
+        // A file dropped while testing is not imported: Test mode changes nothing.
+        public bool HandleDroppedFile(string path) => TestMode.Value;
 
         private void save()
         {

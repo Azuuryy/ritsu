@@ -65,7 +65,9 @@ namespace osu.Game.Library
             };
             dropdown.Current.ValueChanged += e =>
             {
-                if (!sorting && menu.State == MenuState.Open && e.NewValue != null)
+                // A Song Select that keeps nothing (the Interface Workshop's preview) records no use.
+                if (!sorting && menu.State == MenuState.Open && e.NewValue != null
+                    && dropdown.FindClosestParent<Screens.Select.SongSelect>() is not { WritesData: false })
                     RecordUse(library, name, key(e.NewValue));
             };
             refresh();

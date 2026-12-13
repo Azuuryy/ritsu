@@ -112,13 +112,22 @@ namespace osu.Game.Screens.InterfaceWorkshop
             return allowed;
         }
 
-        /// <summary>Ritsu: in front of the tried preview. Takes the other mouse buttons, so no menu opens, and the keys the game would act on.</summary>
+        /// <summary>
+        /// Ritsu: in front of the tried preview. Takes the other mouse buttons, so no menu opens, the keys the game would act on and the
+        /// scrolls that change the volume.
+        /// </summary>
         private partial class TestGuard : Drawable
         {
             protected override bool OnMouseDown(MouseDownEvent e) => e.Button != MouseButton.Left;
 
+            protected override bool OnScroll(ScrollEvent e) => e.AltPressed;
+
             protected override bool OnKeyDown(KeyDownEvent e)
             {
+                // The workshop's own, full preview and Test mode; with Ctrl they are the game's (Ctrl+F4 mutes).
+                if (e.Key is Key.F4 or Key.F5)
+                    return e.ControlPressed;
+
                 switch (e.Key)
                 {
                     case Key.Up:
@@ -126,9 +135,6 @@ namespace osu.Game.Screens.InterfaceWorkshop
                     case Key.Left:
                     case Key.Right:
                     case Key.Escape:
-                    // The workshop's own: full preview and Test mode.
-                    case Key.F4:
-                    case Key.F5:
                     case Key.ShiftLeft:
                     case Key.ShiftRight:
                     case Key.ControlLeft:
