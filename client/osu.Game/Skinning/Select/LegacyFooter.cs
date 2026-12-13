@@ -136,6 +136,8 @@ namespace osu.Game.Skinning.Select
             {
                 TextureSource = buttonSource,
                 SuppressBaseGlyph = skinFooterDecoration,
+                // Ritsu: over the other buttons, as stable draws the mode's icon: a skin's Mods hover leaves a hole there for it.
+                Depth = -1,
                 Action = () => modeMenu.ToggleVisibility(),
             };
             var modsButton = new LegacyFooterButton("mods") { X = mods_button_off, Action = ModsAction, TextureSource = buttonSource };

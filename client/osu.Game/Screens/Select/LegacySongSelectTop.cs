@@ -122,7 +122,7 @@ namespace osu.Game.Screens.Select
                     Origin = Anchor.TopRight,
                     // va adelante asi el menu abierto queda por encima de los tabs + el search de abajo.
                     Depth = -1,
-                    Position = new Vector2(-284, 28),
+                    Position = new Vector2(-291, 28),
                     AccentColour = group_colour,
                     Width = dropdown_width,
                     Items = Enum.GetValues<GroupMode>(),
@@ -157,7 +157,7 @@ namespace osu.Game.Screens.Select
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
-                    Margin = new MarginPadding { Top = 82, Right = 14 },
+                    Margin = new MarginPadding { Top = 84, Right = 20 },
                     Current = { BindTarget = FilterControl.SearchQuery },
                     FilterControl = FilterControl,
                 },

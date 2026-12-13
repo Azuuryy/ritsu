@@ -114,8 +114,8 @@ namespace osu.Game.Screens.Select
             // The placeholder is made before the box has a size: it takes the one the box is given.
             protected override SpriteText CreatePlaceholder() => new OsuSpriteText
             {
-                Font = LegacyFonts.Get(search_font_size),
-                Colour = new Color4(180, 180, 180, 255),
+                Font = LegacyFonts.Get(search_font_size, FontWeight.Bold),
+                Colour = Color4.White,
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
                 Margin = new MarginPadding { Left = 2 },

@@ -30,8 +30,8 @@ namespace osu.Game.Screens.Select.Stable
 
         public StablePanelRank()
         {
-            // Centred on the place given to the display.
-            AddInternal(letter = new Sprite { Origin = Anchor.Centre, Alpha = 0 });
+            // As stable, the image starts at the place given to the display: a skin may make it as wide as the panel, to paint it.
+            AddInternal(letter = new Sprite { Origin = Anchor.CentreLeft, Alpha = 0 });
         }
 
         protected override void ShowRank(ScoreRank? rank)

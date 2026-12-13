@@ -64,7 +64,7 @@ namespace osu.Game.Screens.Select.Stable
             {
                 thumbnail = new StableThumbnail { Position = new Vector2(8, 4), Size = new Vector2(114, 85) },
                 modeHolder = new Container { Position = new Vector2(128, 14), Size = new Vector2(26) },
-                rank = new StablePanelRank { Position = new Vector2(149, 46), Changed = placeTexts },
+                rank = new StablePanelRank { Position = new Vector2(120, 46), Changed = placeTexts },
                 title = Text(26, text_x, 22),
                 artist = Text(20, text_x, 42),
                 difficulty = Text(19, text_x, 59, true),
