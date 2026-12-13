@@ -48,6 +48,42 @@ namespace osu.Game.Tests.Visual.UserInterface
 
         private BeatmapManager beatmapManager = null!;
 
+        [Cached]
+        private readonly RitsuMenuBackground menuBackground = new RitsuMenuBackground();
+
+        [Test]
+        public void TestBackdropShowsWhatTheMenuShows()
+        {
+            RitsuPanelBackdrop backdrop = null!;
+
+            AddStep("Ritsu background style, rotating menu", () =>
+            {
+                localConfig.SetValue(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Background);
+                localConfig.SetValue(OsuSetting.RitsuInterfaceBackground, RitsuBackgroundStyle.Rotation);
+                localConfig.SetValue(OsuSetting.MenuBackgroundSource, BackgroundSource.Ritsu);
+                localConfig.SetValue(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Rotation);
+                menuBackground.RotationStyle.Value = RitsuBackgroundStyle.Silk;
+            });
+            AddStep("create backdrop", () => Child = backdrop = new RitsuPanelBackdrop());
+            AddUntilStep("the rotation's style", () => drawnStyle(backdrop), () => Is.EqualTo(RitsuBackgroundStyle.Silk));
+            AddStep("the menu rotates", () => menuBackground.RotationStyle.Value = RitsuBackgroundStyle.Nebula);
+            AddUntilStep("follows", () => drawnStyle(backdrop), () => Is.EqualTo(RitsuBackgroundStyle.Nebula));
+            AddStep("one menu style", () => localConfig.SetValue(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Waves));
+            AddUntilStep("follows the setting", () => drawnStyle(backdrop), () => Is.EqualTo(RitsuBackgroundStyle.Waves));
+            AddStep("beatmap source", () => localConfig.SetValue(OsuSetting.MenuBackgroundSource, BackgroundSource.Beatmap));
+            AddUntilStep("the beatmap's picture", () => backdrop.ChildrenOfType<BeatmapBackground>().Any());
+            AddStep("fix the interfaces", () => localConfig.SetValue(OsuSetting.RitsuInterfaceBackground, RitsuBackgroundStyle.Galaxy));
+            AddUntilStep("the fixed style", () => drawnStyle(backdrop), () => Is.EqualTo(RitsuBackgroundStyle.Galaxy));
+            AddStep("reset", () =>
+            {
+                localConfig.SetValue(OsuSetting.RitsuInterfaceBackground, RitsuBackgroundStyle.Rotation);
+                localConfig.SetValue(OsuSetting.MenuBackgroundSource, BackgroundSource.Ritsu);
+                localConfig.SetValue(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Rotation);
+            });
+        }
+
+        private static RitsuBackgroundStyle? drawnStyle(RitsuPanelBackdrop backdrop) => backdrop.ChildrenOfType<RitsuBackground>().SingleOrDefault()?.Style;
+
         [TestCase(RitsuInterfaceStyle.Background)]
         [TestCase(RitsuInterfaceStyle.Calm)]
         [TestCase(RitsuInterfaceStyle.Glass)]

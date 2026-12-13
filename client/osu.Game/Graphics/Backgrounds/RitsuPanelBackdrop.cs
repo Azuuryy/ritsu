@@ -1,5 +1,7 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
+using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -9,8 +11,10 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Backdrops;
+using osu.Game.Skinning;
 using osuTK.Graphics;
 
 namespace osu.Game.Graphics.Backgrounds
@@ -48,6 +52,21 @@ namespace osu.Game.Graphics.Backgrounds
 
         private OsuConfigManager config = null!;
         private TextureStore textures = null!;
+
+        private readonly Bindable<RitsuBackgroundStyle> fixedBackground = new Bindable<RitsuBackgroundStyle>();
+        private readonly Bindable<RitsuBackgroundStyle> menuStyle = new Bindable<RitsuBackgroundStyle>();
+        private readonly Bindable<BackgroundSource> source = new Bindable<BackgroundSource>();
+        private readonly Bindable<RitsuBackgroundStyle> rotationStyle = new Bindable<RitsuBackgroundStyle>(RitsuBackgroundStyle.PaintedClouds);
+        private readonly Bindable<string> menuTexture = new Bindable<string>(@"Menu/menu-background-1");
+        private readonly IBindable<Skin> skin = new Bindable<Skin>();
+
+        [Resolved(CanBeNull = true)]
+        private IBindable<WorkingBeatmap>? globalBeatmap { get; set; }
+
+        private IBindable<WorkingBeatmap>? beatmap;
+
+        // What the Ritsu background style draws: a style, a beatmap, a skin or a bundled picture.
+        private object? drawnBackground;
 
         /// <summary>The style currently drawn, or <c>null</c> before the backdrop has loaded.</summary>
         public RitsuInterfaceStyle? CurrentStyle { get; private set; }
@@ -98,10 +117,25 @@ namespace osu.Game.Graphics.Backgrounds
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config, TextureStore textures)
+        private void load(OsuConfigManager config, TextureStore textures, RitsuMenuBackground? menu, SkinManager? skins)
         {
             this.config = config;
             this.textures = textures;
+
+            config.BindWith(OsuSetting.RitsuInterfaceBackground, fixedBackground);
+            config.BindWith(OsuSetting.RitsuBackgroundStyle, menuStyle);
+            config.BindWith(OsuSetting.MenuBackgroundSource, source);
+
+            if (menu != null)
+            {
+                rotationStyle.BindTo(menu.RotationStyle);
+                menuTexture.BindTo(menu.Texture);
+            }
+
+            if (skins != null)
+                skin.BindTo(skins.CurrentSkin);
+
+            beatmap = globalBeatmap?.GetBoundCopy();
 
             style.BindTo(config.GetBindable<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle));
             style.BindValueChanged(e =>
@@ -110,7 +144,49 @@ namespace osu.Game.Graphics.Backgrounds
                 if (!deferred || activated)
                     rebuild(e.NewValue);
             }, true);
+
+            fixedBackground.BindValueChanged(_ => followBackground());
+            menuStyle.BindValueChanged(_ => followBackground());
+            source.BindValueChanged(_ => followBackground());
+            rotationStyle.BindValueChanged(_ => followBackground());
+            menuTexture.BindValueChanged(_ => followBackground());
+            skin.BindValueChanged(_ => followBackground());
+            beatmap?.BindValueChanged(_ => followBackground());
         }
+
+        // A hidden panel runs no schedule, so it catches up when it shows.
+        private void followBackground() => Scheduler.AddOnce(() =>
+        {
+            if (CurrentStyle == RitsuInterfaceStyle.Background && !EqualityComparer<object?>.Default.Equals(wantedBackground(), drawnBackground))
+                rebuild(RitsuInterfaceStyle.Background);
+        });
+
+        /// <summary>The fixed style, or what the menu shows.</summary>
+        private object wantedBackground()
+        {
+            if (fixedBackground.Value != RitsuBackgroundStyle.Rotation)
+                return fixedBackground.Value;
+
+            switch (source.Value)
+            {
+                case BackgroundSource.Beatmap:
+                case BackgroundSource.BeatmapWithStoryboard:
+                    if (beatmap != null)
+                        return beatmap.Value;
+
+                    break;
+
+                case BackgroundSource.Skin:
+                    // The default skins have no menu background of their own: the menu shows a bundled picture.
+                    if (skin.Value is null or TrianglesSkin or ArgonSkin or DefaultLegacySkin)
+                        return menuTexture.Value;
+
+                    return skin.Value;
+            }
+
+            return menuStyle.Value == RitsuBackgroundStyle.Rotation ? rotationStyle.Value : menuStyle.Value;
+        }
+
 
         protected override void Dispose(bool isDisposing)
         {
@@ -146,24 +222,49 @@ namespace osu.Game.Graphics.Backgrounds
 
         private void buildBackground()
         {
-            var backgroundStyle = config.Get<RitsuBackgroundStyle>(OsuSetting.RitsuBackgroundStyle);
-
-            // Rotation shows a different style on each screen; the panel always uses the painted clouds.
-            if (backgroundStyle == RitsuBackgroundStyle.Rotation)
-                backgroundStyle = RitsuBackgroundStyle.PaintedClouds;
-
             // A compact panel is never animated: it is a background behind small, frequently read rows.
             bool animate = !compact && config.Get<bool>(OsuSetting.RitsuBackgroundAnimation);
 
-            AddInternal(new RitsuBackground(backgroundStyle, animate) { RelativeSizeAxes = Axes.Both });
+            object wanted = wantedBackground();
+            drawnBackground = wanted;
+
+            if (wanted is RitsuBackgroundStyle ritsuStyle)
+                AddInternal(new RitsuBackground(ritsuStyle, animate) { RelativeSizeAxes = Axes.Both });
+            else
+            {
+                // A picture fills the panel and overflows it, so it is clipped here; it loads off the update thread.
+                AddInternal(new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    Child = new DelayedLoadWrapper(() => pictureOf(wanted), timeBeforeLoad: 0) { RelativeSizeAxes = Axes.Both },
+                });
+            }
+
             AddInternal(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = backgroundGradient(),
+                // A picture can be bright all over, so it is darkened more than a Ritsu style.
+                Colour = backgroundGradient(wanted is RitsuBackgroundStyle ? 0 : 0.1f),
             });
         }
 
-        private ColourInfo backgroundGradient()
+        private static Background pictureOf(object wanted)
+        {
+            switch (wanted)
+            {
+                case WorkingBeatmap working:
+                    return new BeatmapBackground(working);
+
+                case Skin current:
+                    return new SkinBackground(current, @"Menu/menu-background-1");
+
+                default:
+                    return new Background((string)wanted);
+            }
+        }
+
+        private ColourInfo backgroundGradient(float darker)
         {
             // A compact panel uses a stronger gradient so that its rows stay readable over the background.
             // A side panel uses its own gradient.
@@ -171,8 +272,8 @@ namespace osu.Game.Graphics.Backgrounds
             float bottom = compact ? 0.92f : 0.9f;
 
             return ColourInfo.GradientVertical(
-                Color4Extensions.FromHex(@"161934").Opacity(top),
-                Color4Extensions.FromHex(@"161934").Opacity(bottom));
+                Color4Extensions.FromHex(@"161934").Opacity(top + darker),
+                Color4Extensions.FromHex(@"161934").Opacity(Math.Min(1, bottom + darker)));
         }
 
         private void buildCalm()

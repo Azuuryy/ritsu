@@ -536,6 +536,8 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Rotation);
             SetDefault(OsuSetting.RitsuBackgroundAnimation, true);
             SetDefault(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Background);
+            // Rotation stands for "the same as the menu" here.
+            SetDefault(OsuSetting.RitsuInterfaceBackground, RitsuBackgroundStyle.Rotation);
             SetDefault(OsuSetting.RitsuBackgroundMigrated, false);
             SetDefault(OsuSetting.SeasonalBackgroundMode, SeasonalBackgroundMode.Sometimes);
 
@@ -782,6 +784,9 @@ namespace osu.Game.Configuration
         RitsuBackgroundAnimation,
         RitsuBackgroundMigrated,
         RitsuInterfaceStyle,
+
+        /// <summary>Ritsu: the background the interfaces are fixed to, or Rotation to show the menu's.</summary>
+        RitsuInterfaceBackground,
         GameplayDisableWinKey,
         SeasonalBackgroundMode,
         EditorWaveformOpacity,

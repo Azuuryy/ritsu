@@ -26,6 +26,9 @@ namespace osu.Game.Graphics.Backgrounds
 
         private BufferedContainer bufferedContainer;
 
+        /// <summary>Ritsu: the bundled picture this background was made with.</summary>
+        internal string TextureName => textureName;
+
         public Background(string textureName = @"")
         {
             this.textureName = textureName;

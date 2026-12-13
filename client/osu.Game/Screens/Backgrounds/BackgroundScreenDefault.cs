@@ -45,6 +45,12 @@ namespace osu.Game.Screens.Backgrounds
 
         protected virtual bool AllowStoryboardBackground => true;
 
+        /// <summary>Ritsu: whether this is the menu's background, which the interfaces follow.</summary>
+        protected virtual bool IsMenuBackground => true;
+
+        [Resolved(CanBeNull = true)]
+        private RitsuMenuBackground menuBackground { get; set; }
+
         // torii: nombre de lookup del skin para el fondo. default menu-background; el ScalingContainer
         // lo overridea a layout-background asi un skin puede shippear una imagen distinta para el dim
         // de layout que para el fondo del main menu (fallback a menu-background si no la trae).
@@ -154,6 +160,14 @@ namespace osu.Game.Screens.Backgrounds
 
             AddInternal(background = newBackground);
             currentDisplay++;
+
+            if (!IsMenuBackground || menuBackground == null)
+                return;
+
+            if (newBackground is RitsuBackground ritsu && ritsuStyle.Value == RitsuBackgroundStyle.Rotation)
+                menuBackground.RotationStyle.Value = ritsu.Style;
+            else if (newBackground.GetType() == typeof(Background))
+                menuBackground.Texture.Value = newBackground.TextureName;
         }
 
         private Background createBackground()

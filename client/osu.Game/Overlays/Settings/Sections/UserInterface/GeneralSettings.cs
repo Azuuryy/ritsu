@@ -44,6 +44,15 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 {
                     Keywords = [@"interface", @"style", @"popup", @"dialog", @"panel", @"glass", @"calm", @"ritsu"],
                 },
+                new SettingsItemV2(new RitsuInterfaceBackgroundDropdown
+                {
+                    Caption = "Interface background",
+                    HintText = "The background drawn by the Ritsu background interface style.",
+                    Current = config.GetBindable<RitsuBackgroundStyle>(OsuSetting.RitsuInterfaceBackground),
+                })
+                {
+                    Keywords = [@"interface", @"background", @"popup", @"panel", @"ritsu"],
+                },
                 // Torii: three-way menu cursor style.
                 //   LazerDefault → upstream menu cursor (the textured
                 //                  arrow with the additive flash).

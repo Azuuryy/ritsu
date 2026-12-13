@@ -305,6 +305,7 @@ namespace osu.Game
             Decoder.RegisterDependencies(RulesetStore);
 
             dependencies.CacheAs(Storage);
+            dependencies.Cache(new osu.Game.Graphics.Backgrounds.RitsuMenuBackground());
 
             // Torii: tracks which in-game "NEW" feature badges have been seen/dismissed
             // (sidecar JSON under the torii/ storage dir). Cached after Storage so its

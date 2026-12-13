@@ -290,6 +290,8 @@ namespace osu.Game.Graphics.Containers
 
         private partial class ScalingBackgroundScreen : BackgroundScreenDefault
         {
+            protected override bool IsMenuBackground => false;
+
             protected override bool AllowStoryboardBackground => false;
 
             // torii: el fondo del dim de layout busca layout-background primero (fallback a menu-background)
