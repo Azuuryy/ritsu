@@ -33,6 +33,7 @@ using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
 using osu.Game.Screens.Select.Filter;
+using osu.Game.Screens.Select.Stable;
 using osu.Game.Utils;
 using Realms;
 
@@ -76,8 +77,38 @@ namespace osu.Game.Screens.Select
         /// </summary>
         public int MatchedBeatmapsCount => Filters.Last().BeatmapItemsCount;
 
+        private RitsuListStyle panelStyle;
+
+        /// <summary>Ritsu: which panels the list draws (part 2e). The filter, the selection and the keyboard are the same for both.</summary>
+        internal RitsuListStyle PanelStyle
+        {
+            get => panelStyle;
+            set
+            {
+                if (panelStyle == value)
+                    return;
+
+                panelStyle = value;
+
+                // Positions and drawables both depend on the style.
+                if (IsLoaded && Criteria != null)
+                {
+                    FilterAsync(clearExistingPanels: true);
+                    ScrollToSelection();
+                }
+            }
+        }
+
+        // Stable draws each panel over the one above it.
+        protected override float GetPanelDepth(CarouselItem item, double selectedY)
+            => panelStyle == RitsuListStyle.Stable ? -(float)item.CarouselYPosition : base.GetPanelDepth(item, selectedY);
+
         protected override float GetSpacingBetweenPanels(CarouselItem top, CarouselItem bottom)
         {
+            // Stable's panels are all as far apart, and overlap.
+            if (panelStyle == RitsuListStyle.Stable)
+                return StableCarouselPanel.PITCH - top.DrawHeight;
+
             // Group panels do not overlap with any other panel but should overlap with themselves.
             if ((top.Model is GroupDefinition) ^ (bottom.Model is GroupDefinition))
                 return SPACING * 2;
@@ -1188,8 +1219,18 @@ namespace osu.Game.Screens.Select
         private readonly DrawablePool<PanelGroupRankDisplay> ranksGroupPanelPool = new DrawablePool<PanelGroupRankDisplay>(9);
         private readonly DrawablePool<PanelGroupRankedStatus> statusGroupPanelPool = new DrawablePool<PanelGroupRankedStatus>(8);
 
+        // Ritsu: the stable panels. Nothing is built until the stable list is shown.
+        private readonly DrawablePool<StablePanelBeatmap> stableBeatmapPanelPool = new DrawablePool<StablePanelBeatmap>(0, 100);
+        private readonly DrawablePool<StablePanelStandalone> stableStandalonePanelPool = new DrawablePool<StablePanelStandalone>(0, 100);
+        private readonly DrawablePool<StablePanelSet> stableSetPanelPool = new DrawablePool<StablePanelSet>(0, 100);
+        private readonly DrawablePool<StablePanelGroup> stableGroupPanelPool = new DrawablePool<StablePanelGroup>(0, 100);
+
         private void setupPools()
         {
+            AddInternal(stableBeatmapPanelPool);
+            AddInternal(stableStandalonePanelPool);
+            AddInternal(stableSetPanelPool);
+            AddInternal(stableGroupPanelPool);
             AddInternal(statusGroupPanelPool);
             AddInternal(ranksGroupPanelPool);
             AddInternal(starsGroupPanelPool);
@@ -1243,8 +1284,28 @@ namespace osu.Game.Screens.Select
             return base.CheckModelEquality(x, y);
         }
 
+        private Drawable getStableDrawable(CarouselItem item)
+        {
+            switch (item.Model)
+            {
+                case GroupDefinition:
+                    return stableGroupPanelPool.Get();
+
+                case GroupedBeatmap:
+                    return grouping.BeatmapSetsGroupedTogether ? stableBeatmapPanelPool.Get() : stableStandalonePanelPool.Get();
+
+                case GroupedBeatmapSet:
+                    return stableSetPanelPool.Get();
+            }
+
+            throw new InvalidOperationException();
+        }
+
         protected override Drawable GetDrawableForDisplay(CarouselItem item)
         {
+            if (panelStyle == RitsuListStyle.Stable)
+                return getStableDrawable(item);
+
             switch (item.Model)
             {
                 case RankedStatusGroupDefinition:
