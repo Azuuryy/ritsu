@@ -191,6 +191,9 @@ namespace osu.Game.Screens.Footer
 
         private bool skinnedFooterWanted => footerUseSkin.Value || FooterSlot.Driver is RitsuMainComponent;
 
+        /// <summary>Ritsu: whether the stable footer on screen draws the bottom of the skin's mode button image.</summary>
+        internal bool StableFooterDrawsModeImage => stableFooterShown && legacyFooter?.DrawsModeImage == true;
+
         protected override void Update()
         {
             base.Update();

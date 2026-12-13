@@ -54,6 +54,12 @@ namespace osu.Game.Skinning.Select
         /// <summary>Ritsu: whether the footer is drawn with the skin's images rather than the bundled classic ones.</summary>
         public bool UsesSkin { get; private set; }
 
+        /// <summary>Ritsu: how high the band of the skin's mode button image is which the footer draws, from the bottom.</summary>
+        internal const float MODE_IMAGE_HEIGHT = 110;
+
+        /// <summary>Ritsu: whether the footer draws that band, which the screen's top decoration then leaves to it.</summary>
+        internal bool DrawsModeImage { get; private set; }
+
         /// <summary>Ritsu: the footer's bar, which outlines it as a component (Interface Workshop, part 1b).</summary>
         public Drawable Bar { get; private set; } = null!;
 
@@ -119,6 +125,13 @@ namespace osu.Game.Skinning.Select
 
             bool showCleanBar = bottomTexture == null;
 
+            // Ritsu: a skin which paints the bar in selection-mode has it drawn here up to MODE_IMAGE_HEIGHT and by the
+            // screen's top decoration above that. Both sit on the screen's bottom edge, as stable draws it, so they join.
+            DrawsModeImage = skinFooterDecoration;
+
+            if (skinFooterDecoration)
+                Y = 0;
+
             InternalChildren = new Drawable[]
             {
                 // barra de fallback limpia, se muestra cuando no hay footer de skin que dibujar
@@ -176,7 +189,7 @@ namespace osu.Game.Skinning.Select
                 {
                     RelativeSizeAxes = Axes.X,
                     Width = 1,
-                    Height = 110,
+                    Height = MODE_IMAGE_HEIGHT,
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     Masking = true,

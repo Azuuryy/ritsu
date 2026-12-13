@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Skinning.Select;
+using osu.Game.Screens.Footer;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
@@ -33,6 +35,11 @@ namespace osu.Game.Screens.Select
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
+        // Ritsu: the footer draws the bottom of the same image in front of its profile card; drawn twice, it showed doubled.
+        [Resolved]
+        private ScreenFooter? footer { get; set; }
+
+        private Container backgroundArea = null!;
         private Sprite background = null!;
         private Sprite icon = null!;
 
@@ -44,11 +51,20 @@ namespace osu.Game.Screens.Select
             InternalChildren = new Drawable[]
             {
                 // bg selection-mode: va en el bottom-left del mode button (como LegacyFooterButton).
-                background = new Sprite
+                backgroundArea = new Container
                 {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Position = new Vector2(components_x, 0),
+                    RelativeSizeAxes = Axes.Both,
+                    Child = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        Child = background = new Sprite
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                            Position = new Vector2(components_x, 0),
+                        },
+                    },
                 },
                 // icono mode-*-small: con offset desde el bottom-left del boton (como LegacyRulesetFooterButton).
                 icon = new Sprite
@@ -68,6 +84,20 @@ namespace osu.Game.Screens.Select
 
             skin.SourceChanged += updateTextures;
             ruleset.BindValueChanged(_ => updateTextures(), true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            float left = footer?.Owner?.StableFooterDrawsModeImage == true ? LegacyFooter.MODE_IMAGE_HEIGHT : 0;
+
+            if (backgroundArea.Padding.Bottom != left)
+            {
+                backgroundArea.Padding = new MarginPadding { Bottom = left };
+                // The image keeps its place: only what is below the area is cut off.
+                background.Y = left;
+            }
         }
 
         private void updateTextures()
