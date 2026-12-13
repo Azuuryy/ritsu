@@ -38,6 +38,9 @@ namespace osu.Game.Screens.Select
     {
         public const float HEIGHT = CarouselItem.DEFAULT_HEIGHT * 1.6f;
 
+        // Ritsu: shared with the stable set panels.
+        private readonly RitsuSetPanelMenu menu = new RitsuSetPanelMenu();
+
         public Bindable<HashSet<BeatmapInfo>?> VisibleBeatmaps { get; } = new Bindable<HashSet<BeatmapInfo>?>();
 
         // torii dark glass: Box blanco plano normalmente; GlassBackdrop blanco-frost con el theme glass.
@@ -56,22 +59,7 @@ namespace osu.Game.Screens.Select
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
         [Resolved]
-        private BeatmapSetOverlay? beatmapOverlay { get; set; }
-
-        [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
-
-        [Resolved]
-        private ISongSelect? songSelect { get; set; }
-
-        [Resolved]
-        private OsuGame? game { get; set; }
-
-        [Resolved]
-        private osu.Game.LocalPriority.LocalProfileManager? localProfiles { get; set; }
-
-        [Resolved]
-        private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
         [Resolved(CanBeNull = true)]
         private RitsuProfileManager? ritsuProfiles { get; set; }
@@ -93,6 +81,7 @@ namespace osu.Game.Screens.Select
         [BackgroundDependencyLoader]
         private void load()
         {
+            AddInternal(menu);
             Height = HEIGHT;
 
             Icon = chevronIcon = new Container
@@ -247,75 +236,8 @@ namespace osu.Game.Screens.Select
             spreadDisplay.BeatmapSet.Value = null;
         }
 
-        [Resolved]
-        private ManageCollectionsDialog? manageCollectionsDialog { get; set; }
-
-        public override MenuItem[] ContextMenuItems
-        {
-            get
-            {
-                if (Item == null)
-                    return Array.Empty<MenuItem>();
-
-                var beatmapSet = groupedBeatmapSet.BeatmapSet;
-
-                List<MenuItem> items = new List<MenuItem>();
-
-                if (Expanded.Value)
-                {
-                    if (songSelect is SoloSongSelect soloSongSelect)
-                    {
-                        // Assume the current set has one of its beatmaps selected since it is expanded.
-                        items.Add(new OsuMenuItem(ButtonSystemStrings.Edit.ToSentence(), MenuItemType.Standard, () => soloSongSelect.Edit(soloSongSelect.Beatmap.Value.BeatmapInfo))
-                        {
-                            Icon = FontAwesome.Solid.PencilAlt
-                        });
-                        items.Add(new OsuMenuItemSpacer());
-                    }
-                }
-                else
-                {
-                    items.Add(new OsuMenuItem(WebCommonStrings.ButtonsExpand.ToSentence(), MenuItemType.Highlighted, () => TriggerClick()));
-                    items.Add(new OsuMenuItemSpacer());
-                }
-
-                // osu!local: never give PP on local profiles for any difficulty of this set (instead of Ritsu's own item).
-                if (localProfiles != null)
-                {
-                    items.Add(osu.Game.LocalPriority.LocalPerformanceExclusions.CreateBeatmapSetMenuItem(localProfiles, beatmapSet));
-                    items.Add(new OsuMenuItemSpacer());
-                }
-
-                if (beatmapSet.OnlineID > 0)
-                {
-                    items.Add(new OsuMenuItem(CommonStrings.Details, MenuItemType.Standard, () => beatmapOverlay?.FetchAndShowBeatmapSet(beatmapSet.OnlineID)));
-
-                    // ritsu: el link de la API offline apunta a offline.invalid; solo se copia el de osu!.
-                    if (beatmapSet.GetOfficialOnlineURL(ruleset.Value) is string osuUrl)
-                        items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl)));
-
-                    items.Add(new OsuMenuItemSpacer());
-                }
-
-                // torii: mandar la cancion del set a mapperatorinator. cualquier diff
-                // sirve como fuente, el audio es del set. para sets ya generados con
-                // la IA el mismo helper devuelve el submenu de regenerar/nueva diff.
-                if (beatmapSet.Beatmaps.FirstOrDefault() is BeatmapInfo sourceBeatmap && songSelect is SoloSongSelect solo)
-                {
-                    items.AddRange(solo.CreateMapperatorinatorMenuItems(sourceBeatmap));
-                    items.Add(new OsuMenuItemSpacer());
-                }
-
-                if (manageCollectionsDialog != null)
-                    items.Add(new OsuMenuItem(CommonStrings.Collections, MenuItemType.Standard,
-                        () => manageCollectionsDialog.ShowForSet(beatmapSet, (songSelect as SongSelect)?.Beatmap.Value.BeatmapInfo)));
-
-                if (beatmapSet.Beatmaps.Any(b => b.Hidden))
-                    items.Add(new OsuMenuItem(SongSelectStrings.RestoreAllHidden, MenuItemType.Standard, () => songSelect?.RestoreAllHidden(beatmapSet)));
-
-                items.Add(new OsuMenuItem(CommonStrings.DeleteWithConfirmation, MenuItemType.Destructive, () => songSelect?.Delete(beatmapSet)));
-                return items.ToArray();
-            }
-        }
+        public override MenuItem[] ContextMenuItems => Item == null
+            ? Array.Empty<MenuItem>()
+            : menu.ForSet(groupedBeatmapSet.BeatmapSet, Expanded.Value, () => TriggerClick());
     }
 }
