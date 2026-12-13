@@ -30,11 +30,14 @@ namespace osu.Game.Screens.Select
     {
         public Bindable<GroupMode> Current { get; } = new Bindable<GroupMode>();
 
-        // cada tab es un rectangulo redondeado del ancho del step mas o menos, con un solape chiquito
-        // para que cierren las junturas (banda pegada, no el solape pesado de la textura entera de 228px).
-        private const float step = 124f;
-        private const float bg_width = 150f;
-        private const float tab_height = 24f;
+        // Ritsu: stable draws the skin's whole selection-tab, 74 of its units apart (x1.6), the tabs overlapping. Skins that paint the
+        // tabs in an image above leave holes where it shows, so its size and place matter.
+        private const float step = 118.4f;
+        private const float tab_height = 38.4f;
+        private const float scale = 1.6f;
+
+        /// <summary>Where the strip sits in the 1366x768 space.</summary>
+        public static readonly Vector2 POSITION = new Vector2(733.8f, 46.8f);
 
         private static readonly Color4 crimson = Color4.Crimson;
 
@@ -52,12 +55,12 @@ namespace osu.Game.Screens.Select
         private OsuSpriteText[] labels = null!;
 
         [BackgroundDependencyLoader]
-        private void load(ISkinSource skin)
+        private void load(ISkinSource skin, SkinManager skins)
         {
             Height = tab_height;
             Width = tab_definitions.Length * step;
 
-            Texture? tabTexture = skin.GetTexture(@"selection-tab");
+            Texture? tabTexture = skin.GetTexture(@"selection-tab") ?? skins.DefaultClassicSkin.GetTexture(@"selection-tab");
 
             backgroundLayer = new Container { RelativeSizeAxes = Axes.Both };
             var foregroundLayer = new Container { RelativeSizeAxes = Axes.Both };
@@ -74,7 +77,7 @@ namespace osu.Game.Screens.Select
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.Centre,
                     X = i * step + step / 2,
-                    Size = new Vector2(bg_width, tab_height),
+                    Size = tabTexture == null ? Vector2.Zero : new Vector2(tabTexture.DisplayWidth, tabTexture.DisplayHeight) * scale,
                     Texture = tabTexture,
                     Colour = crimson,
                 });

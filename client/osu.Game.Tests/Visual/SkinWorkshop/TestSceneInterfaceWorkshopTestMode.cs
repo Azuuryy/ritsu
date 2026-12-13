@@ -457,13 +457,9 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                 InputManager.MoveMouseTo(header);
                 return InputManager.PositionalInputQueue.Contains(header);
             });
-            AddStep("click a map", () =>
-            {
-                var panel = stablePanels().First(p => !p.Selected.Value && !p.Expanded.Value && p.ScreenSpaceDrawQuad.Centre.Y > Stack.ScreenSpaceDrawQuad.AABBFloat.Centre.Y
-                                                      && p.ScreenSpaceDrawQuad.Centre.Y < Stack.ScreenSpaceDrawQuad.AABBFloat.Bottom - 100);
-                InputManager.MoveMouseTo(panel.ScreenSpaceDrawQuad.Centre);
-                InputManager.Click(MouseButton.Left);
-            });
+            AddUntilStep("the stable panels are there", () => stablePanels().Length, () => Is.GreaterThan(1));
+            AddWaitStep("let them settle", 10);
+            clickStablePanel(MouseButton.Left);
             AddUntilStep("the preview selects it", () => preview.Beatmap.Value.BeatmapInfo.ID, () => Is.Not.EqualTo(before.ID));
         }
 

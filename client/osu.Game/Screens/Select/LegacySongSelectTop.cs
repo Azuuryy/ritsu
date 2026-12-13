@@ -19,6 +19,7 @@ using osu.Game.Configuration;
 using osu.Game.Offline;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Screens.Select.Filter;
 using osu.Game.Skinning;
 using osuTK;
@@ -147,10 +148,8 @@ namespace osu.Game.Screens.Select
                 // pero siguen clickeables (la decoracion es un sprite sin input, asi que los clicks pasan).
                 groupTabs = new LegacyGroupTabs
                 {
-                    Anchor = Anchor.TopRight,
-                    Origin = Anchor.TopRight,
                     Depth = 2.5f,
-                    Margin = new MarginPadding { Top = 54, Right = 28 },
+                    Position = LegacyGroupTabs.POSITION,
                     Current = { BindTarget = groupBindable },
                 },
                 // campo de search (arriba a la derecha, justo abajo del contorno del panel).
@@ -231,7 +230,12 @@ namespace osu.Game.Screens.Select
             found.Alpha = string.IsNullOrEmpty(FilterControl.SearchQuery.Value) ? 0 : 1;
 
             if (found.Alpha > 0)
-                found.Text = FilterControl.StatusText;
+            {
+                // Stable says how to get the list back when a search finds nothing.
+                found.Text = FilterControl.StatusText.Equals(SongSelectStrings.MatchesCount(0))
+                    ? "No results! Press Esc to reset."
+                    : FilterControl.StatusText;
+            }
         }
 
         protected override void LoadComplete()
