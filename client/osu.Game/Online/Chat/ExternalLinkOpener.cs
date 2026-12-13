@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Text.RegularExpressions;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -45,9 +46,9 @@ namespace osu.Game.Online.Chat
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default)
         {
-            if (Offline.RitsuOffline.Enabled && IsServerLink(url, api.Endpoints.WebsiteUrl, api.Endpoints.APIUrl))
+            if (Offline.RitsuOffline.Enabled && IsServerLink(url, api.Endpoints.WebsiteUrl, api.Endpoints.APIUrl) && !IsToriiBeatmapPage(url))
             {
-                notificationOverlay?.Post(new SimpleNotification { Text = "This build is offline. Links to osu! and Torii are disabled." });
+                notificationOverlay?.Post(new SimpleNotification { Text = "This build is offline. Links to osu! and Torii are disabled, except Torii beatmap pages." });
                 return;
             }
 
@@ -84,6 +85,19 @@ namespace osu.Game.Online.Chat
 
             return false;
         }
+
+        /// <summary>
+        /// Ritsu: the page of one beatmap or beatmap set on the Torii website, the only server page that opens.
+        /// </summary>
+        internal static bool IsToriiBeatmapPage(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out Uri? address)
+            && address.Scheme == Uri.UriSchemeHttps
+            && address.IsDefaultPort
+            && address.UserInfo.Length == 0
+            && string.Equals(address.IdnHost, "toriinova.com", StringComparison.OrdinalIgnoreCase)
+            && torii_beatmap_path.IsMatch(address.AbsolutePath);
+
+        private static readonly Regex torii_beatmap_path = new Regex(@"\A/(?:beatmapsets|beatmaps|b|s)/[0-9]+/?\z", RegexOptions.Compiled);
 
         internal void OpenBeatmapRecommendations(int beatmapId)
         {

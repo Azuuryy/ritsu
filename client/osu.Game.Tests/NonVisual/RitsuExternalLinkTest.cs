@@ -23,5 +23,24 @@ namespace osu.Game.Tests.NonVisual
         [TestCase("https://nottoriinova.com/")]
         [TestCase("https://mirror.hinamizawa.ai/docs")]
         public void OtherLinksOpen(string url) => Assert.That(ExternalLinkOpener.IsServerLink(url, "https://toriinova.com"), Is.False);
+
+        [TestCase("https://toriinova.com/beatmapsets/1")]
+        [TestCase("https://toriinova.com/beatmapsets/1#osu/75")]
+        [TestCase("https://toriinova.com/beatmaps/75")]
+        [TestCase("https://toriinova.com/b/75")]
+        [TestCase("https://toriinova.com/s/1/")]
+        public void ToriiBeatmapPagesOpen(string url) => Assert.That(ExternalLinkOpener.IsToriiBeatmapPage(url), Is.True);
+
+        [TestCase("https://toriinova.com/u/1")]
+        [TestCase("https://toriinova.com/beatmapsets")]
+        [TestCase("https://toriinova.com/beatmapsets/1/discussion/75")]
+        [TestCase("https://toriinova.com/beatmapsets/../u/1")]
+        [TestCase("http://toriinova.com/beatmapsets/1")]
+        [TestCase("https://toriinova.com:8443/beatmapsets/1")]
+        [TestCase("https://hub.toriinova.com/beatmapsets/1")]
+        [TestCase("https://api.toriinova.com/beatmapsets/1")]
+        [TestCase("https://osu.ppy.sh/beatmapsets/1")]
+        [TestCase("/beatmapsets/1")]
+        public void OtherServerPagesStayClosed(string url) => Assert.That(ExternalLinkOpener.IsToriiBeatmapPage(url), Is.False);
     }
 }
