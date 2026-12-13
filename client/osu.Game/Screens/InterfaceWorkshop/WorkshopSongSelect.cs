@@ -16,16 +16,20 @@ namespace osu.Game.Screens.InterfaceWorkshop
     {
         protected override bool LocksScreenAspect => false;
 
-        // The preview never borrows the game's top bar.
-        protected override Toolbar? TopBarOwner => null;
+        private readonly Toolbar topBar;
+
+        // Ritsu: the preview's own top bar, never the game's (Interface Workshop, part 2b).
+        protected override Toolbar? TopBarOwner => topBar;
 
         protected override bool ShowsHints => false;
 
         // The game's music stays as the player left it: the preview neither resumes, loops nor adjusts it.
         public override bool? ApplyModTrackAdjustments => null;
 
-        public WorkshopSongSelect()
+        /// <param name="topBar">The preview's own top bar, which this screen lends its slots to.</param>
+        public WorkshopSongSelect(Toolbar topBar)
         {
+            this.topBar = topBar;
             ControlGlobalMusic = false;
         }
 

@@ -168,10 +168,16 @@ namespace osu.Game.Overlays.Toolbar
         protected readonly IBindable<OverlayActivation> OverlayActivationMode = new Bindable<OverlayActivation>(OverlayActivation.All);
 
         // Toolbar and its components need keyboard input even when hidden.
-        public override bool PropagateNonPositionalInputSubTree => OverlayActivationMode.Value != OverlayActivation.Disabled;
+        public override bool PropagateNonPositionalInputSubTree => !IsPreview && OverlayActivationMode.Value != OverlayActivation.Disabled;
+
+        /// <summary>
+        /// Ritsu: a bar that is only drawn, in the Interface Workshop's preview (part 2b): it takes no input, binds no hotkeys, and does not
+        /// follow the game's overlay activation, which the full preview turns off.
+        /// </summary>
+        internal bool IsPreview { get; init; }
 
         // A hidden or removed bar takes no positional input, its own strip included, so the screen under it gets the clicks.
-        public override bool PropagatePositionalInputSubTree => State.Value == Visibility.Visible && !RemovedByInterface && base.PropagatePositionalInputSubTree;
+        public override bool PropagatePositionalInputSubTree => !IsPreview && State.Value == Visibility.Visible && !RemovedByInterface && base.PropagatePositionalInputSubTree;
 
         public Toolbar()
         {
@@ -356,7 +362,7 @@ namespace osu.Game.Overlays.Toolbar
 
             ((IBindable<bool>)background.ShowGradient).BindTo(interceptor.ReceivedHover);
 
-            if (osuGame != null)
+            if (osuGame != null && !IsPreview)
                 OverlayActivationMode.BindTo(osuGame.OverlayActivationMode);
 
             // Seed the saved hue and keep the toolbar chrome in sync as the user

@@ -178,7 +178,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddAssert("the category is Song Select", () => screen.SelectedCategory.Value, () => Is.EqualTo(InterfaceWorkshopCategory.SongSelect));
             AddAssert("the preview runs a workshop Song Select", () => editor.Preview.SongSelect.IsCurrentScreen());
-            AddAssert("every component has a slot", () => RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).All(id => preview.Slots.ContainsKey(id)));
+            AddAssert("every component has a slot", () => RitsuSongSelectComponents.All.All(id => preview.Slots.ContainsKey(id)));
             AddAssert("each shown component has a frame", () => frames().Length, () => Is.EqualTo(preview.Slots.Values.Count(s => s.ShownByDefault.Value)));
         }
 
@@ -560,6 +560,96 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
                                                          && editor.ChildrenOfType<ScreenFooterButton>().All(b => b.FindClosestParent<ScreenStackFooter>() == editor.Preview.StackFooter));
             AddStep("press Escape", () => InputManager.Key(Key.Escape));
             AddUntilStep("back to the workshop", () => !screen.FullPreview.Value && screen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void PreviewTopBarIsItsOwn()
+        {
+            openWorkshop();
+            AddAssert("the top bar slot is the preview's own", () => preview.Slots[RitsuSongSelectComponents.TOP_BAR], () => Is.SameAs(editor.Preview.TopBar.TopBarSlot));
+            AddAssert("the preview's bar is shown on Lazer", () => !editor.Preview.TopBar.RemovedByInterface && editor.Preview.TopBar.State.Value == Visibility.Visible);
+            AddAssert("the screen is below the bar", () => editor.Preview.ScreenStack.Padding.Top, () => Is.EqualTo(Toolbar.HEIGHT));
+            AddAssert("the bar belongs to the preview", () => editor.Preview.TopBar.FindClosestParent<WorkshopSongSelectPreview>(), () => Is.SameAs(editor.Preview));
+        }
+
+        [Test]
+        public void PreviewLogoIsShown()
+        {
+            openWorkshop();
+            AddUntilStep("the preview's logo is drawn", () => editor.Preview.LogoHolder.Alpha, () => Is.EqualTo(1f));
+        }
+
+        [Test]
+        public void StableStartingPointRemovesThePreviewBar()
+        {
+            openWorkshop();
+            pickStartingPoint(RitsuComponentVersion.Stable);
+            AddUntilStep("the preview bar is removed", () => editor.Preview.TopBar.RemovedByInterface);
+            AddUntilStep("the screen has no top margin", () => editor.Preview.ScreenStack.Padding.Top, () => Is.EqualTo(0f));
+            pickStartingPoint(RitsuComponentVersion.Lazer);
+            AddUntilStep("the preview bar is back", () => !editor.Preview.TopBar.RemovedByInterface);
+            AddUntilStep("the screen is below the bar again", () => editor.Preview.ScreenStack.Padding.Top, () => Is.EqualTo(Toolbar.HEIGHT));
+        }
+
+        [Test]
+        public void LibraryChoosesNoTopBarAndUndoRestores()
+        {
+            openWorkshop();
+            pickTile("Top bar \u2014 No top bar");
+            AddUntilStep("the bar is removed", () => editor.Preview.TopBar.RemovedByInterface);
+            AddUntilStep("the frame is stable", () => frameOf(RitsuSongSelectComponents.TOP_BAR).Version.Value, () => Is.EqualTo(RitsuComponentVersion.Stable));
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("the bar is back", () => !editor.Preview.TopBar.RemovedByInterface);
+        }
+
+        [Test]
+        public void SavedTopBarChoiceSurvivesReload()
+        {
+            openWorkshop();
+            pickTile("Top bar \u2014 No top bar");
+            AddUntilStep("the bar is removed", () => editor.Preview.TopBar.RemovedByInterface);
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("saved", () => !editor.HasUnsavedChanges);
+            AddStep("leave", () => screen.Exit());
+            AddUntilStep("left", () => !screen.IsCurrentScreen() && Stack.CurrentScreen == null);
+
+            openWorkshop();
+            AddUntilStep("the saved top bar is stable", () => frames().Any(f => f.ComponentID.Value == RitsuSongSelectComponents.TOP_BAR && f.Version.Value == RitsuComponentVersion.Stable));
+            AddUntilStep("the preview bar is removed", () => editor.Preview.TopBar.RemovedByInterface);
+        }
+
+        [Test]
+        public void EditingTheTopBarOfABuiltInSetCreatesACopy()
+        {
+            openWorkshop();
+            AddAssert("the active set is built in", () => store.Sets.Active.IsBuiltIn);
+            pickTile("Top bar \u2014 No top bar");
+            AddAssert("unsaved", () => editor.HasUnsavedChanges);
+            AddAssert("Lazer is still the active set", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("saved", () => !editor.HasUnsavedChanges);
+            AddAssert("the active set is a copy of Lazer", () => store.Sets.Active.Name, () => Is.EqualTo("Lazer (copy)"));
+        }
+
+        [Test]
+        public void PreviewShortcutsDoNothing()
+        {
+            int toggles = 0;
+
+            openWorkshop();
+            AddStep("note the toolbar toggles", () => toggles = config.Get<int>(Configuration.OsuSetting.ToriiToolbarToggleCount));
+            // Ctrl+T is the game bar's hotkey: only the game's bar may take it.
+            AddStep("press ctrl+T", () =>
+            {
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Key(Key.T);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+            AddWaitStep("let it act", 5);
+            AddAssert("the preview bar stays shown", () => editor.Preview.TopBar.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("no toggle counted", () => config.Get<int>(Configuration.OsuSetting.ToriiToolbarToggleCount), () => Is.EqualTo(toggles));
+            AddAssert("the workshop stays", () => screen.IsCurrentScreen());
+            AddAssert("the preview's Song Select stays", () => preview.IsCurrentScreen());
         }
 
         private WorkshopComponentLibrary? library() => editor.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault(l => l.IsPresent);

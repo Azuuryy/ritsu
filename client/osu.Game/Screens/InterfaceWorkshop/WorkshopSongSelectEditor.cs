@@ -63,7 +63,16 @@ namespace osu.Game.Screens.InterfaceWorkshop
                     && PlacementTarget is { ComponentsLoaded: true } target)
                 {
                     if (Kept.draft?.StartingPoint is RitsuComponentVersion start)
+                    {
                         attached.Slots[RitsuSongSelectComponents.ACTIVE_MODS].ShownByDefault.Value = start == RitsuComponentVersion.Stable;
+
+                        // Ritsu: the top bar and the Play button start from the draft's starting point too; a set without them keeps the game's choice.
+                        foreach (string id in new[] { RitsuSongSelectComponents.TOP_BAR, RitsuSongSelectComponents.PLAY_BUTTON })
+                        {
+                            if (attached.Slots.TryGetValue(id, out var slot))
+                                slot.DefaultVersion.Value = start;
+                        }
+                    }
 
                     RitsuSongSelectFrames.AddMissing(target, attached, session);
                 }
