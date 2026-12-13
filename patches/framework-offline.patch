@@ -2266,3 +2266,16 @@ index d80ccd523..1c3194e44 100644
              return true;
          }
  
+diff --git a/osu.Framework/Graphics/Visualisation/DrawableScreenshotter.cs b/osu.Framework/Graphics/Visualisation/DrawableScreenshotter.cs
+index a568e2ceb..b2100c37d 100644
+--- a/osu.Framework/Graphics/Visualisation/DrawableScreenshotter.cs
++++ b/osu.Framework/Graphics/Visualisation/DrawableScreenshotter.cs
+@@ -17,7 +17,7 @@ namespace osu.Framework.Graphics.Visualisation
+     /// <summary>
+     /// Takes an image of a drawable.
+     /// </summary>
+-    internal partial class DrawableScreenshotter : Drawable, IBufferedDrawable
++    public partial class DrawableScreenshotter : Drawable, IBufferedDrawable
+     {
+         public readonly Drawable Target;
+ 
