@@ -113,10 +113,13 @@ namespace osu.Game.Screens.Select
             setRankFromScore(topScore);
         }
 
-        private void setRankFromScore(ScoreInfo? topScore)
+        private void setRankFromScore(ScoreInfo? topScore) => ShowRank(topScore?.Rank);
+
+        /// <summary>Ritsu: how the best local rank is drawn; the stable panels use the skin's letter.</summary>
+        protected virtual void ShowRank(ScoreRank? rank)
         {
-            updateable.Rank = topScore?.Rank;
-            updateable.Alpha = topScore != null ? 1 : 0;
+            updateable.Rank = rank;
+            updateable.Alpha = rank != null ? 1 : 0;
         }
 
         protected override void Dispose(bool isDisposing)

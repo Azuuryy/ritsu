@@ -1,0 +1,44 @@
+﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using osu.Framework.Allocation;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
+using osu.Game.Scoring;
+using osu.Game.Skinning;
+using osuTK;
+
+namespace osu.Game.Screens.Select.Stable
+{
+    /// <summary>Ritsu: the local rank of a beatmap, drawn with the skin's small rank letter.</summary>
+    internal partial class StablePanelRank : PanelLocalRankDisplay
+    {
+        private readonly Sprite letter;
+
+        private ScoreRank? rank;
+
+        [Resolved]
+        private ISkinSource skin { get; set; } = null!;
+
+        [Resolved]
+        private SkinManager skins { get; set; } = null!;
+
+        public StablePanelRank()
+        {
+            AddInternal(letter = new Sprite { Size = new Vector2(26, 30), FillMode = FillMode.Fit, Alpha = 0 });
+        }
+
+        protected override void ShowRank(ScoreRank? rank)
+        {
+            this.rank = rank;
+            letter.Texture = rank == null ? null : StableCarouselSkin.Texture(skin, skins, $"ranking-{rank}-small");
+            letter.Alpha = rank == null ? 0 : 1;
+        }
+
+        /// <summary>Draws the letter again with the current skin's image.</summary>
+        public void Refresh()
+        {
+            if (IsLoaded)
+                ShowRank(rank);
+        }
+    }
+}
