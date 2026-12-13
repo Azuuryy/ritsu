@@ -57,9 +57,19 @@ namespace osu.Game.Screens.Footer
         /// <summary>Ritsu: the Back button, as one of Song Select's components, lent like <see cref="FooterSlot"/>.</summary>
         public readonly RitsuMainComponentSlot BackButtonSlot = new RitsuMainComponentSlot(RitsuSongSelectComponents.BACK_BUTTON) { ManagesVisibility = false };
 
+        /// <summary>
+        /// Ritsu: the osu! Play button, as one of Song Select's components: the logo in the lazer version, the skin's button in the stable one.
+        /// Lent like <see cref="FooterSlot"/> (Interface Workshop, part 2b).
+        /// </summary>
+        public readonly RitsuMainComponentSlot PlayButtonSlot = new RitsuMainComponentSlot(RitsuSongSelectComponents.PLAY_BUTTON) { ManagesVisibility = false };
+
         // Ritsu: where the stable footer and the stable Back button are drawn once loaded.
         private readonly RitsuSlotPart stableFooterPart;
         private readonly RitsuSlotPart stableBackPart;
+
+        // Ritsu: the stable Play button, drawn in the stable 1366x768 space, and the part holding it.
+        private readonly RitsuStablePlayButton stablePlayButton;
+        private readonly RitsuSlotPart stablePlayPart;
 
         // ─── Torii: legacy (stable-style) song-select footer ────────────────
         // frenzibyte's upstream PRs add the skinnable legacy footer but leave it
@@ -92,6 +102,14 @@ namespace osu.Game.Screens.Footer
         {
             RelativeSizeAxes = Axes.Both;
 
+            stablePlayButton = new RitsuStablePlayButton(() => Footer.TriggerTrackedLogo()) { Alpha = 0 };
+            stablePlayPart = PlayButtonSlot.Add(RitsuComponentVersion.Stable, new DrawSizePreservingFillContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+                TargetDrawSize = new Vector2(1366, 768),
+                Child = stablePlayButton,
+            }, stablePlayButton);
+
             InternalChildren = new Drawable[]
             {
                 BackButton = new BackButton(backReceptor)
@@ -108,15 +126,19 @@ namespace osu.Game.Screens.Footer
                     BackButtonPressed = () => BackButtonPressed?.Invoke(),
                     ChromeSlot = FooterSlot,
                     BackButtonSlot = BackButtonSlot,
+                    PlayButtonSlot = PlayButtonSlot,
                     Owner = this,
                 },
                 stableBackPart = BackButtonSlot.Add(RitsuComponentVersion.Stable, new Container()),
                 FooterSlot,
                 BackButtonSlot,
+                stablePlayPart,
+                PlayButtonSlot,
             };
 
             stableFooterPart.RelativeSizeAxes = Axes.Both;
             stableBackPart.RelativeSizeAxes = Axes.Both;
+            stablePlayPart.RelativeSizeAxes = Axes.Both;
 
             screenTracker = new ScreenStackTracker(screenStack);
             screenTracker.ScreenChanged += onScreenChanged;
@@ -159,6 +181,9 @@ namespace osu.Game.Screens.Footer
             var version = footerUseSkin.Value || legacyFooterStandalone.Value ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
             FooterSlot.DefaultVersion.Value = version;
             BackButtonSlot.DefaultVersion.Value = version;
+
+            // Ritsu: the Play button follows the stable-style option alone, as the top bar does.
+            PlayButtonSlot.DefaultVersion.Value = footerUseSkin.Value ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
         }
 
         private bool legacyFooterSkinned;
@@ -170,10 +195,31 @@ namespace osu.Game.Screens.Footer
         {
             base.Update();
 
+            refreshPlayButton();
+
             // The legacy footer reads its images once: rebuild it when an interface starts or stops choosing it. Only while it shows, so an overlay
             // taking the footer for a moment (which lets go of the frames) does not rebuild it twice.
             if (legacyFooter != null && stableFooterShown && legacyFooterSkinned != skinnedFooterWanted)
                 onSkinChanged();
+        }
+
+        // Ritsu: the osu! Play button is lent to Song Select while it leads and no overlay holds the footer. Then the stable button (a skin with menu-osu)
+        // replaces the logo, and a frame's scale reaches the logo. Elsewhere the logo is drawn as its owner sets it (Interface Workshop, part 2b).
+        private void refreshPlayButton()
+        {
+            bool lent = screenTracker.LeadingScreen is OsuScreen { AllowLegacyFooterSkinning: true } && !Footer.HasActiveOverlay;
+            bool hiddenByLayer = PlayButtonSlot.Driver is RitsuHiddenMainComponent;
+            bool stableShown = lent && !hiddenByLayer && PlayButtonSlot.Version.Value == RitsuComponentVersion.Stable && stablePlayButton.HasTexture;
+
+            float stableAlpha = stableShown ? 1 : 0;
+
+            if (stablePlayButton.Alpha != stableAlpha)
+                stablePlayButton.Alpha = stableAlpha;
+
+            bool logoHidden = lent && (hiddenByLayer || stableShown);
+            Vector2 logoScale = lent ? (PlayButtonSlot.PartOf(RitsuComponentVersion.Lazer)?.DrivenScale ?? Vector2.One) : Vector2.One;
+
+            Footer.StyleLogo(logoHidden ? 0 : 1, logoScale);
         }
 
         private void releaseWhileOverlayHolds()
@@ -187,6 +233,7 @@ namespace osu.Game.Screens.Footer
         {
             FooterSlot.Release();
             BackButtonSlot.Release();
+            PlayButtonSlot.Release();
         }
 
         /// <summary>
@@ -207,6 +254,9 @@ namespace osu.Game.Screens.Footer
                 case RitsuSongSelectComponents.BACK_BUTTON:
                     return BackButtonSlot;
 
+                case RitsuSongSelectComponents.PLAY_BUTTON:
+                    return PlayButtonSlot;
+
                 default:
                     return null;
             }
@@ -214,6 +264,10 @@ namespace osu.Game.Screens.Footer
 
         private void onSkinChanged()
         {
+            // Ritsu: the stable Play button reads the skin's image when it is built, so a skin change builds it again.
+            if (stablePlayButton.IsLoaded)
+                stablePlayButton.Rebuild();
+
             // The legacy footer reads its textures from the skin at load time, so a skin
             // change must drop and rebuild it. The generation bump cancels an in-flight load.
             legacyFooterGeneration++;

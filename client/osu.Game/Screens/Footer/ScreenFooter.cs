@@ -106,6 +106,9 @@ namespace osu.Game.Screens.Footer
         /// <summary>Ritsu: the slot the Back button is drawn in, given by <see cref="Owner"/>.</summary>
         internal RitsuMainComponentSlot? BackButtonSlot { get; init; }
 
+        /// <summary>Ritsu: the slot the logo is drawn in as the lazer version of the Play button, given by <see cref="Owner"/> (Interface Workshop, part 2b).</summary>
+        internal RitsuMainComponentSlot? PlayButtonSlot { get; init; }
+
         /// <summary>Ritsu: holds <paramref name="content"/> as the lazer version of <paramref name="slot"/>, outlined by <paramref name="outline"/>.</summary>
         private static Drawable slotted(RitsuMainComponentSlot? slot, Drawable content, Drawable outline)
         {
@@ -119,6 +122,28 @@ namespace osu.Game.Screens.Footer
 
         /// <summary>Trigger the screen's footer button at the given index (legacy footer forwards to these).</summary>
         public void TriggerFooterButton(int index) => leftButtonsFlow.ElementAtOrDefault(index)?.TriggerClick();
+
+        /// <summary>Ritsu: how the tracked logo is drawn on top of its owner's style, by the Play button's stable version and frame (Interface Workshop, part 2b).</summary>
+        internal void StyleLogo(float alpha, Vector2 scale)
+        {
+            logoTrackingContainer.AlphaMultiplier = alpha;
+            logoTrackingContainer.ScaleMultiplier = scale;
+        }
+
+        /// <summary>Ritsu: runs the tracked logo's action, as a click on the logo does. The stable Play button uses it (Interface Workshop, part 2b).</summary>
+        internal void TriggerTrackedLogo() => logoTrackingContainer.TrackedLogo?.Action?.Invoke();
+
+        /// <summary>Ritsu: the logo as the lazer version of the Play button. It stays present while hidden, so it keeps following its facade.</summary>
+        private Drawable playButtonLazer(LogoTrackingContainer logo)
+        {
+            if (PlayButtonSlot == null)
+                return logo;
+
+            var part = PlayButtonSlot.Add(RitsuComponentVersion.Lazer, logo, logo.LogoFacade);
+            part.RelativeSizeAxes = Axes.Both;
+            part.AlwaysPresent = true;
+            return part;
+        }
 
         private LogoTrackingContainer logoTrackingContainer = null!;
         private IDisposable? logoTracking;
@@ -210,6 +235,19 @@ namespace osu.Game.Screens.Footer
                 }
             };
 
+            // Ritsu: the logo is built here, so that the Play button's lazer version can hold it (Interface Workshop, part 2b).
+            logoTrackingContainer = new LogoTrackingContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+            };
+
+            logoTrackingContainer.Child = logoTrackingContainer.LogoFacade.With(f =>
+            {
+                f.Anchor = Anchor.BottomRight;
+                f.Origin = Anchor.Centre;
+                f.Position = new Vector2(-76, -36);
+            });
+
             BackButton = new ScreenBackButton
             {
                 Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Left = OsuGame.SCREEN_EDGE_MARGIN },
@@ -239,15 +277,7 @@ namespace osu.Game.Screens.Footer
                     Origin = Anchor.BottomRight,
                     AutoSizeAxes = Axes.Both,
                 },
-                (logoTrackingContainer = new LogoTrackingContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                }).WithChild(logoTrackingContainer.LogoFacade.With(f =>
-                {
-                    f.Anchor = Anchor.BottomRight;
-                    f.Origin = Anchor.Centre;
-                    f.Position = new Vector2(-76, -36);
-                })),
+                playButtonLazer(logoTrackingContainer),
             };
 
             // Base hue: only applied when no overlay is "owning" the footer

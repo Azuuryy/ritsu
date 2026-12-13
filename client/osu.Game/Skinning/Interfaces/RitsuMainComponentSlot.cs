@@ -225,6 +225,9 @@ namespace osu.Game.Skinning.Interfaces
             inner.Position = corner + offset - corner * scale;
         }
 
+        /// <summary>The scale a frame drives what this part holds by; one when no frame moves it (Interface Workshop, part 2b).</summary>
+        public Vector2 DrivenScale => inner.Scale;
+
         private partial class UnmaskedContainer : Container
         {
             protected override bool ComputeIsMaskedAway(RectangleF maskingBounds) => false;

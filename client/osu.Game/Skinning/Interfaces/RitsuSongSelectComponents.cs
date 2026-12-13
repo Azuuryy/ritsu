@@ -30,14 +30,17 @@ namespace osu.Game.Skinning.Interfaces
         // Part 2b: drawn by the game's top bar, which lends it to Song Select while it leads.
         public const string TOP_BAR = "song-select.top-bar";
 
+        // Part 2b: the osu! Play button, the logo's lazer version and the skin's button in the stable version. The footer lends it, as the logo follows the footer.
+        public const string PLAY_BUTTON = "song-select.play-button";
+
         /// <summary>The components Song Select draws itself.</summary>
         public static readonly IReadOnlyList<string> OnScreen = new[] { BEATMAP_LIST, BEATMAP_INFO, SEARCH, LEADERBOARD, ACTIVE_MODS };
 
         /// <summary>The components the game's footer draws for Song Select.</summary>
         public static readonly IReadOnlyList<string> InFooter = new[] { FOOTER, BACK_BUTTON };
 
-        /// <summary>The components the game's chrome (outside the footer) draws for Song Select.</summary>
-        public static readonly IReadOnlyList<string> Chrome = new[] { TOP_BAR };
+        /// <summary>The components the game's chrome (outside the footer's buttons) draws for Song Select: the top bar, and the Play button.</summary>
+        public static readonly IReadOnlyList<string> Chrome = new[] { TOP_BAR, PLAY_BUTTON };
 
         public static readonly IReadOnlyList<string> All = OnScreen.Concat(InFooter).Concat(Chrome).ToArray();
 
@@ -86,6 +89,9 @@ namespace osu.Game.Skinning.Interfaces
 
                 case TOP_BAR:
                     return "Top bar";
+
+                case PLAY_BUTTON:
+                    return "Play button";
 
                 default:
                     return id;

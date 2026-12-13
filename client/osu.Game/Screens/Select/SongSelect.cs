@@ -178,7 +178,14 @@ namespace osu.Game.Screens.Select
             }
         }
 
-        public RitsuMainComponentSlot? SlotFor(string id) => slots.GetValueOrDefault(id) ?? screenFooter?.Owner?.SlotFor(this, id) ?? topBarSlotFor(id);
+        public RitsuMainComponentSlot? SlotFor(string id)
+        {
+            // Ritsu: the Play button is the logo, which only a screen with the logo has (Interface Workshop, part 2b).
+            if (id == RitsuSongSelectComponents.PLAY_BUTTON && !ShowOsuLogo)
+                return null;
+
+            return slots.GetValueOrDefault(id) ?? screenFooter?.Owner?.SlotFor(this, id) ?? topBarSlotFor(id);
+        }
 
         /// <summary>Ritsu: the game's top bar, which Song Select lends while it leads (Interface Workshop, part 2b).</summary>
         protected virtual Toolbar? TopBarOwner => (game as OsuGame)?.Toolbar;

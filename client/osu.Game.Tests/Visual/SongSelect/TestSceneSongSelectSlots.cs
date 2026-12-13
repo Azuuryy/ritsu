@@ -37,7 +37,9 @@ namespace osu.Game.Tests.Visual.SongSelect
         public void EverySlotExists()
         {
             LoadSongSelect();
-            AddAssert("one slot per component", () => SongSelect.Slots.Keys.OrderBy(k => k).SequenceEqual(RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).OrderBy(k => k)));
+            // Ritsu: the footer lends the Play button too, and a game-less scene has the footer but no top bar (part 2b).
+            AddAssert("one slot per component", () => SongSelect.Slots.Keys.OrderBy(k => k).SequenceEqual(RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter)
+                                                                                                          .Append(RitsuSongSelectComponents.PLAY_BUTTON).OrderBy(k => k)));
             AddAssert("song select lends its slots", () => RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).All(id => ((IRitsuMainComponentHost)SongSelect).SlotFor(id) == SongSelect.Slots[id]));
         }
 
