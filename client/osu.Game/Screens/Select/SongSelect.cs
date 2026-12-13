@@ -1,4 +1,4 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -282,6 +282,7 @@ namespace osu.Game.Screens.Select
         private Container listContent = null!;
         private Container lazerListHolder = null!;
         private Container stableListHolder = null!;
+        private Drawable stableListContainer = null!;
 
         public override bool? ApplyModTrackAdjustments => true;
 
@@ -534,9 +535,11 @@ namespace osu.Game.Screens.Select
                     RelativeSizeAxes = Axes.Both,
                 },
                 // Ritsu: the stable beatmap list, at the right of the stable screen and under the rest of the stable chrome (part 2e).
-                new DrawSizePreservingFillContainer
+                stableListContainer = new DrawSizePreservingFillContainer
                 {
                     RelativeSizeAxes = Axes.Both,
+                    // The panels stop at the screen's edges, also where the screen is shown in a smaller frame.
+                    Masking = true,
                     TargetDrawSize = new Vector2(1366, 768),
                     Strategy = DrawSizePreservationStrategy.Minimum,
                     Child = createStableList(),
@@ -1566,6 +1569,7 @@ namespace osu.Game.Screens.Select
                     mainContent.ResizeWidthTo(1.2f, 600, Easing.OutQuint);
                     mainContent.ScaleTo(1.2f, 600, Easing.OutQuint);
                     mainContent.FadeOut(200, Easing.OutQuint);
+                    stableListContainer.FadeOut(200, Easing.OutQuint);
 
                     skinnableContent.ResizeWidthTo(1.2f, 600, Easing.OutQuint);
                     skinnableContent.ScaleTo(1.2f, 600, Easing.OutQuint);
@@ -1594,6 +1598,7 @@ namespace osu.Game.Screens.Select
                 mainContent.ResizeWidthTo(1f, 500, Easing.OutQuint);
                 mainContent.ScaleTo(1, 500, Easing.OutQuint);
                 mainContent.FadeIn(500, Easing.OutQuint);
+                stableListContainer.FadeIn(500, Easing.OutQuint);
 
                 skinnableContent.ResizeWidthTo(1f, 500, Easing.OutQuint);
                 skinnableContent.ScaleTo(1, 500, Easing.OutQuint);

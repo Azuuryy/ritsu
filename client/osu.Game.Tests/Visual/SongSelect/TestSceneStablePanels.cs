@@ -157,6 +157,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         {
             show(false);
 
+            AddUntilStep("the menu has what it needs", () => setPanel.ChildrenOfType<RitsuSetPanelMenu>().SingleOrDefault()?.IsLoaded == true);
             AddAssert("a closed set can be expanded and deleted", () => setPanel.ContextMenuItems!.Length, () => Is.GreaterThanOrEqualTo(2));
         }
     }

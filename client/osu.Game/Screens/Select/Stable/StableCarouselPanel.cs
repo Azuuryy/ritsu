@@ -77,7 +77,8 @@ namespace osu.Game.Screens.Select.Stable
         {
             Size = new Vector2(WIDTH, HEIGHT);
 
-            InternalChild = body = new Container
+            // Added, not set: a panel may already hold its menu.
+            AddInternal(body = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
@@ -87,7 +88,7 @@ namespace osu.Game.Screens.Select.Stable
                     flash = new Box { RelativeSizeAxes = Axes.Both, Blending = BlendingParameters.Additive, Alpha = 0 },
                     new HoverSounds(),
                 }
-            };
+            });
         }
 
         protected abstract Drawable CreateContent();
