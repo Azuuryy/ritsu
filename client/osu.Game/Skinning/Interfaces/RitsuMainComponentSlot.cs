@@ -1,7 +1,9 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -90,7 +92,40 @@ namespace osu.Game.Skinning.Interfaces
             }, true);
         }
 
-        private bool shown => Driver != null || ShownByDefault.Value;
+        private bool shown => Photographing || Driver != null || ShownByDefault.Value;
+
+        /// <summary>Ritsu: whether a version is being photographed: frames and hidden-layer markers leave the slot alone (part 2c).</summary>
+        public bool Photographing { get; private set; }
+
+        /// <summary>
+        /// Shows <paramref name="version"/> where the screen puts it, unmoved, opaque and untinted, so its picture can be taken. Disposing
+        /// gives the version and visibility back; the frames drive the slot again from then on (part 2c).
+        /// </summary>
+        public IDisposable Photograph(RitsuComponentVersion version)
+        {
+            var previous = Version.Value;
+
+            Photographing = true;
+            Version.Value = Offered(version);
+            updateShown();
+
+            if (current is RitsuSlotPart part)
+            {
+                part.Reset();
+                part.Style(1, Colour4.White);
+
+                // A hidden layer may have hidden it.
+                if (!ManagesVisibility)
+                    part.Show();
+            }
+
+            return new InvokeOnDisposal(() =>
+            {
+                Photographing = false;
+                Version.Value = previous;
+                updateShown();
+            });
+        }
 
         private void updateShown()
         {

@@ -128,7 +128,7 @@ namespace osu.Game.Skinning.Interfaces
 
         private void updatePlacement()
         {
-            if (Slot is not RitsuMainComponentSlot driven || Parent == null)
+            if (Slot is not RitsuMainComponentSlot driven || driven.Photographing || Parent == null)
                 return;
 
             var bounds = driven.DefaultScreenBounds;
@@ -184,7 +184,7 @@ namespace osu.Game.Skinning.Interfaces
         private void hideParts()
         {
             // A slot taken back (an overlay holds the footer, another screen leads) is no longer this one's to hide.
-            if (slot == null || slot.Driver != this)
+            if (slot == null || slot.Driver != this || slot.Photographing)
                 return;
 
             foreach (var version in slot.Versions)

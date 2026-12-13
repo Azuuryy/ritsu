@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -10,6 +11,8 @@ using osu.Framework.Extensions;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Rendering;
+using osu.Framework.Graphics.Textures;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
@@ -22,6 +25,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays.SkinEditor;
+using osu.Game.Screens.InterfaceWorkshop;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
 using osu.Game.Skinning.Library;
@@ -347,6 +351,11 @@ namespace osu.Game.Screens.SkinWorkshop
 
             private readonly Box background;
 
+            private KeptPicture? kept;
+
+            /// <summary>Ritsu: whether the tile shows a picture taken earlier (part 2c, tests).</summary>
+            internal bool ShowsKeptPicture => kept?.Shown == true;
+
             internal EntryTile(WorkshopInterfaceEntry entry, SkinnableContainer dependencySource, Action<WorkshopInterfaceEntry> pick)
             {
                 Entry = entry;
@@ -376,7 +385,9 @@ namespace osu.Game.Screens.SkinWorkshop
                         Y = padding,
                         Size = new Vector2(WorkshopSkinTile.PICTURE_SIZE),
                         Masking = true,
-                        Child = new DelayedLoadWrapper(() => new Picture(entry, dependencySource), 50) { RelativeSizeAxes = Axes.Both },
+                        Child = entry is MainComponentEntry main
+                            ? kept = new KeptPicture(main)
+                            : new DelayedLoadWrapper(() => new Picture(entry, dependencySource), 50) { RelativeSizeAxes = Axes.Both },
                     },
                     new TruncatingSpriteText
                     {
@@ -408,6 +419,82 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 background.FadeColour(RitsuCollectionStyle.Raised, 150, Easing.OutQuint);
                 base.OnHoverLost(e);
+            }
+        }
+
+        /// <summary>Ritsu: the kept picture of a screen's own component, replaced when a new one is taken (part 2c).</summary>
+        private partial class KeptPicture : CompositeDrawable
+        {
+            private readonly MainComponentEntry entry;
+
+            [Resolved(CanBeNull = true)]
+            private RitsuLibraryPictures? pictures { get; set; }
+
+            [Resolved]
+            private SkinManager skins { get; set; } = null!;
+
+            [Resolved]
+            private IRenderer renderer { get; set; } = null!;
+
+            private Texture? texture;
+
+            public bool Shown => texture != null;
+
+            public KeptPicture(MainComponentEntry entry)
+            {
+                this.entry = entry;
+                RelativeSizeAxes = Axes.Both;
+            }
+
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                if (pictures != null)
+                    pictures.Saved += onSaved;
+
+                show();
+            }
+
+            private void onSaved(string componentID, RitsuComponentVersion version)
+            {
+                if (componentID == entry.ComponentID && version == entry.Version)
+                    Schedule(show);
+            }
+
+            private void show()
+            {
+                Guid? skin = entry.Version == RitsuComponentVersion.Stable ? skins.CurrentSkinInfo.Value.ID : null;
+
+                if (pictures?.Read(entry.ComponentID, entry.Version, skin) is not byte[] bytes)
+                    return;
+
+                using var stream = new MemoryStream(bytes);
+                var taken = Texture.FromStream(renderer, stream);
+
+                if (taken == null)
+                    return;
+
+                ClearInternal();
+                texture?.Dispose();
+
+                InternalChild = new Sprite
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.Both,
+                    FillMode = FillMode.Fit,
+                    Texture = texture = taken,
+                };
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                if (pictures != null)
+                    pictures.Saved -= onSaved;
+
+                base.Dispose(isDisposing);
+                texture?.Dispose();
             }
         }
 

@@ -208,7 +208,7 @@ namespace osu.Game.Screens.Footer
         private void refreshPlayButton()
         {
             bool lent = screenTracker.LeadingScreen is OsuScreen { AllowLegacyFooterSkinning: true } && !Footer.HasActiveOverlay;
-            bool hiddenByLayer = PlayButtonSlot.Driver is RitsuHiddenMainComponent;
+            bool hiddenByLayer = PlayButtonSlot.Driver is RitsuHiddenMainComponent && !PlayButtonSlot.Photographing;
             bool stableShown = lent && !hiddenByLayer && PlayButtonSlot.Version.Value == RitsuComponentVersion.Stable && stablePlayButton.HasTexture;
 
             float stableAlpha = stableShown ? 1 : 0;

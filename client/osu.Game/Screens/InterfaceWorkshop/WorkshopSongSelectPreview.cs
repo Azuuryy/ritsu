@@ -25,6 +25,7 @@ using osu.Game.Screens.Footer;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Play.Leaderboards;
+using osu.Game.Skinning.Interfaces;
 using osuTK;
 using osuTK.Input;
 
@@ -276,6 +277,20 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (TestMode.Value && search != null)
                 GetContainingFocusManager()?.ChangeFocus(search);
+        }
+
+        /// <summary>Ritsu: what is photographed for a component's version (part 2c). The lazer Play button is the logo, which the slot only holds a place for.</summary>
+        internal Drawable? PictureSubject(RitsuMainComponentSlot slot, RitsuComponentVersion version)
+            => slot.ID == RitsuSongSelectComponents.PLAY_BUTTON && version == RitsuComponentVersion.Lazer ? logo : slot.DrawableOf(version);
+
+        /// <summary>Ritsu: two mods in the preview only, so the active mods have something to show in their picture; disposing gives the preview's back.</summary>
+        internal IDisposable ShowSampleMods()
+        {
+            var previous = mods.Value;
+            var instance = ruleset.Value.CreateInstance();
+            mods.Value = new[] { instance.CreateModFromAcronym("HD"), instance.CreateModFromAcronym("DT") }.OfType<Mod>().ToArray();
+
+            return new InvokeOnDisposal(() => mods.Value = previous);
         }
 
         /// <summary>Leaves the preview's Song Select, so it lets go of what it follows in the game (the music, the leaderboards) and of its top bar.</summary>

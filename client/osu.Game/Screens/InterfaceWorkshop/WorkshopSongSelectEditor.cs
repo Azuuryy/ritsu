@@ -5,6 +5,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Screens.SkinWorkshop;
@@ -34,6 +35,34 @@ namespace osu.Game.Screens.InterfaceWorkshop
         public WorkshopSongSelectEditor(RitsuInterfaceVersion? draft = null, bool edited = false)
             : base(draft, edited)
         {
+        }
+
+        // Ritsu: the library's pictures of the components, and what takes them from the preview (part 2c).
+        private RitsuLibraryPictures pictures = null!;
+
+        internal WorkshopComponentPhotographer Photographer { get; private set; } = null!;
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            dependencies.Cache(pictures = new RitsuLibraryPictures(parent.Get<Storage>()));
+            return dependencies;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            AddInternal(Photographer = new WorkshopComponentPhotographer(Preview, pictures) { RelativeSizeAxes = Axes.Both });
+
+            // The library hides the preview, so the versions are switched behind it. Bound after the base class, which has made the library by now.
+            ShowLibrary.BindValueChanged(_ =>
+            {
+                if (ShowLibrary.Value)
+                    Photographer.Start();
+                else
+                    Photographer.Stop();
+            }, true);
         }
 
         protected override Drawable CreatePreview()
@@ -204,6 +233,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
         public override void Stop()
         {
             // Null if the editor never loaded.
+            Photographer?.Stop();
             Preview?.Stop();
             base.Stop();
         }
