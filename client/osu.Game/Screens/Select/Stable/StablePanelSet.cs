@@ -41,8 +41,6 @@ namespace osu.Game.Screens.Select.Stable
 
         protected override Color4 RestingColour => Played(set) ? PLAYED : NOT_PLAYED;
 
-        protected override bool IsOpen => Expanded.Value;
-
         // Stable replaces a set's panel with its difficulties once it is open: it stays in the list, unseen and unclickable.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => !Expanded.Value && base.ReceivePositionalInputAt(screenSpacePos);
 

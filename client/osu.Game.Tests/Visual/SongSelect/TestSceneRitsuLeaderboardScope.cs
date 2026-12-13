@@ -79,6 +79,29 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public void TestClassicProfileCardShowsLocalProfile()
+        {
+            LocalProfileManager profiles = null!;
+
+            bool cardShows(string text) => Game.ChildrenOfType<LegacyFooterUser>().Any(card => card.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == text));
+
+            AddStep("enable classic layout", () => Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, true));
+            AddStep("play on a local profile", () =>
+            {
+                profiles = Game.Dependencies.Get<LocalProfileManager>();
+                profiles.Switch(profiles.CreateProfile("CardOwner").Id);
+            });
+            AddStep("enter song select", () => Game.ChildrenOfType<ButtonSystem>().Single().OnSolo?.Invoke());
+            AddUntilStep("the card names the profile", () => cardShows("CardOwner"));
+            AddUntilStep("with its pp", () => cardShows("Performance:0pp"));
+            AddAssert("and its accuracy", () => Game.ChildrenOfType<LegacyFooterUser>().Any(card => card.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString().StartsWith("Accuracy:", System.StringComparison.Ordinal))));
+            AddAssert("no level", () => !Game.ChildrenOfType<LegacyFooterUser>().Any(card => card.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString().StartsWith("Lv", System.StringComparison.Ordinal))));
+            AddStep("leave the profile", () => profiles.Switch(null));
+            AddUntilStep("the card forgets it", () => !cardShows("CardOwner") && !cardShows("Performance:0pp"));
+            AddStep("restore defaults", () => Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false));
+        }
+
+        [Test]
         public void TestScopeFollowsBothLayouts()
         {
             var config = () => Game.Dependencies.Get<OsuConfigManager>();

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -37,9 +38,10 @@ namespace osu.Game.Screens.Select.Stable
         /// <summary>From one panel's top to the next's, as measured on stable.</summary>
         public const float PITCH = 93;
 
-        // Stable's list draws the eye to the cursor; the selected panel stays on the list's arc.
+        // Stable sets the open beatmap set apart: its panels stay on the list's arc and every other one rests to the right of it.
+        // The panel under the cursor slides left from where it rests; the selected one does not.
+        public const float CLOSED_OFFSET = 80;
         public const float HOVERED_OFFSET = -80;
-        public const float OPEN_OFFSET = -40;
         public const float KEYBOARD_OFFSET = -25;
 
         public static readonly Color4 NOT_PLAYED = new Color4(235, 73, 153, 255);
@@ -51,6 +53,7 @@ namespace osu.Game.Screens.Select.Stable
 
         private Container body = null!;
         private Container background = null!;
+        private Container flashArea = null!;
         private Box flash = null!;
 
         [Resolved]
@@ -88,7 +91,11 @@ namespace osu.Game.Screens.Select.Stable
                 {
                     background = new Container { RelativeSizeAxes = Axes.Both },
                     CreateContent(),
-                    flash = new Box { RelativeSizeAxes = Axes.Both, Blending = BlendingParameters.Additive, Alpha = 0 },
+                    flashArea = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = flash = new Box { RelativeSizeAxes = Axes.Both, Blending = BlendingParameters.Additive, Alpha = 0 },
+                    },
                     new HoverSounds(),
                 }
             });
@@ -96,11 +103,22 @@ namespace osu.Game.Screens.Select.Stable
 
         protected abstract Drawable CreateContent();
 
+        protected override void Update()
+        {
+            base.Update();
+
+            // The panel's right end stays in place while it slides left, so no gap opens at the screen's edge.
+            float right = Math.Min(0, body.X);
+
+            if (background.Padding.Right != right)
+                background.Padding = flashArea.Padding = new MarginPadding { Right = right };
+        }
+
         /// <summary>The tint while the panel is not selected.</summary>
         protected abstract Color4 RestingColour { get; }
 
-        /// <summary>Whether the panel heads something open below it.</summary>
-        protected virtual bool IsOpen => false;
+        /// <summary>Whether the panel heads something open below it, or belongs to the open set.</summary>
+        protected virtual bool IsOpen => Expanded.Value;
 
         /// <summary>A text following the skin's song select text colours, centred <paramref name="y"/> below the panel's top.</summary>
         protected OsuSpriteText Text(float size, float x, float y, bool bold = false)
@@ -190,7 +208,7 @@ namespace osu.Game.Screens.Select.Stable
 
             UpdateTexts();
 
-            float x = IsHovered ? HOVERED_OFFSET : IsOpen ? OPEN_OFFSET : KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0;
+            float x = (IsOpen ? 0 : CLOSED_OFFSET) + (IsHovered ? HOVERED_OFFSET : KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
             body.MoveToX(x, animated ? MoveDuration : 0, Easing.OutQuint);
         }
 

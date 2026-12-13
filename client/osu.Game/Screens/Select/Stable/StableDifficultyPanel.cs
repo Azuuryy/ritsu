@@ -193,6 +193,8 @@ namespace osu.Game.Screens.Select.Stable
     public partial class StablePanelBeatmap : StableDifficultyPanel
     {
         protected override Color4 RestingColour => OF_OPEN_SET;
+
+        protected override bool IsOpen => true;
     }
 
     /// <summary>A difficulty on its own, when sets are not grouped.</summary>

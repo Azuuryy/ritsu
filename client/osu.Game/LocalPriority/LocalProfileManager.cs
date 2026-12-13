@@ -1016,6 +1016,12 @@ namespace osu.Game.LocalPriority
 
         public bool IsLocalProfileActive => activeProfile.Value != null;
 
+        /// <summary>Ritsu: the profile page's figures for one profile, for the stable footer's card. Null without beatmaps to read.</summary>
+        internal async System.Threading.Tasks.Task<LocalProfileStatistics?> CalculateStatisticsAsync(LocalProfile profile, RulesetInfo ruleset, System.Threading.CancellationToken token)
+            => beatmapManager == null
+                ? null
+                : await LocalProfileStatistics.CalculateAsync(profile, ruleset, realm, beatmapManager, this, token).ConfigureAwait(false);
+
         public IReadOnlyList<LocalProfile> GetProfiles() => Store.GetProfiles();
 
         /// <summary>
