@@ -6,7 +6,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework.Legacy;
 using osu.Framework.Allocation;
@@ -31,7 +30,7 @@ namespace osu.Game.Tests.Beatmaps.IO
 
             ensureLoaded(osu);
 
-            waitForOrAssert(() => !File.Exists(temp), "Temporary file still exists after standard import", 5000);
+            AssertArchiveKeptThenDelete(temp);
 
             return manager.GetAllUsableBeatmapSets().Find(beatmapSet => beatmapSet.ID == importedSet.ID);
         }
@@ -48,7 +47,7 @@ namespace osu.Game.Tests.Beatmaps.IO
 
             ensureLoaded(osu);
 
-            waitForOrAssert(() => !File.Exists(temp), "Temporary file still exists after standard import", 5000);
+            AssertArchiveKeptThenDelete(temp);
 
             return manager.GetAllUsableBeatmapSets().Find(beatmapSet => beatmapSet.ID == importedSet.ID);
         }
@@ -74,14 +73,14 @@ namespace osu.Game.Tests.Beatmaps.IO
             // ClassicAssert.True(beatmap?.HitObjects.Any() == true);
         }
 
-        private static void waitForOrAssert(Func<bool> result, string failureMessage, int timeout = 60000)
+        /// <summary>
+        /// Ritsu keeps imported archives, unlike upstream. The temporary copy is then removed here, leaving the
+        /// state the rest of a test expects.
+        /// </summary>
+        public static void AssertArchiveKeptThenDelete(string path)
         {
-            Task task = Task.Run(() =>
-            {
-                while (!result()) Thread.Sleep(200);
-            });
-
-            ClassicAssert.True(task.Wait(timeout), failureMessage);
+            ClassicAssert.True(File.Exists(path), "Ritsu must keep the imported archive");
+            File.Delete(path);
         }
     }
 }

@@ -20,6 +20,7 @@ using osu.Game.Models;
 using osu.Game.Overlays.Notifications;
 using osu.Game.Rulesets;
 using osu.Game.Scoring;
+using osu.Game.Tests.Beatmaps.IO;
 using osu.Game.Tests.Resources;
 using Realms;
 using SharpCompress.Archives;
@@ -1237,7 +1238,7 @@ namespace osu.Game.Tests.Database
 
             EnsureLoaded(realm);
 
-            waitForOrAssert(() => !File.Exists(temp), "Temporary file still exists after standard import", 5000);
+            BeatmapImportHelper.AssertArchiveKeptThenDelete(temp!);
 
             return realm.All<BeatmapSetInfo>().FirstOrDefault(beatmapSet => beatmapSet.ID == importedSet!.ID);
         }
@@ -1253,7 +1254,7 @@ namespace osu.Game.Tests.Database
 
             EnsureLoaded(realm);
 
-            waitForOrAssert(() => !File.Exists(temp), "Temporary file still exists after standard import", 5000);
+            BeatmapImportHelper.AssertArchiveKeptThenDelete(temp!);
 
             return realm.All<BeatmapSetInfo>().First(beatmapSet => beatmapSet.ID == importedSet.ID);
         }
