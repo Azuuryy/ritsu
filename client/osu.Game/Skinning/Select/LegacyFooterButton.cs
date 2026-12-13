@@ -121,7 +121,7 @@ namespace osu.Game.Skinning.Select
             Size = Vector2.ComponentMax(new Vector2(slot_width, slot_height), overSize);
 
             // Ritsu: the clicks follow what the images paint, not their transparent parts.
-            drawnArea = union(paintedArea($"selection-{kind}", baseTex, false), paintedArea($"selection-{kind}-over", overTex, true));
+            drawnArea = union(paintedArea($"selection-{kind}", baseTex), paintedArea($"selection-{kind}-over", overTex));
 
             Children = new Drawable[]
             {
@@ -144,7 +144,7 @@ namespace osu.Game.Skinning.Select
                     Size = sizeFor(overTex),
                     Alpha = 0,
                     AlwaysPresent = true,
-                    Blending = BlendingParameters.Additive,
+                    // Ritsu: drawn over the base as stable does; added to it, a skin's plates lit up.
                 },
                 hoverSound = new SkinnableSound(new SampleInfo("click-short")),
                 clickSound = new SkinnableSound(new SampleInfo("click-short-confirm")),
@@ -153,8 +153,8 @@ namespace osu.Game.Skinning.Select
             // tamaño natural, como stable: un boton grande simplemente sobresale de la barra del footer.
             Vector2 sizeFor(Texture? tex) => tex == null ? Vector2.Zero : new Vector2(tex.DisplayWidth, tex.DisplayHeight);
 
-            // The painted part of an image drawn at the button's bottom left. The -over one is additive: its black paints nothing.
-            RectangleF? paintedArea(string name, Texture? tex, bool additive)
+            // The painted part of an image drawn at the button's bottom left.
+            RectangleF? paintedArea(string name, Texture? tex)
             {
                 if (tex == null)
                     return null;
@@ -170,8 +170,7 @@ namespace osu.Game.Skinning.Select
                 {
                     for (int x = 0; x < image.Width; x++)
                     {
-                        var pixel = image[x, y];
-                        if (pixel.A <= 16 || (additive && pixel.R + pixel.G + pixel.B <= 24))
+                        if (image[x, y].A <= 16)
                             continue;
 
                         left = Math.Min(left, x);

@@ -137,12 +137,15 @@ namespace osu.Game.Screens.Select
 
         protected override float GetSpacingBetweenPanels(CarouselItem top, CarouselItem bottom)
         {
-            // Stable's panels are all as far apart, and overlap.
+            // Stable's panels are all as far apart, and overlap, but for an open group's heading.
             if (panelStyle == RitsuListStyle.Stable)
             {
                 // An open set's panel is not drawn: its first difficulty takes its place.
                 if (top.Model is GroupedBeatmapSet && top.IsExpanded)
                     return -top.DrawHeight;
+
+                if (top.Model is GroupDefinition && top.IsExpanded)
+                    return StableCarouselPanel.OPEN_GROUP_PITCH - top.DrawHeight;
 
                 return StableCarouselPanel.PITCH - top.DrawHeight;
             }

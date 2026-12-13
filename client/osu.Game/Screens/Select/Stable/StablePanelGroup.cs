@@ -3,8 +3,8 @@
 using System.Diagnostics;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Localisation;
 using osu.Game.Graphics.Sprites;
-using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.Screens.Select.Stable
@@ -12,32 +12,26 @@ namespace osu.Game.Screens.Select.Stable
     public partial class StablePanelGroup : StableCarouselPanel
     {
         private OsuSpriteText title = null!;
-        private OsuSpriteText count = null!;
 
-        protected override Drawable CreateContent() => new FillFlowContainer
+        protected override Drawable CreateContent() => new Container
         {
-            Anchor = Anchor.CentreLeft,
-            Origin = Anchor.CentreLeft,
-            X = 30,
-            AutoSizeAxes = Axes.Both,
-            Spacing = new Vector2(12, 0),
-            Children = new Drawable[]
-            {
-                title = Text(24, 0, 0, true),
-                count = Text(18, 0, 0),
-            }
+            RelativeSizeAxes = Axes.Both,
+            // As stable: the group's name and how many maps it holds, in one large line a little above the middle.
+            Child = title = Text(36, 25, HEIGHT / 2 - 3),
         };
 
-        protected override Color4 RestingColour => GROUP;
+        protected override Color4 RestingColour => Expanded.Value ? OPEN_GROUP : GROUP;
 
         protected override bool IsOpen => Expanded.Value;
+
+        protected override bool HasActiveText => Expanded.Value || Selected.Value;
 
         protected override void PrepareForUse()
         {
             Debug.Assert(Item != null);
 
-            title.Text = ((GroupDefinition)Item.Model).Title;
-            count.Text = Item.NestedItemCount.ToString("N0");
+            int maps = Item.NestedItemCount;
+            title.Text = LocalisableString.Interpolate($"{((GroupDefinition)Item.Model).Title} ({maps:N0} {(maps == 1 ? "map" : "maps")})");
 
             base.PrepareForUse();
         }

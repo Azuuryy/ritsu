@@ -35,8 +35,11 @@ namespace osu.Game.Screens.Select.Stable
         public const float WIDTH = 690;
         public const float HEIGHT = 93;
 
-        /// <summary>From one panel's top to the next's, as measured on stable.</summary>
-        public const float PITCH = 93;
+        /// <summary>From one panel's top to the next's, as measured on stable: they overlap.</summary>
+        public const float PITCH = 77;
+
+        /// <summary>The same below an open group's heading, which stands clear of its first panel.</summary>
+        public const float OPEN_GROUP_PITCH = 93;
 
         // Panels rest to the right of their place, their image running off the screen, so one can slide left whole without
         // showing a gap at the screen's edge. Stable sets the open beatmap set apart: every other panel rests further right.
@@ -51,7 +54,8 @@ namespace osu.Game.Screens.Select.Stable
         public static readonly Color4 NOT_PLAYED = new Color4(235, 73, 153, 255);
         public static readonly Color4 PLAYED = new Color4(240, 144, 0, 255);
         public static readonly Color4 OF_OPEN_SET = new Color4(0, 150, 236, 255);
-        public static readonly Color4 GROUP = new Color4(0, 66, 120, 255);
+        public static readonly Color4 GROUP = new Color4(25, 80, 185, 255);
+        public static readonly Color4 OPEN_GROUP = new Color4(163, 235, 44, 255);
 
         private readonly List<OsuSpriteText> texts = new List<OsuSpriteText>();
 
@@ -107,6 +111,9 @@ namespace osu.Game.Screens.Select.Stable
 
         /// <summary>Whether the panel heads something open below it, or belongs to the open set.</summary>
         protected virtual bool IsOpen => Expanded.Value;
+
+        /// <summary>Whether the texts take the skin's colour for the selected panel.</summary>
+        protected virtual bool HasActiveText => Selected.Value;
 
         /// <summary>A text following the skin's song select text colours, centred <paramref name="y"/> below the panel's top.</summary>
         protected OsuSpriteText Text(float size, float x, float y, bool bold = false)
@@ -213,7 +220,7 @@ namespace osu.Game.Screens.Select.Stable
 
             background.Colour = Selected.Value ? Color4.White : RestingColour;
 
-            Color4 textColour = Selected.Value ? StableCarouselSkin.ActiveText(skin) : StableCarouselSkin.InactiveText(skin);
+            Color4 textColour = HasActiveText ? StableCarouselSkin.ActiveText(skin) : StableCarouselSkin.InactiveText(skin);
 
             foreach (var text in texts)
                 text.Colour = textColour;
