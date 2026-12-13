@@ -69,6 +69,9 @@ namespace osu.Game.Skinning
 
         private IBindable<int>? interfaceRevision;
 
+        /// <summary>Ritsu: whether the interface changed and the rebuild it asked for has not started: what is shown is out of date.</summary>
+        internal bool InterfaceReloadScheduled { get; private set; }
+
         private RitsuInterfaceLayouts? layouts
             => RitsuInterfaceZones.Of(Lookup) is RitsuInterfaceZone zone
                 ? RitsuInterfaceZones.ScreenOf(zone) == RitsuInterfaceScreen.Gameplay ? interfaces : interfaceSet?.For(zone)
@@ -87,7 +90,11 @@ namespace osu.Game.Skinning
             if (layouts is RitsuInterfaceLayouts own)
             {
                 interfaceRevision = own.Revision.GetBoundCopy();
-                interfaceRevision.BindValueChanged(_ => Scheduler.AddOnce(Reload));
+                interfaceRevision.BindValueChanged(_ =>
+                {
+                    InterfaceReloadScheduled = true;
+                    Scheduler.AddOnce(Reload);
+                });
             }
         }
 
@@ -95,6 +102,7 @@ namespace osu.Game.Skinning
         {
             // Ritsu: not loaded before the list empties, so whoever follows the list (the skin editor) does not take the empty zone as loaded.
             ComponentsLoaded = false;
+            InterfaceReloadScheduled = false;
             ClearInternal();
             components.Clear();
 

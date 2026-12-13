@@ -131,7 +131,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 return;
 
             var found = zonesOf(songSelect).ToArray();
-            if (found.Length == 0 || found.Any(z => !z.ComponentsLoaded))
+            // Just after a set switch the zones still show the set left behind: a draft read from them would keep its frames.
+            if (found.Length == 0 || found.Any(z => !z.ComponentsLoaded || z.InterfaceReloadScheduled))
                 return;
 
             AttachTargets(songSelect);

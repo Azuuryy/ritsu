@@ -246,6 +246,26 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
+        public void ASetWithoutALayoutIsFramedAgainAfterAnother()
+        {
+            openWorkshop();
+            int lazer = 0;
+            AddUntilStep("the components have frames", () => driving(), () => Is.GreaterThan(0));
+            AddStep("count Lazer's", () => lazer = driving());
+
+            AddStep("select Stable", () => editor.Activate(store.Sets.Get(RitsuBuiltInSets.STABLE)!));
+            AddUntilStep("Stable is framed, active mods too", () => driving(), () => Is.EqualTo(lazer + 1));
+
+            AddStep("select Lazer", () => editor.Activate(store.Sets.Get(RitsuBuiltInSets.LAZER)!));
+            AddUntilStep("Lazer is framed again", () => driving(), () => Is.EqualTo(lazer));
+            AddWaitStep("let it settle", 10);
+            AddAssert("its frames stay", () => driving(), () => Is.EqualTo(lazer));
+            AddAssert("nothing to save", () => editor.HasUnsavedChanges, () => Is.False);
+
+            int driving() => preview.ChildrenOfType<RitsuMainComponent>().Count(f => f.Slot != null);
+        }
+
+        [Test]
         public void NewSetInResultsWorksAfterSwitchingSets()
         {
             openWorkshop();
