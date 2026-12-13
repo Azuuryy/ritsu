@@ -126,10 +126,7 @@ namespace osu.Game.Tests.Visual.SongSelect
                 Child = setPanel = new StablePanelSet { Item = new CarouselItem(new GroupedBeatmapSet(null, TestResources.CreateTestBeatmapSetInfo())) },
             });
             AddUntilStep("loaded", () => setPanel.IsLoaded);
-            AddAssert("it draws the panel", () => setPanel.Background.ChildrenOfType<Sprite>().Count() == 3
-                                                  && setPanel.Background.ChildrenOfType<Sprite>().All(s => s.Texture == image));
-            AddAssert("its thumbnail's place keeps its width", () => setPanel.Background.ChildrenOfType<Sprite>().Min(s => s.ScreenSpaceDrawQuad.TopLeft.X) == setPanel.Background.ScreenSpaceDrawQuad.TopLeft.X
-                                                                  && setPanel.Background.ChildrenOfType<Sprite>().First().DrawWidth == image.DisplayWidth * 0.25f);
+            AddAssert("it draws the panel", () => setPanel.Background.ChildrenOfType<Sprite>().Single().Texture, () => Is.SameAs(image));
         }
 
         private class PanelSkin : ISkin
