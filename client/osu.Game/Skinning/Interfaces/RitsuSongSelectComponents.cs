@@ -46,14 +46,11 @@ namespace osu.Game.Skinning.Interfaces
 
         private static readonly RitsuComponentVersion[] both = { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable };
 
-        /// <summary>The versions a component has. The stable beatmap list does not exist yet, and lazer has no separate active mods.</summary>
+        /// <summary>The versions a component has. Lazer has no separate active mods.</summary>
         public static IReadOnlyList<RitsuComponentVersion> VersionsOf(string id)
         {
             switch (id)
             {
-                case BEATMAP_LIST:
-                    return new[] { RitsuComponentVersion.Lazer };
-
                 case ACTIVE_MODS:
                     return new[] { RitsuComponentVersion.Stable };
 

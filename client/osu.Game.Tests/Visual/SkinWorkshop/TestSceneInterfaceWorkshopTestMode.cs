@@ -275,6 +275,73 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("the workshop stays", () => screen.IsCurrentScreen() && preview.IsCurrentScreen());
         }
 
+        private Screens.Select.Stable.StableCarouselPanel[] stablePanels() => tried.ChildrenOfType<BeatmapCarousel>().Single()
+                                                                                  .ChildrenOfType<Screens.Select.Stable.StableCarouselPanel>()
+                                                                                  .Where(p => p.IsPresent && p.Item != null).ToArray();
+
+        private void showStableList()
+        {
+            AddStep("the stable list", () => Assert.That(screen.Editor!.SetVersion(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Stable)));
+            AddUntilStep("its panels are shown", () => stablePanels().Length, () => Is.GreaterThan(0));
+        }
+
+        private void clickStablePanel(MouseButton button) => AddStep($"{button} click a stable panel", () =>
+        {
+            var panel = stablePanels().First(p => !p.Selected.Value && !p.Expanded.Value && p.ScreenSpaceDrawQuad.Centre.Y > filter.ScreenSpaceDrawQuad.AABBFloat.Bottom
+                                                                     && p.ScreenSpaceDrawQuad.Centre.Y < Stack.ScreenSpaceDrawQuad.AABBFloat.Bottom - 100);
+            InputManager.MoveMouseTo(panel.ScreenSpaceDrawQuad.Centre);
+            InputManager.Click(button);
+        });
+
+        [Test]
+        public void StableStartingPointShowsStableList()
+        {
+            AddStep("start from stable", () => Assert.That(screen.Editor!.SetStartingPoint(RitsuComponentVersion.Stable)));
+            AddUntilStep("the list is stable, on the right of the screen", () =>
+            {
+                var shown = stablePanels();
+                return shown.Length > 0 && shown.All(p => p.ScreenSpaceDrawQuad.Centre.X > Stack.ScreenSpaceDrawQuad.Centre.X);
+            });
+        }
+
+        [Test]
+        public void ListVersionsKeepTheSelection()
+        {
+            osu.Game.Beatmaps.BeatmapInfo? selected = null;
+            BeatmapCarousel carousel() => tried.ChildrenOfType<BeatmapCarousel>().Single();
+
+            AddUntilStep("something is selected", () => (selected = carousel().CurrentBeatmap) != null);
+            showStableList();
+            AddAssert("still selected", () => carousel().CurrentBeatmap, () => Is.EqualTo(selected));
+            AddStep("lazer again", () => screen.Editor!.SetVersion(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Lazer));
+            AddUntilStep("lazer panels", () => panels().Length, () => Is.GreaterThan(0));
+            AddAssert("still selected", () => carousel().CurrentBeatmap, () => Is.EqualTo(selected));
+        }
+
+        [Test]
+        public void StableListCanBeTried()
+        {
+            osu.Game.Beatmaps.BeatmapInfo? selected = null;
+            BeatmapCarousel carousel() => tried.ChildrenOfType<BeatmapCarousel>().Single();
+
+            showStableList();
+            startTesting();
+            AddWaitStep("let the panels settle", 10);
+            AddStep("note the selection", () => selected = carousel().CurrentBeatmap);
+            clickStablePanel(MouseButton.Right);
+            AddWaitStep("let it act", 5);
+            AddAssert("no menu", () => this.ChildrenOfType<osu.Game.Graphics.UserInterface.OsuContextMenu>()
+                                           .Any(m => m.State == osu.Framework.Graphics.UserInterface.MenuState.Open), () => Is.False);
+            clickStablePanel(MouseButton.Left);
+            AddUntilStep("a click selects", () => carousel().CurrentBeatmap, () => Is.Not.EqualTo(selected));
+
+            AddStep("search nothing", () => filter.Search("nothing matches this"));
+            AddUntilStep("the message shows", () => tried.ChildrenOfType<NoResultsPlaceholder>().Single().State.Value,
+                () => Is.EqualTo(osu.Framework.Graphics.Containers.Visibility.Visible));
+            AddStep("clear the search", () => filter.Search(string.Empty));
+            AddUntilStep("the panels come back", () => stablePanels().Length, () => Is.GreaterThan(0));
+        }
+
         [Test]
         public void RightClickOpensNoMenu()
         {
@@ -391,8 +458,8 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             });
             AddStep("click a map", () =>
             {
-                var panel = panels().First(p => !p.Selected.Value && p.ScreenSpaceDrawQuad.Centre.Y > Stack.ScreenSpaceDrawQuad.AABBFloat.Centre.Y
-                                                && p.ScreenSpaceDrawQuad.Centre.Y < Stack.ScreenSpaceDrawQuad.AABBFloat.Bottom - 100);
+                var panel = stablePanels().First(p => !p.Selected.Value && !p.Expanded.Value && p.ScreenSpaceDrawQuad.Centre.Y > Stack.ScreenSpaceDrawQuad.AABBFloat.Centre.Y
+                                                      && p.ScreenSpaceDrawQuad.Centre.Y < Stack.ScreenSpaceDrawQuad.AABBFloat.Bottom - 100);
                 InputManager.MoveMouseTo(panel.ScreenSpaceDrawQuad.Centre);
                 InputManager.Click(MouseButton.Left);
             });

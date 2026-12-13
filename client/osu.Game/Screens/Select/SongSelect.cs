@@ -278,6 +278,11 @@ namespace osu.Game.Screens.Select
 
         private NoResultsPlaceholder noResultsPlaceholder = null!;
 
+        // Ritsu: the list and its no-results message, and where each version of the list puts them.
+        private Container listContent = null!;
+        private Container lazerListHolder = null!;
+        private Container stableListHolder = null!;
+
         public override bool? ApplyModTrackAdjustments => true;
 
         private Sample? errorSample;
@@ -475,7 +480,8 @@ namespace osu.Game.Screens.Select
                                                         Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.0f), Color4.Black.Opacity(0.5f)),
                                                         RelativeSizeAxes = Axes.Both,
                                                     },
-                                                    slotted(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Lazer, new Container
+                                                    // Ritsu: the one list, in the holder of the version in use (part 2e).
+                                                    slotted(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Lazer, lazerListHolder = new Container
                                                     {
                                                         RelativeSizeAxes = Axes.Both,
                                                         Padding = new MarginPadding
@@ -483,21 +489,25 @@ namespace osu.Game.Screens.Select
                                                             Top = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
                                                             Bottom = 5,
                                                         },
-                                                        Children = new Drawable[]
+                                                        Child = listContent = new Container
                                                         {
-                                                            carousel = new BeatmapCarousel
+                                                            RelativeSizeAxes = Axes.Both,
+                                                            Children = new Drawable[]
                                                             {
-                                                                BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
-                                                                BleedBottom = ScreenFooter.HEIGHT + 5,
-                                                                RelativeSizeAxes = Axes.Both,
-                                                                RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
-                                                                RequestSelection = queueBeatmapSelection,
-                                                                RequestRecommendedSelection = requestRecommendedSelection,
-                                                                NewItemsPresented = newItemsPresented,
-                                                            },
-                                                            noResultsPlaceholder = new NoResultsPlaceholder
-                                                            {
-                                                                RequestClearFilterText = () => FilterControl.Search(string.Empty)
+                                                                carousel = new BeatmapCarousel
+                                                                {
+                                                                    BleedTop = FilterControl.HEIGHT_FROM_SCREEN_TOP + 5,
+                                                                    BleedBottom = ScreenFooter.HEIGHT + 5,
+                                                                    RelativeSizeAxes = Axes.Both,
+                                                                    RequestPresentBeatmap = b => SelectAndRun(b, OnStart),
+                                                                    RequestSelection = queueBeatmapSelection,
+                                                                    RequestRecommendedSelection = requestRecommendedSelection,
+                                                                    NewItemsPresented = newItemsPresented,
+                                                                },
+                                                                noResultsPlaceholder = new NoResultsPlaceholder
+                                                                {
+                                                                    RequestClearFilterText = () => FilterControl.Search(string.Empty)
+                                                                }
                                                             }
                                                         }
                                                     }),
@@ -522,6 +532,14 @@ namespace osu.Game.Screens.Select
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     RelativeSizeAxes = Axes.Both,
+                },
+                // Ritsu: the stable beatmap list, at the right of the stable screen and under the rest of the stable chrome (part 2e).
+                new DrawSizePreservingFillContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    TargetDrawSize = new Vector2(1366, 768),
+                    Strategy = DrawSizePreservationStrategy.Minimum,
+                    Child = createStableList(),
                 },
                 // Torii: stable-style song-select top panel for the legacy UI (songselect-top skin
                 // texture + beatmap info). Mounted in a 1366x768 logical space (matching the legacy
@@ -657,12 +675,44 @@ namespace osu.Game.Screens.Select
         }
 
         // Ritsu: outlines of the stable components in the 1366x768 space, from where each draws (Interface Workshop, part 1a).
+        private static readonly Vector2 legacy_list_position = new Vector2(726, 0);
+        private static readonly Vector2 legacy_list_size = new Vector2(640, 768);
         private static readonly Vector2 legacy_info_position = new Vector2(5, 0);
         private static readonly Vector2 legacy_info_size = new Vector2(640, 100);
         private static readonly Vector2 legacy_leaderboard_position = new Vector2(2, 117);
         private static readonly Vector2 legacy_leaderboard_size = new Vector2(410, 530);
         private static readonly Vector2 legacy_mods_position = new Vector2(96, 635);
         private static readonly Vector2 legacy_mods_size = new Vector2(600, 50);
+
+        private Drawable createStableList()
+        {
+            stableListHolder = new Container { Position = legacy_list_position, Size = legacy_list_size };
+
+            // Its own context menus: the lazer list's are those of the main content. The outline is the list's own place.
+            var outline = new Container { Position = legacy_list_position, Size = legacy_list_size };
+            var content = new OsuContextMenuContainer { RelativeSizeAxes = Axes.Both, Child = stableListHolder };
+
+            return slotted(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Stable,
+                new Container { RelativeSizeAxes = Axes.Both, Children = new Drawable[] { content, outline } }, outline);
+        }
+
+        /// <summary>Ritsu: moves the list to the holder of <paramref name="version"/> and draws it in that style. Nothing of it is rebuilt.</summary>
+        private void showList(RitsuComponentVersion version)
+        {
+            bool stable = version == RitsuComponentVersion.Stable;
+            var target = stable ? stableListHolder : lazerListHolder;
+
+            if (listContent.Parent != target)
+            {
+                (stable ? lazerListHolder : stableListHolder).Remove(listContent, false);
+                target.Add(listContent);
+            }
+
+            // The lazer list scrolls behind the filter and the footer; the stable one has the whole height.
+            carousel.BleedTop = stable ? 0 : FilterControl.HEIGHT_FROM_SCREEN_TOP + 5;
+            carousel.BleedBottom = stable ? 0 : ScreenFooter.HEIGHT + 5;
+            carousel.PanelStyle = stable ? RitsuListStyle.Stable : RitsuListStyle.Lazer;
+        }
 
         private void replaceStable(string id, Drawable content, Vector2 position, Vector2 size)
         {
@@ -806,6 +856,7 @@ namespace osu.Game.Screens.Select
             // viejas quedan cacheadas). el delegate apunta a este screen (no a un local) asi no lo barre el GC.
             skinSource.SourceChanged += onSkinChangedWhileLegacy;
 
+            slots[RitsuSongSelectComponents.BEATMAP_LIST].Version.BindValueChanged(v => showList(v.NewValue), true);
             slots[RitsuSongSelectComponents.LEADERBOARD].Version.BindValueChanged(v => stableLeaderboardShown.Value = v.NewValue == RitsuComponentVersion.Stable, true);
             slots[RitsuSongSelectComponents.BEATMAP_INFO].Version.BindValueChanged(v => stableBeatmapInfoShown.Value = v.NewValue == RitsuComponentVersion.Stable, true);
 

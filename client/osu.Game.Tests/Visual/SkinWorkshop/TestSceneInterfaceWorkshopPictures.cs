@@ -32,7 +32,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
     public partial class TestSceneInterfaceWorkshopPictures : ScreenTestScene
     {
         // Every component version but the stable top bar, which is no bar.
-        private const int picture_count = 15;
+        private const int picture_count = 16;
 
         [Cached(typeof(INotificationOverlay))]
         private readonly INotificationOverlay notifications = new NotificationOverlay();
