@@ -178,9 +178,11 @@ namespace osu.Game.Screens.Ranking
 
             // el panel de usuario de stable, reusado del footer del song select
             // (stable: GameBase.User.DrawAt(leftCentre - 100, 60)).
+            // Ritsu: placed from the centre, so it stays under the heading on a window wider than 16:9 too.
             children.Add(new LegacyFooterUser
             {
-                Position = new Vector2(523, 96),
+                Anchor = Anchor.TopCentre,
+                Position = new Vector2(-160, 96),
             });
 
             // checkboxes de la esquina superior derecha (stable: WidthScaled-160, y 10 / 35).
