@@ -32,16 +32,15 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
-        public void StableMovementCurvesFromTheMiddle()
+        public void StableStyleCurvesFromTheMiddle()
         {
             useStable();
-            useMovement(RitsuStableListMovement.Stable);
             AddBeatmaps(30, 1);
             WaitForDrawablePanels();
             AddStep("scroll into the list", () => Scroll.ScrollTo(500, false));
 
             AddUntilStep("the middle is on the left", () => offsets().middle, () => Is.LessThan(15));
-            AddAssert("an edge is further right", () => offsets().edge, () => Is.GreaterThan(40));
+            AddAssert("an edge is further right", () => offsets().edge, () => Is.GreaterThan(30));
         }
 
         [Test]
@@ -54,10 +53,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("select a difficulty", () => Carousel.CurrentBeatmap = selected = BeatmapSets[15].Beatmaps[0]);
             AddWaitStep("let it settle", 30);
 
-            float lazerEdge = 0;
-            AddStep("note lazer's curve", () => lazerEdge = offsets().edge);
             useMovement(RitsuStableListMovement.Stable);
-            AddUntilStep("the curve changes", () => System.Math.Abs(offsets().edge - lazerEdge), () => Is.GreaterThan(2));
+            AddUntilStep("the panels move more slowly", () => stablePanels().Select(panel => panel.MoveDuration).Distinct(), () => Is.EqualTo(new[] { 600d }));
             AddAssert("still selected", () => Carousel.CurrentBeatmap, () => Is.EqualTo(selected));
 
             double before = 0;

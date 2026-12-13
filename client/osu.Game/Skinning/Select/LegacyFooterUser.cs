@@ -14,6 +14,7 @@ using osu.Game.Audio;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
+using osu.Game.LocalPriority;
 using osu.Game.Online;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
@@ -50,6 +51,15 @@ namespace osu.Game.Skinning.Select
 
         [Resolved]
         private UserProfileOverlay? profileOverlay { get; set; }
+
+        [Resolved]
+        private LocalProfileManager? localProfiles { get; set; }
+
+        [Resolved]
+        private LocalProfileOverlay? localProfileOverlay { get; set; }
+
+        [Resolved]
+        private LocalProfileSwitcher? profileSwitcher { get; set; }
 
         private APIUser? currentUser;
 
@@ -207,6 +217,19 @@ namespace osu.Game.Skinning.Select
 
         protected override bool OnClick(ClickEvent e)
         {
+            // Ritsu: the card opens the local profile, as the toolbar's button does.
+            if (localProfiles?.IsLocalProfileActive == true && localProfileOverlay != null)
+            {
+                localProfileOverlay.ToggleVisibility();
+                return true;
+            }
+
+            if (profileSwitcher != null)
+            {
+                profileSwitcher.ToggleVisibility();
+                return true;
+            }
+
             // Stable opens the local user's profile when the footer user panel is clicked.
             if (currentUser != null)
                 profileOverlay?.ShowUser(currentUser);

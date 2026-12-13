@@ -185,7 +185,8 @@ namespace osu.Game.Skinning.Select
                         Texture = modeTexture,
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
-                        Position = new Vector2(buttons_pos_16_9, -2),
+                        // Ritsu: on the screen's bottom edge as stable draws it, so the icons it paints meet the buttons' -over images.
+                        Position = new Vector2(buttons_pos_16_9, 0),
                     },
                 },
                 // los botones del footer (mode/mods/random/options), ENCIMA de la decoracion selection-mode

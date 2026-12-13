@@ -119,16 +119,19 @@ namespace osu.Game.Screens.Select
 
         protected override double PanelMoveHalfTime => movement.MoveHalfTime;
 
-        // Lazer's circle, or the curve of the movement in use.
+        // Stable's arc, as measured on it: straight from the middle of the list to its edges.
+        private const float stable_curve = 60;
+
+        // Lazer's circle, or stable's arc whatever the movement.
         private float curveOffset(Drawable panel)
         {
-            if (movement.PanelX == null)
+            if (panelStyle != RitsuListStyle.Stable)
                 return base.GetPanelXOffset(panel);
 
             float halfHeight = (DrawHeight + BleedTop + BleedBottom) / 2;
             float y = Scroll.ToLocalSpace(panel.ScreenSpaceDrawQuad.Centre).Y + BleedTop;
 
-            return movement.PanelX(Math.Abs(1 - y / halfHeight));
+            return stable_curve * Math.Abs(1 - y / halfHeight);
         }
 
         // Stable draws each panel over the one above it.

@@ -27,7 +27,7 @@ namespace osu.Game.Screens.Select.Stable
 {
     /// <summary>
     /// Ritsu: a panel of the stable beatmap list (part 2e): the skin's menu-button-background, tinted by state, in the stable screen's
-    /// 1366x768 space. It overlaps its neighbours and sticks out to the left when selected.
+    /// 1366x768 space. It overlaps its neighbours and sticks out to the left under the cursor.
     /// </summary>
     public abstract partial class StableCarouselPanel : PoolableDrawable, ICarouselPanel, IHasContextMenu
     {
@@ -37,9 +37,10 @@ namespace osu.Game.Screens.Select.Stable
         /// <summary>From one panel's top to the next's, as measured on stable.</summary>
         public const float PITCH = 93;
 
-        public const float SELECTED_OFFSET = -80;
+        // Stable's list draws the eye to the cursor; the selected panel stays on the list's arc.
+        public const float HOVERED_OFFSET = -80;
         public const float OPEN_OFFSET = -40;
-        public const float HOVERED_OFFSET = -25;
+        public const float KEYBOARD_OFFSET = -25;
 
         public static readonly Color4 NOT_PLAYED = new Color4(235, 73, 153, 255);
         public static readonly Color4 PLAYED = new Color4(240, 144, 0, 255);
@@ -144,7 +145,15 @@ namespace osu.Game.Screens.Select.Stable
             var texture = StableCarouselSkin.Texture(skin, skins, "menu-button-background");
 
             if (texture != null)
-                return new Sprite { RelativeSizeAxes = Axes.Both, Texture = texture };
+                // Stable draws the image at its own height, over the panel's edges, around its middle.
+                return new Sprite
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.X,
+                    Height = texture.DisplayHeight,
+                    Texture = texture,
+                };
 
             return new Container
             {
@@ -181,7 +190,7 @@ namespace osu.Game.Screens.Select.Stable
 
             UpdateTexts();
 
-            float x = Selected.Value ? SELECTED_OFFSET : IsOpen ? OPEN_OFFSET : IsHovered || KeyboardSelected.Value ? HOVERED_OFFSET : 0;
+            float x = IsHovered ? HOVERED_OFFSET : IsOpen ? OPEN_OFFSET : KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0;
             body.MoveToX(x, animated ? MoveDuration : 0, Easing.OutQuint);
         }
 

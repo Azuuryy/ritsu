@@ -3,16 +3,20 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
-using osu.Game.Configuration;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Drawables;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Sprites;
+using osu.Game.LocalPriority;
 using osu.Game.Offline;
-using osu.Game.Tests.Resources;
+using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play.Leaderboards;
 using osu.Game.Screens.Select;
-using osu.Game.Screens.Menu;
+using osu.Game.Skinning.Select;
+using osu.Game.Tests.Resources;
+using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.SongSelect
 {
@@ -45,6 +49,33 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("switch to another profile", () => Game.Dependencies.Get<RitsuProfileManager>().AddProfile("Other"));
             AddUntilStep("ranked status restored for other profile", () => displayedStatus() == "RANKED");
             AddAssert("shared status unchanged", () => selected.Status == BeatmapOnlineStatus.Ranked);
+        }
+
+        [Test]
+        public void TestClassicProfileCardOpensProfile()
+        {
+            AddStep("enable classic layout", () => Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, true));
+            AddUntilStep("the profile screens are loaded", () => Game.ChildrenOfType<LocalProfileSwitcher>().Any(o => o.IsLoaded));
+            AddStep("enter song select", () => Game.ChildrenOfType<ButtonSystem>().Single().OnSolo?.Invoke());
+            AddUntilStep("the card is there", () => Game.ChildrenOfType<LegacyFooterUser>().Any(card => card.IsLoaded && card.IsPresent));
+            // A fresh game greets with a popup over the screen.
+            AddStep("close the welcome", () =>
+            {
+                foreach (var popup in Game.ChildrenOfType<osu.Game.Overlays.ToriiBriefing.ToriiBriefingOverlay>())
+                    popup.Hide();
+                foreach (var hint in Game.ChildrenOfType<osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay>().ToArray())
+                    hint.Expire();
+            });
+            AddUntilStep("the cursor is on the card", () =>
+            {
+                var card = Game.ChildrenOfType<LegacyFooterUser>().Last(c => c.IsPresent);
+                InputManager.MoveMouseTo(card);
+                return InputManager.HoveredDrawables.Contains(card);
+            });
+            AddStep("click it", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("the profile or its chooser opens", () => Game.ChildrenOfType<LocalProfileOverlay>().Any(o => o.State.Value == Visibility.Visible)
+                                                                   || Game.ChildrenOfType<LocalProfileSwitcher>().Any(o => o.State.Value == Visibility.Visible));
+            AddStep("restore defaults", () => Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false));
         }
 
         [Test]

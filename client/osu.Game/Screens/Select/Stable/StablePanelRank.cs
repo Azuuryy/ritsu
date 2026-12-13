@@ -30,7 +30,8 @@ namespace osu.Game.Screens.Select.Stable
 
         public StablePanelRank()
         {
-            AddInternal(letter = new Sprite { Size = new Vector2(26, 30), FillMode = FillMode.Fit, Alpha = 0 });
+            // Centred on the place given to the display.
+            AddInternal(letter = new Sprite { Origin = Anchor.Centre, Alpha = 0 });
         }
 
         protected override void ShowRank(ScoreRank? rank)
@@ -38,6 +39,7 @@ namespace osu.Game.Screens.Select.Stable
             this.rank = rank;
             letter.Texture = rank == null ? null : StableCarouselSkin.Texture(skin, skins, $"ranking-{rank}-small");
             letter.Alpha = rank == null ? 0 : 1;
+            letter.Size = letter.Texture == null ? Vector2.Zero : new Vector2(letter.Texture.DisplayWidth, letter.Texture.DisplayHeight);
             Changed?.Invoke();
         }
 

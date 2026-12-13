@@ -85,6 +85,9 @@ namespace osu.Game.Screens.Footer
         /// </summary>
         public bool DefaultChromeVisible { get; private set; } = true;
 
+        // Ritsu: hidden for the stable footer, this one must let the mouse through to what is drawn behind it.
+        protected override bool BlockPositionalInput => DefaultChromeVisible;
+
         /// <summary>Show/hide the default lazer footer chrome (used when the legacy footer takes over).</summary>
         public void SetDefaultChromeVisible(bool visible)
         {

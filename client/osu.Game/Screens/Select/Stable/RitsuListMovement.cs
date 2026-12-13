@@ -1,7 +1,5 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
-using System;
-
 namespace osu.Game.Screens.Select
 {
     /// <summary>Ritsu: how the stable beatmap list moves. Temporary: both are kept while they are compared (part 2e).</summary>
@@ -25,9 +23,6 @@ namespace osu.Game.Screens.Select
         /// <summary>How long a panel takes to move left or back.</summary>
         public double PanelEaseDuration { get; private init; }
 
-        /// <summary>How far right a panel is, from where it is between the middle (0) and an edge (1) of the list. Null for lazer's circle.</summary>
-        public Func<float, float>? PanelX { get; private init; }
-
         // Lazer's figures are those of the framework and of the carousel.
         private static readonly RitsuListMovement lazer = new RitsuListMovement
         {
@@ -44,7 +39,6 @@ namespace osu.Game.Screens.Select
             ScrollDecay = 0.006,
             DragDecay = 0.002,
             PanelEaseDuration = 600,
-            PanelX = distance => distance * 90,
         };
 
         public static RitsuListMovement For(RitsuStableListMovement movement) => movement == RitsuStableListMovement.Stable ? stable : lazer;

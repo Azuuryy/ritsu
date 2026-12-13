@@ -23,6 +23,8 @@ namespace osu.Game.Screens.Select.Stable
     {
         private const float star_size = 18;
 
+        private const float max_icon_size = 100;
+
         // Stable keeps ten places, this far apart, whatever the difficulty.
         private const float star_spacing = 27;
 
@@ -62,7 +64,7 @@ namespace osu.Game.Screens.Select.Stable
             {
                 thumbnail = new StableThumbnail { Position = new Vector2(8, 4), Size = new Vector2(114, 85) },
                 modeHolder = new Container { Position = new Vector2(128, 14), Size = new Vector2(26) },
-                rank = new StablePanelRank { Position = new Vector2(128, 46), Changed = placeTexts },
+                rank = new StablePanelRank { Position = new Vector2(149, 46), Changed = placeTexts },
                 title = Text(26, text_x, 22),
                 artist = Text(20, text_x, 42),
                 difficulty = Text(19, text_x, 59, true),
@@ -110,10 +112,12 @@ namespace osu.Game.Screens.Select.Stable
             var ruleset = Beatmap.Ruleset.ShortName;
             var texture = StableCarouselSkin.Texture(Skin, Skins, $"mode-{ruleset}-small");
 
-            // A skin hides the icon with an empty image: it then takes no room.
-            hasModeIcon = texture == null || texture.Width > 1;
+            // A skin hides the icon with an empty image, or puts a decoration of the screen under its name: neither takes room here.
+            hasModeIcon = texture == null || (texture.Width > 1 && Math.Max(texture.DisplayWidth, texture.DisplayHeight) <= max_icon_size);
 
-            Drawable icon = texture != null
+            Drawable icon = !hasModeIcon
+                ? Empty()
+                : texture != null
                 ? new Sprite { FillMode = FillMode.Fit, Texture = texture }
                 : rulesets.GetRuleset(ruleset)?.CreateInstance().CreateIcon() ?? Empty();
 

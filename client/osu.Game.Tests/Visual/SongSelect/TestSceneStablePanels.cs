@@ -25,7 +25,7 @@ using osuTK.Graphics;
 
 namespace osu.Game.Tests.Visual.SongSelect
 {
-    public partial class TestSceneStablePanels : OsuTestScene
+    public partial class TestSceneStablePanels : OsuManualInputManagerTestScene
     {
         [Resolved]
         private SkinManager skins { get; set; } = null!;
@@ -97,7 +97,9 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddStep("select the difficulty", () => difficultyPanel.Selected.Value = true);
             AddAssert("the selected panel is white", () => (Color4)difficultyPanel.Background.Colour, () => Is.EqualTo(Color4.White));
             AddAssert("with the active text colour", () => (Color4)difficultyPanel.ChildrenOfType<OsuSpriteText>().First().Colour, () => Is.EqualTo(Color4.Black));
-            AddUntilStep("and sticks out to the left", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.SELECTED_OFFSET).Within(0.5f));
+            AddAssert("and stays on the list's arc", () => difficultyPanel.BodyX, () => Is.EqualTo(0));
+            AddStep("point at it", () => InputManager.MoveMouseTo(difficultyPanel.Body));
+            AddUntilStep("it sticks out to the left", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.HOVERED_OFFSET).Within(0.5f));
         }
 
         [Test]
