@@ -132,6 +132,17 @@ namespace osu.Game.Skinning.Select
             if (skinFooterDecoration)
                 Y = 0;
 
+            var modeButton = new LegacyRulesetFooterButton
+            {
+                TextureSource = buttonSource,
+                SuppressBaseGlyph = skinFooterDecoration,
+                Action = () => modeMenu.ToggleVisibility(),
+            };
+            var modsButton = new LegacyFooterButton("mods") { X = mods_button_off, Action = ModsAction, TextureSource = buttonSource };
+            var randomButton = new LegacyFooterButton("random") { X = random_button_off, Action = RandomAction, TextureSource = buttonSource };
+            var optionsButton = new LegacyFooterButton("options") { X = options_button_off, Action = OptionsAction ?? ShowOptions, TextureSource = buttonSource };
+            LegacyFooterButton.ShareOverlaps(modeButton, modsButton, randomButton, optionsButton);
+
             InternalChildren = new Drawable[]
             {
                 // barra de fallback limpia, se muestra cuando no hay footer de skin que dibujar
@@ -228,15 +239,10 @@ namespace osu.Game.Skinning.Select
                             AutoSizeAxes = Axes.Both,
                             Children = new LegacyFooterButton[]
                             {
-                                new LegacyRulesetFooterButton
-                                {
-                                    TextureSource = buttonSource,
-                                    SuppressBaseGlyph = skinFooterDecoration,
-                                    Action = () => modeMenu.ToggleVisibility(),
-                                },
-                                new LegacyFooterButton("mods") { X = mods_button_off, Action = ModsAction, TextureSource = buttonSource },
-                                new LegacyFooterButton("random") { X = random_button_off, Action = RandomAction, TextureSource = buttonSource },
-                                new LegacyFooterButton("options") { X = options_button_off, Action = OptionsAction ?? ShowOptions, TextureSource = buttonSource },
+                                modeButton,
+                                modsButton,
+                                randomButton,
+                                optionsButton,
                             },
                         },
                     },

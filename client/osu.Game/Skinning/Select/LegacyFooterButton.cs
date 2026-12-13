@@ -2,14 +2,19 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Input.Events;
 using osu.Game.Audio;
 using osuTK;
+using SixLabors.ImageSharp.PixelFormats;
+using Image = SixLabors.ImageSharp.Image;
+using RectangleF = osu.Framework.Graphics.Primitives.RectangleF;
 
 namespace osu.Game.Skinning.Select
 {
@@ -40,6 +45,30 @@ namespace osu.Game.Skinning.Select
 
         // mas alla de esto la textura es arte de decoracion del footer, no un glyph de boton.
         private const float max_glyph_dimension = 250;
+
+        // Ritsu: where the button is drawn, from its bottom left, y downwards. Null answers anywhere in its box.
+        private RectangleF? drawnArea;
+
+        private LegacyFooterButton[] yieldsTo = Array.Empty<LegacyFooterButton>();
+
+        /// <summary>
+        /// Ritsu: says which button answers where the images of two overlap. A skin's wide Mods button reaches under the next ones,
+        /// which would take its clicks as they are over it.
+        /// </summary>
+        internal static void ShareOverlaps(LegacyFooterButton mode, LegacyFooterButton mods, LegacyFooterButton random, LegacyFooterButton options)
+        {
+            mode.yieldsTo = new[] { mods };
+            random.yieldsTo = new[] { mods, mode };
+            options.yieldsTo = new[] { mods, mode, random };
+        }
+
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+            => covers(screenSpacePos) && !yieldsTo.Any(b => b.covers(screenSpacePos));
+
+        private bool covers(Vector2 screenSpacePos)
+            => drawnArea is RectangleF area
+                ? area.Contains(ToLocalSpace(screenSpacePos) - new Vector2(0, DrawHeight))
+                : base.ReceivePositionalInputAt(screenSpacePos);
 
         public LegacyFooterButton(string kind)
         {
@@ -91,6 +120,9 @@ namespace osu.Game.Skinning.Select
             var overSize = overTex != null ? new Vector2(overTex.DisplayWidth, overTex.DisplayHeight) : Vector2.Zero;
             Size = Vector2.ComponentMax(new Vector2(slot_width, slot_height), overSize);
 
+            // Ritsu: the clicks follow what the images paint, not their transparent parts.
+            drawnArea = union(paintedArea($"selection-{kind}", baseTex, false), paintedArea($"selection-{kind}-over", overTex, true));
+
             Children = new Drawable[]
             {
                 new Sprite
@@ -120,7 +152,54 @@ namespace osu.Game.Skinning.Select
 
             // tamaño natural, como stable: un boton grande simplemente sobresale de la barra del footer.
             Vector2 sizeFor(Texture? tex) => tex == null ? Vector2.Zero : new Vector2(tex.DisplayWidth, tex.DisplayHeight);
+
+            // The painted part of an image drawn at the button's bottom left. The -over one is additive: its black paints nothing.
+            RectangleF? paintedArea(string name, Texture? tex, bool additive)
+            {
+                if (tex == null)
+                    return null;
+
+                byte[]? data = imageData(source, name) ?? imageData(skins.DefaultClassicSkin, name);
+                if (data == null)
+                    return null;
+
+                using var image = Image.Load<Rgba32>(data);
+                int left = image.Width, top = image.Height, right = 0, bottom = 0;
+
+                for (int y = 0; y < image.Height; y++)
+                {
+                    for (int x = 0; x < image.Width; x++)
+                    {
+                        var pixel = image[x, y];
+                        if (pixel.A <= 16 || (additive && pixel.R + pixel.G + pixel.B <= 24))
+                            continue;
+
+                        left = Math.Min(left, x);
+                        top = Math.Min(top, y);
+                        right = Math.Max(right, x + 1);
+                        bottom = Math.Max(bottom, y + 1);
+                    }
+                }
+
+                // Nothing painted, as with the 1x1 images some skins use to hide a button.
+                if (right <= left || tex.DisplayWidth <= 1)
+                    return null;
+
+                float scale = tex.DisplayWidth / image.Width;
+                return new RectangleF(left * scale, top * scale - tex.DisplayHeight, (right - left) * scale, (bottom - top) * scale);
+            }
         }
+
+        private static byte[]? imageData(ISkin skin, string name) => skin switch
+        {
+            ISkinSource layered => layered.FindProvider(s => s.GetTexture(name) != null) is ISkin provider && provider != layered ? imageData(provider, name) : null,
+            SkinTransformer transformer => imageData(transformer.Skin, name),
+            IImageDataSkin data => data.ReadImage(name),
+            _ => null,
+        };
+
+        private static RectangleF? union(RectangleF? a, RectangleF? b)
+            => a is RectangleF first && b is RectangleF second ? RectangleF.Union(first, second) : a ?? b;
 
         protected override bool OnHover(HoverEvent e)
         {

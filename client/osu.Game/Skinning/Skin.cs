@@ -29,7 +29,7 @@ using osuTK.Graphics;
 
 namespace osu.Game.Skinning
 {
-    public abstract class Skin : IDisposable, ISkin, IHasComboColours, IHasCustomColours
+    public abstract class Skin : IDisposable, ISkin, IHasComboColours, IHasCustomColours, IImageDataSkin
     {
         private readonly IStorageResourceProvider? resources;
 
@@ -80,6 +80,9 @@ namespace osu.Game.Skinning
         public string Name { get; }
 
         protected IResourceStore<byte[]>? FallbackStore { get; }
+
+        /// <summary>Ritsu: the file behind a texture, for what needs its pixels. The high resolution one is preferred, as the textures are.</summary>
+        public byte[]? ReadImage(string componentName) => store.Get($"{componentName}@2x.png") ?? store.Get($"{componentName}.png");
 
         /// <summary>
         /// Construct a new skin.
