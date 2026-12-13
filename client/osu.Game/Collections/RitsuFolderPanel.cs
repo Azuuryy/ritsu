@@ -964,7 +964,7 @@ namespace osu.Game.Collections
                     Origin = Anchor.CentreLeft,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(2),
-                    ChildrenEnumerable = mods.Select(m => new ModIcon(m, showTooltip: false, showExtendedInformation: false) { Scale = new Vector2(0.28f) }),
+                    ChildrenEnumerable = mods.Select(m => new ModIcon(m, showExtendedInformation: false) { Scale = new Vector2(0.28f) }),
                 };
             }
 

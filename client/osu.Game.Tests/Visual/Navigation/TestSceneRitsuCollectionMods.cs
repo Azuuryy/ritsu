@@ -7,6 +7,9 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Testing;
+using osuTK.Input;
+using osu.Game.Rulesets.UI;
+using osu.Framework.Graphics.Sprites;
 using osu.Game.Collections;
 using osu.Game.Library;
 using osu.Game.Rulesets.Mods;
@@ -88,6 +91,37 @@ namespace osu.Game.Tests.Visual.Navigation
             AddAssert("target has both", () => hashes(target), () => Is.EquivalentTo(new[] { "a", "b" }));
             AddAssert("saved mods carried", () => library.GetCollectionMods(target, "a").AsNonNull().Mods.Contains("HR"));
             AddAssert("map without entry stays without", () => library.GetCollectionMods(target, "b"), () => Is.Null);
+        }
+
+        [Test]
+        public void TestHoveringASavedModShowsItsTooltip()
+        {
+            AddStep("save HD for the first map", () =>
+            {
+                Game.SelectedMods.Value = new Mod[] { new OsuModHidden() };
+                Game.CaptureRitsuCollectionMods(source, new[] { "a" });
+            });
+            AddStep("open the manager", () => manager.Show());
+            AddUntilStep("open the collection", () =>
+            {
+                if (manager.ChildrenOfType<ModIcon>().Any())
+                    return true;
+
+                var name = manager.ChildrenOfType<SpriteText>().FirstOrDefault(s => s.Text.ToString() == "Mods source");
+
+                if (name != null)
+                {
+                    InputManager.MoveMouseTo(name);
+                    InputManager.Click(MouseButton.Left);
+                }
+
+                return false;
+            });
+            AddWaitStep("let the list settle", 5);
+            AddStep("point at the row", () => InputManager.MoveMouseTo(manager.ChildrenOfType<ModIcon>().First()));
+            AddWaitStep("the row's actions appear", 5);
+            AddStep("point at the mod", () => InputManager.MoveMouseTo(manager.ChildrenOfType<ModIcon>().First()));
+            AddUntilStep("its tooltip shows", () => Game.ChildrenOfType<ModTooltip>().Any(tooltip => tooltip.IsPresent));
         }
 
         private string[] acronyms() => Game.SelectedMods.Value.Select(m => m.Acronym).ToArray();
