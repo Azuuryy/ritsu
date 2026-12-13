@@ -32,6 +32,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         public WorkshopSongSelectPreview Preview { get; private set; } = null!;
 
+        /// <summary>Dims what is drawn outside the previewed screen and outlines the screen.</summary>
+        internal WorkshopScreenSurround Surround { get; private set; } = null!;
+
         public WorkshopSongSelectEditor(RitsuInterfaceVersion? draft = null, bool edited = false)
             : base(draft, edited)
         {
@@ -54,6 +57,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
             base.LoadComplete();
 
             AddInternal(Photographer = new WorkshopComponentPhotographer(Preview, pictures) { RelativeSizeAxes = Axes.Both });
+
+            // In full preview the screen is the window: no outline over it.
+            Previewing.BindValueChanged(p => Surround.ShowOutline = !p.NewValue, true);
 
             // The library hides the preview, so the versions are switched behind it. Bound after the base class, which has made the library by now.
             ShowLibrary.BindValueChanged(_ =>
@@ -78,7 +84,11 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 // Laid out with a 16:9 screen's shape, as most players see it.
                 FillMode = FillMode.Fit,
                 FillAspectRatio = 16f / 9,
-                Child = Preview,
+                Children = new Drawable[]
+                {
+                    Preview,
+                    Surround = new WorkshopScreenSurround { RelativeSizeAxes = Axes.Both },
+                },
             };
         }
 

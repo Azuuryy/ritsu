@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
 using System.Collections.Generic;
@@ -182,17 +182,18 @@ namespace osu.Game.Screens.InterfaceWorkshop
                             // Part 1b: the screen's own footer and Back button, drawn on the preview so its frames can move and switch them. Its
                             // Back button does nothing here.
                             StackFooter = new ScreenStackFooter(stack) { BackButtonPressed = () => { } },
+                            // The screen's logo: the preview's own, shown as the screen shows it and scaled with the screen. The game's logo
+                            // stays with the workshop. Sized like the screen: the footer tracks the logo, and a container without size has no
+                            // space to track it in.
+                            logoHolder = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                AlwaysPresent = true,
+                                Child = logo = new OsuLogo(),
+                            },
                             TopBar,
                         },
                     },
-                },
-                // The screen's logo: the preview's own, shown as the screen shows it. The game's logo stays with the workshop. Sized like the preview:
-                // the footer tracks the logo, and a container without size has no space to track it in.
-                logoHolder = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    AlwaysPresent = true,
-                    Child = logo = new OsuLogo(),
                 },
                 leaderboards,
                 guard,
@@ -252,6 +253,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (stack.Padding.Top != top)
                 stack.Padding = new MarginPadding { Top = top };
+
+            // As in the game, the background reaches behind the bar: without it the screen seems to start below.
+            stack.BackgroundTopExtension = top;
         }
 
         protected override void LoadComplete()

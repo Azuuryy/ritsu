@@ -8,6 +8,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
@@ -129,6 +130,27 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         });
 
         private bool anyInput(Drawable d) => InputManager.PositionalInputQueue.Contains(d) || InputManager.NonPositionalInputQueue.Contains(d);
+
+        [Test]
+        public void PreviewShowsItsScreenAsTheGameWould()
+        {
+            float pixelsPerUnit(Drawable d) => d.ScreenSpaceDrawQuad.Width / d.DrawWidth;
+
+            AddWaitStep("let the preview settle", 5);
+            AddAssert("the logo is scaled with the screen", () => pixelsPerUnit(tried.LogoHolder), () => Is.EqualTo(pixelsPerUnit(tried.StackFooter)).Within(0.001f));
+            AddAssert("the background reaches behind the top bar", () => tried.ScreenStack.BackgroundTopExtension, () => Is.EqualTo(tried.ScreenStack.Padding.Top));
+            AddAssert("what is outside the screen is dimmed", () =>
+            {
+                var area = tried.ScreenSpaceDrawQuad.AABBFloat;
+                var sides = screen.Editor!.Surround.Shades.Select(s => s.ScreenSpaceDrawQuad.AABBFloat).ToArray();
+
+                // One shade against each edge of the screen, above, below, left and right.
+                return Precision.AlmostEquals(sides[0].Bottom, area.Top, 1)
+                       && Precision.AlmostEquals(sides[1].Top, area.Bottom, 1)
+                       && Precision.AlmostEquals(sides[2].Right, area.Left, 1)
+                       && Precision.AlmostEquals(sides[3].Left, area.Right, 1);
+            });
+        }
 
         [Test]
         public void OffTakesNoInput()
