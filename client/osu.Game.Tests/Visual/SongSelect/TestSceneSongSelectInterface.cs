@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Game.Collections;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Graphics.UserInterface;
@@ -180,6 +181,25 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("the search is not seen", () => slot(RitsuSongSelectComponents.SEARCH).DrawableOf(RitsuComponentVersion.Stable)!.Parent!.Alpha == 0);
             AddStep("type in the stable search", () => SongSelect.ChildrenOfType<LegacySearchBox>().Single().ChildrenOfType<FocusedTextBox>().Single().Text = "nothing matches this");
             AddUntilStep("filter applied", () => SongSelect.ChildrenOfType<FilterControl>().Single().SearchQuery.Value == "nothing matches this");
+        }
+
+        [Test]
+        public void StableCollectionListShowsOnlyWhileFiltering()
+        {
+            var collection = new BeatmapCollection("stable filter");
+            CollectionDropdown dropdown() => SongSelect.ChildrenOfType<LegacySongSelectTop>().Single().ChildrenOfType<CollectionDropdown>().Single();
+
+            ImportBeatmapForRuleset(0);
+            AddStep("add a collection", () => Realm.Write(r => r.Add(collection)));
+            setStable(true);
+            LoadSongSelect();
+
+            AddUntilStep("hidden with all beatmaps", () => dropdown().IsLoaded && dropdown().Alpha == 0);
+            AddStep("filter by the collection", () => Config.SetValue(OsuSetting.SongSelectCollectionFilter, collection.ID.ToString()));
+            AddUntilStep("shown", () => dropdown().Alpha == 1);
+            AddStep("all beatmaps again", () => dropdown().Current.Value = dropdown().Items.First());
+            AddUntilStep("hidden again", () => dropdown().Alpha == 0);
+            AddStep("no collection filter", () => Config.SetValue(OsuSetting.SongSelectCollectionFilter, string.Empty));
         }
 
         [Test]

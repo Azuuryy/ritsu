@@ -41,49 +41,27 @@ namespace osu.Game.Screens.Select
             AutoSizeAxes = Axes.Both;
             var historyControls = FilterControl.CreateSearchHistoryControls(this);
 
-            InternalChild = new Container
+            // Only the input: its backing and label are drawn by the stable top, under the skin's own image.
+            InternalChild = new FillFlowContainer
             {
-                AutoSizeAxes = Axes.Both,
-                Masking = true,
-                CornerRadius = 5,
+                AutoSizeAxes = Axes.X,
+                Height = 26,
+                Padding = new MarginPadding { Horizontal = 8 },
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(5, 0),
                 Children = new Drawable[]
                 {
-                    new Box
+                    new SearchTextBox
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = new Color4(0f, 0f, 0f, 0.4f),
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Width = 200,
+                        Height = 24,
+                        Current = { BindTarget = Current },
+                        SearchClicked = historyControls.ShowHistory,
+                        CompletionControls = historyControls,
                     },
-                    new FillFlowContainer
-                    {
-                        AutoSizeAxes = Axes.X,
-                        Height = 26,
-                        Padding = new MarginPadding { Horizontal = 8 },
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(5, 0),
-                        Children = new Drawable[]
-                        {
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = @"Search:",
-                                Font = LegacyFonts.Get(20, FontWeight.Bold),
-                                Colour = Color4.GreenYellow,
-                                Shadow = true,
-                            },
-                            new SearchTextBox
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Width = 200,
-                                Height = 24,
-                                Current = { BindTarget = Current },
-                                SearchClicked = historyControls.ShowHistory,
-                                CompletionControls = historyControls,
-                            },
-                            historyControls,
-                        },
-                    },
+                    historyControls,
                 },
             };
         }

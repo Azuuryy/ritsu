@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Localisation;
+using osu.Game.Collections;
 using osu.Game.Library;
 using osu.Game.Configuration;
 using osu.Game.Offline;
@@ -165,15 +166,51 @@ namespace osu.Game.Screens.Select
 
             if (RitsuOffline.Enabled)
             {
-                AddInternal(new CollectionDropdown
+                // Stable has no collection list here. It shows only while a collection chosen elsewhere filters the list, to undo it.
+                var collections = new CollectionDropdown
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
                     Position = new Vector2(-343, 82),
                     Width = 163,
                     Depth = -1,
-                });
+                    Alpha = 0,
+                };
+                collections.Current.BindValueChanged(c => collections.Alpha = c.NewValue is AllBeatmapsCollectionFilterMenuItem ? 0 : 1);
+                AddInternal(collections);
             }
+
+            // Where stable's search is. Under the skin's songselect-top (Depth 3) and over the classic one (Depth 4): a skin that
+            // draws its own search there covers these, and the input above merges with its drawing.
+            AddRangeInternal(new Drawable[]
+            {
+                new Container
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    Position = new Vector2(-6, 82),
+                    Size = new Vector2(357, 30),
+                    Depth = 3.5f,
+                    Masking = true,
+                    CornerRadius = 5,
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = new Color4(0f, 0f, 0f, 0.4f),
+                    },
+                },
+                new OsuSpriteText
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.Centre,
+                    Position = new Vector2(-320, 97),
+                    Depth = 3.5f,
+                    Text = @"Search:",
+                    Font = LegacyFonts.Get(20, FontWeight.Bold),
+                    Colour = Color4.GreenYellow,
+                    Shadow = true,
+                },
+            });
 
             rebuildTopLayers();
         }
