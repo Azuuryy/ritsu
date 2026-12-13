@@ -62,7 +62,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             LoadSongSelect();
             AddUntilStep("stable versions", () => new[] { RitsuSongSelectComponents.BEATMAP_INFO, RitsuSongSelectComponents.SEARCH, RitsuSongSelectComponents.LEADERBOARD, RitsuSongSelectComponents.ACTIVE_MODS }
                 .All(id => slot(id).Version.Value == RitsuComponentVersion.Stable));
-            AddAssert("beatmap list stays lazer", () => slot(RitsuSongSelectComponents.BEATMAP_LIST).Version.Value == RitsuComponentVersion.Lazer);
+            AddAssert("beatmap list is stable too", () => slot(RitsuSongSelectComponents.BEATMAP_LIST).Version.Value == RitsuComponentVersion.Stable);
             AddAssert("active mods shown", () => slot(RitsuSongSelectComponents.ACTIVE_MODS).ShownByDefault.Value);
             AddUntilStep("stable leaderboard shown", () => slot(RitsuSongSelectComponents.LEADERBOARD).PartOf(RitsuComponentVersion.Stable)!.Alpha == 1);
             AddUntilStep("lazer details hidden", () => slot(RitsuSongSelectComponents.LEADERBOARD).PartOf(RitsuComponentVersion.Lazer)!.Alpha == 0);
