@@ -71,24 +71,42 @@ index 9dbc227e6..20d0db9d0 100644
                  return null;
  
 diff --git a/osu.Framework/Platform/DesktopGameHost.cs b/osu.Framework/Platform/DesktopGameHost.cs
-index b816040e1..0c3238f1e 100644
+index b816040e1..699206cf6 100644
 --- a/osu.Framework/Platform/DesktopGameHost.cs
 +++ b/osu.Framework/Platform/DesktopGameHost.cs
-@@ -77,6 +77,9 @@ public override bool OpenFileExternally(string filename)
+@@ -76,6 +76,14 @@ public override bool OpenFileExternally(string filename)
+         }
  
          public override void OpenUrlExternally(string url)
-         {
++        {
 +            if (IO.Network.WebRequest.NetworkAccessDisabled)
 +                return;
 +
++            OpenAllowedUrlExternally(url);
++        }
++
++        public override void OpenAllowedUrlExternally(string url)
+         {
              if (!url.CheckIsValidUrl())
                  throw new ArgumentException("The provided URL must be one of either http://, https:// or mailto: protocols.", nameof(url));
- 
 diff --git a/osu.Framework/Platform/GameHost.cs b/osu.Framework/Platform/GameHost.cs
-index 37a84f4c9..31d645b4a 100644
+index 37a84f4c9..e0675b8b5 100644
 --- a/osu.Framework/Platform/GameHost.cs
 +++ b/osu.Framework/Platform/GameHost.cs
-@@ -456,6 +456,7 @@ protected virtual void OnExited()
+@@ -179,6 +179,12 @@ public abstract class GameHost : IIpcHost, IDisposable
+         /// <param name="url">The URL of the page which should be opened.</param>
+         public abstract void OpenUrlExternally(string url);
+ 
++        /// <summary>
++        /// Opens a link the application has itself allowed, also when the host has disabled network access for this process:
++        /// the browser does the request, not this process.
++        /// </summary>
++        public virtual void OpenAllowedUrlExternally(string url) => OpenUrlExternally(url);
++
+         /// <summary>
+         /// Creates the game window for the host.
+         /// </summary>
+@@ -456,6 +462,7 @@ protected virtual void OnExited()
          }
  
          private readonly TripleBuffer<DrawNode> drawRoots = new TripleBuffer<DrawNode>();
@@ -96,7 +114,7 @@ index 37a84f4c9..31d645b4a 100644
  
          internal Container Root { get; private set; }
  
-@@ -480,11 +481,36 @@ protected virtual void UpdateFrame()
+@@ -480,11 +487,36 @@ protected virtual void UpdateFrame()
  
              TypePerformanceMonitor.NewFrame();
  
@@ -106,9 +124,7 @@ index 37a84f4c9..31d645b4a 100644
 +            var capture = FrameProfileCapture.Active;
 +            var detailed = capture is { IncludeDetails: true } ? capture : null;
 +            detailed?.BeginInputBatch();
- 
--            using (var buffer = drawRoots.GetForWrite())
--                buffer.Object = Root.GenerateDrawNodeSubtree(frameCount, buffer.Index, false);
++
 +            using (monitor.MeasureDrawPhase("Update.Scene"))
 +                Root.UpdateSubTree();
 +            using (monitor.MeasureDrawPhase("Update.Masking"))
@@ -131,13 +147,15 @@ index 37a84f4c9..31d645b4a 100644
 +                    buffer.Dispose();
 +                }
 +            }
-+
+ 
+-            using (var buffer = drawRoots.GetForWrite())
+-                buffer.Object = Root.GenerateDrawNodeSubtree(frameCount, buffer.Index, false);
 +            if (capture != null)
 +                monitor.ProfileProducedFrame = frameCount;
          }
  
          private bool didRenderFrame;
-@@ -516,16 +542,25 @@ protected virtual void DrawFrame()
+@@ -516,16 +548,25 @@ protected virtual void DrawFrame()
                  // will potentially be in a bad state and take the timeout value (1 second) to recover.
                  // Furthermore, don't wait when in VRR mode as we want to be the ones in control of pacing the monitor's refresh cycle.
                  if (didRenderFrame && !isVrr)
@@ -165,7 +183,7 @@ index 37a84f4c9..31d645b4a 100644
  
              try
              {
-@@ -559,9 +594,11 @@ protected virtual void DrawFrame()
+@@ -559,9 +600,11 @@ protected virtual void DrawFrame()
  
                  Renderer.PopDepthInfo();
  
@@ -178,7 +196,7 @@ index 37a84f4c9..31d645b4a 100644
                      Swap();
  
                  Window.OnDraw();
-@@ -578,7 +615,9 @@ protected virtual void DrawFrame()
+@@ -578,7 +621,9 @@ protected virtual void DrawFrame()
          /// </summary>
          protected virtual void Swap()
          {

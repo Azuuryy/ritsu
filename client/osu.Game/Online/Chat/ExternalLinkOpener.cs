@@ -158,9 +158,9 @@ namespace osu.Game.Online.Chat
             }
 
             if (dialogOverlay != null && shouldWarn)
-                dialogOverlay.Push(new ExternalLinkDialog(url, () => host.OpenUrlExternally(url), () => game?.CopyToClipboard(url)));
+                dialogOverlay.Push(new ExternalLinkDialog(url, () => host.OpenAllowedUrlExternally(url), () => game?.CopyToClipboard(url)));
             else
-                host.OpenUrlExternally(url);
+                host.OpenAllowedUrlExternally(url);
         }
 
         public partial class ExternalLinkDialog : PopupDialog
