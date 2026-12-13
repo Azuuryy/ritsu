@@ -58,6 +58,7 @@ namespace osu.Game.Skinning.Select
         public Drawable Bar { get; private set; } = null!;
 
         private OsuMenu optionsMenu = null!;
+        private LegacyModeMenu modeMenu = null!;
 
         /// <summary>
         /// abre/cierra el popup de opciones estilo stable (tambien lo dispara el hotkey F3 del
@@ -214,7 +215,12 @@ namespace osu.Game.Skinning.Select
                             AutoSizeAxes = Axes.Both,
                             Children = new LegacyFooterButton[]
                             {
-                                new LegacyRulesetFooterButton { TextureSource = buttonSource, SuppressBaseGlyph = skinFooterDecoration },
+                                new LegacyRulesetFooterButton
+                                {
+                                    TextureSource = buttonSource,
+                                    SuppressBaseGlyph = skinFooterDecoration,
+                                    Action = () => modeMenu.ToggleVisibility(),
+                                },
                                 new LegacyFooterButton("mods") { X = mods_button_off, Action = ModsAction, TextureSource = buttonSource },
                                 new LegacyFooterButton("random") { X = random_button_off, Action = RandomAction, TextureSource = buttonSource },
                                 new LegacyFooterButton("options") { X = options_button_off, Action = OptionsAction ?? ShowOptions, TextureSource = buttonSource },
@@ -234,6 +240,8 @@ namespace osu.Game.Skinning.Select
                     // de referencia, en stable el logo va cerca de Vector2(-70, -50).
                     f.Position = new Vector2(-76, -36);
                 })),
+                // Ritsu: the modes offered by the mode button, over everything else of the footer.
+                modeMenu = new LegacyModeMenu { TextureSource = buttonSource },
             };
         }
 
@@ -245,6 +253,7 @@ namespace osu.Game.Skinning.Select
             components.X = isWidescreen ? buttons_pos_16_9 : buttons_pos_4_3;
             // los botones (capa de arriba, separada de components) siguen el mismo X.
             buttonsContainer.X = components.X;
+            modeMenu.ButtonX = components.X + LegacyRulesetFooterButton.ICON_X;
         }
 
         public void StartTrackingLogo(OsuLogo logo, float duration = 0, Easing easing = Easing.None)

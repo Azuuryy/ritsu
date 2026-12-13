@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -61,7 +62,7 @@ namespace osu.Game.Screens.Select
                         Origin = Anchor.CentreLeft,
                         Width = 200,
                         Height = 26,
-                        FontSize = 22,
+                        FontSize = search_font_size,
                         Current = { BindTarget = Current },
                         SearchClicked = historyControls.ShowHistory,
                         CompletionControls = historyControls,
@@ -85,6 +86,8 @@ namespace osu.Game.Screens.Select
             base.OnHoverLost(e);
         }
 
+        private const float search_font_size = 22;
+
         private partial class SearchTextBox : FocusedTextBox
         {
             public override bool HandleLeftRightArrows => false;
@@ -100,6 +103,23 @@ namespace osu.Game.Screens.Select
 
                 return base.OnClick(e);
             }
+
+            // Ritsu: stable writes its search in its own font, as the rest of the screen.
+            protected override Drawable GetDrawableCharacter(char c) => new FallingDownContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                Child = new OsuSpriteText { Text = c.ToString(), Font = LegacyFonts.Get(FontSize) },
+            };
+
+            // The placeholder is made before the box has a size: it takes the one the box is given.
+            protected override SpriteText CreatePlaceholder() => new OsuSpriteText
+            {
+                Font = LegacyFonts.Get(search_font_size),
+                Colour = new Color4(180, 180, 180, 255),
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Margin = new MarginPadding { Left = 2 },
+            };
 
             public SearchTextBox()
             {

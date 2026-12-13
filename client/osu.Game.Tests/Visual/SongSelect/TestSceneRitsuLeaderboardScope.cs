@@ -58,14 +58,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("the profile screens are loaded", () => Game.ChildrenOfType<LocalProfileSwitcher>().Any(o => o.IsLoaded));
             AddStep("enter song select", () => Game.ChildrenOfType<ButtonSystem>().Single().OnSolo?.Invoke());
             AddUntilStep("the card is there", () => Game.ChildrenOfType<LegacyFooterUser>().Any(card => card.IsLoaded && card.IsPresent));
-            // A fresh game greets with a popup over the screen.
-            AddStep("close the welcome", () =>
-            {
-                foreach (var popup in Game.ChildrenOfType<osu.Game.Overlays.ToriiBriefing.ToriiBriefingOverlay>())
-                    popup.Hide();
-                foreach (var hint in Game.ChildrenOfType<osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay>().ToArray())
-                    hint.Expire();
-            });
+            closeWelcome();
             AddUntilStep("the cursor is on the card", () =>
             {
                 var card = Game.ChildrenOfType<LegacyFooterUser>().Last(c => c.IsPresent);
@@ -77,6 +70,48 @@ namespace osu.Game.Tests.Visual.SongSelect
                                                                    || Game.ChildrenOfType<LocalProfileSwitcher>().Any(o => o.State.Value == Visibility.Visible));
             AddStep("restore defaults", () => Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false));
         }
+
+        [Test]
+        public void TestClassicModeButtonChangesRuleset()
+        {
+            LegacyModeMenu menu() => Game.ChildrenOfType<LegacyModeMenu>().Last();
+
+            void clickOnce(System.Func<osu.Framework.Graphics.Drawable> target)
+            {
+                AddUntilStep("point at it", () =>
+                {
+                    var drawable = target();
+                    InputManager.MoveMouseTo(drawable);
+                    return InputManager.HoveredDrawables.Contains(drawable);
+                });
+                AddStep("click", () => InputManager.Click(MouseButton.Left));
+            }
+
+            AddStep("enable classic layout", () => Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, true));
+            AddStep("enter song select", () => Game.ChildrenOfType<ButtonSystem>().Single().OnSolo?.Invoke());
+            AddUntilStep("the button is there", () => Game.ChildrenOfType<LegacyRulesetFooterButton>().Any(b => b.IsLoaded && b.IsPresent));
+            closeWelcome();
+            AddAssert("it shows the mode's icon", () => Game.ChildrenOfType<LegacyRulesetFooterButton>().Last().ModeIcon.Texture != null);
+            clickOnce(() => Game.ChildrenOfType<LegacyRulesetFooterButton>().Last(b => b.IsPresent));
+            AddUntilStep("the modes are offered", () => menu().State.Value == Visibility.Visible);
+            clickOnce(() => menu().Entry("taiko"));
+            AddUntilStep("the mode changes", () => Game.Ruleset.Value.ShortName == "taiko");
+            AddAssert("the menu closes", () => menu().State.Value == Visibility.Hidden);
+            AddStep("restore defaults", () =>
+            {
+                Game.Ruleset.Value = Game.Dependencies.Get<osu.Game.Rulesets.RulesetStore>().GetRuleset(0)!;
+                Game.Dependencies.Get<OsuConfigManager>().SetValue(OsuSetting.ToriiLegacyFooterUseSkin, false);
+            });
+        }
+
+        // A fresh game greets with a popup over the screen.
+        private void closeWelcome() => AddStep("close the welcome", () =>
+        {
+            foreach (var popup in Game.ChildrenOfType<osu.Game.Overlays.ToriiBriefing.ToriiBriefingOverlay>())
+                popup.Hide();
+            foreach (var hint in Game.ChildrenOfType<osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay>().ToArray())
+                hint.Expire();
+        });
 
         [Test]
         public void TestClassicProfileCardShowsLocalProfile()

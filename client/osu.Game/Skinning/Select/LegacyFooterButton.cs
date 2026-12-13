@@ -79,10 +79,13 @@ namespace osu.Game.Skinning.Select
 
             // si este boton lleva en realidad la decoracion gigante (ej: selection-mode usado como
             // skinnable-top), no la dibujamos como glyph ni como hover: la dibuja aparte LegacyFooter.
+            // Ritsu: only the glyph is left out; the skin's own -over still answers the cursor.
             if (SuppressBaseGlyph)
             {
+                overTex = source.GetTexture($"selection-{kind}-over") is Texture ownOver && Math.Max(ownOver.DisplayWidth, ownOver.DisplayHeight) <= max_glyph_dimension
+                    ? ownOver
+                    : null;
                 baseTex = null;
-                overTex = null;
             }
 
             var overSize = overTex != null ? new Vector2(overTex.DisplayWidth, overTex.DisplayHeight) : Vector2.Zero;
