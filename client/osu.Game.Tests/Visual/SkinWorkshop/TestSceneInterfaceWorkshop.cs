@@ -178,7 +178,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
 
             AddAssert("the category is Song Select", () => screen.SelectedCategory.Value, () => Is.EqualTo(InterfaceWorkshopCategory.SongSelect));
             AddAssert("the preview runs a workshop Song Select", () => editor.Preview.SongSelect.IsCurrentScreen());
-            AddAssert("every component has a slot", () => RitsuSongSelectComponents.All.All(id => preview.Slots.ContainsKey(id)));
+            AddAssert("every component has a slot", () => RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).All(id => preview.Slots.ContainsKey(id)));
             AddAssert("each shown component has a frame", () => frames().Length, () => Is.EqualTo(preview.Slots.Values.Count(s => s.ShownByDefault.Value)));
         }
 

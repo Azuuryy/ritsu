@@ -37,8 +37,8 @@ namespace osu.Game.Tests.Visual.SongSelect
         public void EverySlotExists()
         {
             LoadSongSelect();
-            AddAssert("one slot per component", () => SongSelect.Slots.Keys.OrderBy(k => k).SequenceEqual(RitsuSongSelectComponents.All.OrderBy(k => k)));
-            AddAssert("song select lends its slots", () => RitsuSongSelectComponents.All.All(id => ((IRitsuMainComponentHost)SongSelect).SlotFor(id) == SongSelect.Slots[id]));
+            AddAssert("one slot per component", () => SongSelect.Slots.Keys.OrderBy(k => k).SequenceEqual(RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).OrderBy(k => k)));
+            AddAssert("song select lends its slots", () => RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).All(id => ((IRitsuMainComponentHost)SongSelect).SlotFor(id) == SongSelect.Slots[id]));
         }
 
         [Test]

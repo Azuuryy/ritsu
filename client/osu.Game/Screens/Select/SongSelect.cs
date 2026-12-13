@@ -44,6 +44,7 @@ using osu.Game.Online.API;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Mods;
+using osu.Game.Overlays.Toolbar;
 using osu.Game.Overlays.Volume;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
@@ -167,7 +168,7 @@ namespace osu.Game.Screens.Select
             {
                 var all = new Dictionary<string, RitsuMainComponentSlot>(slots);
 
-                foreach (string id in RitsuSongSelectComponents.InFooter)
+                foreach (string id in RitsuSongSelectComponents.InFooter.Concat(RitsuSongSelectComponents.Chrome))
                 {
                     if (SlotFor(id) is RitsuMainComponentSlot slot)
                         all[id] = slot;
@@ -177,7 +178,28 @@ namespace osu.Game.Screens.Select
             }
         }
 
-        public RitsuMainComponentSlot? SlotFor(string id) => slots.GetValueOrDefault(id) ?? screenFooter?.Owner?.SlotFor(this, id);
+        public RitsuMainComponentSlot? SlotFor(string id) => slots.GetValueOrDefault(id) ?? screenFooter?.Owner?.SlotFor(this, id) ?? topBarSlotFor(id);
+
+        /// <summary>Ritsu: the game's top bar, which Song Select lends while it leads (Interface Workshop, part 2b).</summary>
+        protected virtual Toolbar? TopBarOwner => (game as OsuGame)?.Toolbar;
+
+        // Ritsu: the top bar is lent only while this screen leads and may reshape the game's chrome. Other screens' bars are never moved.
+        private RitsuMainComponentSlot? topBarSlotFor(string id)
+        {
+            if (id != RitsuSongSelectComponents.TOP_BAR || !AllowLegacyFooterSkinning || !this.IsCurrentScreen())
+                return null;
+
+            return TopBarOwner?.TopBarSlot;
+        }
+
+        // Ritsu: a frame-less Song Select removes the top bar when the stable interface is chosen (Interface Workshop, part 2b).
+        private void updateTopBarVersion()
+        {
+            if (!AllowLegacyFooterSkinning || TopBarOwner is not Toolbar owner || !this.IsCurrentScreen())
+                return;
+
+            owner.TopBarSlot.DefaultVersion.Value = legacyUi.Value ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
+        }
 
         [Resolved(CanBeNull = true)]
         private RitsuInterfaceLayoutSet? interfaceSet { get; set; }
@@ -546,6 +568,8 @@ namespace osu.Game.Screens.Select
             legacyUi = config.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
             legacyUi.BindValueChanged(e =>
             {
+                updateTopBarVersion();
+
                 // al PRENDER el stable estando ya en la pantalla, reconstruimos el chrome para que las
                 // texturas de skin se resuelvan frescas (sino quedan stale hasta salir y volver). el
                 // invoke inicial (,true) corre durante el load -todavia no somos current- asi que cae al
@@ -1110,6 +1134,8 @@ namespace osu.Game.Screens.Select
 
         private void onArrivingAtScreen()
         {
+            updateTopBarVersion();
+
             modSelectOverlay.Beatmap.BindTo(Beatmap);
             modSelectOverlay.Ruleset.BindTo(Ruleset);
             // required due to https://github.com/ppy/osu-framework/issues/3218

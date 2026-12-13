@@ -23,6 +23,7 @@ using osu.Framework.Input.Bindings;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Overlays.Toolbar
 {
@@ -141,24 +142,70 @@ namespace osu.Game.Overlays.Toolbar
 
         private const double transition_time = 500;
 
+        // Ritsu: the bar's content (background, buttons, hover interceptor). Kept present at all times: a removed bar is out of sight but still
+        // updates, and its buttons keep their hotkeys (Interface Workshop, part 2b).
+        private readonly Container topBarContent = new Container
+        {
+            RelativeSizeAxes = Axes.Both,
+            AlwaysPresent = true,
+        };
+
+        // Ritsu: the top bar as one of Song Select's components (Interface Workshop, part 2b). Song Select lends it while it leads; this bar
+        // decides which version shows. Both versions stay present, so a hidden layer's Hide() on a part cannot take the hotkeys away.
+        internal readonly RitsuMainComponentSlot TopBarSlot = new RitsuMainComponentSlot(RitsuSongSelectComponents.TOP_BAR) { ManagesVisibility = false };
+
+        private readonly RitsuSlotPart lazerTopBarPart;
+        private readonly RitsuSlotPart stableTopBarPart;
+
+        /// <summary>
+        /// Ritsu: whether the top bar is removed: Song Select's stable version shows, or a hidden layer drives it. A removed bar is not drawn, takes
+        /// no input, leaves the screen no top margin, and does not come back until it is released.
+        /// </summary>
+        internal bool RemovedByInterface => TopBarSlot.Version.Value == RitsuComponentVersion.Stable || TopBarSlot.Driver is RitsuHiddenMainComponent;
+
+        private bool wasRemoved;
+
         protected readonly IBindable<OverlayActivation> OverlayActivationMode = new Bindable<OverlayActivation>(OverlayActivation.All);
 
         // Toolbar and its components need keyboard input even when hidden.
         public override bool PropagateNonPositionalInputSubTree => OverlayActivationMode.Value != OverlayActivation.Disabled;
+
+        // A hidden or removed bar takes no positional input, its own strip included, so the screen under it gets the clicks.
+        public override bool PropagatePositionalInputSubTree => State.Value == Visibility.Visible && !RemovedByInterface && base.PropagatePositionalInputSubTree;
 
         public Toolbar()
         {
             RelativeSizeAxes = Axes.X;
             Size = new Vector2(1, HEIGHT);
             AlwaysPresent = true;
+
+            Children = new Drawable[]
+            {
+                stableTopBarPart = TopBarSlot.Add(RitsuComponentVersion.Stable, new Container { RelativeSizeAxes = Axes.Both }),
+                lazerTopBarPart = TopBarSlot.Add(RitsuComponentVersion.Lazer, topBarContent),
+                TopBarSlot,
+            };
+
+            lazerTopBarPart.RelativeSizeAxes = Axes.Both;
+            lazerTopBarPart.AlwaysPresent = true;
+            stableTopBarPart.RelativeSizeAxes = Axes.Both;
+            stableTopBarPart.AlwaysPresent = true;
         }
 
         protected override void UpdateAfterChildren()
         {
             base.UpdateAfterChildren();
 
-            // this only needed to be set for the initial LoadComplete/Update, so layout completes and gets buttons in a state they can correctly handle keyboard input for hotkeys.
-            AlwaysPresent = false;
+            // Needed for the first frame, so the buttons can take hotkeys. Ritsu: afterwards only a removed bar keeps updating while hidden, to
+            // notice that it comes back.
+            AlwaysPresent = wasRemoved;
+        }
+
+        /// <summary>Ritsu: gives the top bar back to the screen that leads now. Its default version is Lazer until Song Select lends it again.</summary>
+        internal void ReleaseTopBar()
+        {
+            TopBarSlot.DefaultVersion.Value = RitsuComponentVersion.Lazer;
+            TopBarSlot.Release();
         }
 
         [Resolved]
@@ -172,7 +219,7 @@ namespace osu.Game.Overlays.Toolbar
             ToolbarBackground background;
             HoverInterceptor interceptor;
 
-            Children = new Drawable[]
+            topBarContent.Children = new Drawable[]
             {
                 background = new ToolbarBackground(),
                 chrome = new GridContainer
@@ -496,7 +543,7 @@ namespace osu.Game.Overlays.Toolbar
 
         protected override void UpdateState(ValueChangedEvent<Visibility> state)
         {
-            bool blockShow = (hiddenByUser && !AutoHideActive) || OverlayActivationMode.Value == OverlayActivation.Disabled;
+            bool blockShow = (hiddenByUser && !AutoHideActive) || OverlayActivationMode.Value == OverlayActivation.Disabled || RemovedByInterface;
 
             if (state.NewValue == Visibility.Visible && blockShow)
             {
@@ -505,6 +552,25 @@ namespace osu.Game.Overlays.Toolbar
             }
 
             base.UpdateState(state);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            bool removed = RemovedByInterface;
+
+            // Ritsu: a bar that nothing removes any more comes back (a frame let go, or it is lent again); the user's own hiding still holds.
+            if (wasRemoved && !removed)
+                State.Value = Visibility.Visible;
+
+            wasRemoved = removed;
+
+            // Ritsu: a bar removed while shown goes hidden; Show is refused until it is released. Its content is out of sight but keeps updating.
+            if (removed && State.Value == Visibility.Visible)
+                State.Value = Visibility.Hidden;
+
+            topBarContent.Alpha = removed ? 0 : 1;
         }
 
         protected override void PopIn()

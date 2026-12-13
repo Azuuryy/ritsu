@@ -3,6 +3,7 @@
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Input.Bindings;
+using osu.Game.Overlays.Toolbar;
 using osu.Game.Screens.Select;
 
 namespace osu.Game.Screens.InterfaceWorkshop
@@ -14,6 +15,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
     public partial class WorkshopSongSelect : SoloSongSelect
     {
         protected override bool LocksScreenAspect => false;
+
+        // The preview never borrows the game's top bar.
+        protected override Toolbar? TopBarOwner => null;
 
         protected override bool ShowsHints => false;
 

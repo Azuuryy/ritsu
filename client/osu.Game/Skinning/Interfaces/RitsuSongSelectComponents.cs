@@ -27,13 +27,19 @@ namespace osu.Game.Skinning.Interfaces
         public const string FOOTER = "song-select.footer";
         public const string BACK_BUTTON = "song-select.back-button";
 
+        // Part 2b: drawn by the game's top bar, which lends it to Song Select while it leads.
+        public const string TOP_BAR = "song-select.top-bar";
+
         /// <summary>The components Song Select draws itself.</summary>
         public static readonly IReadOnlyList<string> OnScreen = new[] { BEATMAP_LIST, BEATMAP_INFO, SEARCH, LEADERBOARD, ACTIVE_MODS };
 
         /// <summary>The components the game's footer draws for Song Select.</summary>
         public static readonly IReadOnlyList<string> InFooter = new[] { FOOTER, BACK_BUTTON };
 
-        public static readonly IReadOnlyList<string> All = OnScreen.Concat(InFooter).ToArray();
+        /// <summary>The components the game's chrome (outside the footer) draws for Song Select.</summary>
+        public static readonly IReadOnlyList<string> Chrome = new[] { TOP_BAR };
+
+        public static readonly IReadOnlyList<string> All = OnScreen.Concat(InFooter).Concat(Chrome).ToArray();
 
         private static readonly RitsuComponentVersion[] both = { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable };
 
@@ -77,6 +83,9 @@ namespace osu.Game.Skinning.Interfaces
 
                 case BACK_BUTTON:
                     return "Back button";
+
+                case TOP_BAR:
+                    return "Top bar";
 
                 default:
                     return id;

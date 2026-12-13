@@ -274,7 +274,8 @@ namespace osu.Game
 
         public virtual StableStorage GetStorageForStableInstall() => null;
 
-        private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
+        // Ritsu: a removed top bar leaves the screens and overlays no top margin (Interface Workshop, part 2b).
+        private float toolbarOffset => Toolbar?.RemovedByInterface == true ? 0 : (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
 
         private IdleTracker idleTracker;
 
@@ -2451,6 +2452,13 @@ namespace osu.Game
             if (!autoHideToolbar.Value)
                 return;
 
+            // Ritsu: a removed bar is not revealed by the cursor (Interface Workshop, part 2b).
+            if (Toolbar.RemovedByInterface)
+            {
+                toolbarAutoHideTime = null;
+                return;
+            }
+
             // gameplay / intros dejan OverlayActivation en Disabled: ahi la toolbar no se muestra igual,
             // asi que el reveal no molesta jugando (lo bloquea Toolbar.UpdateState).
             autoHideInputManager ??= GetContainingInputManager();
@@ -2609,6 +2617,9 @@ namespace osu.Game
 
         protected virtual void ScreenChanged([CanBeNull] IOsuScreen current, [CanBeNull] IOsuScreen newScreen)
         {
+            // Ritsu: whichever screen was lending the top bar lets go of it before the new screen decides (Interface Workshop, part 2b).
+            Toolbar?.ReleaseTopBar();
+
             performanceWarmup?.SetPlaying(newScreen is Player or PlayerLoader);
             SentrySdk.ConfigureScope(scope =>
             {

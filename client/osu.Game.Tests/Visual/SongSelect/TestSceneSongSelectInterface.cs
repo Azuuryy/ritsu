@@ -259,7 +259,7 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             LoadSongSelect();
             waitForFrame(RitsuSongSelectComponents.SEARCH);
-            AddAssert("every slot present", () => RitsuSongSelectComponents.All.All(id => SongSelect.Slots.ContainsKey(id)));
+            AddAssert("every slot present", () => RitsuSongSelectComponents.OnScreen.Concat(RitsuSongSelectComponents.InFooter).All(id => SongSelect.Slots.ContainsKey(id)));
             AddAssert("only the frame was built", () => SongSelect.ChildrenOfType<RitsuMainComponent>().Count() == 1);
         }
 
