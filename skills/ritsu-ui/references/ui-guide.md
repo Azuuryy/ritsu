@@ -67,6 +67,16 @@ Interface editing, validated by Nathan in game on 2026-12-06 (Gameplay category)
 - **Full preview shows the screen alone.** F4 or the footer's **Full preview** hides the bars and tools; no buttons sit over it; only Tab and Escape act.
 - **Screens other than gameplay get their own workshop.** The Interface Workshop reuses the Skin Workshop's layout and tools; the main menu's **workshop** opens a submenu with both workshops. The top bar, though shared by every screen, is arranged in the Play menu's category and changed on that screen only, like the bottom bar (Nathan, 2026-12-07, replacing an earlier call for a category of its own).
 
+## Approved: Play menu workshop (Nathan, 2026-12-13)
+
+Use for any screen added to the Interface Workshop.
+
+- One **Sets** list for the whole client, built-in sets first and locked; editing one saves a copy.
+- Show the screen at its own shape with a thin outline, and dim whatever reaches past it (list, background, logo), so where the screen ends is plain. No outline in full preview.
+- Everything in the preview scales with the screen, the logo included, and the background reaches behind the top bar as in the game.
+- Call each element by its component's name (**Top bar**, **Search**), never by its class, on its frame, in **Layers** and in its settings.
+- Library tiles of screen components show a picture of each version.
+
 ## Approved: local profile banner (framing in place)
 
 Use for choosing and framing a picture shown in the interface (`LocalProfileBannerArea`).

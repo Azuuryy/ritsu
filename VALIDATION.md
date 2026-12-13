@@ -2,6 +2,14 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Interface sets and Play menu (parts 2a to 2c) — 2026-12-13
+
+Nathan validated the Play menu in the Interface Workshop in game on 2026-12-13, at commit `847e9afaf3` of `feat/skin-workshop-retouches`. Reported then: on the stable screen the beatmap list is still lazer's (its stable version is not built yet).
+
+- Automated tests in `osu.Game.Tests`: the 363 Skin and Interface Workshop and library picture tests pass.
+- The Song Select, footer, toolbar and skin editor tests, run after part 2c, had 74 failures against 72 before it; the three names failing only after it failed the same way before it when run alone.
+- Not covered: the full test suite does not run to its end; the orientation and edges of the library's pictures are not tested on a real graphics device; the Results category was not reported on separately.
+
 ## Interface Workshop, Song Select part 1b — 2026-12-07
 
 Validated by Nathan in game on 2026-12-07 ("for now"). Checked before that on the `feat/skin-workshop-retouches` branch, at commit `e0b6ed6400`:

@@ -98,18 +98,33 @@ The **Gameplay** category arranges what is drawn over gameplay. The centre shows
 
 Until a version is saved, gameplay shows the skin's layout or the default one. Versions are stored in `ritsu/interfaces/gameplay/`, are shared by every profile and are never written into a skin, so other clients keep showing the skin's own layout. **Settings › User Interface › Skin interfaces override the current interface when they exist** (off by default) lets a skin that lays out a zone itself win for that zone. The skin layout editor (**Ctrl+Shift+S** in gameplay) saves into the active version too. Interfaces are made for osu!standard; other rulesets keep the skin's HUD.
 
+## Interface sets
+
+An **interface set** holds how every screen looks: the Play menu (Song Select), gameplay and results. Pick one in **Settings › User Interface › Interface set**, or in the **Sets** list of either workshop.
+
+- **Lazer**, **Stable** and **g0v0** (lazer with the **Modern V2** results) are built in. They can't be renamed, deleted or changed: editing one makes a draft, and **Save** creates your own copy and selects it.
+- **New set** copies the selected set. Right-click a set of yours to **Rename**, **Duplicate** or delete it.
+- The interface set replaces the older **Legacy (stable-style) song select**, **Legacy footer** and **Results style** settings.
+
 ## Interface Workshop
 
-Open **workshop** in the main menu (**W**), then **interface workshop** (**I**). It works like the Gameplay category of the Skin Workshop: the screens are listed on the left, the live screen is in the centre, and **Versions**, **Layers** and **Element** are on the right. The first screen is **Song Select**.
+Open **workshop** in the main menu (**W**), then **interface workshop** (**I**). It works like the Gameplay category of the Skin Workshop: the screens are listed on the left, the live screen is in the centre, and **Sets**, **Layers** and **Element** are on the right. The screens are **Play menu** and **Results**.
 
-- The preview is a real Song Select listing your beatmaps. It takes no clicks of its own: clicking selects a component to move. It never starts a play, opens another screen or changes the game's beatmap, mods or music.
-- Song Select's main components are **Beatmap list**, **Beatmap info**, **Search**, **Leaderboard** and **Active mods**. Each can be moved and resized, and can use its **lazer** or **stable** version: pick a version in the library's **Components** tab (**Tab**), where the version in use is marked, or switch it with **Version** under **Element**. A changed version goes back to where Song Select puts it, and **Undo** restores the previous one. Lazer and stable components can be mixed on one screen.
-- A component that was never moved follows where Song Select puts it, even after saving and when the window changes shape. Once moved, it keeps its place relative to its anchor.
-- The bottom bar and the **Back** button are main components too, each with a lazer and a stable version, so a stable bar can go with a lazer **Back** button and the reverse. They change only on the main Song Select: on other screens, and while mod select or another overlay holds the bar, they are back to normal. In the preview, **Back** does nothing.
-- Every main component has **Opacity** and **Tint** under **Element**. A fully transparent component is invisible but still works.
-- Main components can't be copied, pasted or deleted. A component whose layer is hidden is hidden on Song Select; a locked layer's component can't be moved or switched.
+### Play menu
 
-While a Song Select interface is saved, Song Select uses it for these components, whatever **Legacy (stable-style) song select** says; an interface saved before the bottom bar became a component keeps the bar that option chooses, and with no saved interface Song Select works as before. The in-game skin layout editor (**Ctrl+Shift+S**) saves Song Select to its interface, not to the skin. Song Select interfaces are stored in `ritsu/interfaces/song-select/` and shared by every profile. Added elements and the stable beatmap list come in later parts.
+- The preview is a real Song Select listing your beatmaps. Clicking selects a component to move; it never starts a play, opens another screen or changes the game's beatmap, mods or music. The outline marks the screen, and what reaches past it is dimmed.
+- **Starting point** (**lazer** or **stable**) gives the version of every component you have not chosen. Changing it in a set with a layout resets the layout to the new starting point.
+- The main components are **Beatmap list**, **Beatmap info**, **Search**, **Leaderboard**, **Active mods**, the bottom bar, **Back**, **Top bar** and **Play button**. Each can be moved and resized, and takes a **lazer** or **stable** version: pick it in the library's **Components** tab (**Tab**), where each version has a picture, or with **Version** under **Element**. **Beatmap list** only has its lazer version for now.
+- The stable **Top bar** draws nothing (**No top bar**): the bar is chosen and removed from the library and the **Layers** list. The stable **Play button** is the skin's `menu-osu` image, or the lazer logo if the skin has none.
+- The top bar and the bottom bar change only on the Play menu; elsewhere, and under overlays such as mod select for the bottom bar, they are back to normal.
+- Every main component has **Opacity** and **Tint** under **Element**. A transparent component still works. Main components can't be copied, pasted or deleted; hiding their layer hides them.
+- **Test** (**F5**) lets you use the preview: scroll the list and leaderboard, select a beatmap, search, sort, group and change tabs. Nothing else reacts, nothing can be moved and nothing is written. **Escape** leaves Test mode.
+
+### Results
+
+Pick the **Style**: **Default**, **Modern V2** or **Legacy**. With **Default**, drag the sections of the panel to reorder them.
+
+The in-game skin layout editor (**Ctrl+Shift+S**) saves Song Select to the active set, not to the skin. Added elements and the stable beatmap list come in later parts.
 
 ## Diagnostics
 
