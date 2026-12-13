@@ -2,8 +2,10 @@
 
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
@@ -14,9 +16,76 @@ namespace osu.Game.Tests.Visual.SongSelect
 {
     public partial class TestSceneBeatmapCarouselStablePanels : BeatmapCarouselTestScene
     {
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        private void useMovement(RitsuStableListMovement movement)
+            => AddStep($"{movement} movement", () => config.SetValue(OsuSetting.RitsuStableListMovement, movement));
+
+        // How far right the panel nearest the middle of the list and the one furthest from it are.
+        private (float middle, float edge) offsets()
+        {
+            float centre = Carousel.ScreenSpaceDrawQuad.Centre.Y;
+            var byDistance = stablePanels().Where(p => Carousel.ScreenSpaceDrawQuad.AABBFloat.Contains(Carousel.ScreenSpaceDrawQuad.Centre.X, p.ScreenSpaceDrawQuad.Centre.Y))
+                                           .OrderBy(p => System.Math.Abs(p.ScreenSpaceDrawQuad.Centre.Y - centre)).ToArray();
+            return (byDistance.First().X, byDistance.Last().X);
+        }
+
+        [Test]
+        public void StableMovementCurvesFromTheMiddle()
+        {
+            useStable();
+            useMovement(RitsuStableListMovement.Stable);
+            AddBeatmaps(30, 1);
+            WaitForDrawablePanels();
+            AddStep("scroll into the list", () => Scroll.ScrollTo(500, false));
+
+            AddUntilStep("the middle is on the left", () => offsets().middle, () => Is.LessThan(12));
+            AddAssert("an edge is further right", () => offsets().edge, () => Is.GreaterThan(60));
+        }
+
+        [Test]
+        public void MovementSettingAppliesLive()
+        {
+            useStable();
+            AddBeatmaps(30, 1);
+            WaitForDrawablePanels();
+            BeatmapInfo selected = null!;
+            AddStep("select a difficulty", () => Carousel.CurrentBeatmap = selected = BeatmapSets[15].Beatmaps[0]);
+            AddWaitStep("let it settle", 30);
+
+            float lazerEdge = 0;
+            AddStep("note lazer's curve", () => lazerEdge = offsets().edge);
+            useMovement(RitsuStableListMovement.Stable);
+            AddUntilStep("the curve changes", () => System.Math.Abs(offsets().edge - lazerEdge), () => Is.GreaterThan(2));
+            AddAssert("still selected", () => Carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+
+            double before = 0;
+            AddStep("scroll with the wheel", () =>
+            {
+                before = Scroll.Current;
+                InputManager.MoveMouseTo(Carousel);
+                InputManager.ScrollVerticalBy(-3);
+            });
+            AddUntilStep("the list scrolled", () => Scroll.Current, () => Is.GreaterThan(before + 20));
+        }
+
+        [Test]
+        public void LazerListIgnoresTheMovement()
+        {
+            useMovement(RitsuStableListMovement.Stable);
+            AddBeatmaps(10, 3);
+            WaitForDrawablePanels();
+
+            AddAssert("lazer's scroll", () => Carousel.ScrollDecay, () => Is.EqualTo(0.01));
+            useStable();
+            AddAssert("stable's scroll", () => Carousel.ScrollDecay, () => Is.EqualTo(0.006));
+        }
+
         [SetUpSteps]
         public void SetUpSteps()
         {
+            AddStep("lazer movement", () => config.SetValue(OsuSetting.RitsuStableListMovement, RitsuStableListMovement.Lazer));
             RemoveAllBeatmaps();
             CreateCarousel();
         }

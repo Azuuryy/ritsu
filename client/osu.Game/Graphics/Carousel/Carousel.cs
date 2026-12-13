@@ -992,7 +992,7 @@ namespace osu.Game.Graphics.Carousel
                 Scroll.Panels.ChangeChildDepth(panel, GetPanelDepth(c.Item, selectedYPos));
 
                 if (c.DrawYPosition != c.Item.CarouselYPosition)
-                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, 50, Time.Elapsed);
+                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, PanelMoveHalfTime, Time.Elapsed);
 
                 panel.X = GetPanelXOffset(panel);
 
@@ -1028,6 +1028,9 @@ namespace osu.Game.Graphics.Carousel
         /// panels further from it below.
         /// </summary>
         protected virtual float GetPanelDepth(CarouselItem item, double selectedY) => item.DepthLayer + (float)(Math.Abs(selectedY - item.CarouselYPosition) / DrawHeight);
+
+        /// <summary>Ritsu: how long a panel takes to cover half of the way to its place.</summary>
+        protected virtual double PanelMoveHalfTime => 50;
 
         protected virtual float GetPanelXOffset(Drawable panel)
         {

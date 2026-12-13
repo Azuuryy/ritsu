@@ -89,6 +89,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 panelStyle = value;
+                applyMovement();
 
                 // Positions and drawables both depend on the style.
                 if (IsLoaded && Criteria != null)
@@ -97,6 +98,37 @@ namespace osu.Game.Screens.Select
                     ScrollToSelection();
                 }
             }
+        }
+
+        private readonly Bindable<RitsuStableListMovement> stableMovement = new Bindable<RitsuStableListMovement>();
+        private RitsuListMovement movement = RitsuListMovement.For(RitsuStableListMovement.Lazer);
+
+        internal double ScrollDecay => Scroll.DistanceDecayScroll;
+
+        // The setting only moves the stable list.
+        private void applyMovement()
+        {
+            movement = RitsuListMovement.For(panelStyle == RitsuListStyle.Stable ? stableMovement.Value : RitsuStableListMovement.Lazer);
+
+            Scroll.DistanceDecayScroll = movement.ScrollDecay;
+            Scroll.DistanceDecayDrag = movement.DragDecay;
+
+            foreach (var panel in Scroll.Panels.OfType<StableCarouselPanel>())
+                panel.MoveDuration = movement.PanelEaseDuration;
+        }
+
+        protected override double PanelMoveHalfTime => movement.MoveHalfTime;
+
+        // Lazer's circle, or the curve of the movement in use.
+        private float curveOffset(Drawable panel)
+        {
+            if (movement.PanelX == null)
+                return base.GetPanelXOffset(panel);
+
+            float halfHeight = (DrawHeight + BleedTop + BleedBottom) / 2;
+            float y = Scroll.ToLocalSpace(panel.ScreenSpaceDrawQuad.Centre).Y + BleedTop;
+
+            return movement.PanelX(Math.Abs(1 - y / halfHeight));
         }
 
         // Stable draws each panel over the one above it.
@@ -179,6 +211,8 @@ namespace osu.Game.Screens.Select
             loadSamples(audio);
 
             config.BindWith(OsuSetting.RandomSelectAlgorithm, randomAlgorithm);
+            config.BindWith(OsuSetting.RitsuStableListMovement, stableMovement);
+            stableMovement.BindValueChanged(_ => applyMovement(), true);
         }
 
         protected override void LoadComplete()
@@ -894,7 +928,7 @@ namespace osu.Game.Screens.Select
 
         protected override float GetPanelXOffset(Drawable panel)
         {
-            return base.GetPanelXOffset(panel) + (((ICarouselPanel)panel).Selected.Value ? 0 : selectionFocusOffset);
+            return curveOffset(panel) + (((ICarouselPanel)panel).Selected.Value ? 0 : selectionFocusOffset);
         }
 
         #endregion
@@ -1285,6 +1319,13 @@ namespace osu.Game.Screens.Select
         }
 
         private Drawable getStableDrawable(CarouselItem item)
+        {
+            var panel = getStablePanel(item);
+            panel.MoveDuration = movement.PanelEaseDuration;
+            return panel;
+        }
+
+        private StableCarouselPanel getStablePanel(CarouselItem item)
         {
             switch (item.Model)
             {
