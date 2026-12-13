@@ -847,9 +847,9 @@ namespace osu.Game
 
 
             // Torii: osu!stable's "Aller" UI font, for the legacy (stable-style) song-select UI.
-            AddFont(Resources, @"Fonts/Aller/Aller-Regular");
-            AddFont(Resources, @"Fonts/Aller/Aller-Light");
-            AddFont(Resources, @"Fonts/Aller/Aller-Bold");
+            // Ritsu: with digits as low as stable draws them.
+            foreach (string weight in new[] { "Regular", "Light", "Bold" })
+                Fonts.AddTextureSource(new Screens.Select.LegacyDigitGlyphStore(Resources, $@"Fonts/Aller/Aller-{weight}", Host.CreateTextureLoaderStore(Resources)));
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }
