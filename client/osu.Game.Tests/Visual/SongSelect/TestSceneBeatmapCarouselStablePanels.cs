@@ -54,7 +54,7 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddWaitStep("let it settle", 30);
 
             useMovement(RitsuStableListMovement.Stable);
-            AddUntilStep("the panels move more slowly", () => stablePanels().Select(panel => panel.MoveDuration).Distinct(), () => Is.EqualTo(new[] { 600d }));
+            AddUntilStep("the list glides longer", () => Carousel.ScrollDecay, () => Is.EqualTo(0.006));
             AddAssert("still selected", () => Carousel.CurrentBeatmap, () => Is.EqualTo(selected));
 
             double before = 0;

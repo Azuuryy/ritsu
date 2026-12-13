@@ -92,18 +92,19 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("a set not played is pink", () => (Color4)setPanel.Background.Colour, () => Is.EqualTo(StableCarouselPanel.NOT_PLAYED));
             AddAssert("a difficulty is blue", () => (Color4)difficultyPanel.Background.Colour, () => Is.EqualTo(StableCarouselPanel.OF_OPEN_SET));
             AddStep("play it", () => set.Beatmaps[1].LastPlayed = DateTimeOffset.Now);
-            AddAssert("a closed set rests to the right", () => setPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.CLOSED_OFFSET));
+            AddAssert("a closed set rests to the right", () => setPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET + StableCarouselPanel.CLOSED_OFFSET));
             AddStep("open the set", () => setPanel.Expanded.Value = true);
-            AddUntilStep("the open set comes back to the arc", () => setPanel.BodyX, () => Is.EqualTo(0).Within(0.5f));
+            AddUntilStep("the open set comes back to the arc", () => setPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET).Within(0.5f));
             AddAssert("a played set is orange", () => (Color4)setPanel.Background.Colour, () => Is.EqualTo(StableCarouselPanel.PLAYED));
             AddStep("select the difficulty", () => difficultyPanel.Selected.Value = true);
             AddAssert("the selected panel is white", () => (Color4)difficultyPanel.Background.Colour, () => Is.EqualTo(Color4.White));
             AddAssert("with the active text colour", () => (Color4)difficultyPanel.ChildrenOfType<OsuSpriteText>().First().Colour, () => Is.EqualTo(Color4.Black));
-            AddAssert("and stays on the list's arc", () => difficultyPanel.BodyX, () => Is.EqualTo(0));
+            AddAssert("and stays where it rests", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET));
             AddStep("point at it", () => InputManager.MoveMouseTo(difficultyPanel.Body));
-            AddUntilStep("it sticks out to the left", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.HOVERED_OFFSET).Within(0.5f));
-            AddUntilStep("its right end stays where it was", () => difficultyPanel.Background.Child.ScreenSpaceDrawQuad.TopRight.X,
-                () => Is.EqualTo(difficultyPanel.ScreenSpaceDrawQuad.TopRight.X).Within(2));
+            AddUntilStep("it sticks out to the left", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET + StableCarouselPanel.HOVERED_OFFSET).Within(0.5f));
+            AddAssert("no gap opens at its right end", () => difficultyPanel.Background.Child.ScreenSpaceDrawQuad.TopRight.X,
+                () => Is.GreaterThanOrEqualTo(difficultyPanel.ScreenSpaceDrawQuad.TopRight.X - 2));
+            AddAssert("the whole image slid with it", () => difficultyPanel.Background.Child.DrawWidth, () => Is.EqualTo(StableCarouselPanel.WIDTH));
         }
 
         [Test]

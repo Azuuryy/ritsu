@@ -20,16 +20,12 @@ namespace osu.Game.Screens.Select
 
         public double DragDecay { get; private init; }
 
-        /// <summary>How long a panel takes to move left or back.</summary>
-        public double PanelEaseDuration { get; private init; }
-
         // Lazer's figures are those of the framework and of the carousel.
         private static readonly RitsuListMovement lazer = new RitsuListMovement
         {
             MoveHalfTime = 50,
             ScrollDecay = 0.01,
             DragDecay = 0.0035,
-            PanelEaseDuration = 400,
         };
 
         // A first reading of stable's, to be adjusted against it.
@@ -38,7 +34,6 @@ namespace osu.Game.Screens.Select
             MoveHalfTime = 90,
             ScrollDecay = 0.006,
             DragDecay = 0.002,
-            PanelEaseDuration = 600,
         };
 
         public static RitsuListMovement For(RitsuStableListMovement movement) => movement == RitsuStableListMovement.Stable ? stable : lazer;

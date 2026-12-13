@@ -1,6 +1,5 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -38,8 +37,10 @@ namespace osu.Game.Screens.Select.Stable
         /// <summary>From one panel's top to the next's, as measured on stable.</summary>
         public const float PITCH = 93;
 
-        // Stable sets the open beatmap set apart: its panels stay on the list's arc and every other one rests to the right of it.
+        // Panels rest to the right of their place, their image running off the screen, so one can slide left whole without
+        // showing a gap at the screen's edge. Stable sets the open beatmap set apart: every other panel rests further right.
         // The panel under the cursor slides left from where it rests; the selected one does not.
+        public const float REST_OFFSET = 80;
         public const float CLOSED_OFFSET = 80;
         public const float HOVERED_OFFSET = -80;
         public const float KEYBOARD_OFFSET = -25;
@@ -53,7 +54,6 @@ namespace osu.Game.Screens.Select.Stable
 
         private Container body = null!;
         private Container background = null!;
-        private Container flashArea = null!;
         private Box flash = null!;
 
         [Resolved]
@@ -71,8 +71,8 @@ namespace osu.Game.Screens.Select.Stable
 
         internal float BodyX => body.X;
 
-        /// <summary>How long the panel takes to move left or back.</summary>
-        internal double MoveDuration { get; set; } = 400;
+        /// <summary>How long the panel takes to slide left or back: fast at first, then ever slower, as stable.</summary>
+        internal const double SLIDE_DURATION = 1400;
 
         protected ISkinSource Skin => skin;
 
@@ -91,28 +91,13 @@ namespace osu.Game.Screens.Select.Stable
                 {
                     background = new Container { RelativeSizeAxes = Axes.Both },
                     CreateContent(),
-                    flashArea = new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Child = flash = new Box { RelativeSizeAxes = Axes.Both, Blending = BlendingParameters.Additive, Alpha = 0 },
-                    },
+                    flash = new Box { RelativeSizeAxes = Axes.Both, Blending = BlendingParameters.Additive, Alpha = 0 },
                     new HoverSounds(),
                 }
             });
         }
 
         protected abstract Drawable CreateContent();
-
-        protected override void Update()
-        {
-            base.Update();
-
-            // The panel's right end stays in place while it slides left, so no gap opens at the screen's edge.
-            float right = Math.Min(0, body.X);
-
-            if (background.Padding.Right != right)
-                background.Padding = flashArea.Padding = new MarginPadding { Right = right };
-        }
 
         /// <summary>The tint while the panel is not selected.</summary>
         protected abstract Color4 RestingColour { get; }
@@ -208,8 +193,8 @@ namespace osu.Game.Screens.Select.Stable
 
             UpdateTexts();
 
-            float x = (IsOpen ? 0 : CLOSED_OFFSET) + (IsHovered ? HOVERED_OFFSET : KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
-            body.MoveToX(x, animated ? MoveDuration : 0, Easing.OutQuint);
+            float x = REST_OFFSET + (IsOpen ? 0 : CLOSED_OFFSET) + (IsHovered ? HOVERED_OFFSET : KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
+            body.MoveToX(x, animated ? SLIDE_DURATION : 0, Easing.OutExpo);
         }
 
         protected override void PrepareForUse()

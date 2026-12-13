@@ -112,9 +112,6 @@ namespace osu.Game.Screens.Select
 
             Scroll.DistanceDecayScroll = movement.ScrollDecay;
             Scroll.DistanceDecayDrag = movement.DragDecay;
-
-            foreach (var panel in Scroll.Panels.OfType<StableCarouselPanel>())
-                panel.MoveDuration = movement.PanelEaseDuration;
         }
 
         protected override double PanelMoveHalfTime => movement.MoveHalfTime;
@@ -1327,13 +1324,6 @@ namespace osu.Game.Screens.Select
             return base.CheckModelEquality(x, y);
         }
 
-        private Drawable getStableDrawable(CarouselItem item)
-        {
-            var panel = getStablePanel(item);
-            panel.MoveDuration = movement.PanelEaseDuration;
-            return panel;
-        }
-
         private StableCarouselPanel getStablePanel(CarouselItem item)
         {
             switch (item.Model)
@@ -1354,7 +1344,7 @@ namespace osu.Game.Screens.Select
         protected override Drawable GetDrawableForDisplay(CarouselItem item)
         {
             if (panelStyle == RitsuListStyle.Stable)
-                return getStableDrawable(item);
+                return getStablePanel(item);
 
             switch (item.Model)
             {
