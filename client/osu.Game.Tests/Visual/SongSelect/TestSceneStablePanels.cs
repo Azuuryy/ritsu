@@ -101,9 +101,9 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("with the active text colour", () => (Color4)difficultyPanel.ChildrenOfType<OsuSpriteText>().First().Colour, () => Is.EqualTo(Color4.Black));
             AddAssert("and stays where it rests", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET));
             AddStep("point at it", () => InputManager.MoveMouseTo(difficultyPanel.Body));
-            AddUntilStep("it sticks out to the left", () => difficultyPanel.BodyX, () => Is.EqualTo(0).Within(0.5f));
+            AddUntilStep("it sticks out to the left", () => difficultyPanel.BodyX, () => Is.EqualTo(-StableCarouselPanel.HOVERED_MARGIN).Within(0.5f));
             AddAssert("no gap opens at its right end", () => difficultyPanel.Background.Child.ScreenSpaceDrawQuad.TopRight.X,
-                () => Is.GreaterThanOrEqualTo(difficultyPanel.ScreenSpaceDrawQuad.TopRight.X - 2));
+                () => Is.GreaterThanOrEqualTo(difficultyPanel.ScreenSpaceDrawQuad.TopRight.X - StableCarouselPanel.HOVERED_MARGIN - 1));
             AddAssert("the whole image slid with it", () => difficultyPanel.Background.Child.DrawWidth, () => Is.EqualTo(StableCarouselPanel.WIDTH));
         }
 

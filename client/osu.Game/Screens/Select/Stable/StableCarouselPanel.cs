@@ -45,6 +45,9 @@ namespace osu.Game.Screens.Select.Stable
         public const float CLOSED_OFFSET = 80;
         public const float KEYBOARD_OFFSET = -25;
 
+        /// <summary>How far past the list's right end the hovered panel's own end comes, so the whole of its image's edge shows.</summary>
+        public const float HOVERED_MARGIN = 3;
+
         public static readonly Color4 NOT_PLAYED = new Color4(235, 73, 153, 255);
         public static readonly Color4 PLAYED = new Color4(240, 144, 0, 255);
         public static readonly Color4 OF_OPEN_SET = new Color4(0, 150, 236, 255);
@@ -188,7 +191,7 @@ namespace osu.Game.Screens.Select.Stable
             if (IsHovered)
             {
                 // The list is narrower than its panels, and its curve pushes them further right: both are taken back.
-                return Math.Min(rest, (carousel == null ? 0 : carousel.DrawWidth - WIDTH) - X);
+                return Math.Min(rest, (carousel == null ? 0 : carousel.DrawWidth - WIDTH) - X - HOVERED_MARGIN);
             }
 
             return rest + (KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
