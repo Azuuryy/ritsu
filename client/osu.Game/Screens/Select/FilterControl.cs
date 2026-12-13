@@ -820,8 +820,14 @@ namespace osu.Game.Screens.Select
 
             private void updateFavouriteState() => currentIsFavourite.Value = history.Favourites.Contains(Current.Value.Trim());
 
+            [Resolved(canBeNull: true)]
+            private ISongSelect? songSelect { get; set; }
+
             private void saveHistory()
             {
+                if (songSelect is SongSelect { WritesData: false })
+                    return;
+
                 try
                 {
                     using var stream = storage.CreateFileSafely(history_file);

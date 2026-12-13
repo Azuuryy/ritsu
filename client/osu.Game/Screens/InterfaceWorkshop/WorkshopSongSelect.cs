@@ -23,6 +23,13 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         protected override bool ShowsHints => false;
 
+        // Ritsu: nothing done on the preview is kept, and no screen is opened from it (part 2b).
+        protected internal override bool WritesData => false;
+
+        public override void ManageCollections()
+        {
+        }
+
         // The game's music stays as the player left it: the preview neither resumes, loops nor adjusts it.
         public override bool? ApplyModTrackAdjustments => null;
 

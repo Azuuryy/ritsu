@@ -13,6 +13,8 @@ using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Collections;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Overlays;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Screens.Edit;
@@ -62,6 +64,9 @@ namespace osu.Game.Screens.SkinWorkshop
         /// <summary>While true, the preview shows the screen without the version, and nothing can be edited.</summary>
         public readonly BindableBool Comparing = new BindableBool();
 
+        /// <summary>While true, the preview can be tried and nothing can be edited (part 2b).</summary>
+        public readonly BindableBool Testing = new BindableBool();
+
         public BindableList<ISerialisableDrawable> SelectedComponents { get; } = new BindableList<ISerialisableDrawable>();
 
         /// <summary>The draft being edited, once the preview has loaded.</summary>
@@ -94,6 +99,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         private Container blueprintLayer = null!;
         private Container libraryLayer = null!;
+        private Container testingNote = null!;
         private RitsuInterfaceChangeHandler? changeHandler;
         private IEditorChangeHandler? beginChangeHandler;
 
@@ -130,6 +136,26 @@ namespace osu.Game.Screens.SkinWorkshop
                 CreatePreview(),
                 blueprintLayer = new Container { RelativeSizeAxes = Axes.Both },
                 libraryLayer = new Container { RelativeSizeAxes = Axes.Both },
+                testingNote = new Container
+                {
+                    Anchor = Anchor.TopCentre,
+                    Origin = Anchor.TopCentre,
+                    Y = 48,
+                    AutoSizeAxes = Axes.Both,
+                    Masking = true,
+                    CornerRadius = 8,
+                    Alpha = 0,
+                    Children = new Drawable[]
+                    {
+                        new Box { RelativeSizeAxes = Axes.Both, Colour = RitsuCollectionStyle.Surface },
+                        new OsuSpriteText
+                        {
+                            Margin = new MarginPadding { Horizontal = 12, Vertical = 6 },
+                            Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                            Text = "Test mode — nothing is changed. Esc to stop.",
+                        },
+                    },
+                },
             };
         }
 
@@ -141,9 +167,19 @@ namespace osu.Game.Screens.SkinWorkshop
             {
                 Session?.SetComparing(c.NewValue);
                 SelectedComponents.Clear();
-                blueprintLayer.FadeTo(c.NewValue ? 0 : 1, 100, Easing.OutQuint);
+                updateTools();
 
                 if (c.NewValue)
+                    ShowLibrary.Value = false;
+            });
+
+            Testing.BindValueChanged(t =>
+            {
+                SelectedComponents.Clear();
+                updateTools();
+                testingNote.FadeTo(t.NewValue ? 1 : 0, 100, Easing.OutQuint);
+
+                if (t.NewValue)
                     ShowLibrary.Value = false;
             });
 
@@ -158,6 +194,9 @@ namespace osu.Game.Screens.SkinWorkshop
             });
         }
 
+        // The tools are drawn, and take input, only while the screen is being edited.
+        private void updateTools() => blueprintLayer.FadeTo(Comparing.Value || Testing.Value ? 0 : 1, 100, Easing.OutQuint);
+
         protected virtual Drawable? CreateLibrary() => null;
 
         protected virtual void UpdateLibrarySelection(Drawable library)
@@ -171,7 +210,7 @@ namespace osu.Game.Screens.SkinWorkshop
             if (!ShowLibrary.Value)
                 return;
 
-            if (Session == null || Comparing.Value || CreateLibrary() is not Drawable library)
+            if (Session == null || Comparing.Value || Testing.Value || CreateLibrary() is not Drawable library)
             {
                 ShowLibrary.Value = false;
                 return;
@@ -458,7 +497,7 @@ namespace osu.Game.Screens.SkinWorkshop
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
-            if (Session == null || Comparing.Value || ShowLibrary.Value)
+            if (Session == null || Comparing.Value || Testing.Value || ShowLibrary.Value)
                 return false;
 
             switch (e.Action)

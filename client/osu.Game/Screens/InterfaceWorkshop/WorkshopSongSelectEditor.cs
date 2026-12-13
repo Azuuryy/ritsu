@@ -36,16 +36,22 @@ namespace osu.Game.Screens.InterfaceWorkshop
         {
         }
 
-        protected override Drawable CreatePreview() => new Container
+        protected override Drawable CreatePreview()
         {
-            Anchor = Anchor.Centre,
-            Origin = Anchor.Centre,
-            RelativeSizeAxes = Axes.Both,
-            // Laid out with a 16:9 screen's shape, as most players see it.
-            FillMode = FillMode.Fit,
-            FillAspectRatio = 16f / 9,
-            Child = Preview = new WorkshopSongSelectPreview(),
-        };
+            Preview = new WorkshopSongSelectPreview();
+            Preview.TestMode.BindTo(Testing);
+
+            return new Container
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.Both,
+                // Laid out with a 16:9 screen's shape, as most players see it.
+                FillMode = FillMode.Fit,
+                FillAspectRatio = 16f / 9,
+                Child = Preview,
+            };
+        }
 
         private static IEnumerable<SkinnableContainer> zonesOf(Drawable screen)
             => screen.ChildrenOfType<SkinnableContainer>().Where(c => RitsuInterfaceZones.Of(c.Lookup) == RitsuInterfaceZone.SongSelect);

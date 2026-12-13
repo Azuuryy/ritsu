@@ -205,7 +205,7 @@ namespace osu.Game.Screens.Select
 
             string selection = scope(filter.NewValue);
             configCollectionFilter.Value = selection;
-            if (selection.Length > 0 && library != null && Menu.State == MenuState.Open)
+            if (selection.Length > 0 && library != null && Menu.State == MenuState.Open && songSelect is not SongSelect { WritesData: false })
                 RitsuMenuOrdering.RecordUse(library, RitsuMenuOrdering.Collections, selection);
         }
 

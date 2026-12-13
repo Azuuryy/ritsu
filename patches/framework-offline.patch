@@ -2214,3 +2214,55 @@ index 2b491b322..a2c45ddf1 100644
          public virtual bool Looping { get; set; }
  
          public string Name { get; }
+diff --git a/osu.Framework/Graphics/Containers/CompositeDrawable.cs b/osu.Framework/Graphics/Containers/CompositeDrawable.cs
+index d80ccd523..1c3194e44 100644
+--- a/osu.Framework/Graphics/Containers/CompositeDrawable.cs
++++ b/osu.Framework/Graphics/Containers/CompositeDrawable.cs
+@@ -1420,17 +1420,30 @@ public override bool Contains(Vector2 screenSpacePos)
+         /// <returns>Whether or not the specified drawable should be considered when building input queues.</returns>
+         protected virtual bool ShouldBeConsideredForInput(Drawable child) => child.LoadState == LoadState.Loaded;
+ 
++        /// <summary>
++        /// Lets a container drop drawables of its own subtree from an input queue they have just been added to.
++        /// </summary>
++        /// <param name="queue">The queue being built.</param>
++        /// <param name="start">The index of the first drawable added by the subtree.</param>
++        protected virtual void FilterInputQueue(List<Drawable> queue, int start)
++        {
++        }
++
+         internal override bool BuildNonPositionalInputQueue(List<Drawable> queue, bool allowBlocking = true)
+         {
+             if (!base.BuildNonPositionalInputQueue(queue, allowBlocking))
+                 return false;
+ 
++            int start = queue.Count;
++
+             for (int i = 0; i < aliveInternalChildren.Count; ++i)
+             {
+                 if (ShouldBeConsideredForInput(aliveInternalChildren[i]))
+                     aliveInternalChildren[i].BuildNonPositionalInputQueue(queue, allowBlocking);
+             }
+ 
++            FilterInputQueue(queue, start);
++
+             return true;
+         }
+ 
+@@ -1453,12 +1466,16 @@ internal override bool BuildPositionalInputQueue(Vector2 screenSpacePos, List<Dr
+             if (!ReceivePositionalInputAtSubTree(screenSpacePos))
+                 return false;
+ 
++            int start = queue.Count;
++
+             for (int i = 0; i < aliveInternalChildren.Count; ++i)
+             {
+                 if (ShouldBeConsideredForInput(aliveInternalChildren[i]))
+                     aliveInternalChildren[i].BuildPositionalInputQueue(screenSpacePos, queue);
+             }
+ 
++            FilterInputQueue(queue, start);
++
+             return true;
+         }
+ 

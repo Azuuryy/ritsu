@@ -187,6 +187,12 @@ namespace osu.Game.Screens.Select
             return slots.GetValueOrDefault(id) ?? screenFooter?.Owner?.SlotFor(this, id) ?? topBarSlotFor(id);
         }
 
+        /// <summary>
+        /// Ritsu: whether what is done on this screen is kept: online beatmap information, the search history and the collections used.
+        /// The Interface Workshop's preview keeps nothing (part 2b).
+        /// </summary>
+        protected internal virtual bool WritesData => true;
+
         /// <summary>Ritsu: the game's top bar, which Song Select lends while it leads (Interface Workshop, part 2b).</summary>
         protected virtual Toolbar? TopBarOwner => (game as OsuGame)?.Toolbar;
 
@@ -1751,7 +1757,8 @@ namespace osu.Game.Screens.Select
             onlineLookupCancellation = null;
             currentOnlineLookup = null;
 
-            if (beatmapSetInfo.OnlineID < 0)
+            // Ritsu: a lookup writes what it finds into the database (Interface Workshop, part 2b).
+            if (beatmapSetInfo.OnlineID < 0 || !WritesData)
             {
                 lastLookupResult.Value = BeatmapSetLookupResult.Completed(null);
                 return;
@@ -1913,7 +1920,7 @@ namespace osu.Game.Screens.Select
             }
         }
 
-        public void ManageCollections()
+        public virtual void ManageCollections()
         {
             if (Beatmap.Value is not DummyWorkingBeatmap && Beatmap.Value.BeatmapInfo is { MD5Hash.Length: > 0, BeatmapSet.DeletePending: false } beatmap)
                 collectionsDialog?.ShowForBeatmap(beatmap);

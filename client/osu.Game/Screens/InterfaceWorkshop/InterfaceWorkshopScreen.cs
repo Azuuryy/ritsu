@@ -45,6 +45,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
         /// <summary>Shows the screen alone on the whole window; its elements can still be edited.</summary>
         public readonly BindableBool FullPreview = new BindableBool();
 
+        /// <summary>The Play menu's preview can be tried, and nothing can be edited (part 2b).</summary>
+        public readonly BindableBool TestMode = new BindableBool();
+
         public WorkshopSongSelectEditor? Editor { get; private set; }
 
         /// <summary>The Results category's centre and style draft (interface sets, part 2a).</summary>
@@ -79,6 +82,10 @@ namespace osu.Game.Screens.InterfaceWorkshop
         private ScreenFooterButton? saveButton;
         private ScreenFooterButton? libraryButton;
         private ScreenFooterButton? fullPreviewButton;
+        private ScreenFooterButton? testButton;
+
+        // Over the settings column while testing: it takes their input.
+        private InputShade settingsShade = null!;
 
         public InterfaceWorkshopScreen()
         {
@@ -137,8 +144,17 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 Action = FullPreview.Toggle,
             };
 
+            testButton = new ScreenFooterButton
+            {
+                Text = "Test",
+                Icon = FontAwesome.Solid.MousePointer,
+                AccentColour = colours.Green1,
+                TooltipText = "Try the screen; nothing is changed (F5; Esc to stop)",
+                Action = toggleTestMode,
+            };
+
             updateFooterState();
-            return new[] { resetButton, compareButton, saveButton, libraryButton, fullPreviewButton };
+            return new[] { resetButton, compareButton, saveButton, libraryButton, fullPreviewButton, testButton };
         }
 
         [BackgroundDependencyLoader]
@@ -190,7 +206,11 @@ namespace osu.Game.Screens.InterfaceWorkshop
                                                 RelativeSizeAxes = Axes.Both,
                                                 Masking = true,
                                                 CornerRadius = 8,
-                                                Child = Panel = new WorkshopGameplayPanel { RelativeSizeAxes = Axes.Both },
+                                                Children = new Drawable[]
+                                                {
+                                                    Panel = new WorkshopGameplayPanel { RelativeSizeAxes = Axes.Both },
+                                                    settingsShade = new InputShade { RelativeSizeAxes = Axes.Both, Alpha = 0 },
+                                                },
                                             },
                                         },
                                     },
@@ -303,6 +323,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             Editor.Comparing.BindValueChanged(_ => updateFooterState());
             Editor.ShowLibrary.BindValueChanged(_ => updateFooterState());
             Panel.Attach(Editor);
+            Editor.Testing.BindTo(TestMode);
 
             // The results style is a draft of the same set: the Play menu editor saves, discards and asks about it with its layout.
             centre.Add(Results = new WorkshopResultsEditor(interfaces.SongSelect.Store.Sets) { RelativeSizeAxes = Axes.Both, Alpha = 0 });
@@ -313,6 +334,11 @@ namespace osu.Game.Screens.InterfaceWorkshop
             SelectedCategory.BindValueChanged(c => showCategory(c.NewValue), true);
 
             FullPreview.BindValueChanged(updateFullPreview);
+            TestMode.BindValueChanged(t =>
+            {
+                settingsShade.FadeTo(t.NewValue ? 0.6f : 0, 100, Easing.OutQuint);
+                updateFooterState();
+            });
             updateFooterState();
         }
 
@@ -342,6 +368,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (!showsLayout)
             {
+                TestMode.Value = false;
                 FullPreview.Value = false;
 
                 if (Editor != null)
@@ -357,6 +384,14 @@ namespace osu.Game.Screens.InterfaceWorkshop
             Results?.FadeTo(showsLayout ? 0 : 1, 150, Easing.OutQuint);
             Panel.ShowsLayout.Value = showsLayout;
             updateFooterState();
+        }
+
+        private bool canTest => showsLayout && Editor?.Session != null && !Editor.Comparing.Value && !Editor.ShowLibrary.Value;
+
+        private void toggleTestMode()
+        {
+            if (TestMode.Value || canTest)
+                TestMode.Toggle();
         }
 
         private void save()
@@ -430,7 +465,10 @@ namespace osu.Game.Screens.InterfaceWorkshop
             }
 
             if (resetButton != null)
-                resetButton.Enabled.Value = showsLayout ? Editor?.Session?.Draft?.Layers.Count > 0 : Results?.CanResetLayout == true;
+                resetButton.Enabled.Value = !TestMode.Value && (showsLayout ? Editor?.Session?.Draft?.Layers.Count > 0 : Results?.CanResetLayout == true);
+
+            if (testButton != null)
+                testButton.Enabled.Value = TestMode.Value || canTest;
         }
 
         private void updateFooterState()
@@ -442,13 +480,13 @@ namespace osu.Game.Screens.InterfaceWorkshop
             }
 
             if (saveButton != null)
-                saveButton.Enabled.Value = unsaved;
+                saveButton.Enabled.Value = unsaved && !TestMode.Value;
 
             // The results screen has no layout to compare, browse or preview.
             foreach (var button in new[] { compareButton, libraryButton, fullPreviewButton })
             {
                 if (button != null)
-                    button.Enabled.Value = showsLayout;
+                    button.Enabled.Value = showsLayout && (!TestMode.Value || button == fullPreviewButton);
             }
 
             if (compareButton != null)
@@ -456,6 +494,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (libraryButton != null)
                 libraryButton.OverlayState.Value = Editor?.ShowLibrary.Value == true ? Visibility.Visible : Visibility.Hidden;
+
+            if (testButton != null)
+                testButton.OverlayState.Value = TestMode.Value ? Visibility.Visible : Visibility.Hidden;
         }
 
         [Resolved]
@@ -465,8 +506,18 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            // While testing, nothing edits or saves: only the keys that change the view or stop.
+            if (TestMode.Value && e.Key is not (Key.F4 or Key.F5 or Key.Escape))
+                return base.OnKeyDown(e);
+
             if (!e.Repeat && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed)
             {
+                if (!e.ControlPressed && e.Key == Key.F5)
+                {
+                    press(testButton, toggleTestMode);
+                    return true;
+                }
+
                 if (!e.ControlPressed && e.Key == Key.F2)
                 {
                     press(resetButton, resetLayout);
@@ -501,7 +552,9 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
             if (e.Key == Key.Escape && !e.Repeat)
             {
-                if (FullPreview.Value)
+                if (TestMode.Value)
+                    TestMode.Value = false;
+                else if (FullPreview.Value)
                     FullPreview.Value = false;
                 else
                     this.Exit();
@@ -523,9 +576,15 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 fallback();
         }
 
-        // Back (Esc, the back button) returns from the full preview rather than leaving the workshop.
+        // Back (Esc, the back button) stops Test mode, then returns from the full preview, rather than leaving the workshop.
         public override bool OnBackButton()
         {
+            if (TestMode.Value)
+            {
+                TestMode.Value = false;
+                return true;
+            }
+
             if (!FullPreview.Value)
                 return base.OnBackButton();
 
@@ -535,7 +594,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         public override bool OnExiting(ScreenExitEvent e)
         {
-            // Leaving (or closing the game) returns from the full preview first, so the prompt and the toolbar show.
+            // Leaving (or closing the game) stops Test mode and returns from the full preview first, so the prompt and the toolbar show.
+            TestMode.Value = false;
             FullPreview.Value = false;
 
             if (!exitConfirmed && unsaved && Editor != null)
@@ -563,6 +623,23 @@ namespace osu.Game.Screens.InterfaceWorkshop
             Panel.Attach(null);
             Editor?.Stop();
             return false;
+        }
+
+        /// <summary>Darkens what it covers and takes its pointer input while shown.</summary>
+        private partial class InputShade : CompositeDrawable
+        {
+            public InputShade()
+            {
+                InternalChild = new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.Black };
+            }
+
+            protected override bool OnHover(HoverEvent e) => true;
+
+            protected override bool OnMouseDown(MouseDownEvent e) => true;
+
+            protected override bool OnClick(ClickEvent e) => true;
+
+            protected override bool OnScroll(ScrollEvent e) => true;
         }
     }
 }
