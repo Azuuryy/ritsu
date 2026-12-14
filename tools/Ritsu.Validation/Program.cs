@@ -56,7 +56,7 @@ if (args.Contains("--audit-control"))
 
 if (args.Contains("--checks"))
 {
-    var updater = Assembly.Load("ritsu").GetType("osu.Desktop.Updater.RitsuWindowsUpdateManager", throwOnError: true)!;
+    var updater = Assembly.Load("ritsu").GetType("osu.Desktop.Updater.RitsuUpdateManager", throwOnError: true)!;
     if (updater.GetProperty("IsManagedInstallation")?.GetValue(null) is not false)
         throw new InvalidOperationException("The validation build should detect a portable installation before Velopack starts.");
     Console.WriteLine("PASS: portable installation is detected before Velopack setup");
