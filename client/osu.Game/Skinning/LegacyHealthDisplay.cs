@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Utils;
 using osu.Game.Screens.Play.HUD;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Utils;
 using osuTK;
 using osuTK.Graphics;
@@ -174,6 +175,10 @@ namespace osu.Game.Skinning
                     InternalChild = skin.GetAnimation("scorebar-colour", true, true, startAtCurrentTime: false, applyConfigFrameRate: true) ?? Empty();
                     Size = new Vector2(firstFrame.DisplayWidth, firstFrame.DisplayHeight);
                 }
+
+                // Ritsu: the Skin Workshop's fill colour, on the child so it multiplies the new style's health colour.
+                if (skin?.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.HealthBarColour)?.Value is Color4 retouchColour)
+                    InternalChild.Colour = retouchColour;
 
                 Masking = true;
             }

@@ -3,12 +3,14 @@ using System.Net;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Game.Beatmaps;
 using osu.Game.Online;
+using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays.BeatmapListing;
 
@@ -52,6 +54,129 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(update.RequiresConfirmation, Is.True, "updating replaces the set, including the local copy");
         }
 
+        [TestCase(0, true)]
+        [TestCase(1, true)]
+        [TestCase(-1, false)]
+        public async Task ArchiveCanBeVerifiedAgainstAnotherCatalogueWithoutDowngrading(int daysFromAdvertised, bool matches)
+        {
+            var date = new DateTimeOffset(2026, 11, 26, 18, 10, 46, TimeSpan.Zero);
+            var local = new BeatmapSetInfo(new[]
+            {
+                new BeatmapInfo { OnlineID = 75, MD5Hash = "old", OnlineMD5Hash = "old", LastOnlineUpdate = date.AddDays(-2) },
+            }) { OnlineID = 10 };
+            var advertised = revision("aabb", date);
+            var alternate = revision("ccdd", date.AddDays(daysFromAdvertised));
+            var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CCDD" };
+
+            var verified = await BeatmapModelDownloader.VerifyArchiveRevisionAsync(local, advertised, actual,
+                new[] { RitsuCatalogueProvider.Hinai }, _ => Task.FromResult<APIBeatmapSet?>(alternate));
+
+            Assert.That(verified, Is.SameAs(matches ? alternate : null));
+        }
+
+        [Test]
+        public async Task ArchiveVerificationKeepsAnExistingRevisionWhenTheOtherCatalogueMatchesIt()
+        {
+            var date = new DateTimeOffset(2026, 11, 26, 18, 10, 46, TimeSpan.Zero);
+            var local = new BeatmapSetInfo(new[]
+            {
+                new BeatmapInfo { OnlineID = 75, MD5Hash = "ccdd", OnlineMD5Hash = "ccdd", LastOnlineUpdate = date },
+            }) { OnlineID = 10 };
+            var advertised = revision("aabb", date);
+            var alternate = revision("ccdd", date);
+            var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "CCDD" };
+
+            var verified = await BeatmapModelDownloader.VerifyArchiveRevisionAsync(local, advertised, actual,
+                new[] { RitsuCatalogueProvider.Hinai }, _ => Task.FromResult<APIBeatmapSet?>(alternate));
+            Assert.That(verified, Is.SameAs(alternate));
+            Assert.That(BeatmapModelDownloader.CompareCatalogueRevision(local, verified!).IsUpToDate, Is.True);
+
+            actual.Add("extra difficulty");
+            verified = await BeatmapModelDownloader.VerifyArchiveRevisionAsync(local, advertised, actual,
+                new[] { RitsuCatalogueProvider.Hinai }, _ => Task.FromResult<APIBeatmapSet?>(alternate));
+            Assert.That(verified, Is.Null);
+        }
+
+        [TestCase(0, true)]
+        [TestCase(1, false)]
+        public void SecondCatalogueCanConfirmLocalRevisionUnlessAdvertisedDifficultyIsNewer(int advertisedDays, bool current)
+        {
+            var date = new DateTimeOffset(2026, 11, 26, 18, 10, 46, TimeSpan.Zero);
+            var local = new BeatmapSetInfo(new[]
+            {
+                new BeatmapInfo { OnlineID = 75, MD5Hash = "ccdd", OnlineMD5Hash = "ccdd" },
+            }) { OnlineID = 10 };
+            var advertised = revision("aabb", date);
+            advertised.Beatmaps = advertised.Beatmaps.Append(new APIBeatmap
+            {
+                OnlineID = 76,
+                Checksum = "eeff",
+                LastUpdated = date.AddDays(advertisedDays),
+            }).ToArray();
+
+            var alternate = revision("ccdd", date);
+            Assert.That(BeatmapModelDownloader.CatalogueConfirmsLocalRevision(local, advertised, alternate), Is.EqualTo(current));
+        }
+
+        [TestCase(RitsuCatalogueProvider.Torii, "api.toriinova.com", "mirror.hinamizawa.ai")]
+        [TestCase(RitsuCatalogueProvider.Hinai, "mirror.hinamizawa.ai", "api.toriinova.com")]
+        public async Task BeatmapDownloadRetriesAnotherMirrorWhenHttpSucceedsButArchiveIsRejected(RitsuCatalogueProvider preference, string preferredHost, string fallbackHost)
+        {
+            using var handler = new RoutingHandler(request => ok(request.RequestUri!.Host == preferredHost ? "stale" : "verified"));
+            using var client = new HttpClient(handler);
+            string? rejectedPath = null;
+            var download = new DownloadBeatmapSetRequest(new BeatmapSetInfo { OnlineID = 10 }, false)
+            {
+                ValidateCatalogueArchive = async (path, token) =>
+                {
+                    if (await File.ReadAllTextAsync(path, token).ConfigureAwait(false) == "verified")
+                        return true;
+
+                    rejectedPath = path;
+                    return false;
+                },
+            };
+
+            var sources = RitsuCatalogueSources.OrderForUpdate(preference);
+            string result = await download.DownloadFromCataloguesAsync(client, sources, _ => { }, CancellationToken.None);
+            try
+            {
+                Assert.That(handler.Requests.Select(uri => uri.Host), Is.EqualTo(new[] { preferredHost, fallbackHost }));
+                Assert.That(await File.ReadAllTextAsync(result), Is.EqualTo("verified"));
+                Assert.That(rejectedPath, Is.Not.Null);
+                Assert.That(File.Exists(rejectedPath), Is.False);
+            }
+            finally
+            {
+                File.Delete(result);
+            }
+        }
+
+        [Test]
+        public void RejectedArchiveReportsChecksumMismatchAfterBothMirrors()
+        {
+            using var handler = new RoutingHandler(_ => ok("stale"));
+            using var client = new HttpClient(handler);
+            var download = new DownloadBeatmapSetRequest(new BeatmapSetInfo { OnlineID = 10 }, false)
+            {
+                ValidateCatalogueArchive = (_, _) => Task.FromResult(false),
+            };
+
+            var sources = RitsuCatalogueSources.OrderForUpdate(RitsuCatalogueProvider.Torii);
+            var error = Assert.ThrowsAsync<InvalidDataException>(() =>
+                download.DownloadFromCataloguesAsync(client, sources, _ => { }, CancellationToken.None));
+
+            Assert.That(error!.Message, Does.Contain("catalogue checksums"));
+            Assert.That(handler.Requests.Select(uri => uri.Host), Is.EqualTo(new[] { "api.toriinova.com", "mirror.hinamizawa.ai" }));
+        }
+
+        private static APIBeatmapSet revision(string checksum, DateTimeOffset timestamp) => new APIBeatmapSet
+        {
+            OnlineID = 10,
+            LastUpdated = timestamp,
+            Beatmaps = new[] { new APIBeatmap { OnlineID = 75, Checksum = checksum, LastUpdated = timestamp } },
+        };
+
         [TestCase(75, "edited", "old", BeatmapOnlineStatus.LocallyModified, true)]
         [TestCase(75, "old", "old", BeatmapOnlineStatus.LocallyModified, false)]
         [TestCase(75, "edited", "", BeatmapOnlineStatus.LocallyModified, true)]
@@ -84,7 +209,7 @@ namespace osu.Game.Tests.NonVisual
         [Test]
         public async Task AutomaticCatalogueFallsBackToHinaiWhenToriiFails()
         {
-            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "lazer-api.shikkesora.com"
+            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "api.toriinova.com"
                 ? new HttpResponseMessage(HttpStatusCode.BadGateway)
                 : ok(hinaiPage(HinaiCatalogueSource.PAGE_SIZE)));
             using var catalogue = new RitsuCatalogueClient(handler, RitsuCatalogueProvider.Automatic);
@@ -127,13 +252,13 @@ namespace osu.Game.Tests.NonVisual
             using var handler = new RoutingHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway));
             using var catalogue = new RitsuCatalogueClient(handler, RitsuCatalogueProvider.Torii);
             Assert.ThrowsAsync<HttpRequestException>(() => catalogue.SearchAsync("test", null, CancellationToken.None));
-            Assert.That(handler.Requests.Select(uri => uri.Host).Distinct(), Is.EqualTo(new[] { "lazer-api.shikkesora.com" }));
+            Assert.That(handler.Requests.Select(uri => uri.Host).Distinct(), Is.EqualTo(new[] { "api.toriinova.com" }));
         }
 
         [Test]
         public async Task MissingSetIsLookedUpInTheNextCatalogue()
         {
-            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "lazer-api.shikkesora.com"
+            using var handler = new RoutingHandler(request => request.RequestUri!.Host == "api.toriinova.com"
                 ? new HttpResponseMessage(HttpStatusCode.NotFound)
                 : ok("{\"id\":10,\"title\":\"From Hinai\"}"));
             using var catalogue = new RitsuCatalogueClient(handler, RitsuCatalogueProvider.Automatic);
@@ -189,13 +314,38 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(handler.LastRequest.Headers.Authorization, Is.Null);
         }
 
+        [TestCase("0.6.0", "Ritsu/0.6.0 (+https://github.com/Azuuryy/ritsu)")]
+        [TestCase("0.7.0-beta.1", "Ritsu/0.7.0-beta.1 (+https://github.com/Azuuryy/ritsu)")]
+        [TestCase(null, "Ritsu/local (+https://github.com/Azuuryy/ritsu)")]
+        public void UserAgentNamesRitsuItsVersionAndProject(string? version, string expected)
+            => Assert.That(RitsuUserAgent.Create(version), Is.EqualTo(expected));
+
+        [Test]
+        public async Task CatalogueSendsTheRitsuUserAgent()
+        {
+            using var handler = new RecordingHandler();
+            using var catalogue = new RitsuCatalogueClient(handler);
+            await catalogue.GetBeatmapSetByBeatmapIdAsync(75, CancellationToken.None);
+            Assert.That(handler.LastRequest!.Headers.UserAgent.ToString(), Is.EqualTo(RitsuUserAgent.Value));
+        }
+
+        [Test]
+        public async Task MediaSendsTheRitsuUserAgent()
+        {
+            using var handler = new RecordingHandler();
+            using var client = new HttpClient(handler);
+            using var store = new TrustedDomainOnlineStore(client);
+            await store.GetAsync("https://assets.ppy.sh/beatmaps/1/covers/card.jpg");
+            Assert.That(handler.LastRequest!.Headers.UserAgent.ToString(), Is.EqualTo(RitsuUserAgent.Value));
+        }
+
         [TestCase("https://assets.ppy.sh/beatmaps/1/covers/card.jpg", true)]
-        [TestCase("https://lazer-api.shikkesora.com/file/beatmapsets/468904/card.jpg", true)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/list@2x.jpg?1650644166", true)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/cover.jpg?1650644166", true)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904", false)]
-        [TestCase("https://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/other.jpg", false)]
-        [TestCase("http://lazer-api.shikkesora.com/api/v2/beatmapsets/468904/covers/cover.jpg", false)]
+        [TestCase("https://api.toriinova.com/file/beatmapsets/468904/card.jpg", true)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/list@2x.jpg?1650644166", true)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/cover.jpg?1650644166", true)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904", false)]
+        [TestCase("https://api.toriinova.com/api/v2/beatmapsets/468904/covers/other.jpg", false)]
+        [TestCase("http://api.toriinova.com/api/v2/beatmapsets/468904/covers/cover.jpg", false)]
         [TestCase("https://example.com/api/v2/beatmapsets/468904/covers/cover.jpg", false)]
         public async Task OnlyTrustedCatalogueMediaReachesTransport(string url, bool allowed)
         {

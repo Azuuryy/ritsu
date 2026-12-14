@@ -12,6 +12,7 @@ using osu.Framework.Development;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Game;
+using osu.Game.Beatmaps;
 using osu.Game.IPC;
 using osu.Game.Tournament;
 using SDL;
@@ -32,9 +33,10 @@ namespace osu.Desktop
         /// Used by the pre-host SDL3 ini read to locate game.ini without
         /// spinning up the full game host.
         /// </summary>
-        private static string resolveDefaultStorageFolder()
+        private static string resolveDefaultStorageFolder(out bool linked)
         {
             string defaultFolder;
+            linked = false;
 
             if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
                 defaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), base_game_name);
@@ -56,7 +58,11 @@ namespace osu.Desktop
                             {
                                 string custom = trimmed[(eq + 1)..].Trim();
                                 if (!string.IsNullOrEmpty(custom) && Directory.Exists(custom))
+                                {
+                                    // same rule as osu.Game.Offline.RitsuDataNames.IsLinkedPath: a set and accessible path.
+                                    linked = osu.Game.Offline.RitsuDataNames.IsLinkedPath(custom, accessible: true);
                                     return custom;
+                                }
                             }
                         }
                     }
@@ -79,12 +85,15 @@ namespace osu.Desktop
         /// OSU_SDL3 BEFORE any framework code runs, so we peek the user's
         /// preference using just the file system.
         /// </summary>
-        private static bool readForceSDL3FromIni(string storageFolder)
+        private static bool readForceSDL3FromIni(string storageFolder, bool linked)
         {
-            // torii escribe su config en torii.ini (el game.ini queda para el cliente oficial),
-            // asi que miramos ese primero. caemos a game.ini para el primer arranque post-update,
-            // antes de que corra la migracion que copia game.ini -> torii.ini.
-            return readForceSDL3FromFile(Path.Combine(storageFolder, "torii.ini"))
+            // ritsu escribe su config en ritsu.ini en su carpeta propia; en una carpeta vinculada (compartida con
+            // otros clientes) sigue en torii.ini. el game.ini queda para el cliente oficial. en la carpeta propia
+            // miramos ritsu.ini primero, y caemos a torii.ini (antes de que corra la copia) y luego a game.ini.
+            bool? ritsuIni = linked ? null : readForceSDL3FromFile(Path.Combine(storageFolder, osu.Game.Offline.RitsuDataNames.CONFIG_FILENAME));
+
+            return ritsuIni
+                   ?? readForceSDL3FromFile(Path.Combine(storageFolder, osu.Game.Offline.RitsuDataNames.LEGACY_CONFIG_FILENAME))
                    ?? readForceSDL3FromFile(Path.Combine(storageFolder, "game.ini"))
                    ?? false;
         }
@@ -124,10 +133,10 @@ namespace osu.Desktop
             return null;
         }
 
-        private static FileStream? beginVulkanSessionRecovery(string storageFolder)
+        private static FileStream? beginVulkanSessionRecovery(string storageFolder, bool linked)
         {
             string frameworkIni = Path.Combine(storageFolder, "framework.ini");
-            string markerPath = Path.Combine(storageFolder, ".torii-vulkan-session");
+            string markerPath = Path.Combine(storageFolder, osu.Game.Offline.RitsuDataNames.VulkanMarkerName(linked));
             FileStream? marker = null;
 
             if (!isVulkanConfigured(frameworkIni))
@@ -302,12 +311,12 @@ namespace osu.Desktop
             try
             {
                 string text = $"[{DateTime.UtcNow:O}] {context}: {ex}\n";
-                string baseLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "torii-crash.txt");
+                string baseLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ritsu-crash.txt");
                 File.AppendAllText(baseLog, text);
 
                 if (OperatingSystem.IsWindows())
                 {
-                    MessageBoxW(IntPtr.Zero, $"{context}:\n\n{ex.Message}\n\nCheck torii-crash.txt for full details.", "Torii - Fatal Error", 0x10);
+                    MessageBoxW(IntPtr.Zero, $"{context}:\n\n{ex.Message}\n\nCheck ritsu-crash.txt for full details.", "Ritsu - Fatal Error", 0x10);
                 }
             }
             catch
@@ -359,10 +368,10 @@ namespace osu.Desktop
                         // We could also better detect compatibility mode if required:
                         // https://stackoverflow.com/questions/10744651/how-i-can-detect-if-my-application-is-running-under-compatibility-mode#comment58183249_10744730
                         SDL3.SDL_ShowSimpleMessageBox(SDL_MessageBoxFlags.SDL_MESSAGEBOX_ERROR,
-                            "Your operating system is too old to run Torii"u8,
-                            "This version of Torii requires at least Windows 8.1 to run.\n"u8
-                            + "Please upgrade your operating system or consider using an older version of Torii.\n\n"u8
-                            + "If you are running a newer version of windows, please check you don't have \"Compatibility mode\" turned on for Torii"u8, null);
+                            "Your operating system is too old to run Ritsu"u8,
+                            "This version of Ritsu requires at least Windows 8.1 to run.\n"u8
+                            + "Please upgrade your operating system or consider using an older version of Ritsu.\n\n"u8
+                            + "If you are running a newer version of windows, please check you don't have \"Compatibility mode\" turned on for Ritsu"u8, null);
                         return;
                     }
                 }
@@ -372,7 +381,11 @@ namespace osu.Desktop
             // Lazer and stable share the same executable name.
             // Stable sets this setting to "Off", which may not be what we want, so let's force it back to the default "Auto" on startup.
             if (OperatingSystem.IsWindows())
+            {
+                // Ritsu: the game opts out of execution-speed and timer-resolution throttling, as the PP worker does for its execution speed.
+                PerfectPerformanceWorker.DisablePowerThrottling(PerfectPerformanceWorker.PowerThrottlingExecutionSpeed | PerfectPerformanceWorker.PowerThrottlingIgnoreTimerResolution);
                 NVAPI.ThreadedOptimisations = NvThreadControlSetting.OGL_THREAD_CONTROL_DEFAULT;
+            }
 
             // This is a safe default. Localised usages should specify lower values as required.
             AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromMilliseconds(1000));
@@ -391,7 +404,9 @@ namespace osu.Desktop
             // Host.GetSuitableDesktopHost() locks in the backend choice.
             try
             {
-                if (!OperatingSystem.IsWindows() && readForceSDL3FromIni(resolveDefaultStorageFolder()))
+                string sdl3Folder = resolveDefaultStorageFolder(out bool sdl3Linked);
+
+                if (!OperatingSystem.IsWindows() && readForceSDL3FromIni(sdl3Folder, sdl3Linked))
                 {
                     Environment.SetEnvironmentVariable("OSU_SDL3", "1");
                     Logger.Log("[Torii] OSU_SDL3=1 set from ForceSDL3 setting; SDL3 backend will be used.");
@@ -442,9 +457,9 @@ namespace osu.Desktop
                 }
             }
 
-            string storageFolder = resolveDefaultStorageFolder();
+            string storageFolder = resolveDefaultStorageFolder(out bool storageLinked);
 
-            FileStream? vulkanSessionMarker = beginVulkanSessionRecovery(storageFolder);
+            FileStream? vulkanSessionMarker = beginVulkanSessionRecovery(storageFolder, storageLinked);
 
             if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             {

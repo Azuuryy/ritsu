@@ -60,6 +60,11 @@ namespace osu.Game.Graphics.UserInterface
 
         private partial class OsuTabDropdownMenu : OsuDropdownMenu
         {
+            // The accent colour of the tab is kept for its rows, instead of the interface style colour.
+            protected override void ApplyRitsuPalette(RitsuInterfacePalette palette)
+            {
+            }
+
             public OsuTabDropdownMenu()
             {
                 Anchor = Anchor.TopRight;

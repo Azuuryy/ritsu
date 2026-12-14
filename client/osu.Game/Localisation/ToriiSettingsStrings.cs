@@ -9,17 +9,17 @@ namespace osu.Game.Localisation
     {
         private const string prefix = @"osu.Game.Resources.Localisation.ToriiSettings";
 
-        public static LocalisableString DataSourceHeader => new TranslatableString(getKey(@"data_source_header"), @"Torii data source");
+        public static LocalisableString DataSourceHeader => new TranslatableString(getKey(@"data_source_header"), @"Ritsu data source");
 
-        public static LocalisableString FirstRunHeader => new TranslatableString(getKey(@"first_run_header"), @"Welcome to Torii");
+        public static LocalisableString FirstRunHeader => new TranslatableString(getKey(@"first_run_header"), @"Welcome to Ritsu");
 
-        public static LocalisableString FirstRunDescription => new TranslatableString(getKey(@"first_run_description"), @"We found your osu!lazer folder on this computer. Import it and Torii opens with all your beatmaps, skins, scores and collections already in place. Nothing is copied or moved, so it is instant and your osu!lazer install is left exactly as it is.");
+        public static LocalisableString FirstRunDescription => new TranslatableString(getKey(@"first_run_description"), @"We found your osu!lazer folder on this computer. Import it and Ritsu opens with all your beatmaps, skins, scores and collections already in place. Nothing is copied or moved, so it is instant and your osu!lazer install is left exactly as it is.");
 
-        public static LocalisableString FirstRunSharedFolderNote => new TranslatableString(getKey(@"first_run_shared_folder_note"), @"From then on Torii and osu!lazer share that folder, so a beatmap you download in one is already waiting for you in the other.");
+        public static LocalisableString FirstRunSharedFolderNote => new TranslatableString(getKey(@"first_run_shared_folder_note"), @"From then on Ritsu and osu!lazer share that folder, so a beatmap you download in one is already waiting for you in the other.");
 
         public static LocalisableString DetectedLazerFolder(string path) => new TranslatableString(getKey(@"detected_lazer_folder"), "Detected osu!lazer folder:\n{0}", path);
 
-        public static LocalisableString NoDetectedLazerFolder => new TranslatableString(getKey(@"no_detected_lazer_folder"), @"We could not find an osu!lazer folder automatically. You can point Torii at one yourself, or just start fresh and sort this out later.");
+        public static LocalisableString NoDetectedLazerFolder => new TranslatableString(getKey(@"no_detected_lazer_folder"), @"We could not find an osu!lazer folder automatically. You can point Ritsu at one yourself, or just start fresh and sort this out later.");
 
         public static LocalisableString FolderSelectorLabel => new TranslatableString(getKey(@"folder_selector_label"), @"Existing osu! lazer data folder");
 
@@ -39,11 +39,11 @@ namespace osu.Game.Localisation
 
         public static LocalisableString SkipFirstRunSetup => new TranslatableString(getKey(@"skip_first_run_setup"), @"Skip for now");
 
-        public static LocalisableString ChangeLaterInSettings => new TranslatableString(getKey(@"change_later_in_settings"), @"You can change this later from Settings > Torii.");
+        public static LocalisableString ChangeLaterInSettings => new TranslatableString(getKey(@"change_later_in_settings"), @"You can change this later from Settings > General.");
 
         public static LocalisableString InvalidLazerFolder => new TranslatableString(getKey(@"invalid_lazer_folder"), @"That folder does not look like an osu! lazer data folder. Choose the folder that contains client.realm.");
 
-        public static LocalisableString CurrentModePortable => new TranslatableString(getKey(@"current_mode_portable"), @"Current mode: portable Torii data");
+        public static LocalisableString CurrentModePortable => new TranslatableString(getKey(@"current_mode_portable"), @"Current mode: portable Ritsu data");
 
         public static LocalisableString CurrentModeLinked(string path) => new TranslatableString(getKey(@"current_mode_linked"), @"Current mode: linked to {0}", path);
 
@@ -51,19 +51,19 @@ namespace osu.Game.Localisation
 
         public static LocalisableString ConfigureLazerDataFolder => new TranslatableString(getKey(@"configure_lazer_data_folder"), @"Link to osu! lazer data folder");
 
-        public static LocalisableString ManageDataSource => new TranslatableString(getKey(@"manage_data_source"), @"Manage Torii data source");
+        public static LocalisableString ManageDataSource => new TranslatableString(getKey(@"manage_data_source"), @"Manage Ritsu data source");
 
-        public static LocalisableString SwitchToPortableMode => new TranslatableString(getKey(@"switch_to_portable_mode"), @"Switch back to portable Torii data");
+        public static LocalisableString SwitchToPortableMode => new TranslatableString(getKey(@"switch_to_portable_mode"), @"Switch back to portable Ritsu data");
 
-        public static LocalisableString SwitchToPortableModeDescription => new TranslatableString(getKey(@"switch_to_portable_mode_description"), @"Torii will close and use its own portable data folder again on next launch.");
+        public static LocalisableString SwitchToPortableModeDescription => new TranslatableString(getKey(@"switch_to_portable_mode_description"), @"Ritsu will close and use its own portable data folder again on next launch.");
 
-        public static LocalisableString LinkLazerDataFolderDescription => new TranslatableString(getKey(@"link_lazer_data_folder_description"), @"Pick an existing osu! lazer data folder. Torii will close and use it on next launch.");
+        public static LocalisableString LinkLazerDataFolderDescription => new TranslatableString(getKey(@"link_lazer_data_folder_description"), @"Pick an existing osu! lazer data folder. Ritsu will close and use it on next launch.");
 
         public static LocalisableString ContinueSetup => new TranslatableString(getKey(@"continue_setup"), @"Continue setup");
 
         public static LocalisableString PickLazerFolderHeader => new TranslatableString(getKey(@"pick_lazer_folder_header"), @"Select your osu! lazer data folder");
 
-        public static LocalisableString PickLazerFolderDescription => new TranslatableString(getKey(@"pick_lazer_folder_description"), @"Browse to the osu!lazer folder you want Torii to use. It is the folder that contains client.realm. Nothing is copied or moved: Torii reads your data where it already lives, and both clients share the folder from then on.");
+        public static LocalisableString PickLazerFolderDescription => new TranslatableString(getKey(@"pick_lazer_folder_description"), @"Browse to the osu!lazer folder you want Ritsu to use. It is the folder that contains client.realm. Nothing is copied or moved: Ritsu reads your data where it already lives, and both clients share the folder from then on.");
 
         public static LocalisableString SkipBreaks => new TranslatableString(getKey(@"skip_breaks"), @"Skip breaks mid-map");
 
@@ -80,7 +80,7 @@ namespace osu.Game.Localisation
         // ── First-time mid-map skip briefing popup ──
         public static LocalisableString SkipBreakBriefingTitle => new TranslatableString(getKey(@"skip_break_briefing_title"), @"You can skip breaks now");
 
-        public static LocalisableString SkipBreakBriefingBody => new TranslatableString(getKey(@"skip_break_briefing_body"), "We added a button that skips long mid-map breaks. To make sure you don't accidentally skip one and end up in a rough spot, skipping takes a quick double press for now, and this is a one-time warning to let you know.\n\nPrefer a single press? Turn it on below (or later in Settings > Torii > Gameplay). You'll only see this once.");
+        public static LocalisableString SkipBreakBriefingBody => new TranslatableString(getKey(@"skip_break_briefing_body"), "We added a button that skips long mid-map breaks. To make sure you don't accidentally skip one and end up in a rough spot, skipping takes a quick double press for now, and this is a one-time warning to let you know.\n\nPrefer a single press? Turn it on below (or later in Settings > Ritsu > Gameplay). You'll only see this once.");
 
         public static LocalisableString SkipBreakBriefingInlineTip => new TranslatableString(getKey(@"skip_break_briefing_inline_tip"), @"No need to open settings, flip it right here:");
 

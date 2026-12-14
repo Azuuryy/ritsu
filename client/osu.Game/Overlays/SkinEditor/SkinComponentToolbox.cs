@@ -100,17 +100,23 @@ namespace osu.Game.Overlays.SkinEditor
 
         private void attemptAddComponent(Type type)
         {
+            TryAddComponent(type, instance => fill.Add(new ToolboxComponentButton(instance, target)
+            {
+                RequestPlacement = t => RequestPlacement?.Invoke(t),
+                Expanding = contractOtherButtons,
+            }));
+        }
+
+        // Ritsu: the workshop uses the same component eligibility checks.
+        internal static void TryAddComponent(Type type, Action<Drawable> add)
+        {
             try
             {
                 Drawable instance = (Drawable)Activator.CreateInstance(type)!;
 
                 if (!((ISerialisableDrawable)instance).IsEditable) return;
 
-                fill.Add(new ToolboxComponentButton(instance, target)
-                {
-                    RequestPlacement = t => RequestPlacement?.Invoke(t),
-                    Expanding = contractOtherButtons,
-                });
+                add(instance);
             }
             catch (DependencyNotRegisteredException)
             {
@@ -142,7 +148,7 @@ namespace osu.Game.Overlays.SkinEditor
             private readonly Drawable component;
             private readonly CompositeDrawable? dependencySource;
 
-            private Container innerContainer = null!;
+            private ComponentPreview preview = null!;
 
             private ScheduledDelegate? expandContractAction;
 
@@ -209,20 +215,13 @@ namespace osu.Game.Overlays.SkinEditor
                         RelativeSizeAxes = Axes.Both,
                         Padding = new MarginPadding(10) { Bottom = 20 },
                         Masking = true,
-                        Child = innerContainer = new DependencyBorrowingContainer(dependencySource)
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Child = component
-                        },
+                        Child = preview = new ComponentPreview(component, dependencySource, cacheSkinEditor: true),
                     },
                     createNameLabel(),
                 });
 
                 // adjust provided component to fit / display in a known state.
-                component.Anchor = Anchor.Centre;
-                component.Origin = Anchor.Centre;
+                preview.CentreComponent();
             }
 
             /// <summary>
@@ -291,14 +290,7 @@ namespace osu.Game.Overlays.SkinEditor
             {
                 base.UpdateAfterChildren();
 
-                if (component.DrawSize != Vector2.Zero)
-                {
-                    float bestScale = Math.Min(
-                        innerContainer.DrawWidth / component.DrawWidth,
-                        innerContainer.DrawHeight / component.DrawHeight);
-
-                    innerContainer.Scale = new Vector2(bestScale);
-                }
+                preview.FitComponent();
             }
 
             protected override bool OnClick(ClickEvent e)
@@ -308,17 +300,41 @@ namespace osu.Game.Overlays.SkinEditor
             }
         }
 
-        private partial class DependencyBorrowingContainer : Container
+        // Ritsu: the workshop shares the editor's live preview and borrowed dependencies.
+        internal partial class ComponentPreview : Container
         {
             protected override bool ShouldBeConsideredForInput(Drawable child) => false;
 
             public override bool PropagateNonPositionalInputSubTree => false;
 
+            private readonly Drawable component;
             private readonly CompositeDrawable? donor;
+            private readonly bool cacheSkinEditor;
 
-            public DependencyBorrowingContainer(CompositeDrawable? donor)
+            public ComponentPreview(Drawable component, CompositeDrawable? donor, bool cacheSkinEditor)
             {
+                this.component = component;
                 this.donor = donor;
+                this.cacheSkinEditor = cacheSkinEditor;
+                RelativeSizeAxes = Axes.Both;
+                Anchor = Anchor.Centre;
+                Origin = Anchor.Centre;
+                Child = component;
+            }
+
+            public void CentreComponent()
+            {
+                component.Anchor = Anchor.Centre;
+                component.Origin = Anchor.Centre;
+            }
+
+            public void FitComponent()
+            {
+                if (component.DrawSize != Vector2.Zero)
+                {
+                    float bestScale = Math.Min(DrawWidth / component.DrawWidth, DrawHeight / component.DrawHeight);
+                    Scale = new Vector2(bestScale);
+                }
             }
 
             protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
@@ -331,7 +347,9 @@ namespace osu.Game.Overlays.SkinEditor
                 // inject `SkinEditor` again *on top* of the borrowed dependencies.
                 // this is designed to let components know when they are being displayed in the context of the skin editor
                 // via attempting to resolve `SkinEditor`.
-                dependencies.CacheAs(baseDependencies.Get<SkinEditor>());
+                if (cacheSkinEditor)
+                    dependencies.CacheAs(baseDependencies.Get<SkinEditor>());
+
                 return dependencies;
             }
         }

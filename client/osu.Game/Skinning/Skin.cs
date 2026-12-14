@@ -24,11 +24,12 @@ using osu.Game.Database;
 using osu.Game.IO;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Play.HUD;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Skinning
 {
-    public abstract class Skin : IDisposable, ISkin, IHasComboColours, IHasCustomColours
+    public abstract class Skin : IDisposable, ISkin, IHasComboColours, IHasCustomColours, IImageDataSkin
     {
         private readonly IStorageResourceProvider? resources;
 
@@ -56,6 +57,9 @@ namespace osu.Game.Skinning
 
         public SkinConfiguration Configuration { get; set; }
 
+        // Ritsu: retouches belong to this skin instance.
+        public SkinRetouchResolver? Retouches { get; set; }
+
         public IDictionary<GlobalSkinnableContainers, SkinLayoutInfo> LayoutInfos => layoutInfos;
 
         private readonly Dictionary<GlobalSkinnableContainers, SkinLayoutInfo> layoutInfos =
@@ -76,6 +80,9 @@ namespace osu.Game.Skinning
         public string Name { get; }
 
         protected IResourceStore<byte[]>? FallbackStore { get; }
+
+        /// <summary>Ritsu: the file behind a texture, for what needs its pixels. The high resolution one is preferred, as the textures are.</summary>
+        public byte[]? ReadImage(string componentName) => store.Get($"{componentName}@2x.png") ?? store.Get($"{componentName}.png");
 
         /// <summary>
         /// Construct a new skin.
@@ -132,6 +139,9 @@ namespace osu.Game.Skinning
             // skininfo files may be null for default skin.
             foreach (GlobalSkinnableContainers skinnableTarget in Enum.GetValues<GlobalSkinnableContainers>())
             {
+                if (skinnableTarget == GlobalSkinnableContainers.Results)
+                    continue;
+
                 string filename = $"{skinnableTarget}.json";
 
                 byte[]? bytes = store?.Get(filename);
@@ -376,6 +386,9 @@ namespace osu.Game.Skinning
                 return;
 
             isDisposed = true;
+
+            // Ritsu: release retouch resources with the skin.
+            Retouches?.Dispose();
 
             Textures?.Dispose();
             samples?.Dispose();

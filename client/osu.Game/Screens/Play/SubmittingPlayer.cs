@@ -351,11 +351,8 @@ namespace osu.Game.Screens.Play
                         seconds = (reached - start) / 1000 / rate;
                 }
 
-                // An attempt counts as a play once it reached whichever comes first: 10 seconds played,
-                // 30 judged objects (hit or missed), or a 30 combo.
-                int judgedObjects = hits.Where(h => h.Key.IsBasic()).Sum(h => h.Value);
-
-                if (seconds < 10 && judgedObjects < 30 && score.ScoreInfo.MaxCombo < 30)
+                // An attempt counts as a play once at least one basic result (hit or miss) has been judged.
+                if (!LocalPriorityPolicy.CountsAsAttempt(hits))
                     return;
 
                 string beatmapHash = score.ScoreInfo.BeatmapInfo?.MD5Hash ?? GameplayState?.Beatmap.BeatmapInfo.MD5Hash;

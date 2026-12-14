@@ -150,8 +150,8 @@ namespace osu.Game.Mapperatorinator
                         Description = runner.Config.RocmBlocked
                             ? $"{amd.Name} found, but it couldn't be used: {runner.Config.RocmLastError ?? "the pytorch installed here can't talk to it"}. Generation runs on the CPU."
                             : amd.WheelTargets != null
-                                ? $"{amd.Name} found. Generating on an AMD card needs ROCm, and AMD publishes a Windows build of pytorch for this card: press the button and Torii installs it and runs a two-second test."
-                                : $"{amd.Name} found. Generating on an AMD card needs ROCm, and AMD only publishes a Windows build for RX 7000 and newer, so Torii can't set this one up for you. If you have a pytorch that works with your card, press the button and we'll test it.",
+                                ? $"{amd.Name} found. Generating on an AMD card needs ROCm, and AMD publishes a Windows build of pytorch for this card: press the button and Ritsu installs it and runs a two-second test."
+                                : $"{amd.Name} found. Generating on an AMD card needs ROCm, and AMD only publishes a Windows build for RX 7000 and newer, so Ritsu can't set this one up for you. If you have a pytorch that works with your card, press the button and we'll test it.",
                     };
                 }
 
@@ -249,11 +249,11 @@ namespace osu.Game.Mapperatorinator
                     ? $"{hardware.GpuName} found, but the installed pytorch is the CPU build and can't use it: generation runs on the CPU until that's fixed (Mapperatorinator row below)."
                     : hardware.Description,
                 Instructions = hardware.IsMobile ? @"Generate on a PC or Mac, then play the map anywhere."
-                    : hardware.GpuAccessBlocked ? @"In a terminal: sudo usermod -aG render,video $USER. Then log out and back in (groups only apply at login), open Torii again and press Check."
+                    : hardware.GpuAccessBlocked ? @"In a terminal: sudo usermod -aG render,video $USER. Then log out and back in (groups only apply at login), open Ritsu again and press Check."
                     : runner.Config.RocmEnabled && amdUsable ? @"Generating uses your card. If anything misbehaves (a freeze, a black screen, a crash), press ""Back to the CPU"" and everything keeps working, just slower."
                     : runner.Config.RocmBlocked && amdUsable ? @"You can try again, but save your work first: on a setup that can't handle it, the card takes the display driver down with it. ""GPU report"" writes a file with your card, your kernel and what this pytorch supports: that's the file to send if you want someone to look at it."
-                    : amdUsable && amdCard?.WheelTargets != null ? @"Torii downloads AMD's ROCm build of pytorch for your card (a few GB), checks it can see the card, and runs a two-second test. If your machine has more than one GPU, the biggest one is used, not the one Windows lists first. If it doesn't hold up, everything goes back to the CPU by itself."
-                    : amdUsable && amdCard?.WindowsWithoutRocm == true ? @"We ask pytorch whether it can see your card at all (a build that talks to it reports itself as CUDA, which is normal), and if it can, we run a two-second test. If pytorch can't see it, install one that does into Torii's environment, or point ""Use my own python"" at yours. ""GPU report"" shows what's there without touching the card."
+                    : amdUsable && amdCard?.WheelTargets != null ? @"Ritsu downloads AMD's ROCm build of pytorch for your card (a few GB), checks it can see the card, and runs a two-second test. If your machine has more than one GPU, the biggest one is used, not the one Windows lists first. If it doesn't hold up, everything goes back to the CPU by itself."
+                    : amdUsable && amdCard?.WindowsWithoutRocm == true ? @"We ask pytorch whether it can see your card at all (a build that talks to it reports itself as CUDA, which is normal), and if it can, we run a two-second test. If pytorch can't see it, install one that does into Ritsu's environment, or point ""Use my own python"" at yours. ""GPU report"" shows what's there without touching the card."
                     : amdUsable ? @"Want to try it? We check what your card is and whether this pytorch has kernels for it before touching it at all, then run a two-second test. If it doesn't hold up, everything goes back to the CPU by itself. ""GPU report"" writes a file with all of that and doesn't touch the card."
                     : hardware.AmdOffered ? @"Install Mapperatorinator first (below); once it's there you can try the GPU from here."
                     : string.Empty,
@@ -282,7 +282,7 @@ namespace osu.Game.Mapperatorinator
                     Detail = File.Exists(runner.Config.PythonPath)
                         ? $"using yours: {runner.Config.PythonPath}"
                         : $"you pointed at {runner.Config.PythonPath} and there's nothing there.",
-                    Instructions = @"Clear the ""Use my own python"" field above to go back to the one Torii installs.",
+                    Instructions = @"Clear the ""Use my own python"" field above to go back to the one Ritsu installs.",
                 });
             }
             else
@@ -368,7 +368,7 @@ namespace osu.Game.Mapperatorinator
                             ? $"installed, but its pytorch is the CPU build, so generation ignores the {hardware.GpuName} and runs on the CPU."
                             : $"installed ({runner.Config.InstallPath})"),
                 Instructions = !string.IsNullOrEmpty(runner.Config.PythonPath)
-                    ? @"You selected your own Python. Install dependencies into that environment yourself, or clear 'Use my own python' to let Torii manage a separate environment."
+                    ? @"You selected your own Python. Install dependencies into that environment yourself, or clear 'Use my own python' to let Ritsu manage a separate environment."
                     : wrongTorch ? torchFixInstructions(runner, hardware.Device) : string.Empty,
                 AutoInstallLabel = environmentProblem != null ? @"Repair installation" : staleCuda ? @"Fix pytorch for this card" : wrongTorch ? @"Use the GPU" : @"Install automatically",
                 CanAutoInstall = string.IsNullOrEmpty(runner.Config.PythonPath),

@@ -274,7 +274,8 @@ namespace osu.Game
 
         public virtual StableStorage GetStorageForStableInstall() => null;
 
-        private float toolbarOffset => (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
+        // Ritsu: a removed top bar leaves the screens and overlays no top margin (Interface Workshop, part 2b).
+        private float toolbarOffset => Toolbar?.RemovedByInterface == true ? 0 : (Toolbar?.Position.Y ?? 0) + (Toolbar?.DrawHeight ?? 0);
 
         private IdleTracker idleTracker;
 
@@ -469,7 +470,11 @@ namespace osu.Game
         /// </summary>
         private Drawable wrapSceneCaptureIfGlass(Drawable sceneContent)
         {
-            if (!OsuColour.IsGlassTheme || Performance.PotatoMode.Active)
+            // Ritsu: the frosted glass interface style needs the same capture. Both are read once, at startup.
+            bool wantsGlass = OsuColour.IsGlassTheme
+                              || LocalConfig.Get<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle) == RitsuInterfaceStyle.Glass;
+
+            if (!wantsGlass || Performance.PotatoMode.Active)
                 return sceneContent;
 
             sceneCaptureBuffer = new BufferedContainer(cachedFrameBuffer: false)
@@ -755,6 +760,8 @@ namespace osu.Game
         });
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default) => waitForReady(() => externalLinkOpener, _ => externalLinkOpener.OpenUrlExternally(url, warnMode));
+
+        internal void OpenTwitchSignIn(Uri address) => waitForReady(() => externalLinkOpener, opener => opener.OpenTwitchSignIn(address));
 
         internal void OpenBeatmapRecommendations(int beatmapId) => waitForReady(() => externalLinkOpener, opener => opener.OpenBeatmapRecommendations(beatmapId));
 
@@ -1326,7 +1333,10 @@ namespace osu.Game
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
+            {
                 ritsuFrameProfiler?.StopAndWait();
+                disposeRitsuTwitch();
+            }
 
             if (overlayVisibilityChanged != null)
                 OsuFocusedOverlayContainer.VisibilityChanged -= overlayVisibilityChanged;
@@ -1487,6 +1497,8 @@ namespace osu.Game
             Dependencies.CacheAs(idleTracker = new GameIdleTracker(6000));
             Dependencies.CacheAs(ritsuFrameProfiler = new RitsuFrameProfilerController());
             Add(ritsuFrameProfiler);
+
+            loadRitsuTwitch();
 
             // frame captures show when the separate Max PP process was running, and at which priority.
             performanceWarmup?.WorkerActivity.BindValueChanged(activity => ritsuFrameProfiler.SetActivity("max-pp-worker", activity.NewValue), true);
@@ -1684,22 +1696,23 @@ namespace osu.Game
                 Toggle = LocalConfig.GetBindable<bool>(OsuSetting.ToriiAutoHideToolbar),
             }, topMostOverlayContent.Add);
 
+            var stableInterfaceSwitch = dependencies.Get<Skinning.Interfaces.RitsuInterfaceSetSync>()?.StableSwitch;
             loadComponentSingleFile(stableSongSelectPromo = new osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay
             {
                 Title = "Try the stable song select!",
-                ToggleCaption = "Stable song select",
-                ToggleHint = "A classic stable-style song select. You can also find it in Settings, Torii, Interface.",
+                ToggleCaption = "Stable interface set",
+                ToggleHint = "Switches to the Stable interface set, including the classic results screen.",
                 Accent = osu.Game.Overlays.ToriiBriefing.BriefingTheme.AccentCyan,
-                Toggle = LocalConfig.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin),
+                Toggle = stableInterfaceSwitch,
             }, topMostOverlayContent.Add);
 
             loadComponentSingleFile(stableSongSelectDisclaimer = new osu.Game.Overlays.ToriiBriefing.ToriiFeatureHintOverlay
             {
                 Title = "Stable song select is experimental",
-                ToggleCaption = "Stable song select",
-                ToggleHint = "Turn off any time if you experience visual bugs or prefer the default.",
+                ToggleCaption = "Stable interface set",
+                ToggleHint = "Turn this off to switch to the Lazer interface set.",
                 Accent = osu.Game.Overlays.ToriiBriefing.BriefingTheme.AccentCyan,
-                Toggle = LocalConfig.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin),
+                Toggle = stableInterfaceSwitch,
             }, topMostOverlayContent.Add);
 
             // torii: aviso (una sola vez) de que glass es el nuevo theme default. sin toggle, solo informa;
@@ -2439,6 +2452,13 @@ namespace osu.Game
             if (!autoHideToolbar.Value)
                 return;
 
+            // Ritsu: a removed bar is not revealed by the cursor (Interface Workshop, part 2b).
+            if (Toolbar.RemovedByInterface)
+            {
+                toolbarAutoHideTime = null;
+                return;
+            }
+
             // gameplay / intros dejan OverlayActivation en Disabled: ahi la toolbar no se muestra igual,
             // asi que el reveal no molesta jugando (lo bloquea Toolbar.UpdateState).
             autoHideInputManager ??= GetContainingInputManager();
@@ -2515,7 +2535,7 @@ namespace osu.Game
 
             LocalConfig.SetValue(OsuSetting.ToriiStablePromoShown, true);
 
-            stableSongSelectPromo?.Present("We brought back a classic stable-style song select. Want to try it? Turn it on below, or any time in Settings, Torii, Interface.");
+            stableSongSelectPromo?.Present("We brought back a classic stable-style song select. Want to try it? Choose Stable below or under Interface set in Settings, User Interface.");
         }
 
         /// <summary>
@@ -2537,7 +2557,7 @@ namespace osu.Game
 
             LocalConfig.SetValue(OsuSetting.ToriiNewThemePopupPending, false);
 
-            newDefaultThemeHint?.Present("Torii now opens with a new glass look. We moved your old default over to it. Prefer the classic style? Pick \"Torii Legacy\" any time in Settings, Torii, Interface.");
+            newDefaultThemeHint?.Present("Ritsu now opens with a new glass look. We moved your old default over to it. Prefer the classic style? Pick \"Ritsu Legacy\" any time in Settings, Ritsu, Interface.");
         }
 
         /// <summary>
@@ -2562,7 +2582,7 @@ namespace osu.Game
 
             LocalConfig.SetValue(OsuSetting.ToriiStableDisclaimerSeen, true);
 
-            stableSongSelectDisclaimer?.Present("Heads up: the stable song select is experimental. Some skins may look broken and there can be bugs. You can turn it off below or anytime in Settings.");
+            stableSongSelectDisclaimer?.Present("Heads up: the stable song select is experimental. Some skins may look broken and there can be bugs. You can choose Lazer under Interface set in Settings, User Interface.");
         }
 
         private void postStableSongSelectDisclaimer()
@@ -2597,6 +2617,9 @@ namespace osu.Game
 
         protected virtual void ScreenChanged([CanBeNull] IOsuScreen current, [CanBeNull] IOsuScreen newScreen)
         {
+            // Ritsu: whichever screen was lending the top bar lets go of it before the new screen decides (Interface Workshop, part 2b).
+            Toolbar?.ReleaseTopBar();
+
             performanceWarmup?.SetPlaying(newScreen is Player or PlayerLoader);
             SentrySdk.ConfigureScope(scope =>
             {
@@ -2659,8 +2682,12 @@ namespace osu.Game
                 // Handle various configuration updates based on new screen settings.
                 GlobalCursorDisplay.MenuCursor.HideCursorOnNonMouseInput = newScreen.HideMenuCursorOnNonMouseInput;
 
-                if (newScreen.HideOverlaysOnEnter)
+                // Ritsu: the stable ranking has no top bar; showing it until the screen has loaded would make it flash.
+                if (newScreen.HideOverlaysOnEnter || newScreen is SoloResultsScreen { Score: not null } && LocalConfig.Get<bool>(OsuSetting.ToriiStableResults))
+                {
                     CloseAllOverlays();
+                    Toolbar.StayClosed();
+                }
                 else
                     Toolbar.Show();
 
@@ -2671,6 +2698,9 @@ namespace osu.Game
         private void screenPushed(IScreen lastScreen, IScreen newScreen)
         {
             ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);
+
+            // Twitch notices held back during a play are also shown when it ends on a results screen.
+            Schedule(flushRitsuTwitchNotices);
 
             // Torii: a results screen means a map was just played — wait for the
             // award pass to settle, then surface the points summary once. Otherwise,
@@ -2687,6 +2717,9 @@ namespace osu.Game
         private void screenExited(IScreen lastScreen, IScreen newScreen)
         {
             ScreenChanged((OsuScreen)lastScreen, (OsuScreen)newScreen);
+
+            // Twitch notices held back during a play are shown once the screen has changed.
+            Schedule(flushRitsuTwitchNotices);
 
             // Coming back from a play is an EXIT (results pops off, song select shows
             // underneath), so the post-play reveal has to fire here too.

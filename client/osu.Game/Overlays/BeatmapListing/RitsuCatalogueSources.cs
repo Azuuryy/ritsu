@@ -79,7 +79,7 @@ namespace osu.Game.Overlays.BeatmapListing
 
     public sealed class ToriiCatalogueSource : RitsuCatalogueSource
     {
-        private const string host = "https://lazer-api.shikkesora.com";
+        private const string host = "https://api.toriinova.com";
 
         public override RitsuCatalogueProvider Provider => RitsuCatalogueProvider.Torii;
 
@@ -103,7 +103,7 @@ namespace osu.Game.Overlays.BeatmapListing
 
         public override string DownloadUrl(int setId, bool noVideo) => $"{host}/api/v2/beatmapsets/{setId}/download?noVideo={(noVideo ? "1" : "0")}";
 
-        public override string StatusUrl => $"{host}/api/v2/beatmapsets/search?q=&s=any";
+        public override string StatusUrl => $"{host}/api/v2/beatmapsets/search?q=&s=any&sort=updated_desc";
     }
 
     /// <summary>
@@ -225,6 +225,11 @@ namespace osu.Game.Overlays.BeatmapListing
             var time = now ?? DateTimeOffset.UtcNow;
             return All.OrderBy(source => time - source.LastFailure < failure_penalty ? 1 : 0).ToArray();
         }
+
+        internal static IReadOnlyList<RitsuCatalogueSource> OrderForUpdate(RitsuCatalogueProvider preference)
+            => preference == RitsuCatalogueProvider.Automatic
+                ? Order(preference)
+                : All.OrderBy(source => source.Provider == preference ? 0 : 1).ToArray();
 
         /// <summary>
         /// The catalogue that returned a cursor, and the cursor for it.

@@ -3,11 +3,13 @@
 
 using System.Diagnostics;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 using System;
 using System.Collections.Generic;
@@ -22,6 +24,19 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         private DrawableHitObject drawableObject { get; set; } = null!;
 
         private IBindable<Color4> accentColour = null!;
+
+        /// <summary>Ritsu: the Skin Workshop approach circle colour, replacing the combo colour when set.</summary>
+        private Color4? retouchColour;
+
+        // Ritsu: gradients on the approach circle image (Skin Workshop colours).
+        private RitsuColour? retouchGradient;
+        private readonly Bindable<RitsuColour?> comboGradient = new Bindable<RitsuColour?>();
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
 
         /// <summary>Torii: see LegacyMainCirclePiece doc-block — same per-combo variant model, applied to approachcircle.</summary>
         private const int max_combo_variant_slots = 8;
@@ -81,6 +96,11 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // settles. We assign here so the sprite isn't briefly null between
             // load() and the first BindValueChanged tick.
             Texture = baseApproachTexture;
+
+            retouchColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.ApproachCircleColour)?.Value;
+
+            var retouched = skin.GetRitsuColour(RitsuColourElement.ApproachCircle);
+            retouchGradient = retouched?.Kind == RitsuColourKind.Gradient ? retouched : null;
         }
 
         protected override void LoadComplete()
@@ -88,7 +108,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             base.LoadComplete();
 
             accentColour = drawableObject.AccentColour.GetBoundCopy();
-            accentColour.BindValueChanged(colour => Colour = LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue), true);
+            accentColour.BindValueChanged(_ => updateColour());
+            comboGradient.BindTo(drawableObject.ComboGradient);
+            comboGradient.BindValueChanged(_ => updateColour(), true);
 
             // Torii: bind to the same ComboIndexWithOffsetsBindable LegacyMainCirclePiece
             // uses. When it fires (load-time-initial via BindValueChanged(initial:true),
@@ -99,6 +121,15 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 comboIndexWithOffsets.BindTo(osuObject.ComboIndexWithOffsetsBindable);
                 comboIndexWithOffsets.BindValueChanged(_ => updateVariantTexture(), true);
             }
+        }
+
+        // Ritsu: a gradient retouch, or a gradient combo colour when the approach circle follows the combo colour, is drawn by the shader.
+        private void updateColour()
+        {
+            var gradient = retouchGradient ?? (retouchColour == null ? comboGradient.Value : null);
+
+            Colour = gradient != null ? Color4.White : retouchColour ?? LegacyColourCompatibility.DisallowZeroAlpha(accentColour.Value);
+            RitsuGradientEffect.Show(this, gradient, shaders, colourSources);
         }
 
         /// <summary>

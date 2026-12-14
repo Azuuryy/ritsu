@@ -15,6 +15,7 @@ namespace osu.Game.Rulesets.Mods
 
     public interface IRetrySeededMod : IHasSeed
     {
+        bool? KeepSeedOnEarlyRetry => null;
     }
 
     public sealed class UnsupportedBeatmapVariantException : InvalidOperationException

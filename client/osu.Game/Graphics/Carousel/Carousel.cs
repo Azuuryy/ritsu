@@ -989,11 +989,10 @@ namespace osu.Game.Graphics.Carousel
                 if (c.Item == null)
                     continue;
 
-                float normalisedDepth = (float)(Math.Abs(selectedYPos - c.Item.CarouselYPosition) / DrawHeight);
-                Scroll.Panels.ChangeChildDepth(panel, c.Item.DepthLayer + normalisedDepth);
+                Scroll.Panels.ChangeChildDepth(panel, GetPanelDepth(c.Item, selectedYPos));
 
                 if (c.DrawYPosition != c.Item.CarouselYPosition)
-                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, 50, Time.Elapsed);
+                    c.DrawYPosition = Interpolation.DampContinuously(c.DrawYPosition, c.Item.CarouselYPosition, PanelMoveHalfTime, Time.Elapsed);
 
                 panel.X = GetPanelXOffset(panel);
 
@@ -1023,6 +1022,15 @@ namespace osu.Game.Graphics.Carousel
         /// Returns the Y position to scroll to in order to show the most relevant carousel item(s).
         /// </summary>
         protected virtual double? GetScrollTarget() => currentKeyboardSelection.YPosition;
+
+        /// <summary>
+        /// Ritsu: which panel is drawn over which: a smaller value is drawn over a larger one. By default the selection is on top, and
+        /// panels further from it below.
+        /// </summary>
+        protected virtual float GetPanelDepth(CarouselItem item, double selectedY) => item.DepthLayer + (float)(Math.Abs(selectedY - item.CarouselYPosition) / DrawHeight);
+
+        /// <summary>Ritsu: how long a panel takes to cover half of the way to its place.</summary>
+        protected virtual double PanelMoveHalfTime => 50;
 
         protected virtual float GetPanelXOffset(Drawable panel)
         {

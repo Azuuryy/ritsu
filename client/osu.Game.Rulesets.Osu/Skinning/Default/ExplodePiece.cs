@@ -15,7 +15,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         [Resolved]
         private DrawableHitObject drawableObject { get; set; } = null!;
 
-        private TrianglesPiece triangles = null!;
+        // Ritsu: the explosion particles share the circle's combo gradient.
+        internal TrianglesPiece Triangles { get; private set; } = null!;
 
         public ExplodePiece()
         {
@@ -31,7 +32,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
         [BackgroundDependencyLoader]
         private void load()
         {
-            Child = triangles = new TrianglesPiece
+            Child = Triangles = new TrianglesPiece
             {
                 Blending = BlendingParameters.Additive,
                 RelativeSizeAxes = Axes.Both,
@@ -47,7 +48,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Default
             if (obj.HitObject == null)
                 return;
 
-            triangles.Reset((int)obj.HitObject.StartTime);
+            Triangles.Reset((int)obj.HitObject.StartTime);
         }
 
         protected override void Dispose(bool isDisposing)

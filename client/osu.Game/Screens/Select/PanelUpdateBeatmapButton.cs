@@ -209,7 +209,7 @@ namespace osu.Game.Screens.Select
 
             if (Offline.RitsuOffline.Enabled)
             {
-                if (availableUpdate is { } update)
+                if (availableUpdate is { } update && beatmapDownloader.GetCheckedRevision(update.Local) == update.Result)
                     downloadCatalogueUpdate(update.Local, update.Result);
                 else
                     _ = checkCatalogueUpdate(userInitiated: true);
@@ -281,7 +281,7 @@ namespace osu.Game.Screens.Select
 
         private void downloadCatalogueUpdate(BeatmapSetInfo original, BeatmapModelDownloader.CatalogueUpdate update)
         {
-            if (update.Revision is not { } revision)
+            if (update.Revision == null)
                 return;
 
             void download()
@@ -290,7 +290,7 @@ namespace osu.Game.Screens.Select
                     return;
 
                 availableUpdate = null;
-                if (beatmapDownloader.DownloadCatalogueUpdate(original, revision, preferNoVideo.Value, beatmapManager, onCompleted))
+                if (beatmapDownloader.DownloadCatalogueUpdate(original, update, preferNoVideo.Value, beatmapManager, onCompleted))
                     attachExistingDownload();
                 else
                     notifications?.Post(new SimpleNotification { Text = "The local beatmap changed or an update is already running. Check again for an update." });
@@ -298,8 +298,16 @@ namespace osu.Game.Screens.Select
 
             void onCompleted() => Schedule(() =>
             {
-                if (beatmapSet?.ID == original.ID)
-                    attachExistingDownload();
+                if (beatmapSet?.ID != original.ID)
+                    return;
+
+                if (beatmapDownloader.GetCheckedRevision(original) is { } verified)
+                {
+                    showCatalogueStatus(original, verified);
+                    updateVisibility();
+                }
+
+                attachExistingDownload();
             });
 
             if (update.RequiresConfirmation)

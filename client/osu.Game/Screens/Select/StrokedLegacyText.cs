@@ -12,7 +12,7 @@ using osuTK.Graphics;
 namespace osu.Game.Screens.Select
 {
     /// <summary>
-    /// torii: texto legacy (estilo osu!stable) con un drop shadow suave mas un contorno fino casi opaco
+    /// torii: texto legacy (estilo osu!stable) con un contorno fino casi opaco
     /// alrededor de los glifos, asi se lee como el texto de la UI de stable sobre fondos claros/cargados.
     /// el stroke se estampa en 8 direcciones con un offset sub-pixel (constante, NO escalado por el
     /// tamano de fuente) asi queda apretado y definido sin engordar el texto; la copia real (de
@@ -33,7 +33,7 @@ namespace osu.Game.Screens.Select
         private readonly OsuSpriteText[] strokes = new OsuSpriteText[directions.Length];
 
         /// <summary>grosor absoluto del stroke en px locales. fino: un contorno apretado, no un halo.</summary>
-        public float StrokeWidth { get; init; } = 0.35f;
+        public float StrokeWidth { get; init; } = 0.75f;
 
         public LocalisableString Text
         {
@@ -82,18 +82,16 @@ namespace osu.Game.Screens.Select
                 children[i] = strokes[i] = new OsuSpriteText
                 {
                     Shadow = false,
-                    // contorno fino y suave: se nota el borde pero sin quedar negro/cargado.
-                    Colour = new Color4(0f, 0f, 0f, 0.5f),
+                    // Ritsu: as stable's outline reads at 1080p, a crisp dark line around each glyph.
+                    Colour = new Color4(0f, 0f, 0f, 0.7f),
                     Position = directions[i],
                 };
             }
 
             children[directions.Length] = main = new OsuSpriteText
             {
-                // drop shadow apenas, mas suave que antes asi no carga el texto de negro.
-                Shadow = true,
-                ShadowColour = new Color4(0f, 0f, 0f, 0.3f),
-                ShadowOffset = new Vector2(0f, 0.08f),
+                // Ritsu: the outline alone, without a drop shadow, as stable.
+                Shadow = false,
                 Colour = Color4.White,
             };
 

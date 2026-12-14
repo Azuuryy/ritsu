@@ -3,6 +3,7 @@
 
 using System;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -82,6 +83,13 @@ namespace osu.Game.Screens.Ranking
 
         private OsuGame? game;
 
+        /// <summary>Ritsu: whether appearing plays the applause, as when the screen is entered.</summary>
+        public bool Applauds { get; init; } = true;
+
+        // Ritsu: copies, so an overlay removed with a change of style no longer answers the screen.
+        private IBindable<Visibility>? detailsState;
+        private IBindable<ScoreInfo?>? selectedScore;
+
         public LegacyRankingOverlay(ResultsScreen screen, StatisticsPanel statisticsPanel, Drawable scrollContent, Drawable stockBottomPanel, bool autoShowDetails)
         {
             this.screen = screen;
@@ -120,6 +128,7 @@ namespace osu.Game.Screens.Ranking
             {
                 Score = { BindTarget = screen.SelectedScore },
             });
+            buttons.Add(screen.CreateSimulationButton());
 
             if (screen.Score?.BeatmapInfo != null)
                 buttons.Add(new CollectionButton(screen.Score.BeatmapInfo) { Score = screen.Score });
@@ -276,6 +285,7 @@ namespace osu.Game.Screens.Ranking
             // (InvalidThreadForMutationException). LoadComplete corre siempre en el update thread.
             screen.BackButtonVisibility.Value = false;
             stockBottomPanel.Height = 0;
+            detailsState = statisticsPanel.State.GetBoundCopy();
 
             if (directModeActive)
             {
@@ -285,11 +295,11 @@ namespace osu.Game.Screens.Ranking
                 // hubiera abierto la vista de detalles — todo tapado por el panel legacy.
                 // en este modo NUNCA volvemos al chrome stock: el bind ignora el hide, y el
                 // screen (LegacyStableDirectMode) hace que back salga directo y Select no togglee.
-                statisticsPanel.State.BindValueChanged(v =>
+                detailsState.BindValueChanged(v =>
                 {
                     if (v.NewValue == Visibility.Visible)
                         show();
-                });
+                }, true);
 
                 screen.LegacyStableDirectMode = true;
 
@@ -306,12 +316,13 @@ namespace osu.Game.Screens.Ranking
                 // que era quien lo disparaba al final de su animacion) se suprime en este modo,
                 // asi que lo tocamos nosotros. Schedule: PlayApplause exige IsCurrentScreen.
                 var score = screen.SelectedScore.Value ?? screen.Score;
-                if (score != null)
+                // Ritsu: from a B up, the stable rank piece applauds itself; playing it here too would double it.
+                if (score != null && Applauds && score.Rank < ScoreRank.B)
                     Schedule(() => screen.PlayApplause(score.Rank));
             }
             else
             {
-                statisticsPanel.State.BindValueChanged(v =>
+                detailsState.BindValueChanged(v =>
                 {
                     if (v.NewValue == Visibility.Visible)
                         show();
@@ -321,11 +332,26 @@ namespace osu.Game.Screens.Ranking
             }
 
             // cambio de score (flechas izq/der) con la vista de detalles abierta.
-            screen.SelectedScore.BindValueChanged(_ =>
+            selectedScore = screen.SelectedScore.GetBoundCopy();
+            selectedScore.BindValueChanged(_ =>
             {
                 if (directModeActive || statisticsPanel.State.Value == Visibility.Visible)
                     show();
             });
+        }
+
+        /// <summary>Ritsu: gives back what the overlay took from the screen, before it is removed.</summary>
+        public void Restore()
+        {
+            detailsState?.UnbindAll();
+            selectedScore?.UnbindAll();
+            scrollContent.FadeIn(200);
+
+            if (toolbarHidden)
+            {
+                game?.Toolbar.Show();
+                toolbarHidden = false;
+            }
         }
 
         private void show()
@@ -399,7 +425,8 @@ namespace osu.Game.Screens.Ranking
                                     {
                                         RelativeSizeAxes = Axes.X,
                                         Height = 768,
-                                        Child = new LegacyRankingPanel(score, animate),
+                                        // Ritsu: osu!lazer's stable pieces, at their stable places.
+                                        Child = new StableResultsPieces(score, animate),
                                     },
                                     // la pagina de abajo estilo stable (el RankingDialog con las
                                     // bandas LOCAL / ONLINE / BEATMAP); vacia para scores ajenos.
@@ -442,7 +469,7 @@ namespace osu.Game.Screens.Ranking
         /// el titulo del mapa / creador / jugador, y el ranking-title colgando arriba a la
         /// derecha. no scrollea con el panel.
         /// </summary>
-        private partial class HeaderStrip : CompositeDrawable
+        internal partial class HeaderStrip : CompositeDrawable
         {
             private readonly ScoreInfo score;
 
@@ -505,7 +532,7 @@ namespace osu.Game.Screens.Ranking
         /// REAL de stable (texturas button-left/middle/right, three-slice, tinte BlueViolet),
         /// invita a scrollear a la seccion de abajo y desaparece mientras la vista no este arriba.
         /// </summary>
-        private partial class ScrollHintButton : OsuClickableContainer
+        internal partial class ScrollHintButton : OsuClickableContainer
         {
             private readonly string text;
 

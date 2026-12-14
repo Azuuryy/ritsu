@@ -43,6 +43,17 @@ namespace osu.Game.Library
         public RitsuSmartCollection[] SmartCollections => read(d => d.SmartCollections.ToArray());
         public RitsuSubgroup[] Subgroups => read(d => d.Subgroups.ToArray());
         public RitsuSessionPreset[] Presets => read(d => d.Presets.ToArray());
+        public RitsuCollectionMods[] CollectionMods => read(d => d.CollectionMods.ToArray());
+
+        public RitsuCollectionMods? GetCollectionMods(Guid collectionId, string hash) =>
+            read(d => d.CollectionMods.FirstOrDefault(m => m.CollectionId == collectionId && m.Hash == hash));
+
+        public void SaveCollectionMods(Guid collectionId, string hash, string ruleset, string? mods) => change(d =>
+        {
+            d.CollectionMods.RemoveAll(m => m.CollectionId == collectionId && m.Hash == hash);
+            if (mods != null)
+                d.CollectionMods.Add(new RitsuCollectionMods(collectionId, hash, ruleset, mods));
+        });
         public Guid[] ExclusiveFolders => read(d => d.ExclusiveFolders.ToArray());
 
         public void SaveSearch(Guid id, string name, RitsuSearchState state)
@@ -190,6 +201,7 @@ namespace osu.Game.Library
             public List<RitsuSmartCollection> SmartCollections { get; set; } = new List<RitsuSmartCollection>();
             public List<RitsuSubgroup> Subgroups { get; set; } = new List<RitsuSubgroup>();
             public List<RitsuSessionPreset> Presets { get; set; } = new List<RitsuSessionPreset>();
+            public List<RitsuCollectionMods> CollectionMods { get; set; } = new List<RitsuCollectionMods>();
             public Dictionary<Guid, HashSet<Guid>> MarkedScores { get; set; } = new Dictionary<Guid, HashSet<Guid>>();
             public Dictionary<string, RitsuMenuOrder> MenuOrders { get; set; } = new Dictionary<string, RitsuMenuOrder>();
             public HashSet<Guid> ExclusiveFolders { get; set; } = new HashSet<Guid>();
@@ -200,6 +212,7 @@ namespace osu.Game.Library
                 SmartCollections = new List<RitsuSmartCollection>(SmartCollections),
                 Subgroups = new List<RitsuSubgroup>(Subgroups),
                 Presets = new List<RitsuSessionPreset>(Presets),
+                CollectionMods = new List<RitsuCollectionMods>(CollectionMods),
                 MarkedScores = MarkedScores.ToDictionary(p => p.Key, p => new HashSet<Guid>(p.Value)),
                 MenuOrders = new Dictionary<string, RitsuMenuOrder>(MenuOrders),
                 ExclusiveFolders = new HashSet<Guid>(ExclusiveFolders),
@@ -220,6 +233,7 @@ namespace osu.Game.Library
     /// </summary>
     internal sealed record RitsuSubgroup(Guid Id, Guid CollectionId, string Name, string[] Hashes, Guid? ParentId = null);
     internal sealed record RitsuSessionPreset(Guid Id, string Name, string Ruleset, string Mods, string Skin, int HudVisibility, bool KeyOverlay, RitsuSearchState Search);
+    internal sealed record RitsuCollectionMods(Guid CollectionId, string Hash, string Ruleset, string Mods);
 
     internal enum RitsuMenuOrderMode
     {

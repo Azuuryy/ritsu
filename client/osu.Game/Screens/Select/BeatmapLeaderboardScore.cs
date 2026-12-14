@@ -743,6 +743,9 @@ namespace osu.Game.Screens.Select
                 if (copyableMods.Length > 0)
                     items.Add(new OsuMenuItem(SongSelectStrings.UseTheseMods, MenuItemType.Highlighted, () => SelectedMods.Value = copyableMods));
 
+                if (game != null && Score.BeatmapInfo != null)
+                    items.Add(new OsuMenuItem("Simulate score", MenuItemType.Standard, () => game.ShowRitsuScoreSimulation(Score)));
+
                 // osu!local: move this score to another local profile (changes its player in the database), or exclude it from PP.
                 // These replace Ritsu's own "Transfer / Assign score to profile" and "Exclude this score from profile PP".
                 if (localProfiles != null)

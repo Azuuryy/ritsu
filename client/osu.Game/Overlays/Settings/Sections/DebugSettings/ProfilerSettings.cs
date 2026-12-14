@@ -89,7 +89,7 @@ namespace osu.Game.Overlays.Settings.Sections.DebugSettings
             var type = SettingsNote.Type.Informational;
 
             if (profiler == null || !RitsuFrameProfilerController.IsSupported)
-                text = @"The frame profiler is available on Windows only.";
+                text = @"The frame profiler is available on Windows and Linux.";
             else if (profiler.Elapsed is TimeSpan elapsed)
             {
                 text = continuous

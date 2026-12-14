@@ -45,7 +45,26 @@ namespace osu.Game.Skinning.Select
         /// </summary>
         public Func<MenuItem[]>? OptionsMenuItems { get; init; }
 
+        /// <summary>Ritsu: whether the footer draws its own Back button (Interface Workshop, part 1b).</summary>
+        public bool ShowsBackButton { get; init; } = true;
+
+        /// <summary>Ritsu: draws with the skin's images (true) or the bundled classic ones (false); null follows the option.</summary>
+        public bool? UseSkin { get; init; }
+
+        /// <summary>Ritsu: whether the footer is drawn with the skin's images rather than the bundled classic ones.</summary>
+        public bool UsesSkin { get; private set; }
+
+        /// <summary>Ritsu: how high the band of the skin's mode button image is which the footer draws, from the bottom.</summary>
+        internal const float MODE_IMAGE_HEIGHT = 110;
+
+        /// <summary>Ritsu: whether the footer draws that band, which the screen's top decoration then leaves to it.</summary>
+        internal bool DrawsModeImage { get; private set; }
+
+        /// <summary>Ritsu: the footer's bar, which outlines it as a component (Interface Workshop, part 1b).</summary>
+        public Drawable Bar { get; private set; } = null!;
+
         private OsuMenu optionsMenu = null!;
+        private LegacyModeMenu modeMenu = null!;
 
         /// <summary>
         /// abre/cierra el popup de opciones estilo stable (tambien lo dispara el hotkey F3 del
@@ -82,7 +101,8 @@ namespace osu.Game.Skinning.Select
             // toggle de "skinear el footer del song-select". prendido: usa el songselect-bottom
             // del skin activo + los glyphs selection-* del skin. apagado: una barra limpia y pareja
             // con los botones classic bundleados.
-            bool useSkin = config.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
+            bool useSkin = UseSkin ?? config.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
+            UsesSkin = useSkin;
 
             // null = agarra las texturas del skin actual asi se ven los footers skineados, si no el
             // classic bundleado. el fallback por textura al classic vive en LegacyFooterButton, y cada
@@ -105,11 +125,31 @@ namespace osu.Game.Skinning.Select
 
             bool showCleanBar = bottomTexture == null;
 
+            // Ritsu: a skin which paints the bar in selection-mode has it drawn here up to MODE_IMAGE_HEIGHT and by the
+            // screen's top decoration above that. Both sit on the screen's bottom edge, as stable draws it, so they join.
+            DrawsModeImage = skinFooterDecoration;
+
+            if (skinFooterDecoration)
+                Y = 0;
+
+            var modeButton = new LegacyRulesetFooterButton
+            {
+                TextureSource = buttonSource,
+                SuppressBaseGlyph = skinFooterDecoration,
+                // Ritsu: over the other buttons, as stable draws the mode's icon: a skin's Mods hover leaves a hole there for it.
+                Depth = -1,
+                Action = () => modeMenu.ToggleVisibility(),
+            };
+            var modsButton = new LegacyFooterButton("mods") { X = mods_button_off, Action = ModsAction, TextureSource = buttonSource };
+            var randomButton = new LegacyFooterButton("random") { X = random_button_off, Action = RandomAction, TextureSource = buttonSource };
+            var optionsButton = new LegacyFooterButton("options") { X = options_button_off, Action = OptionsAction ?? ShowOptions, TextureSource = buttonSource };
+            LegacyFooterButton.ShareOverlaps(modeButton, modsButton, randomButton, optionsButton);
+
             InternalChildren = new Drawable[]
             {
                 // barra de fallback limpia, se muestra cuando no hay footer de skin que dibujar
                 // (ni songselect-bottom ni una decoracion selection-mode).
-                new Box
+                Bar = new Box
                 {
                     RelativeSizeAxes = Axes.X,
                     Height = footer_bar_height,
@@ -128,12 +168,15 @@ namespace osu.Game.Skinning.Select
                     Origin = Anchor.BottomLeft,
                     Alpha = bottomTexture != null ? 1 : 0,
                 },
-                new LegacyBackButton
-                {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Action = BackAction,
-                },
+                // Ritsu: the Back button can be its own component, drawn apart from the footer (Interface Workshop, part 1b).
+                ShowsBackButton
+                    ? new LegacyBackButton
+                    {
+                        Anchor = Anchor.BottomLeft,
+                        Origin = Anchor.BottomLeft,
+                        Action = BackAction,
+                    }
+                    : Empty(),
                 // solo la tarjeta de stats del user. los botones salieron a su propia capa (buttonsContainer)
                 // que va DESPUES de la decoracion selection-mode, asi el glow -over del hover no queda tapado.
                 components = new Container
@@ -159,7 +202,7 @@ namespace osu.Game.Skinning.Select
                 {
                     RelativeSizeAxes = Axes.X,
                     Width = 1,
-                    Height = 110,
+                    Height = MODE_IMAGE_HEIGHT,
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     Masking = true,
@@ -169,7 +212,8 @@ namespace osu.Game.Skinning.Select
                         Texture = modeTexture,
                         Anchor = Anchor.BottomLeft,
                         Origin = Anchor.BottomLeft,
-                        Position = new Vector2(buttons_pos_16_9, -2),
+                        // Ritsu: on the screen's bottom edge as stable draws it, so the icons it paints meet the buttons' -over images.
+                        Position = new Vector2(buttons_pos_16_9, 0),
                     },
                 },
                 // los botones del footer (mode/mods/random/options), ENCIMA de la decoracion selection-mode
@@ -197,10 +241,10 @@ namespace osu.Game.Skinning.Select
                             AutoSizeAxes = Axes.Both,
                             Children = new LegacyFooterButton[]
                             {
-                                new LegacyRulesetFooterButton { TextureSource = buttonSource, SuppressBaseGlyph = skinFooterDecoration },
-                                new LegacyFooterButton("mods") { X = mods_button_off, Action = ModsAction, TextureSource = buttonSource },
-                                new LegacyFooterButton("random") { X = random_button_off, Action = RandomAction, TextureSource = buttonSource },
-                                new LegacyFooterButton("options") { X = options_button_off, Action = OptionsAction ?? ShowOptions, TextureSource = buttonSource },
+                                modeButton,
+                                modsButton,
+                                randomButton,
+                                optionsButton,
                             },
                         },
                     },
@@ -217,6 +261,8 @@ namespace osu.Game.Skinning.Select
                     // de referencia, en stable el logo va cerca de Vector2(-70, -50).
                     f.Position = new Vector2(-76, -36);
                 })),
+                // Ritsu: the modes offered by the mode button, over everything else of the footer.
+                modeMenu = new LegacyModeMenu { TextureSource = buttonSource },
             };
         }
 
@@ -228,6 +274,7 @@ namespace osu.Game.Skinning.Select
             components.X = isWidescreen ? buttons_pos_16_9 : buttons_pos_4_3;
             // los botones (capa de arriba, separada de components) siguen el mismo X.
             buttonsContainer.X = components.X;
+            modeMenu.ButtonX = components.X + LegacyRulesetFooterButton.ICON_X;
         }
 
         public void StartTrackingLogo(OsuLogo logo, float duration = 0, Easing easing = Easing.None)

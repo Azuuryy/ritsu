@@ -32,6 +32,47 @@ namespace osu.Game.Tests.NonVisual
     [TestFixture]
     public class RitsuLibraryTest
     {
+        [Test]
+        public void AddingStoresModsAndNoModIsExplicit()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "ritsu-library-mods-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var library = new RitsuLibrary(new NativeStorage(directory));
+                Guid collection = Guid.NewGuid();
+                library.SaveCollectionMods(collection, "map", "osu", "[{\"Acronym\":\"HD\",\"Settings\":{}}]");
+                Assert.That(library.GetCollectionMods(collection, "map")?.Mods, Is.EqualTo("[{\"Acronym\":\"HD\",\"Settings\":{}}]"));
+                library.SaveCollectionMods(collection, "map", "osu", "[]");
+                Assert.That(library.GetCollectionMods(collection, "map")?.Mods, Is.EqualTo("[]"));
+                library.SaveCollectionMods(collection, "map", "osu", null);
+                Assert.That(library.GetCollectionMods(collection, "map"), Is.Null);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void OldLibraryWithoutCollectionModsLoads()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "ritsu-library-old-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var storage = new NativeStorage(directory);
+                using (var stream = storage.GetStorageForDirectory("ritsu").GetStream("library.json", FileAccess.Write, FileMode.Create))
+                using (var writer = new StreamWriter(stream))
+                    writer.Write("{\"Searches\":[],\"Subgroups\":[],\"Presets\":[]}");
+                Assert.That(new RitsuLibrary(storage).GetCollectionMods(Guid.NewGuid(), "map"), Is.Null);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]

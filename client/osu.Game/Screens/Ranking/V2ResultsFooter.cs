@@ -18,6 +18,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Collections;
 using osu.Game.Input.Bindings;
 using osu.Game.Localisation;
 using osu.Game.Online;
@@ -40,16 +41,30 @@ namespace osu.Game.Screens.Ranking
         public Action? RankingAction { get; init; }
         public Action? DetailsAction { get; init; }
         public Action? RetryAction { get; init; }
+        public Action? SimulateAction { get; init; }
         public ScoreInfo? Score { get; init; }
         public bool AllowWatchingReplay { get; init; }
 
+        /// <summary>Ritsu: draws only the back button, or all but it: each is a block of the arranged results.</summary>
+        internal FooterBlock Block { get; init; }
+
+        /// <summary>Ritsu: what a block's footer draws, for its outline.</summary>
+        internal Drawable[] BlockPieces { get; private set; } = Array.Empty<Drawable>();
+
+        internal enum FooterBlock
+        {
+            None,
+            Buttons,
+            Back,
+        }
+
         public readonly BindableBool DetailsVisible = new BindableBool();
         public readonly BindableBool LeaderboardVisible = new BindableBool();
+        public readonly BindableBool CanSimulate = new BindableBool();
 
         public ScreenBackButton BackButton { get; private set; } = null!;
         public ScreenFooterButton ExportButton { get; private set; } = null!;
         public ScreenFooterButton RankingButton { get; private set; } = null!;
-        public ScreenFooterButton DetailsButton { get; private set; } = null!;
         public ScreenFooterButton ReplayButton { get; private set; } = null!;
         public ScreenFooterButton RetryButton { get; private set; } = null!;
 
@@ -92,6 +107,9 @@ namespace osu.Game.Screens.Ranking
         [Resolved(canBeNull: true)]
         private IAPIProvider? api { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private ManageCollectionsDialog? manageCollectionsDialog { get; set; }
+
         public V2ResultsFooter()
         {
             RelativeSizeAxes = Axes.X;
@@ -103,6 +121,16 @@ namespace osu.Game.Screens.Ranking
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, ScreenshotManager? screenshots)
         {
+            var simulateButton = new ScreenFooterButton
+            {
+                Name = "Simulate score",
+                Text = "Simulate",
+                Icon = FontAwesome.Solid.Calculator,
+                AccentColour = colours.Pink1,
+                Action = () => SimulateAction?.Invoke(),
+            };
+            simulateButton.Enabled.BindTo(CanSimulate);
+
             ScreenFooterButton[] buttons =
             {
                 ExportButton = new ScreenFooterButton
@@ -131,15 +159,6 @@ namespace osu.Game.Screens.Ranking
                     Enabled = { Value = RankingAction != null },
                     TooltipText = SongSelectStrings.Ranking,
                 },
-                DetailsButton = new ScreenFooterButton
-                {
-                    Text = ResultsScreenStrings.MoreInfo,
-                    Icon = FontAwesome.Solid.InfoCircle,
-                    AccentColour = colours.Purple2,
-                    Action = () => DetailsAction?.Invoke(),
-                    Enabled = { Value = DetailsAction != null },
-                    TooltipText = ResultsScreenStrings.MoreInfo,
-                },
                 ReplayButton = new ReplayOptionsButton(
                     () => Score,
                     watchReplay,
@@ -163,6 +182,17 @@ namespace osu.Game.Screens.Ranking
                     Action = () => RetryAction?.Invoke(),
                     Enabled = { Value = RetryAction != null },
                     TooltipText = ResultsScreenStrings.PlayAgain,
+                },
+                simulateButton,
+                new ScreenFooterButton
+                {
+                    Name = "Collections",
+                    Text = CommonStrings.Collections,
+                    Icon = FontAwesome.Solid.Book,
+                    AccentColour = colours.DarkOrange1,
+                    Action = openCollections,
+                    Enabled = { Value = Score?.BeatmapInfo != null },
+                    TooltipText = CommonStrings.Collections,
                 },
             };
 
@@ -212,7 +242,7 @@ namespace osu.Game.Screens.Ranking
             {
                 var button = buttons[i];
                 // AppearFromBottom fades the button back in, so alpha alone cannot hide unavailable actions.
-                if (button == RetryButton && RetryAction == null)
+                if ((button == RetryButton && RetryAction == null) || (button == simulateButton && SimulateAction == null))
                     continue;
 
                 buttonsFlow.Add(button);
@@ -221,7 +251,25 @@ namespace osu.Game.Screens.Ranking
                 button.OnLoadComplete += _ => button.AppearFromBottom(index * delay_per_button);
             }
 
-            if (Score != null && AllowWatchingReplay)
+            var buttonsArea = buttonsFlow.Parent!;
+
+            if (Block == FooterBlock.Buttons)
+            {
+                // The arranged screen handles Escape itself, and its back button is another block.
+                foreach (var child in InternalChildren.Where(c => c != background && c != buttonsArea).ToArray())
+                    RemoveInternal(child, true);
+
+                BlockPieces = new Drawable[] { background, buttonsFlow };
+            }
+            else if (Block == FooterBlock.Back)
+            {
+                foreach (var child in InternalChildren.Where(c => c != BackButton).ToArray())
+                    RemoveInternal(child, true);
+
+                BlockPieces = new Drawable[] { BackButton };
+            }
+
+            if (Score != null && AllowWatchingReplay && Block != FooterBlock.Back)
                 AddInternal(new ScoreDownloadTracker(Score) { State = { BindTarget = replayState } });
         }
 
@@ -229,12 +277,6 @@ namespace osu.Game.Screens.Ranking
         {
             base.LoadComplete();
             replayState.BindValueChanged(_ => updateReplayState(), true);
-            DetailsVisible.BindValueChanged(visible =>
-            {
-                DetailsButton.Text = visible.NewValue ? ResultsScreenStrings.ScoreOverview : ResultsScreenStrings.MoreInfo;
-                DetailsButton.TooltipText = visible.NewValue ? ResultsScreenStrings.ScoreOverview : ResultsScreenStrings.MoreInfo;
-                DetailsButton.OverlayState.Value = visible.NewValue ? Visibility.Visible : Visibility.Hidden;
-            }, true);
             LeaderboardVisible.BindValueChanged(visible =>
             {
                 RankingButton.OverlayState.Value = visible.NewValue ? Visibility.Visible : Visibility.Hidden;
@@ -260,6 +302,14 @@ namespace osu.Game.Screens.Ranking
                 exportWhenDownloaded = false;
                 _ = scoreManager.Export(Score!);
             }
+        }
+
+        private void openCollections()
+        {
+            if (Score?.BeatmapInfo == null)
+                return;
+
+            manageCollectionsDialog?.ShowForBeatmap(Score.BeatmapInfo);
         }
 
         private void watchReplay()

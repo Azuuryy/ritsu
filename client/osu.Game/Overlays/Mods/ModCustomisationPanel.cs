@@ -16,6 +16,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.Mods;
@@ -38,6 +39,11 @@ namespace osu.Game.Overlays.Mods
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
         public readonly BindableBool Enabled = new BindableBool();
+
+        /// <summary>
+        /// Ritsu: whether the interface style backdrop is drawn behind the panel, so that its fill is translucent.
+        /// </summary>
+        public bool OverRitsuBackdrop { get; init; }
 
         public readonly Bindable<ModCustomisationPanelState> ExpandedState = new Bindable<ModCustomisationPanelState>();
 
@@ -87,7 +93,7 @@ namespace osu.Game.Overlays.Mods
                         new Box
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = colourProvider.Dark4,
+                            Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Dark4, OverRitsuBackdrop),
                         },
                         scrollContainer = new OsuScrollContainer(Direction.Vertical)
                         {

@@ -22,10 +22,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Package.ps1 -Platforms win
 
 | Platform | Archive | Contents |
 | --- | --- | --- |
-| Windows x64 | `Ritsu-<version>-win-x64.zip` | `torii.exe`, `Launch Ritsu.cmd`, documentation and licences |
-| Linux x64 | `Ritsu-<version>-linux-x64.tar.gz` | `torii`, executable `Launch Ritsu.sh`, documentation and licences |
-| macOS Intel | `Ritsu-<version>-osx-x64.zip` | `Torii Nova.app` (unsigned), documentation and licences |
-| macOS Apple Silicon | `Ritsu-<version>-osx-arm64.zip` | `Torii Nova.app` (unsigned), documentation and licences |
+| Windows x64 | `Ritsu-<version>-win-x64.zip` | `ritsu.exe`, `Launch Ritsu.cmd`, documentation and licences |
+| Linux x64 | `Ritsu-<version>-linux-x64.tar.gz` | `ritsu`, executable `Launch Ritsu.sh`, documentation and licences |
+| macOS Intel | `Ritsu-<version>-osx-x64.zip` | `Ritsu.app` (unsigned), documentation and licences |
+| macOS Apple Silicon | `Ritsu-<version>-osx-arm64.zip` | `Ritsu.app` (unsigned), documentation and licences |
 
 Every archive is accompanied by a `.sha256` sidecar in `sha256sum` format.
 

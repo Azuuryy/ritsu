@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Text.RegularExpressions;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -45,19 +46,70 @@ namespace osu.Game.Online.Chat
 
         public void OpenUrlExternally(string url, LinkWarnMode warnMode = LinkWarnMode.Default)
         {
-            if (Offline.RitsuOffline.Enabled)
+            if (Offline.RitsuOffline.Enabled && IsServerLink(url, api.Endpoints.WebsiteUrl, api.Endpoints.APIUrl) && !IsToriiBeatmapPage(url))
             {
-                notificationOverlay?.Post(new SimpleNotification { Text = "This build is offline. External links are disabled." });
+                notificationOverlay?.Post(new SimpleNotification { Text = "This build is offline. Links to osu! and Torii are disabled, except Torii beatmap pages." });
                 return;
             }
 
             openUrl(url, warnMode);
         }
 
+        private static readonly string[] server_domains = { "ppy.sh", "toriinova.com" };
+
+        /// <summary>
+        /// Ritsu: whether a link leads to osu!, Torii or the configured server. Those stay closed; other links open.
+        /// A relative link is a page of the server.
+        /// </summary>
+        internal static bool IsServerLink(string url, params string[] serverUrls)
+        {
+            if (url.StartsWith('/'))
+                return true;
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? address))
+                return false;
+
+            string host = address.IdnHost.TrimEnd('.');
+
+            foreach (string domain in server_domains)
+            {
+                if (string.Equals(host, domain, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            foreach (string server in serverUrls)
+            {
+                if (Uri.TryCreate(server, UriKind.Absolute, out Uri? configured) && string.Equals(host, configured.IdnHost, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Ritsu: the page of one beatmap or beatmap set on the Torii website, the only server page that opens.
+        /// </summary>
+        internal static bool IsToriiBeatmapPage(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out Uri? address)
+            && address.Scheme == Uri.UriSchemeHttps
+            && address.IsDefaultPort
+            && address.UserInfo.Length == 0
+            && string.Equals(address.IdnHost, "toriinova.com", StringComparison.OrdinalIgnoreCase)
+            && torii_beatmap_path.IsMatch(address.AbsolutePath);
+
+        private static readonly Regex torii_beatmap_path = new Regex(@"\A/(?:beatmapsets|beatmaps|b|s)/[0-9]+/?\z", RegexOptions.Compiled);
+
         internal void OpenBeatmapRecommendations(int beatmapId)
         {
             if (beatmapId > 0)
                 openUrl(FormattableString.Invariant($"https://bobert-web.pages.dev/recommendations?beatmap={beatmapId}"), LinkWarnMode.Default);
+        }
+
+        // Ritsu: the Twitch sign-in page, opened from the player's click. Only an https address on twitch.tv is accepted.
+        internal void OpenTwitchSignIn(Uri address)
+        {
+            if (Library.Twitch.RitsuTwitchEndpoints.IsAllowedVerification(address))
+                openUrl(address.AbsoluteUri, LinkWarnMode.NeverWarn);
         }
 
         private void openUrl(string url, LinkWarnMode warnMode)
@@ -106,9 +158,9 @@ namespace osu.Game.Online.Chat
             }
 
             if (dialogOverlay != null && shouldWarn)
-                dialogOverlay.Push(new ExternalLinkDialog(url, () => host.OpenUrlExternally(url), () => game?.CopyToClipboard(url)));
+                dialogOverlay.Push(new ExternalLinkDialog(url, () => host.OpenAllowedUrlExternally(url), () => game?.CopyToClipboard(url)));
             else
-                host.OpenUrlExternally(url);
+                host.OpenAllowedUrlExternally(url);
         }
 
         public partial class ExternalLinkDialog : PopupDialog

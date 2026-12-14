@@ -38,6 +38,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
 
             Texture = skin.GetTexture("cursortrail");
 
+            // Ritsu: retouched trail length and colour (Skin Workshop), from the provider chain so they still apply
+            // when the trail itself falls back to the classic skin.
+            ApplyRetouches(skinSource);
+
             // Cursor and cursor trail components are sourced from potentially different skin sources.
             // Stable always chooses cursor trail disjoint behaviour based on the cursor texture lookup source, so we need to fetch where that occurred.
             // See https://github.com/peppy/osu-stable-reference/blob/3ea48705eb67172c430371dcfc8a16a002ed0d3d/osu!/Graphics/Skinning/SkinManager.cs#L269
@@ -74,7 +78,8 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             if (!DisjointTrail || !currentPosition.HasValue)
                 return;
 
-            if (Time.Current - lastTrailTime >= disjoint_trail_time_separation)
+            // Ritsu: a denser trail leaves its parts more often.
+            if (Time.Current - lastTrailTime >= disjoint_trail_time_separation / Density)
             {
                 lastTrailTime = Time.Current;
                 AddTrail(currentPosition.Value);

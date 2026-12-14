@@ -282,8 +282,8 @@ namespace osu.Game.Screens.Menu
             SampleBeat = audio.Samples.Get(@"Menu/osu-logo-heartbeat");
             SampleDownbeat = audio.Samples.Get(@"Menu/osu-logo-downbeat");
 
-            logo.Texture = textures.Get(@"Torii/cookie");
-            ripple.Texture = textures.Get(@"Torii/cookie");
+            logo.Texture = textures.Get(@"Ritsu/circle");
+            ripple.Texture = textures.Get(@"Ritsu/circle");
         }
 
         private int lastBeatIndex;

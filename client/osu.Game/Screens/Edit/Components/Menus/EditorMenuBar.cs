@@ -65,7 +65,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
                 },
             });
 
-            text.AddText(@"torii", t => t.Font = OsuFont.TorusAlternate);
+            text.AddText(@"ritsu", t => t.Font = OsuFont.TorusAlternate);
             text.AddText(@"editor", t =>
             {
                 t.Font = OsuFont.TorusAlternate;

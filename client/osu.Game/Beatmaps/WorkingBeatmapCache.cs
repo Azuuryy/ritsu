@@ -47,6 +47,7 @@ namespace osu.Game.Beatmaps
         private readonly IResourceStore<byte[]> resources;
         private readonly LargeTextureStore largeTextureStore;
         private readonly LargeTextureStore beatmapPanelTextureStore;
+        private readonly LargeTextureStore beatmapThumbnailTextureStore;
         private readonly ITrackStore trackStore;
         private readonly IResourceStore<byte[]> files;
         private readonly RealmAccess realm;
@@ -65,6 +66,7 @@ namespace osu.Game.Beatmaps
             this.files = files;
             largeTextureStore = new LargeTextureStore(host?.Renderer ?? new DummyRenderer(), host?.CreateTextureLoaderStore(files));
             beatmapPanelTextureStore = new LargeTextureStore(host?.Renderer ?? new DummyRenderer(), new BeatmapPanelBackgroundTextureLoaderStore(host?.CreateTextureLoaderStore(files)));
+            beatmapThumbnailTextureStore = new LargeTextureStore(host?.Renderer ?? new DummyRenderer(), new BeatmapThumbnailTextureLoaderStore(host?.CreateTextureLoaderStore(files)));
             this.trackStore = trackStore;
             this.realm = realm;
         }
@@ -137,6 +139,7 @@ namespace osu.Game.Beatmaps
 
         TextureStore IBeatmapResourceProvider.LargeTextureStore => largeTextureStore;
         TextureStore IBeatmapResourceProvider.BeatmapPanelTextureStore => beatmapPanelTextureStore;
+        TextureStore IBeatmapResourceProvider.BeatmapThumbnailTextureStore => beatmapThumbnailTextureStore;
         ITrackStore IBeatmapResourceProvider.Tracks => trackStore;
         IRenderer IStorageResourceProvider.Renderer => host?.Renderer ?? new DummyRenderer();
         AudioManager IStorageResourceProvider.AudioManager => audioManager;
@@ -146,6 +149,11 @@ namespace osu.Game.Beatmaps
         IResourceStore<TextureUpload> IStorageResourceProvider.CreateTextureLoaderStore(IResourceStore<byte[]> underlyingStore) => host?.CreateTextureLoaderStore(underlyingStore);
 
         #endregion
+
+        /// <summary>Ritsu: whether <paramref name="beatmap"/> only fills a place: at most two objects, and not a map being worked on.</summary>
+        internal static bool IsFiller(BeatmapInfo beatmap)
+            => beatmap.TotalObjectCount is >= 0 and <= 2
+               && beatmap.Status is not (BeatmapOnlineStatus.WIP or BeatmapOnlineStatus.LocallyModified);
 
         private class BeatmapManagerWorkingBeatmap : WorkingBeatmap
         {
@@ -231,6 +239,8 @@ namespace osu.Game.Beatmaps
 
             public override Texture GetBackground() => getBackgroundFromStore(resources.LargeTextureStore);
 
+            public override Texture GetThumbnail() => getBackgroundFromStore(resources.BeatmapThumbnailTextureStore);
+
             private Texture getBackgroundFromStore(TextureStore store)
             {
                 if (string.IsNullOrEmpty(Metadata?.BackgroundFile))
@@ -256,6 +266,10 @@ namespace osu.Game.Beatmaps
                 }
             }
 
+            // Ritsu: map packs hold filler difficulties which name a file they do not ship. A map being worked on keeps its report.
+            private void reportMissingAudio(string message)
+                => Logger.Log(message, level: IsFiller(BeatmapInfo) ? LogLevel.Verbose : LogLevel.Error);
+
             protected override Track GetBeatmapTrack()
             {
                 if (string.IsNullOrEmpty(Metadata?.AudioFile))
@@ -271,7 +285,7 @@ namespace osu.Game.Beatmaps
 
                     if (track == null)
                     {
-                        Logger.Log($"Beatmap failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).", level: LogLevel.Error);
+                        reportMissingAudio($"Beatmap failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).");
                         return null;
                     }
 
@@ -300,7 +314,7 @@ namespace osu.Game.Beatmaps
 
                     if (trackData == null)
                     {
-                        Logger.Log($"Beatmap waveform failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).", level: LogLevel.Error);
+                        reportMissingAudio($"Beatmap waveform failed to load (file {Metadata.AudioFile} not found on disk at expected location {fileStorePath}).");
                         return null;
                     }
 

@@ -57,10 +57,10 @@ namespace osu.Game.Rulesets.Osu.Mods
         [SettingSource("Edit mod live in game", "", SettingControlType = typeof(PlayAutoplayButton))]
         public Bindable<bool> PlayAutoplay { get; } = new BindableBool(false);
 
-        [SettingSource("Remove stacks", "Remove stacks")]
+        [SettingSource("Remove stacks", "Remove stacks", 0, SettingControlType = typeof(RandomizeSectionToggle))]
         public Bindable<bool> RemoveStacks { get; } = new BindableBool(false);
 
-        [SettingSource("Aim Distance Multiplier", "How much bigger the distance")]
+        [SettingSource("Aim Distance Multiplier", "How much bigger the distance", 1)]
         public BindableFloat AimDistanceMultiplier { get; } = new BindableFloat(1)
         {
             MinValue = 0.1f,
@@ -69,10 +69,10 @@ namespace osu.Game.Rulesets.Osu.Mods
         };
 
 
-        [SettingSource("Exponential jumps", "Larger jump spacing receives diminishing distance increases", SettingControlType = typeof(ExpoJumpsSetting))]
+        [SettingSource("Equalize jumps", "Bring jump distances closer to the map's average.", 2, SettingControlType = typeof(ExpoJumpsSetting))]
         public BindableBool ExpoJumps { get; } = new BindableBool(false);
 
-        [SettingSource("Stream Distance Multiplier", "How much bigger the distance")]
+        [SettingSource("Stream Distance Multiplier", "How much bigger the distance", 3)]
         public BindableFloat StreamDistanceMultiplier { get; } = new BindableFloat(1)
         {
             MinValue = 0.1f,
@@ -80,10 +80,10 @@ namespace osu.Game.Rulesets.Osu.Mods
             Precision = 0.1f
         };
 
-        [SettingSource("Exponential streams", "Larger stream spacing receives diminishing distance increases", SettingControlType = typeof(ExpoStreamsSetting))]
+        [SettingSource("Equalize streams", "Bring stream distances closer to the map's average.", 4, SettingControlType = typeof(ExpoStreamsSetting))]
         public BindableBool ExpoStreams { get; } = new BindableBool(false);
 
-        [SettingSource("Aim/Stream Divisor", "Divisor below which circles will be considered aim")]
+        [SettingSource("Aim/Stream Divisor", "Divisor below which circles will be considered aim", 7)]
         public BindableInt Divisor { get; } = new BindableInt(2)
         {
             MinValue = 1,
@@ -92,7 +92,7 @@ namespace osu.Game.Rulesets.Osu.Mods
         };
 
 
-        [SettingSource("Custom angle", "Custom angle")]
+        [SettingSource("Use patterns", "Use patterns for jumps, streams and bursts.", 20, SettingControlType = typeof(PatternizeSectionToggle))]
         public Bindable<bool> CustomAngle { get; } = new BindableBool(false);
 
         public enum AngleEnum
@@ -115,17 +115,17 @@ namespace osu.Game.Rulesets.Osu.Mods
             { AngleEnum.Ninety, 1.57079f } // 90 degrees in radians
         };
 
-        [SettingSource("Patterns", "Choose any number of patterns. RandomV2 mixes them automatically. Clear the selection to edit the base angle.", SettingControlType = typeof(PatternSetting))]
+        [SettingSource("Patterns", "Choose any number of patterns. Clear the selection to edit the base angle.", 23, SettingControlType = typeof(PatternSetting))]
         public Bindable<int> PatternMask { get; } = new BindableInt();
 
-        [SettingSource("Angle without patterns", "Sets the base layout used for transitions and phrases that cannot fit a pattern.", SettingControlType = typeof(AngleEnumSetting))]
+        [SettingSource("Angle without patterns", "Sets the base layout used for transitions and phrases that cannot fit a pattern.", 30, SettingControlType = typeof(AngleEnumSetting))]
         public Bindable<AngleEnum> Angle { get; } = new Bindable<AngleEnum>
         {
             Default = AngleEnum.Star,
         };
 
         // 1. AngleSharpness: Hidden when CustomAngle is true
-        [SettingSource("Angle sharpness", "How sharp angles should be", SettingControlType = typeof(AngleSharpnessSetting))]
+        [SettingSource("Angle sharpness", "How sharp angles should be", 8, SettingControlType = typeof(AngleSharpnessSetting))]
         public BindableFloat AngleSharpness { get; } = new BindableFloat(7)
         {
             MinValue = 1,
@@ -134,7 +134,7 @@ namespace osu.Game.Rulesets.Osu.Mods
         };
 
         // 2. StreamAngleSharpness: Hidden when CustomAngle is true
-        [SettingSource("Stream Angle sharpness", "How sharp angles should be", SettingControlType = typeof(AngleSharpnessSetting))]
+        [SettingSource("Stream Angle sharpness", "How sharp angles should be", 9, SettingControlType = typeof(AngleSharpnessSetting))]
         public BindableFloat StreamAngleSharpness { get; } = new BindableFloat(7)
         {
             MinValue = 1,
@@ -151,6 +151,13 @@ namespace osu.Game.Rulesets.Osu.Mods
         private Random random = null!;
         private readonly ModosuHitObjectGenerationUtils.OriginalHitObjectStateStore originalState = new();
 
+        public override void ResetSettingsToDefaults()
+        {
+            int version = TransformationVersion.Value;
+            base.ResetSettingsToDefaults();
+            TransformationVersion.Value = version;
+        }
+
         public void ApplyToBeatmap(IBeatmap beatmap)
         {
             if (beatmap is not OsuBeatmap osuBeatmap)
@@ -158,11 +165,15 @@ namespace osu.Game.Rulesets.Osu.Mods
 
             originalState.Restore(osuBeatmap);
 
-            Seed.Value ??= RNG.Next();
+            int version = TransformationVersion.Value == 0 ? legacyVersion : TransformationVersion.Value;
+            Seed.Value ??= version >= 3 ? seedFromBeatmap(osuBeatmap, "layout") : RNG.Next();
 
             random = new Random((int)Seed.Value);
 
             var positionInfos = ModosuHitObjectGenerationUtils.GeneratePositionInfos(osuBeatmap.HitObjects);
+            var phrases = version >= 3 ? findPhrases(osuBeatmap) : null;
+            var averageSpacing = phrases == null ? null : calculateAverageSpacing(positionInfos, phrases);
+            int phraseIndex = 0;
 
             // Offsets the angles of all hit objects in a "section" by the same amount.
             float sectionOffset = 0;
@@ -176,7 +187,15 @@ namespace osu.Game.Rulesets.Osu.Mods
                 if(originalDistance <= 10 && RemoveStacks.Value){
                     positionInfos[i].DistanceFromPrevious += 50;
                 };
-                if (isStream(osuBeatmap, positionInfos,i, originalDistance))
+                if (phrases != null)
+                {
+                    if (i == phrases[phraseIndex].End)
+                        phraseIndex++;
+
+                    var kind = phrases[phraseIndex].Kind;
+                    positionInfos[i].DistanceFromPrevious = adjustSpacing(positionInfos[i].DistanceFromPrevious, averageSpacing![(int)kind], kind);
+                }
+                else if (isStream(osuBeatmap, positionInfos,i, originalDistance))
                 {
                     if(ExpoStreams.Value)
                         positionInfos[i].DistanceFromPrevious = getExpoJumpsDistance(positionInfos[i].DistanceFromPrevious, StreamDistanceMultiplier.Value);
@@ -249,8 +268,9 @@ namespace osu.Game.Rulesets.Osu.Mods
 
             if (CustomAngle.Value)
             {
-                int version = TransformationVersion.Value == 0 ? DefaultTransformationVersion : TransformationVersion.Value;
-                if (version == 2)
+                if (phrases != null)
+                    applyReworkedPatterns(osuBeatmap, positionInfos, phrases);
+                else if (version == 2)
                     applyAdvancedPatterns(osuBeatmap, positionInfos);
                 else if (PatternMask.Value != 0)
                     applyPatterns(osuBeatmap, positionInfos);
@@ -556,8 +576,8 @@ namespace osu.Game.Rulesets.Osu.Mods
             private RoundedButton button = null!;
             private OsuModRandomV2? mod;
 
-            [Resolved]
-            private IPerformFromScreenRunner screenRunner { get; set; } = null!;
+            [Resolved(canBeNull: true)]
+            private IPerformFromScreenRunner? screenRunner { get; set; }
 
             public PlayButton()
             {
@@ -577,13 +597,14 @@ namespace osu.Game.Rulesets.Osu.Mods
             protected override void LoadComplete()
             {
                 base.LoadComplete();
+                button.Enabled.Value = screenRunner != null;
                 button.Action = () =>
                 {
                     Current.Value = false;
 
                     if (mod != null)
                     {
-                        screenRunner.PerformFromScreen(screen => ((SoloSongSelect)screen).StartModPreview(new OsuModAutoplay()),
+                        screenRunner?.PerformFromScreen(screen => ((SoloSongSelect)screen).StartModPreview(new OsuModAutoplay()),
                             new[] { typeof(SoloSongSelect) });
                     }
                 };

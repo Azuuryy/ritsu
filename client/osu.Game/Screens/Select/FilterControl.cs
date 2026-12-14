@@ -820,8 +820,14 @@ namespace osu.Game.Screens.Select
 
             private void updateFavouriteState() => currentIsFavourite.Value = history.Favourites.Contains(Current.Value.Trim());
 
+            [Resolved(canBeNull: true)]
+            private ISongSelect? songSelect { get; set; }
+
             private void saveHistory()
             {
+                if (songSelect is SongSelect { WritesData: false })
+                    return;
+
                 try
                 {
                     using var stream = storage.CreateFileSafely(history_file);
@@ -917,7 +923,7 @@ namespace osu.Game.Screens.Select
 
         private partial class PerformanceCalculationButton : ShearedToggleButton, IHasTooltip
         {
-            public override LocalisableString TooltipText => "Calculate PP for maps. When disabled, only cached values are used.";
+            public override LocalisableString TooltipText => "Calculate missing PP and exact osu! stars for the active mods when sorting by difficulty.";
         }
 
         private partial class GroupModeDropdown : ShearedDropdown<GroupModeDropdownItem>

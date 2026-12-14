@@ -6,6 +6,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -14,7 +15,9 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Backdrops;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Input.Bindings;
@@ -77,11 +80,18 @@ namespace osu.Game.Graphics.UserInterface
             // torii DARK GLASS: backdrop de vidrio para el fondo del dropdown (blur de lo que hay detras).
             private GlassBackdrop? glassBackground;
 
+            // Ritsu: the menu background is tinted by BackgroundColour, so the Ritsu panel is a sibling of it, never a child.
+            // The background is hidden once the panel is shown.
+            private Drawable? menuBackground;
+
+            private RitsuPanelBackdrop? ritsuBackdrop;
+            private Bindable<RitsuInterfaceStyle>? ritsuStyle;
+
             protected override Drawable CreateMenuBackground()
-                => OsuColour.IsGlassTheme ? glassBackground = new GlassBackdrop() : base.CreateMenuBackground();
+                => menuBackground = OsuColour.IsGlassTheme ? glassBackground = new GlassBackdrop() : base.CreateMenuBackground();
 
             [BackgroundDependencyLoader(true)]
-            private void load(OverlayColourProvider? colourProvider, OsuColour colours, AudioManager audio)
+            private void load(OverlayColourProvider? colourProvider, OsuColour colours, AudioManager audio, OsuConfigManager? config)
             {
                 // torii dark glass: rutear el color de fondo al tinte del GlassBackdrop (no a .Colour, que tintaria el blur).
                 if (glassBackground != null)
@@ -94,6 +104,42 @@ namespace osu.Game.Graphics.UserInterface
 
                 sampleOpen = audio.Samples.Get(@"UI/dropdown-open");
                 sampleClose = audio.Samples.Get(@"UI/dropdown-close");
+
+                if (config != null)
+                {
+                    ritsuBackdrop = new RitsuPanelBackdrop(compact: true);
+                    MaskingContainer.Add(ritsuBackdrop);
+
+                    ritsuStyle = RitsuInterfacePalette.Track(config, ApplyRitsuPalette);
+                }
+            }
+
+            /// <summary>
+            /// Ritsu: the hover and selected rows follow the interface style. A menu that keeps its own row colours overrides this.
+            /// </summary>
+            protected virtual void ApplyRitsuPalette(RitsuInterfacePalette palette)
+            {
+                HoverColour = palette.SelectedRow.Opacity(0.55f);
+                SelectionColour = palette.SelectedRow.Opacity(0.55f);
+            }
+
+            private void activateRitsuBackdrop()
+            {
+                if (ritsuBackdrop == null)
+                    return;
+
+                ritsuBackdrop.CornerRadius = MaskingContainer.CornerRadius;
+                ritsuBackdrop.CornerExponent = MaskingContainer.CornerExponent;
+                ritsuBackdrop.Activate();
+
+                if (menuBackground != null)
+                    menuBackground.Alpha = 0;
+            }
+
+            protected override void Dispose(bool isDisposing)
+            {
+                ritsuStyle?.UnbindAll();
+                base.Dispose(isDisposing);
             }
 
             // todo: this shouldn't be required after https://github.com/ppy/osu-framework/issues/4519 is fixed.
@@ -103,6 +149,7 @@ namespace osu.Game.Graphics.UserInterface
             protected override void AnimateOpen()
             {
                 wasOpened = true;
+                activateRitsuBackdrop();
                 this.FadeIn(300, Easing.OutQuint);
                 sampleOpen?.Play();
             }

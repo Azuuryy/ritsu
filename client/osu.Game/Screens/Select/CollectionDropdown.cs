@@ -205,7 +205,7 @@ namespace osu.Game.Screens.Select
 
             string selection = scope(filter.NewValue);
             configCollectionFilter.Value = selection;
-            if (selection.Length > 0 && library != null && Menu.State == MenuState.Open)
+            if (selection.Length > 0 && library != null && Menu.State == MenuState.Open && songSelect is not SongSelect { WritesData: false })
                 RitsuMenuOrdering.RecordUse(library, RitsuMenuOrdering.Collections, selection);
         }
 
@@ -331,6 +331,9 @@ namespace osu.Game.Screens.Select
             [Resolved(canBeNull: true)]
             private ManageCollectionsDialog? manager { get; set; }
 
+            [Resolved(canBeNull: true)]
+            private OsuGame? game { get; set; }
+
             private void addOrRemove()
             {
                 Debug.Assert(collection != null);
@@ -339,6 +342,10 @@ namespace osu.Game.Screens.Select
                     manager.RemoveMembers(collection.ID, null, new[] { beatmap.Value.BeatmapInfo.MD5Hash });
                     return;
                 }
+
+                // The mods saved with the entry are the ones selected now, like the collection menu's "Add".
+                if (!collection.PerformRead(c => c.BeatmapMD5Hashes.Contains(beatmap.Value.BeatmapInfo.MD5Hash)))
+                    game?.CaptureRitsuCollectionMods(collection.ID, new[] { beatmap.Value.BeatmapInfo.MD5Hash });
 
                 Task.Run(() => collection.PerformWrite(c =>
                 {

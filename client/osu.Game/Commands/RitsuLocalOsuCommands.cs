@@ -36,7 +36,13 @@ namespace osu.Game
                 ShowRitsuMap(true);
         }
 
-        internal void ShowRitsuMap(bool simulate, BeatmapInfo? difficulty = null)
+        internal void ShowRitsuScoreSimulation(ScoreInfo score)
+        {
+            if (score.BeatmapInfo != null)
+                ShowRitsuMap(true, score.BeatmapInfo, score);
+        }
+
+        internal void ShowRitsuMap(bool simulate, BeatmapInfo? difficulty = null, ScoreInfo? score = null)
         {
             if ((difficulty == null && Beatmap.IsDefault) || dialogOverlay == null)
                 return;
@@ -47,10 +53,13 @@ namespace osu.Game
             var working = difficulty == null ? Beatmap.Value : BeatmapManager.GetWorkingBeatmap(difficulty);
             if (simulate)
             {
+                if (working is DummyWorkingBeatmap)
+                    return;
+
                 if (ScreenStack.CurrentScreen is SoloSongSelect select)
-                    select.Push(new RitsuSimulationScreen(working));
+                    select.Push(new RitsuSimulationScreen(working, score));
                 else
-                    withRitsuSongSelect(songSelect => songSelect.Push(new RitsuSimulationScreen(working)));
+                    withRitsuSongSelect(songSelect => songSelect.Push(new RitsuSimulationScreen(working, score)));
                 return;
             }
 

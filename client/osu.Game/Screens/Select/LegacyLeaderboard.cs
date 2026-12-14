@@ -75,7 +75,13 @@ namespace osu.Game.Screens.Select
         private OsuConfigManager config { get; set; } = null!;
 
         /// <summary>si la UI legacy (y por ende este leaderboard) esta visible ahora.</summary>
-        private Bindable<bool> legacyActive = null!;
+        private IBindable<bool>? legacyActive;
+
+        /// <summary>Ritsu: whether this leaderboard fetches and shows scores; a hidden one has not started yet (Interface Workshop, part 1a).</summary>
+        public bool IsActive => legacyActive?.Value == true;
+
+        /// <summary>Ritsu: when set, says whether the leaderboard is in use, in place of the stable-style option (Interface Workshop, part 1a).</summary>
+        public IBindable<bool>? ActiveSource { get; init; }
 
         [Resolved]
         private LeaderboardManager leaderboardManager { get; set; } = null!;
@@ -212,7 +218,7 @@ namespace osu.Game.Screens.Select
 
             inputManager = GetContainingInputManager()!;
 
-            legacyActive = config.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
+            legacyActive = ActiveSource?.GetBoundCopy() ?? config.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin);
 
             scores.BindTo(leaderboardManager.Scores);
             scores.BindValueChanged(_ => updateScores());
@@ -293,7 +299,7 @@ namespace osu.Game.Screens.Select
         {
             // solo me adueño del leaderboard mientras la UI legacy esta visible; si no, se lo dejo al
             // leaderboard moderno asi no se pisan los fetches.
-            if (!legacyActive.Value)
+            if (!IsActive)
                 return;
 
             lastFetchedCriteria = new LeaderboardCriteria(beatmap.Value?.BeatmapInfo, ruleset.Value, Scope.Value, null);
@@ -310,7 +316,7 @@ namespace osu.Game.Screens.Select
             // mientras la UI legacy sigue activa (ej. un lookup del modo moderno). esos scores no
             // son nuestros: no los mostramos, y re-reclamamos nuestro criteria UNA vez (sin loop:
             // si el otro vuelve a pedir, le toca a el).
-            if (legacyActive.Value && lastFetchedCriteria != null && leaderboardManager.CurrentCriteria != null
+            if (IsActive && lastFetchedCriteria != null && leaderboardManager.CurrentCriteria != null
                 && !leaderboardManager.CurrentCriteria.Equals(lastFetchedCriteria))
             {
                 if (!reclaimedForeignFetch)
@@ -346,6 +352,7 @@ namespace osu.Game.Screens.Select
                 noRecords.ClearTransforms();
                 noRecords.ScaleTo(0.9f).Then().ScaleTo(1f, 600, Easing.OutQuint);
                 noRecords.FadeInFromZero(300, Easing.OutQuint);
+                addPersonalBest(result, 0);
                 return;
             }
 
@@ -361,6 +368,12 @@ namespace osu.Game.Screens.Select
                 addAnimated(scoreContainer, new LegacyScoreRow(list[i], list[i].User.Username, diff) { Y = i * row_step }, cascade++);
             }
 
+            addPersonalBest(result, cascade);
+        }
+
+        // Ritsu: stable keeps the personal best under the list, also when the list is empty.
+        private void addPersonalBest(LeaderboardScores result, int cascade)
+        {
             // seccion Personal Best, pegada abajo del scroll (las posiciones son relativas a personalBest).
             addAnimated(personalBest, new StrokedLegacyText
             {
@@ -492,10 +505,10 @@ namespace osu.Game.Screens.Select
                 };
 
                 if (modString.Length > 0)
-                    rightColumn.Add(shadowed(modString, 14, FontWeight.Bold, Anchor.TopRight));
+                    rightColumn.Add(shadowed(modString, 14, FontWeight.Regular, Anchor.TopRight));
 
-                rightColumn.Add(shadowed($"{score.Accuracy:0.00%}", 16, FontWeight.Bold, Anchor.TopRight));
-                rightColumn.Add(shadowed(scoreDiff is long d ? $"+{d:#,0}" : @"-", 13, FontWeight.Regular, Anchor.TopRight, new Color4(0.82f, 0.86f, 0.9f, 1f)));
+                rightColumn.Add(shadowed($"{score.Accuracy:0.00%}", 16, FontWeight.Regular, Anchor.TopRight));
+                rightColumn.Add(shadowed(scoreDiff is long d ? $"+{d:#,0}" : @"-", 13, FontWeight.Regular, Anchor.TopRight));
 
                 Children = new Drawable[]
                 {
@@ -557,7 +570,7 @@ namespace osu.Game.Screens.Select
                         Direction = FillDirection.Vertical,
                         Children = new Drawable[]
                         {
-                            shadowed(displayName, 25, FontWeight.Regular, Anchor.TopLeft),
+                            shadowed(displayName, 25, FontWeight.Light, Anchor.TopLeft),
                             shadowed($"Score: {score.TotalScore:#,0} ({score.MaxCombo:#,0}x)", 17, FontWeight.Regular, Anchor.TopLeft),
                         },
                     },

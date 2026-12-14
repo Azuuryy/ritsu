@@ -3,6 +3,8 @@
 
 #nullable disable
 
+using System;
+using System.Linq;
 using System.Threading;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -31,6 +33,8 @@ namespace osu.Game.Screens.Backgrounds
         private Bindable<Skin> skin;
         private Bindable<BackgroundSource> source;
         private Bindable<IntroSequence> introSequence;
+        private Bindable<RitsuBackgroundStyle> ritsuStyle;
+        private Bindable<bool> ritsuAnimate;
         private readonly SeasonalBackgroundLoader seasonalBackgroundLoader = new SeasonalBackgroundLoader();
 
         [Resolved]
@@ -40,6 +44,12 @@ namespace osu.Game.Screens.Backgrounds
         private GameHost gameHost { get; set; }
 
         protected virtual bool AllowStoryboardBackground => true;
+
+        /// <summary>Ritsu: whether this is the menu's background, which the interfaces follow.</summary>
+        protected virtual bool IsMenuBackground => true;
+
+        [Resolved(CanBeNull = true)]
+        private RitsuMenuBackground menuBackground { get; set; }
 
         // torii: nombre de lookup del skin para el fondo. default menu-background; el ScalingContainer
         // lo overridea a layout-background asi un skin puede shippear una imagen distinta para el dim
@@ -53,6 +63,17 @@ namespace osu.Game.Screens.Backgrounds
             skin = skinManager.CurrentSkin.GetBoundCopy();
             source = config.GetBindable<BackgroundSource>(OsuSetting.MenuBackgroundSource);
             introSequence = config.GetBindable<IntroSequence>(OsuSetting.IntroSequence);
+            ritsuStyle = config.GetBindable<RitsuBackgroundStyle>(OsuSetting.RitsuBackgroundStyle);
+            ritsuAnimate = config.GetBindable<bool>(OsuSetting.RitsuBackgroundAnimation);
+
+            // Local users' skin setting had no effect before Ritsu backgrounds; those on the skin background move to Ritsu once.
+            if (!config.GetBindable<bool>(OsuSetting.RitsuBackgroundMigrated).Value)
+            {
+                if (source.Value == BackgroundSource.Skin)
+                    source.Value = BackgroundSource.Ritsu;
+
+                config.SetValue(OsuSetting.RitsuBackgroundMigrated, true);
+            }
 
             AddInternal(seasonalBackgroundLoader);
         }
@@ -66,6 +87,8 @@ namespace osu.Game.Screens.Backgrounds
             source.ValueChanged += _ => Scheduler.AddOnce(next);
             beatmap.ValueChanged += _ => Scheduler.AddOnce(next);
             introSequence.ValueChanged += _ => Scheduler.AddOnce(next);
+            ritsuStyle.ValueChanged += _ => Scheduler.AddOnce(next);
+            ritsuAnimate.ValueChanged += _ => Scheduler.AddOnce(next);
             seasonalBackgroundLoader.SeasonalBackgroundChanged += () => Scheduler.AddOnce(next);
 
             currentDisplay = RNG.Next(0, background_count);
@@ -137,6 +160,14 @@ namespace osu.Game.Screens.Backgrounds
 
             AddInternal(background = newBackground);
             currentDisplay++;
+
+            if (!IsMenuBackground || menuBackground == null)
+                return;
+
+            if (newBackground is RitsuBackground ritsu && ritsuStyle.Value == RitsuBackgroundStyle.Rotation)
+                menuBackground.RotationStyle.Value = ritsu.Style;
+            else if (newBackground.GetType() == typeof(Background))
+                menuBackground.Texture.Value = newBackground.TextureName;
         }
 
         private Background createBackground()
@@ -144,7 +175,7 @@ namespace osu.Game.Screens.Backgrounds
             // seasonal background loading gets highest priority.
             Background newBackground = seasonalBackgroundLoader.LoadNextBackground();
 
-            if (newBackground == null && user.Value?.IsSupporter == true)
+            if (newBackground == null)
             {
                 switch (source.Value)
                 {
@@ -157,6 +188,10 @@ namespace osu.Game.Screens.Backgrounds
 
                         break;
                     }
+
+                    case BackgroundSource.Ritsu:
+                        newBackground = createRitsuBackground();
+                        break;
 
                     case BackgroundSource.Skin:
                         switch (skin.Value)
@@ -185,6 +220,20 @@ namespace osu.Game.Screens.Backgrounds
             newBackground.Depth = currentDisplay;
 
             return newBackground;
+        }
+
+        private Background createRitsuBackground()
+        {
+            var style = ritsuStyle.Value;
+
+            if (style == RitsuBackgroundStyle.Rotation)
+            {
+                // Rotation shows the other styles in turn, in enum order.
+                var styles = Enum.GetValues<RitsuBackgroundStyle>().Where(s => s != RitsuBackgroundStyle.Rotation).ToArray();
+                style = styles[currentDisplay % styles.Length];
+            }
+
+            return new RitsuBackground(style, ritsuAnimate.Value);
         }
 
         private string getBackgroundTextureName()

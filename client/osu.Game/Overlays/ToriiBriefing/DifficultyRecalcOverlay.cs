@@ -172,7 +172,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                             },
                             new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 15))
                             {
-                                Text = $"Torii needs to recalculate the star rating of {count:N0} beatmaps with the new pp system. "
+                                Text = $"Ritsu needs to recalculate the star rating of {count:N0} beatmaps with the new pp system. "
                                        + "This runs once in the background and pauses while you play. Pick how much CPU to use:",
                                 RelativeSizeAxes = Axes.X,
                                 AutoSizeAxes = Axes.Y,

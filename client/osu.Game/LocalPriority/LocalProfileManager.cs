@@ -103,28 +103,28 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu: local profiles may use the signed-in online account for read-only lookups
+        /// Settings → Local profiles: local profiles may use the signed-in online account for read-only lookups
         /// (beatmaps, beatmap tags, leaderboards). Off by default. Scores are never submitted either way.
         /// </summary>
         public Bindable<bool> LocalProfilesUseOnlineAccount { get; } = new Bindable<bool>();
 
         /// <summary>
-        /// Settings → Ritsu → Local profiles: "Delete profile (keep its scores)" without asking.
+        /// Settings → Local profiles: "Delete profile (keep its scores)" without asking.
         /// </summary>
         public Bindable<bool> DeleteKeepingScoresWithoutAsking { get; } = new Bindable<bool>();
 
         /// <summary>
-        /// Settings → Ritsu → Local profiles: "Delete profile and all its scores" without asking.
+        /// Settings → Local profiles: "Delete profile and all its scores" without asking.
         /// </summary>
         public Bindable<bool> DeleteWithScoresWithoutAsking { get; } = new Bindable<bool>();
 
         /// <summary>
-        /// Settings → Ritsu → Local profiles: suggest syncing plays saved under the same name after creating / renaming a profile.
+        /// Settings → Local profiles: suggest syncing plays saved under the same name after creating / renaming a profile.
         /// </summary>
         public Bindable<bool> SuggestSyncingSameNamePlays { get; } = new Bindable<bool>(true);
 
         /// <summary>
-        /// Settings → Ritsu → Local profiles: show "new profile with mod rules" buttons.
+        /// Settings → Local profiles: show "new profile with mod rules" buttons.
         /// </summary>
         public Bindable<bool> ProfilesWithModRules { get; } = new Bindable<bool>(true);
 
@@ -141,27 +141,27 @@ namespace osu.Game.LocalPriority
         private ScheduledDelegate? pendingProfileColourWrite;
 
         /// <summary>
-        /// Settings → Ritsu: check auto-switch rules once more when a beatmap is started (without waiting for the 2 seconds).
+        /// Settings → Local profiles: check auto-switch rules once more when a beatmap is started (without waiting for the 2 seconds).
         /// </summary>
         public Bindable<bool> SwitchOnBeatmapStart { get; } = new Bindable<bool>(true);
 
         /// <summary>
-        /// Settings → Ritsu: calculate and show "Total Accuracy" (over every recorded hit) on the profile page.
+        /// Settings → Local profiles: calculate and show "Total Accuracy" (over every recorded hit) on the profile page.
         /// </summary>
         public Bindable<bool> ShowTotalAccuracy { get; } = new Bindable<bool>(true);
 
         /// <summary>
-        /// Settings → Ritsu: plays on beatmaps marked LOCAL (changed in the editor) can give PP. When off, profiles leave them out entirely.
+        /// Settings → Local profiles: plays on beatmaps marked LOCAL (changed in the editor) can give PP. When off, profiles leave them out entirely.
         /// </summary>
         public Bindable<bool> LocalMapsGivePerformance { get; } = new Bindable<bool>();
 
         /// <summary>
-        /// Settings → Ritsu: every local profile counts every beatmap and mod as ranked (like each profile's own option).
+        /// Settings → Local profiles: every local profile counts every beatmap and mod as ranked (like each profile's own option).
         /// </summary>
         public Bindable<bool> CountEverythingAsRanked { get; } = new Bindable<bool>();
 
         /// <summary>
-        /// Settings → Ritsu: scores that don't count for PP stay in the profile's best scores list (faded, not weighted).
+        /// Settings → Local profiles: scores that don't count for PP stay in the profile's best scores list (faded, not weighted).
         /// </summary>
         public Bindable<bool> ShowNonCountingScores { get; } = new Bindable<bool>(true);
 
@@ -217,10 +217,33 @@ namespace osu.Game.LocalPriority
             }
         }
 
+        /// <summary>
+        /// Textures for local profile banners (files in "ritsu/local-profiles/banners").
+        /// </summary>
+        public LargeTextureStore BannerTextures { get; private set; } = null!;
+
+        private readonly Dictionary<string, Texture?> bannerTextureCache = new Dictionary<string, Texture?>();
+
+        /// <summary>
+        /// A banner's texture, decoded once and shared by every view showing it. Safe to call from background loading threads.
+        /// </summary>
+        public Texture? GetBannerTexture(string file)
+        {
+            lock (bannerTextureCache)
+            {
+                // Same reference rules as <see cref="GetAvatarTexture"/>: the cache keeps one reference, every caller gets its own.
+                if (!bannerTextureCache.ContainsKey(file))
+                    bannerTextureCache[file] = BannerTextures.Get(file);
+
+                return bannerTextureCache[file] == null ? null : BannerTextures.Get(file);
+            }
+        }
+
         [BackgroundDependencyLoader]
         private void load(GameHost host, IRenderer renderer)
         {
             AvatarTextures = new LargeTextureStore(renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(Store.AvatarStorage)));
+            BannerTextures = new LargeTextureStore(renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(Store.BannerStorage)));
         }
 
         public LocalProfileManager(LocalProfileStore store, RitsuProfileManager profiles, bool linkedStorage, bool migratingProfiles)
@@ -562,12 +585,12 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu: notifications when a profile is switched to (or back) automatically.
+        /// Settings → Local profiles: notifications when a profile is switched to (or back) automatically.
         /// </summary>
         public Bindable<bool> AutoSwitchNotifications { get; } = new Bindable<bool>(true);
 
         /// <summary>
-        /// Settings → Ritsu: a dead Sudden Death / Perfect Death profile's page stays open for a minute instead of 30 seconds.
+        /// Settings → Local profiles: a dead Sudden Death / Perfect Death profile's page stays open for a minute instead of 30 seconds.
         /// </summary>
         public Bindable<bool> LongerLastLook { get; } = new Bindable<bool>();
 
@@ -992,6 +1015,12 @@ namespace osu.Game.LocalPriority
         #endregion
 
         public bool IsLocalProfileActive => activeProfile.Value != null;
+
+        /// <summary>Ritsu: the profile page's figures for one profile, for the stable footer's card. Null without beatmaps to read.</summary>
+        internal async System.Threading.Tasks.Task<LocalProfileStatistics?> CalculateStatisticsAsync(LocalProfile profile, RulesetInfo ruleset, System.Threading.CancellationToken token)
+            => beatmapManager == null
+                ? null
+                : await LocalProfileStatistics.CalculateAsync(profile, ruleset, realm, beatmapManager, this, token).ConfigureAwait(false);
 
         public IReadOnlyList<LocalProfile> GetProfiles() => Store.GetProfiles();
 
@@ -1487,7 +1516,7 @@ namespace osu.Game.LocalPriority
             (realm.Run(r => scoresBefore2000(r).Count), Store.CountDailyPlaysBefore(OLDEST_VALID_PLAY_DATE));
 
         /// <summary>
-        /// Settings → Ritsu emergency button: deletes local profiles' scores dated before the year 2000
+        /// Settings → Local profiles emergency button: deletes local profiles' scores dated before the year 2000
         /// and forgets plays recorded on such days (play history and play count).
         /// </summary>
         public void RemovePlaysBefore2000()
@@ -1856,7 +1885,7 @@ namespace osu.Game.LocalPriority
         {
             var profile = activeProfile.Value;
 
-            // Settings → Ritsu "Count everything as ranked" applies to every local profile (not the online account).
+            // Settings → Local profiles "Count everything as ranked" applies to every local profile (not the online account).
             LocalPriorityPolicy.CountAllAsRanked = profile != null && (profile.CountAllAsRanked || Store.Options.CountEverythingAsRanked);
             LocalPriorityPolicy.LocalMapsGivePerformance = Store.Options.LocalMapsGivePerformance;
             LocalPriorityPolicy.CountRelaxAutopilot = profile?.IncludeRelaxAutopilot == true;

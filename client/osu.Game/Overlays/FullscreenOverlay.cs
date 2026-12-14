@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Game.Configuration;
 using osu.Game.Graphics.Backdrops;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Online.API;
 using osuTK.Graphics;
@@ -44,6 +45,14 @@ namespace osu.Game.Overlays
         // escena blureada (Aero real) con el theme glass. Sin glass se comporta como el Box de siempre.
         private readonly GlassBackdrop background;
         private readonly Container content;
+
+        // Ritsu: the interface style backdrop replaces the glass, built the first time the overlay is shown.
+        private RitsuPanelBackdrop? ritsuBackdrop;
+
+        /// <summary>
+        /// Ritsu: whether the interface style backdrop is drawn behind this overlay, so that the large fills of its pages are translucent.
+        /// </summary>
+        protected bool OverRitsuBackdrop => ritsuBackdrop != null;
 
         // Torii custom UI hue: the overlay's own scheme hue, used as the fallback when the
         // user hasn't set a custom hue. The binding re-tints live when the setting changes.
@@ -93,6 +102,11 @@ namespace osu.Game.Overlays
             // to its own scheme hue), and re-tint live when the setting changes.
             ColourProvider.ColoursChanged += UpdateColours;
             customUiHueBinding = CustomUiHueHelper.BindFullScheme(config, ColourProvider, defaultHue, CustomUiHueScope.Overlays, API);
+
+            // Ritsu: the interface style backdrop replaces the glass, which is hidden. It draws nothing until the overlay is first shown.
+            base.Content.Add(ritsuBackdrop = new RitsuPanelBackdrop(panel: true));
+            background.Alpha = 0;
+            Header.OverRitsuBackdrop = true;
 
             UpdateColours();
         }
@@ -144,6 +158,8 @@ namespace osu.Game.Overlays
 
         protected override void PopIn()
         {
+            ritsuBackdrop?.Activate();
+
             base.PopIn();
             FadeEdgeEffectTo(WaveContainer.SHADOW_OPACITY, WaveContainer.APPEAR_DURATION, Easing.Out);
         }

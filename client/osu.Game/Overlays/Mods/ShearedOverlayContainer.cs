@@ -8,6 +8,8 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
+using osu.Game.Configuration;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Screens.Footer;
@@ -69,19 +71,39 @@ namespace osu.Game.Overlays.Mods
             ColourProvider = new OverlayColourProvider(colourScheme);
         }
 
-        [BackgroundDependencyLoader]
-        private void load()
+        // Ritsu: the interface style backdrop, built the first time the overlay is shown. Null without the configuration.
+        private RitsuPanelBackdrop? ritsuBackdrop;
+
+        /// <summary>
+        /// Ritsu: whether the interface style backdrop is drawn behind this overlay, so that the large fills of its content are translucent.
+        /// </summary>
+        protected bool OverRitsuBackdrop => ritsuBackdrop != null;
+
+        [BackgroundDependencyLoader(permitNulls: true)]
+        private void load(OsuConfigManager? config)
         {
+            Drawable dim;
+
+            if (config != null)
+            {
+                // Ritsu: the interface style backdrop replaces the translucent dim box.
+                dim = ritsuBackdrop = new RitsuPanelBackdrop(panel: true);
+            }
+            else
+            {
+                dim = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = ColourProvider.Background6.Opacity(0.75f),
+                };
+            }
+
             Child = TopLevelContent = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
                 {
-                    new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = ColourProvider.Background6.Opacity(0.75f),
-                    },
+                    dim,
                     Header = new ShearedOverlayHeader
                     {
                         Anchor = Anchor.TopCentre,
@@ -132,6 +154,8 @@ namespace osu.Game.Overlays.Mods
         protected override void PopIn()
         {
             const double fade_in_duration = 400;
+
+            ritsuBackdrop?.Activate();
 
             this.FadeIn(fade_in_duration, Easing.OutQuint);
 

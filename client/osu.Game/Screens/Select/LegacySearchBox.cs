@@ -9,6 +9,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
@@ -39,54 +40,53 @@ namespace osu.Game.Screens.Select
         private void load()
         {
             AutoSizeAxes = Axes.Both;
-            var historyControls = FilterControl.CreateSearchHistoryControls(this);
+            var historyControls = history = FilterControl.CreateSearchHistoryControls(this);
 
-            InternalChild = new Container
+            // Stable has no star there: it shows under the mouse only.
+            historyControls.Alpha = 0;
+            historyControls.AlwaysPresent = true;
+
+            // Only the input: its backing and label are drawn by the stable top, under the skin's own image.
+            InternalChild = new FillFlowContainer
             {
-                AutoSizeAxes = Axes.Both,
-                Masking = true,
-                CornerRadius = 5,
+                AutoSizeAxes = Axes.X,
+                Height = 26,
+                Padding = new MarginPadding { Horizontal = 8 },
+                Direction = FillDirection.Horizontal,
+                Spacing = new Vector2(5, 0),
                 Children = new Drawable[]
                 {
-                    new Box
+                    new SearchTextBox
                     {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = new Color4(0f, 0f, 0f, 0.4f),
-                    },
-                    new FillFlowContainer
-                    {
-                        AutoSizeAxes = Axes.X,
+                        Anchor = Anchor.CentreLeft,
+                        Origin = Anchor.CentreLeft,
+                        Width = 200,
                         Height = 26,
-                        Padding = new MarginPadding { Horizontal = 8 },
-                        Direction = FillDirection.Horizontal,
-                        Spacing = new Vector2(5, 0),
-                        Children = new Drawable[]
-                        {
-                            new OsuSpriteText
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Text = @"Search:",
-                                Font = LegacyFonts.Get(20, FontWeight.Bold),
-                                Colour = Color4.GreenYellow,
-                                Shadow = true,
-                            },
-                            new SearchTextBox
-                            {
-                                Anchor = Anchor.CentreLeft,
-                                Origin = Anchor.CentreLeft,
-                                Width = 200,
-                                Height = 24,
-                                Current = { BindTarget = Current },
-                                SearchClicked = historyControls.ShowHistory,
-                                CompletionControls = historyControls,
-                            },
-                            historyControls,
-                        },
+                        FontSize = search_font_size,
+                        Current = { BindTarget = Current },
+                        SearchClicked = historyControls.ShowHistory,
+                        CompletionControls = historyControls,
                     },
+                    historyControls,
                 },
             };
         }
+
+        private SearchHistoryControls history = null!;
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            history.FadeIn(150);
+            return base.OnHover(e);
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e)
+        {
+            history.FadeOut(150);
+            base.OnHoverLost(e);
+        }
+
+        private const float search_font_size = 22;
 
         private partial class SearchTextBox : FocusedTextBox
         {
@@ -103,6 +103,23 @@ namespace osu.Game.Screens.Select
 
                 return base.OnClick(e);
             }
+
+            // Ritsu: stable writes its search in its own font, as the rest of the screen.
+            protected override Drawable GetDrawableCharacter(char c) => new FallingDownContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                Child = new OsuSpriteText { Text = c.ToString(), Font = LegacyFonts.Get(FontSize) },
+            };
+
+            // The placeholder is made before the box has a size: it takes the one the box is given.
+            protected override SpriteText CreatePlaceholder() => new OsuSpriteText
+            {
+                Font = LegacyFonts.Get(search_font_size, FontWeight.Bold),
+                Colour = Color4.White,
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Margin = new MarginPadding { Left = 2 },
+            };
 
             public SearchTextBox()
             {

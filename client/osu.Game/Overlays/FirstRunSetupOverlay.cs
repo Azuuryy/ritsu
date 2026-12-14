@@ -58,7 +58,7 @@ namespace osu.Game.Overlays
 
             Header.Title = FirstRunSetupOverlayStrings.FirstRunSetupTitle;
             // el string de ppy dice "osu!", pero lo primero que se ve aca es la pantalla de datos de torii.
-            Header.Description = @"Set up Torii to suit you";
+            Header.Description = @"Set up Ritsu to suit you";
         }
 
         /// <summary>

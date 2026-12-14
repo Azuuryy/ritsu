@@ -18,6 +18,10 @@ using System.Collections.Generic;
 using Microsoft.Toolkit.HighPerformance;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Bindables;
+using System.Runtime.InteropServices;
+using osu.Framework.Graphics.Rendering.Vertices;
+using osu.Game.Skinning.Retouches;
+using osuTK.Graphics.ES30;
 
 namespace osu.Game.Graphics.Backgrounds
 {
@@ -101,6 +105,42 @@ namespace osu.Game.Graphics.Backgrounds
         private IShader shader;
         private Texture texture;
 
+        // Ritsu: optional Skin Workshop gradient spanning the bounds of the triangles.
+        private IShader gradientShader;
+
+#nullable enable annotations
+        private RitsuColour? gradient;
+        private IRitsuColourSources? gradientSources;
+
+        public RitsuColour? Gradient
+        {
+            get => gradient;
+            set
+            {
+                if (gradient == value)
+                    return;
+
+                gradient = value;
+                Invalidate(Invalidation.DrawNode);
+            }
+        }
+
+        public IRitsuColourSources? GradientSources
+        {
+            get => gradientSources;
+            set
+            {
+                if (ReferenceEquals(gradientSources, value))
+                    return;
+
+                gradientSources = value;
+                Invalidate(Invalidation.DrawNode);
+            }
+        }
+
+        internal bool DrawsGradient => gradient != null && gradientShader?.IsLoaded == true;
+#nullable disable annotations
+
         /// <summary>
         /// Construct a new triangle visualisation.
         /// </summary>
@@ -116,6 +156,9 @@ namespace osu.Game.Graphics.Backgrounds
         {
             texture = renderer.WhitePixel;
             shader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "TriangleBorder");
+
+            // Ritsu: the gradient shader also takes a position in the piece.
+            gradientShader = shaders.Load("RitsuGradientTriangle", "RitsuGradientTriangle");
         }
 
         protected override void LoadComplete()
@@ -128,19 +171,22 @@ namespace osu.Game.Graphics.Backgrounds
         {
             base.Update();
 
-            // Potato mode: no triangle movement or per-frame redraw.
-            if (PotatoMode.Active)
+            // Potato mode: no triangle movement.
+            float elapsedSeconds = PotatoMode.Active ? 0 : (float)Time.Elapsed / 1000;
+
+            if (elapsedSeconds == 0)
+            {
+                // Ritsu: rotation follows the source clock even when particle movement is paused.
+                if (gradient?.Rotation != null && gradientSources != null)
+                    Invalidate(Invalidation.DrawNode);
+
                 return;
+            }
 
             float adjustedAlpha = HideAlphaDiscrepancies
                 // Cubically scale alpha to make it drop off more sharply.
                 ? MathF.Pow(DrawColourInfo.Colour.AverageColour.Linear.A, 3)
                 : 1;
-
-            float elapsedSeconds = (float)Time.Elapsed / 1000;
-
-            if (elapsedSeconds == 0)
-                return;
 
             // Since position is relative, the velocity needs to scale inversely with DrawHeight.
             // Since we will later multiply by the scale of individual triangles we normalize by
@@ -299,19 +345,42 @@ namespace osu.Game.Graphics.Backgrounds
 
             private Vector2 size;
 
+            // Ritsu: the gradient path has its own batch and a uniform block shared with the sprite gradient.
+            private IUniformBuffer<RitsuGradientUniforms> gradientBuffer;
+            private IVertexBatch<GradientTriangleVertex> gradientBatch;
+            private RitsuGradientUniforms gradientUniforms;
+            private bool useGradient;
+            private readonly Action<TexturedVertex2D> addGradientVertex;
+            private Quad frameQuad;
+            private int vertexIndex;
+
             public TrianglesDrawNode(Triangles source)
                 : base(source)
             {
+                addGradientVertex = addVertexInFrame;
             }
 
             public override void ApplyState()
             {
                 base.ApplyState();
 
-                shader = Source.shader;
                 texture = Source.texture;
                 size = Source.DrawSize;
                 clampAxes = Source.ClampAxes;
+
+                // Ritsu: snapshot the gradient on the update thread, once for all particles.
+                var gradient = Source.gradient;
+                useGradient = gradient != null;
+                shader = useGradient ? Source.gradientShader : Source.shader;
+
+                if (gradient != null)
+                {
+                    var quad = Source.ScreenSpaceDrawQuad;
+                    var top = quad.TopRight - quad.TopLeft;
+                    float rotation = MathHelper.RadiansToDegrees(MathF.Atan2(top.Y, top.X));
+                    double turns = RitsuGradientMotion.Turns(gradient.Rotation, Source.gradientSources);
+                    gradientUniforms = RitsuGradientEffect.Uniforms(gradient, size, rotation, turns);
+                }
 
                 parts.Clear();
                 parts.AddRange(Source.parts);
@@ -323,17 +392,28 @@ namespace osu.Game.Graphics.Backgrounds
             {
                 base.Draw(renderer);
 
-                borderDataBuffer ??= renderer.CreateUniformBuffer<TriangleBorderData>();
-                borderDataBuffer.Data = borderDataBuffer.Data with
+                if (useGradient)
                 {
-                    Thickness = fill,
-                    // Due to triangles having various sizes we would need to set a different "TexelSize" value for each of them, which is insanely expensive, thus we should use one single value.
-                    // TexelSize computed for an average triangle (size 100) will result in big triangles becoming blurry, so we may just use 0 for all of them.
-                    TexelSize = 0
-                };
+                    gradientBatch ??= renderer.CreateQuadBatch<GradientTriangleVertex>(100, 1);
+                    gradientBuffer ??= renderer.CreateUniformBuffer<RitsuGradientUniforms>();
+                    gradientBuffer.Data = gradientUniforms;
+                    shader.Bind();
+                    shader.BindUniformBlock("m_RitsuGradientParameters", gradientBuffer);
+                }
+                else
+                {
+                    borderDataBuffer ??= renderer.CreateUniformBuffer<TriangleBorderData>();
+                    borderDataBuffer.Data = borderDataBuffer.Data with
+                    {
+                        Thickness = fill,
+                        // Due to triangles having various sizes we would need to set a different "TexelSize" value for each of them, which is insanely expensive, thus we should use one single value.
+                        // TexelSize computed for an average triangle (size 100) will result in big triangles becoming blurry, so we may just use 0 for all of them.
+                        TexelSize = 0
+                    };
 
-                shader.Bind();
-                shader.BindUniformBlock(@"m_BorderData", borderDataBuffer);
+                    shader.Bind();
+                    shader.BindUniformBlock(@"m_BorderData", borderDataBuffer);
+                }
 
                 foreach (TriangleParticle particle in parts)
                 {
@@ -360,11 +440,34 @@ namespace osu.Game.Graphics.Backgrounds
                         triangleQuad.Height
                     ) / relativeSize;
 
-                    renderer.DrawQuad(texture, drawQuad, colourInfo, new RectangleF(0, 0, 1, 1), textureCoords: textureCoords);
+                    if (useGradient)
+                    {
+                        frameQuad = triangleQuad;
+                        vertexIndex = 0;
+                    }
+
+                    renderer.DrawQuad(texture, drawQuad, colourInfo, new RectangleF(0, 0, 1, 1),
+                        vertexAction: useGradient ? addGradientVertex : null, textureCoords: textureCoords);
                 }
+
+                if (useGradient)
+                    gradientBatch.Draw();
 
                 shader.Unbind();
             }
+
+            // Ritsu: DrawQuad supplies vertices in this order, preserving its texture and depth handling.
+            private void addVertexInFrame(TexturedVertex2D vertex) => gradientBatch.Add(new GradientTriangleVertex
+            {
+                Vertex = vertex,
+                FramePosition = (vertexIndex++) switch
+                {
+                    0 => frameQuad.BottomLeft,
+                    1 => frameQuad.BottomRight,
+                    2 => frameQuad.TopRight,
+                    _ => frameQuad.TopLeft,
+                },
+            });
 
             private static Quad getClampedQuad(Axes clampAxes, Vector2 topLeft, Vector2 size)
             {
@@ -390,7 +493,21 @@ namespace osu.Game.Graphics.Backgrounds
                 base.Dispose(isDisposing);
 
                 borderDataBuffer?.Dispose();
+                gradientBatch?.Dispose();
+                gradientBuffer?.Dispose();
             }
+        }
+
+        // Ritsu: extend the framework vertex to keep regular masking and backbuffer depth.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct GradientTriangleVertex : IEquatable<GradientTriangleVertex>, IVertex
+        {
+            public TexturedVertex2D Vertex;
+
+            [VertexMember(2, VertexAttribPointerType.Float)]
+            public Vector2 FramePosition;
+
+            public readonly bool Equals(GradientTriangleVertex other) => Vertex.Equals(other.Vertex) && FramePosition.Equals(other.FramePosition);
         }
 
         protected struct TriangleParticle : IComparable<TriangleParticle>

@@ -167,6 +167,10 @@ namespace osu.Game.Commands
             if (adjust?.RitsuApproachRate is not { } ar)
                 return "This mode cannot preserve approach rate.";
 
+            // A rate mod keeping AR and OD compensates by itself: Difficulty Adjust then only holds the original value.
+            if (result.OfType<IKeepArOdRate>().Any(m => m.KeepArAndOd.Value))
+                rate = 1;
+
             double originalPreempt = IBeatmapDifficultyInfo.DifficultyRangeInt(originalAr, ar.PreemptRange);
             double targetPreempt = Math.Max(1, originalPreempt) * rate;
             if (targetPreempt < 1)

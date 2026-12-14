@@ -1,6 +1,9 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Game.Overlays.Settings.Sections.Torii;
+using osu.Game.Overlays.Settings.Sections.Maintenance;
+using osu.Framework;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Localisation;
@@ -30,7 +33,12 @@ namespace osu.Game.Overlays.Settings.Sections
                 new AudioDevicesSettings(),
                 new VolumeSettings(),
                 new OffsetSettings(),
+                // A way out for hardware that misbehaves, not something used normally.
+                new ExclusiveAudioSettings(),
             };
+
+            if (RuntimeInfo.OS == RuntimeInfo.Platform.Android)
+                Add(new ToriiAndroidSettings());
         }
     }
 }

@@ -76,7 +76,6 @@ namespace osu.Game.Overlays
             {
                 // This list should be kept in sync with ScreenBehaviour.
                 new GeneralSection(),
-                new ToriiSection(),
                 new SkinSection(),
                 new InputSection(createSubPanel(new KeyBindingPanel())),
                 new UserInterfaceSection(),
@@ -111,7 +110,7 @@ namespace osu.Game.Overlays
 
             var today = DateTimeOffset.Now;
             if (today.Month == 4 && today.Day == 1)
-                sections.Insert(9, new AfToggleSection());
+                sections.Insert(8, new AfToggleSection());
 
             foreach (var s in sections)
                 if (!Offline.RitsuOffline.Enabled || s is not OnlineSection)

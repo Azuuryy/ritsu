@@ -153,7 +153,7 @@ namespace osu.Game.Rulesets.Osu.UI
             if (targetMod == null || targetMod == mod)
                 return;
 
-            targetMod.TransformationVersion.Value = 0;
+            targetMod.TransformationVersion.Value = mod.TransformationVersion.Value;
             foreach (var (attr, prop) in mod.GetSettingsSourceProperties())
             {
                 if (attr.HideInSettings || prop.Name == nameof(ModRandom.Seed))

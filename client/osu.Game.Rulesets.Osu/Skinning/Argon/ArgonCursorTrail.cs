@@ -5,6 +5,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.Osu.UI.Cursor;
+using osu.Game.Skinning;
 using osuTK;
 
 namespace osu.Game.Rulesets.Osu.Skinning.Argon
@@ -16,8 +17,11 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
         protected override float FadeExponent => 4;
 
         [BackgroundDependencyLoader]
-        private void load(TextureStore textures)
+        private void load(TextureStore textures, ISkinSource skin)
         {
+            // Ritsu: retouched trail length and colour (Skin Workshop).
+            ApplyRetouches(skin);
+
             Texture = textures.Get(@"Cursor/cursortrail");
             Scale = new Vector2(0.8f / Texture.ScaleAdjust);
 

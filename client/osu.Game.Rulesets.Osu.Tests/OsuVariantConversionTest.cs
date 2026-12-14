@@ -39,6 +39,39 @@ namespace osu.Game.Rulesets.Osu.Tests
             Assert.That(map.HitObjects.Select(o => o.StartTime), Is.EqualTo(new[] { 0, 250, 375, 500, 750, 2000, 2125, 2250 }));
         }
 
+        [TestCase(4)]
+        [TestCase(6)]
+        [TestCase(8)]
+        public void StreamlineThinsRoundedStreamsAndMovesComboStarts(int divisor)
+        {
+            double step = 500d / divisor;
+            var notes = Enumerable.Range(0, 8).Select(i => circle(System.Math.Round(i * step))).ToArray();
+            notes[1].NewCombo = true;
+            notes[1].ComboOffset = 2;
+            var map = createBeatmap(notes);
+            var mod = new OsuModHalfStream { TransformationVersion = { Value = 2 }, MinimumStreamLength = { Value = 8 } };
+
+            mod.ApplyToBeatmap(map);
+
+            Assert.That(map.HitObjects, Is.EqualTo(new[] { notes[0], notes[2], notes[4], notes[6], notes[7] }));
+            Assert.That(notes[2].NewCombo, Is.True);
+            Assert.That(notes[2].ComboOffset, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void StreamlineAutoKeepsCommonBurstsAndDetectsStreamsAcrossTempoChanges()
+        {
+            var notes = new[] { circle(0), circle(125), circle(250), circle(1000), circle(1125), circle(1250), circle(1375), circle(1500), circle(1625) };
+            var map = createBeatmap(notes);
+            map.ControlPointInfo.Add(1250, new TimingControlPoint { BeatLength = 1000 });
+            var mod = new OsuModHalfStream { TransformationVersion = { Value = 2 } };
+
+            Assert.That(OsuModHalfStream.GetAutoMinimum(map), Is.EqualTo(4));
+            mod.ApplyToBeatmap(map);
+
+            Assert.That(map.HitObjects, Is.EqualTo(new[] { notes[0], notes[1], notes[2], notes[3], notes[5], notes[7], notes[8] }));
+        }
+
         [Test]
         public void EchoAddsAnOffbeatOnlyAfterAnIsolatedCircle()
         {
@@ -254,6 +287,59 @@ namespace osu.Game.Rulesets.Osu.Tests
             var mod = new OsuModRandomV2 { TransformationVersion = { Value = 100 } };
             Assert.That(() => workingBeatmap.GetPlayableBeatmap(ruleset, new[] { mod }), Throws.TypeOf<UnsupportedBeatmapVariantException>());
         }
+
+        [TestCase(1, false)]
+        [TestCase(2, true)]
+        public void RandomV2UnversionedScoresResolveToTheHistoricalAlgorithm(int expected, bool separate)
+        {
+            var ruleset = new OsuRuleset();
+            var mod = new APIMod { Acronym = "RDV2" }.ToMod(ruleset) as OsuModRandomV2;
+            Assert.That(mod, Is.Not.Null);
+            mod!.Seed.Value = 42;
+            mod.CustomAngle.Value = true;
+            mod.PatternMask.Value = 1;
+            mod.SeparatePatterns.Value = separate;
+            mod.JumpPatterns.Value = 1;
+            var original = randomV2Map();
+            mod.ApplyToBeatmap(original);
+
+            var explicitVersion = randomV2Map();
+            mod.TransformationVersion.Value = expected;
+            mod.ApplyToBeatmap(explicitVersion);
+
+            Assert.That(original.HitObjects.Select(h => h.Position), Is.EqualTo(explicitVersion.HitObjects.Select(h => h.Position)));
+        }
+
+        [Test]
+        public void RandomV2ReworkKeepsAutoPatternsWhenRecreatedFromScoreSettings()
+        {
+            var ruleset = new OsuRuleset();
+            var selected = ruleset.GetModsFor(ModType.Conversion).OfType<OsuModRandomV2>().Single();
+            selected.CustomAngle.Value = true;
+            selected.SeparatePatterns.Value = true;
+            selected.AutoRandomizeJumps.Value = true;
+            selected.AutoRandomizeBursts.Value = true;
+            var preview = randomV2Map();
+            ((OsuModRandomV2)selected.DeepClone()).ApplyToBeatmap(preview);
+
+            var played = randomV2Map();
+            var gameplay = (OsuModRandomV2)selected.DeepClone();
+            gameplay.ApplyToBeatmap(played);
+            Assert.That(gameplay.Seed.Value, Is.Not.Null);
+            Assert.That(gameplay.PatternSeed.Value, Is.Not.Null);
+            Assert.That(played.HitObjects.Select(h => h.Position), Is.EqualTo(preview.HitObjects.Select(h => h.Position)));
+
+            var replay = randomV2Map();
+            var replayMod = (OsuModRandomV2)new APIMod(gameplay).ToMod(ruleset);
+            replayMod.ApplyToBeatmap(replay);
+
+            Assert.That(replayMod.TransformationVersion.Value, Is.EqualTo(3));
+            Assert.That(replay.HitObjects.Select(h => h.Position), Is.EqualTo(played.HitObjects.Select(h => h.Position)));
+        }
+
+        private static OsuBeatmap randomV2Map() =>
+            createBeatmap(Enumerable.Range(0, 8).Select(i => circle(1000 + i * 250, i % 2 == 0 ? 110 : 250))
+                                    .Concat(Enumerable.Range(0, 4).Select(i => circle(3300 + i * 125, 120 + i * 30))).ToArray());
 
         [Test]
         public void RitsuModsUseTheirNewCategoriesAndRetiredModsStayLoadable()

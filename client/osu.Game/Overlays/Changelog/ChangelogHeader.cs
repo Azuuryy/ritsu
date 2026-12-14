@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Localisation;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Resources.Localisation.Web;
@@ -54,7 +55,7 @@ namespace osu.Game.Overlays.Changelog
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
-            streamsBackground.Colour = colourProvider.Background5;
+            streamsBackground.Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Background5, OverRitsuBackdrop);
         }
 
         private void showBuild(ValueChangedEvent<APIChangelogBuild> e)

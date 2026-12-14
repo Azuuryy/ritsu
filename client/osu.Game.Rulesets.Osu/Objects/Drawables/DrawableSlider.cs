@@ -20,8 +20,10 @@ using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Judgements;
 using osu.Game.Rulesets.Osu.Skinning.Default;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Skinning;
 using osuTK;
+using osu.Game.Rulesets.Osu.Skinning;
 
 namespace osu.Game.Rulesets.Osu.Objects.Drawables
 {
@@ -92,6 +94,16 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             AddLayout(relativeAnchorPositionLayout = new LayoutValue(Invalidation.DrawSize | Invalidation.MiscGeometry));
         }
 
+        // Ritsu: the Skin Workshop slider size for the ball and follow circle. Tracking uses the hit object's radius, not the drawing.
+        private float ballRetouchScale = 1;
+
+        protected override void ApplySkin(ISkinSource skin, bool allowFallback)
+        {
+            base.ApplySkin(skin, allowFallback);
+            ballRetouchScale = RitsuObjectScale.Slider(skin);
+            Ball.Scale = new Vector2(ScaleBindable.Value * ballRetouchScale);
+        }
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -129,14 +141,35 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
 
             PositionBindable.BindValueChanged(_ => Position = HitObject.StackedPosition);
             StackHeightBindable.BindValueChanged(_ => Position = HitObject.StackedPosition);
-            ScaleBindable.BindValueChanged(scale => Ball.Scale = new Vector2(scale.NewValue));
+            ScaleBindable.BindValueChanged(scale => Ball.Scale = new Vector2(scale.NewValue * ballRetouchScale));
 
             AccentColour.BindValueChanged(colour =>
             {
+                // Ritsu: the final judgement colour is for the body and ball only; nested objects keep their combo colour.
+                if (JudgementColour.Value != null)
+                    return;
+
                 foreach (var drawableHitObject in NestedHitObjects)
+                {
+                    // Ritsu: a slider head judged before the slider keeps the colour of its own judgement (Skin Workshop colours, part 4).
+                    if (drawableHitObject.JudgementColour.Value != null)
+                        continue;
+
                     drawableHitObject.AccentColour.Value = colour.NewValue;
+                }
             }, true);
         }
+
+        // Ritsu: the slider's body and ball take the colour of its final judgement (Skin Workshop colours, part 4). Without classic slider
+        // behaviour the slider itself is only hit or missed: hit takes the 300 colour.
+        protected override bool TakesJudgementColour => true;
+
+        protected override RitsuColour GetJudgementColour(HitResult result) => base.GetJudgementColour(result switch
+        {
+            HitResult.IgnoreHit => HitResult.Great,
+            HitResult.IgnoreMiss => HitResult.Miss,
+            _ => result,
+        });
 
         protected override JudgementResult CreateResult(Judgement judgement) => new OsuSliderJudgementResult(HitObject, judgement);
 
@@ -147,6 +180,9 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             // Ensure that the version will change after the upcoming BindTo().
             pathVersion.Value = int.MaxValue;
             PathVersion.BindTo(HitObject.Path.Version);
+
+            snakingEndpointsCached = false;
+            lastBallCentre = new Vector2(float.NaN);
         }
 
         public override void Shake() => shakeContainer.Shake();
@@ -158,6 +194,7 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             PathVersion.UnbindFrom(HitObject.Path.Version);
 
             slidingSample?.ClearSamples();
+            snakingEndpointsCached = false;
         }
 
         protected override void LoadSamples()
@@ -234,20 +271,37 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
 
         public readonly Bindable<bool> Tracking = new Bindable<bool>();
 
+        private Vector2 lastBallCentre = new Vector2(float.NaN);
+        private bool snakingEndpointsCached;
+        private double lastSnakedStart;
+        private double lastSnakedEnd;
+        private int lastSnakedPathVersion;
+        private Vector2 cachedSnakedStartPos;
+        private Vector2 cachedSnakedEndPos;
+
         protected override void Update()
         {
             base.Update();
 
-            Tracking.Value = SliderInputManager.Tracking;
+            bool tracking = SliderInputManager.Tracking;
+            if (Tracking.Value != tracking)
+                Tracking.Value = tracking;
 
             if (slidingSample != null)
             {
-                if (Tracking.Value && Time.Current >= HitObject.StartTime)
+                if (tracking && Time.Current >= HitObject.StartTime)
                 {
                     // keep the sliding sample playing at the current tracking position
                     if (!slidingSample.RequestedPlaying)
                         slidingSample.Play();
-                    slidingSample.Balance.Value = CalculateSamplePlaybackBalance(CalculateDrawableRelativePosition(Ball));
+
+                    // Ritsu: the balance only changes when the ball moves, so it is only recalculated then.
+                    Vector2 ballCentre = Ball.ScreenSpaceDrawQuad.Centre;
+                    if (ballCentre != lastBallCentre)
+                    {
+                        lastBallCentre = ballCentre;
+                        slidingSample.Balance.Value = CalculateSamplePlaybackBalance(CalculateDrawableRelativePosition(Ball));
+                    }
                 }
                 else if (slidingSample.IsPlaying || slidingSample.RequestedPlaying)
                     slidingSample.Stop();
@@ -269,14 +323,32 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
 
             if (repeatContainer.Count > 0)
             {
-                Vector2 snakingStart = HitObject.Path.PositionAt(SliderBody?.SnakedStart ?? 0);
-                Vector2 snakingEnd = HitObject.Path.PositionAt(SliderBody?.SnakedEnd ?? 0);
-                foreach (DrawableSliderRepeat repeat in repeatContainer)
-                    repeat.UpdateSnakingPosition(snakingStart, snakingEnd);
+                double snakedStart = SliderBody?.SnakedStart ?? 0;
+                double snakedEnd = SliderBody?.SnakedEnd ?? 0;
+                int currentPathVersion = HitObject.Path.Version.Value;
+
+                // the endpoints only depend on the snaked range and the path, so they are reused until one of those changes.
+                if (!snakingEndpointsCached || snakedStart != lastSnakedStart || snakedEnd != lastSnakedEnd || currentPathVersion != lastSnakedPathVersion)
+                {
+                    cachedSnakedStartPos = HitObject.Path.PositionAt(snakedStart);
+                    cachedSnakedEndPos = HitObject.Path.PositionAt(snakedEnd);
+                    lastSnakedStart = snakedStart;
+                    lastSnakedEnd = snakedEnd;
+                    lastSnakedPathVersion = currentPathVersion;
+                    snakingEndpointsCached = true;
+                }
+
+                for (int i = 0; i < repeatContainer.Count; i++)
+                    repeatContainer[i].UpdateSnakingPosition(cachedSnakedStartPos, cachedSnakedEndPos);
             }
 
-            Size = SliderBody?.Size ?? Vector2.Zero;
-            OriginPosition = SliderBody?.PathOffset ?? Vector2.Zero;
+            Vector2 newSize = SliderBody?.Size ?? Vector2.Zero;
+            if (Size != newSize)
+                Size = newSize;
+
+            Vector2 newOriginPosition = SliderBody?.PathOffset ?? Vector2.Zero;
+            if (OriginPosition != newOriginPosition)
+                OriginPosition = newOriginPosition;
 
             if (!relativeAnchorPositionLayout.IsValid)
             {
@@ -350,7 +422,8 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
             base.UpdateStartTimeStateTransforms();
 
             Ball.FadeIn();
-            Ball.ScaleTo(HitObject.Scale);
+            // Ritsu: keep the Skin Workshop slider size when the ball appears.
+            Ball.ScaleTo(HitObject.Scale * ballRetouchScale);
         }
 
         protected override void UpdateHitStateTransforms(ArmedState state)

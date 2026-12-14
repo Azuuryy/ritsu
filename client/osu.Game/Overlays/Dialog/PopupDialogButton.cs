@@ -17,6 +17,9 @@ namespace osu.Game.Overlays.Dialog
         {
             Height = 50;
             TextSize = 18;
+
+            // Ritsu: popup dialog buttons are flat; the animated triangles are left to other buttons.
+            ShowTriangles = false;
         }
     }
 }

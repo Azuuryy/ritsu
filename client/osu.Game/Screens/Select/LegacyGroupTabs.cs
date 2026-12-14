@@ -30,11 +30,25 @@ namespace osu.Game.Screens.Select
     {
         public Bindable<GroupMode> Current { get; } = new Bindable<GroupMode>();
 
-        // cada tab es un rectangulo redondeado del ancho del step mas o menos, con un solape chiquito
-        // para que cierren las junturas (banda pegada, no el solape pesado de la textura entera de 228px).
-        private const float step = 124f;
-        private const float bg_width = 150f;
-        private const float tab_height = 24f;
+        // Ritsu: stable draws the skin's whole selection-tab at its own size, the tabs 74 of its units apart (x1.6) and overlapping. Skins that paint the
+        // tabs in an image above leave holes where it shows, so its size and place matter.
+        private const float step = 118.4f;
+        private const float tab_height = 38.4f;
+
+        // The classic selection-tab's height: its middle is the strip's.
+        private const float classic_tab_height = 24;
+
+        // Where the tabs answer, as measured on stable: the header's right part, split in five, down to where the list starts.
+        private const float slot_left = 730;
+        private const float slot_width = (1366 - slot_left) / 5;
+        private const float slot_height = 104;
+
+        private readonly OsuClickableContainer[] slots = new OsuClickableContainer[5];
+
+        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => slots.Any(s => s?.ReceivePositionalInputAt(screenSpacePos) == true);
+
+        /// <summary>Where the strip sits in the 1366x768 space.</summary>
+        public static readonly Vector2 POSITION = new Vector2(733.8f, 46.8f);
 
         private static readonly Color4 crimson = Color4.Crimson;
 
@@ -52,12 +66,12 @@ namespace osu.Game.Screens.Select
         private OsuSpriteText[] labels = null!;
 
         [BackgroundDependencyLoader]
-        private void load(ISkinSource skin)
+        private void load(ISkinSource skin, SkinManager skins)
         {
             Height = tab_height;
             Width = tab_definitions.Length * step;
 
-            Texture? tabTexture = skin.GetTexture(@"selection-tab");
+            Texture? tabTexture = skin.GetTexture(@"selection-tab") ?? skins.DefaultClassicSkin.GetTexture(@"selection-tab");
 
             backgroundLayer = new Container { RelativeSizeAxes = Axes.Both };
             var foregroundLayer = new Container { RelativeSizeAxes = Axes.Both };
@@ -72,25 +86,32 @@ namespace osu.Game.Screens.Select
                 backgroundLayer.Add(backgrounds[i] = new Sprite
                 {
                     Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.Centre,
-                    X = i * step + step / 2,
-                    Size = new Vector2(bg_width, tab_height),
+                    // Ritsu: placed by its top left corner, as stable: a skin's taller tab paints its band there, under the holes its
+                    // image above leaves for the tab names, and none sticks out to the left of the skin's header.
+                    Origin = Anchor.TopLeft,
+                    X = i * step,
+                    Y = -classic_tab_height / 2,
+                    Size = tabTexture == null ? Vector2.Zero : new Vector2(tabTexture.DisplayWidth, tabTexture.DisplayHeight),
                     Texture = tabTexture,
                     Colour = crimson,
                 });
 
+                // Ritsu: as on stable, the tabs share the header's right part from the screen's top: a skin's small names are easy to hit.
                 var slot = new OsuClickableContainer
                 {
-                    Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.CentreLeft,
-                    X = i * step,
-                    Size = new Vector2(step, tab_height),
+                    X = slot_left - POSITION.X + i * slot_width,
+                    Y = -POSITION.Y,
+                    Size = new Vector2(slot_width, slot_height),
                     Action = () => Current.Value = def.mode,
                 };
-                slot.Add(labels[i] = new OsuSpriteText
+                slots[i] = slot;
+
+                // The name is in the middle of its tab.
+                foregroundLayer.Add(labels[i] = new OsuSpriteText
                 {
-                    Anchor = Anchor.Centre,
+                    Anchor = Anchor.CentreLeft,
                     Origin = Anchor.Centre,
+                    X = i * step + (tabTexture?.DisplayWidth ?? step) / 2,
                     Text = def.text,
                     Font = LegacyFonts.Get(14, FontWeight.Bold),
                     Shadow = true,

@@ -20,6 +20,7 @@ using osu.Framework.Input.Events;
 using osu.Game.Audio;
 using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.Containers;
 using osu.Game.Online.API;
@@ -77,7 +78,7 @@ namespace osu.Game.Overlays
                             new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Colour = ColourProvider.Background5,
+                                Colour = RitsuPanelBackdrop.OverBackdrop(ColourProvider.Background5, OverRitsuBackdrop),
                             },
                             panelTarget = new Container
                             {
@@ -96,6 +97,7 @@ namespace osu.Game.Overlays
                 panelTarget.Child = new RitsuBeatmapCatalogue(ScrollFlow);
             }
 
+            filterControl.OverRitsuBackdrop = OverRitsuBackdrop;
             filterControl.TypingStarted = onTypingStarted;
             filterControl.SearchStarted = onSearchStarted;
             filterControl.SearchFinished = onSearchFinished;

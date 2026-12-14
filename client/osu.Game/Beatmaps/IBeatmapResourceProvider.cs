@@ -19,6 +19,9 @@ namespace osu.Game.Beatmaps
         /// </summary>
         TextureStore BeatmapPanelTextureStore { get; }
 
+        /// <summary>Ritsu: whole backgrounds, made small.</summary>
+        TextureStore BeatmapThumbnailTextureStore { get; }
+
         /// <summary>
         /// Access a global track store for retrieving beatmap tracks from.
         /// </summary>

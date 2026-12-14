@@ -31,6 +31,9 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
     {
         public OsuAction? HitAction => HitArea.HitAction;
         protected virtual OsuSkinComponents CirclePieceComponent => OsuSkinComponents.HitCircle;
+
+        // Ritsu: a circle and a slider head take the colour of their judgement (Skin Workshop colours, part 4).
+        protected override bool TakesJudgementColour => true;
         protected virtual Drawable CreateDefaultCirclePiece() => new MainCirclePiece();
 
         public SkinnableDrawable ApproachCircle { get; private set; } = null!;
@@ -81,6 +84,9 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
                         {
                             ShakeDuration = 30,
                             RelativeSizeAxes = Axes.Both,
+                            // Ritsu: the Skin Workshop size scales this container; keep it around the circle's centre.
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
                             Children = new Drawable[]
                             {
                                 CirclePiece = new SkinnableDrawable(new OsuSkinComponentLookup(CirclePieceComponent), _ => CreateDefaultCirclePiece())
@@ -135,6 +141,20 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
         }
 
         public override void Shake() => shakeContainer.Shake();
+
+        /// <summary>
+        /// Ritsu: the Skin Workshop size of this circle. The circle and its approach circle are drawn larger or smaller;
+        /// <see cref="HitArea"/> sits outside the scaled container and keeps the beatmap's size.
+        /// </summary>
+        protected virtual float GetVisualScale(ISkinSource skin) => RitsuObjectScale.Circle(skin);
+
+        protected override void ApplySkin(ISkinSource skin, bool allowFallback)
+        {
+            base.ApplySkin(skin, allowFallback);
+            shakeContainer.Scale = new Vector2(GetVisualScale(skin));
+            // Ritsu: the approach circle's own size, inside the circle's (its Scale is the approach animation).
+            ApproachCircle.Size = new Vector2(RitsuObjectScale.ApproachCircle(skin));
+        }
 
         [Resolved(canBeNull: true)]
         private OsuPlayfield? playfield { get; set; }

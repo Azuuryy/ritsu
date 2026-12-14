@@ -19,19 +19,13 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
     /// </summary>
     public partial class ToriiGameplaySettings : SettingsSubsection
     {
-        protected override LocalisableString Header => "Gameplay";
+        protected override LocalisableString Header => "Retries and breaks";
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
             Children = new Drawable[]
             {
-                new SettingsItemV2(new FormEnumDropdown<RitsuPlaytimeMode>
-                {
-                    Caption = "Local profile playtime method",
-                    Current = config.GetBindable<RitsuPlaytimeMode>(OsuSetting.RitsuPlaytimeMode),
-                    HintText = "Estimate from recorded scores, using the playable map length with or without breaks. Failed attempts may be overestimated.",
-                }),
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = "Confirm Retry/Quit on long attempts",
@@ -41,16 +35,6 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                 })
                 {
                     Keywords = new[] { @"retry", @"quit", @"confirm", @"pause", @"fail", @"double", @"click", @"misclick", @"torii" },
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = ToriiSettingsStrings.ConstantHitsoundVolume,
-                    Current = config.GetBindable<bool>(OsuSetting.ToriiConstantHitsoundVolume),
-                    HintText = ToriiSettingsStrings.ConstantHitsoundVolumeHint,
-                    NewFeatureId = NewFeatureRegistry.ConstantHitsoundVolume,
-                })
-                {
-                    Keywords = new[] { @"hitsound", @"hitsounds", @"volume", @"constant", @"quiet", @"silent", @"mcosu", @"torii" },
                 },
                 new SettingsItemV2(new FormCheckBox
                 {
@@ -76,7 +60,7 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                 {
                     Caption = "Skip directly to the end of breaks",
                     Current = config.GetBindable<bool>(OsuSetting.RitsuSkipBreakToEnd),
-                    HintText = "Use Modosu's break skip target instead of leaving the Torii lead-in.",
+                    HintText = "Use Modosu's break skip target instead of leaving the Ritsu lead-in.",
                 }),
             };
         }

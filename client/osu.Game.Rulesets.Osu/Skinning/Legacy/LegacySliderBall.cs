@@ -3,6 +3,7 @@
 
 using System;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Animations;
@@ -12,6 +13,7 @@ using osu.Framework.Graphics.Textures;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -20,6 +22,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
     public partial class LegacySliderBall : CompositeDrawable
     {
         private readonly ISkin skin;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
 
         [Resolved(canBeNull: true)]
         private DrawableHitObject? parentObject { get; set; }
@@ -45,6 +50,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             Vector2 maxSize = OsuLegacySkinTransformer.MAX_FOLLOW_CIRCLE_AREA_SIZE;
 
             var ballColour = skin.GetConfig<OsuSkinColour, Color4>(OsuSkinColour.SliderBall)?.Value ?? Color4.White;
+            var ballGradient = RitsuColourElements.GradientIfShown(skin.GetRitsuColour(RitsuColourElement.SliderBall), ballColour);
             ballTextures = skin.GetTextures("sliderb", default, default, true, "", maxSize, out _);
 
             InternalChildren = new Drawable[]
@@ -60,7 +66,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Colour = ballColour,
+                    Colour = ballGradient != null ? Color4.White : ballColour,
                 },
                 layerSpec = new Sprite
                 {
@@ -71,6 +77,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 },
             };
 
+            // Ritsu: a gradient ball colour is drawn by the ball image's shader (Skin Workshop colours).
+            RitsuGradientEffect.Show(ballAnimation, ballGradient, shaders, colourSources);
+
             if (parentObject != null)
                 parentObject.HitObjectApplied += onHitObjectApplied;
 
@@ -78,6 +87,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         }
 
         private readonly IBindable<Color4> accentColour = new Bindable<Color4>();
+        private readonly Bindable<RitsuColour> comboGradient = new Bindable<RitsuColour>();
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
 
         protected override void LoadComplete()
         {
@@ -91,9 +104,18 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 if (skin.GetConfig<SkinConfiguration.LegacySetting, bool>(SkinConfiguration.LegacySetting.AllowSliderBallTint)?.Value == true)
                 {
                     accentColour.BindTo(parentObject.AccentColour);
-                    accentColour.BindValueChanged(a => ballAnimation.Colour = a.NewValue, true);
+                    comboGradient.BindTo(parentObject.ComboGradient);
+                    accentColour.BindValueChanged(_ => updateTint());
+                    comboGradient.BindValueChanged(_ => updateTint(), true);
                 }
             }
+        }
+
+        // Ritsu: the ball tinted with the combo colour draws a gradient combo colour with its shader.
+        private void updateTint()
+        {
+            ballAnimation.Colour = comboGradient.Value != null ? Color4.White : accentColour.Value;
+            RitsuGradientEffect.Show(ballAnimation, comboGradient.Value, shaders, colourSources);
         }
 
         protected override void UpdateAfterChildren()

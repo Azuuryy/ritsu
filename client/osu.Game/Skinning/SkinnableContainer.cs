@@ -4,9 +4,12 @@
 using System;
 using System.Linq;
 using System.Threading;
+using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Screens.Play;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Skinning
 {
@@ -48,16 +51,64 @@ namespace osu.Game.Skinning
             Lookup = lookup;
         }
 
-        public void Reload() => Reload((
-                CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
-                ?? CurrentSkin.GetDrawableComponent(Lookup))
-            as Container);
+        // Ritsu: the active interface version answers gameplay zones before the skin (Skin Workshop interfaces, part 1).
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayouts? interfaces { get; set; }
+
+        // Ritsu: the run these containers belong to, so a version only lays out osu!standard.
+        [Resolved(CanBeNull = true)]
+        private GameplayState? gameplayState { get; set; }
+
+        // Ritsu: views that show the skin alone leave the interface out.
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceHidden? interfaceHidden { get; set; }
+
+        // Ritsu: the layouts of the other screens (Interface Workshop, part 1a). Gameplay keeps the nearest gameplay layouts above.
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayoutSet? interfaceSet { get; set; }
+
+        private IBindable<int>? interfaceRevision;
+
+        /// <summary>Ritsu: whether the interface changed and the rebuild it asked for has not started: what is shown is out of date.</summary>
+        internal bool InterfaceReloadScheduled { get; private set; }
+
+        private RitsuInterfaceLayouts? layouts
+            => RitsuInterfaceZones.Of(Lookup) is RitsuInterfaceZone zone
+                ? RitsuInterfaceZones.ScreenOf(zone) == RitsuInterfaceScreen.Gameplay ? interfaces : interfaceSet?.For(zone)
+                : null;
+
+        public void Reload()
+        {
+            Drawable? layout = interfaceHidden == null ? layouts?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo) : null;
+
+            if (layout == null && Lookup.Lookup != GlobalSkinnableContainers.Results)
+                layout = CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup)) ?? CurrentSkin.GetDrawableComponent(Lookup);
+
+            Reload(layout as Container);
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (layouts is RitsuInterfaceLayouts own)
+            {
+                interfaceRevision = own.Revision.GetBoundCopy();
+                interfaceRevision.BindValueChanged(_ =>
+                {
+                    InterfaceReloadScheduled = true;
+                    Scheduler.AddOnce(Reload);
+                });
+            }
+        }
 
         public void Reload(Container? componentsContainer)
         {
+            // Ritsu: not loaded before the list empties, so whoever follows the list (the skin editor) does not take the empty zone as loaded.
+            ComponentsLoaded = false;
+            InterfaceReloadScheduled = false;
             ClearInternal();
             components.Clear();
-            ComponentsLoaded = false;
 
             content = componentsContainer ?? new Container
             {

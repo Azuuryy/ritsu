@@ -62,7 +62,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Open Torii folder"
         /// </summary>
-        public static LocalisableString OpenOsuFolder => new TranslatableString(getKey(@"open_osu_folder"), @"Open Torii folder");
+        public static LocalisableString OpenOsuFolder => new TranslatableString(getKey(@"open_osu_folder"), @"Open Ritsu folder");
 
         /// <summary>
         /// "Export logs"
@@ -87,7 +87,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Learn more about Torii"
         /// </summary>
-        public static LocalisableString LearnMoreAboutLazer => new TranslatableString(getKey(@"learn_more_about_torii"), @"Learn more about Torii");
+        public static LocalisableString LearnMoreAboutLazer => new TranslatableString(getKey(@"learn_more_about_torii"), @"Learn more about Ritsu");
 
         /// <summary>
         /// "Check out the feature comparison and FAQ"

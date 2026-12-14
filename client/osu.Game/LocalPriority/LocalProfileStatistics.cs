@@ -546,7 +546,7 @@ namespace osu.Game.LocalPriority
                                .Select(s => s.Entry)
                                .ToArray();
 
-            // Settings → Ritsu "Do not hide unranked scores": per beatmap, the best score that gives no PP is listed too
+            // Settings → Local profiles "Do not hide unranked scores": per beatmap, the best score that gives no PP is listed too
             // (faded, not weighted) when it would beat the beatmap's counted score.
             IReadOnlyList<LocalScoreEntry> bestScores = weightedBest;
 

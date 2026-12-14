@@ -6,6 +6,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Game.Graphics.Backgrounds;
 using osuTK.Graphics;
 
 namespace osu.Game.Overlays
@@ -95,10 +96,35 @@ namespace osu.Game.Overlays
         // after the rest of the overlay re-tints from a CustomUIHue change.
         private IDisposable? titleBackgroundThemeBinding;
 
+        private OverlayColourProvider? titleColourProvider;
+        private bool overRitsuBackdrop;
+
+        /// <summary>
+        /// Ritsu: whether the interface style backdrop is drawn behind the overlay, so that the title strip is translucent.
+        /// </summary>
+        public bool OverRitsuBackdrop
+        {
+            get => overRitsuBackdrop;
+            set
+            {
+                overRitsuBackdrop = value;
+
+                if (titleColourProvider != null)
+                    bindTitleBackground();
+            }
+        }
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
-            titleBackgroundThemeBinding = titleBackground.BindThemeColour(colourProvider, p => p.Dark5);
+            titleColourProvider = colourProvider;
+            bindTitleBackground();
+        }
+
+        private void bindTitleBackground()
+        {
+            titleBackgroundThemeBinding?.Dispose();
+            titleBackgroundThemeBinding = titleBackground.BindThemeColour(titleColourProvider, p => RitsuPanelBackdrop.OverBackdrop(p.Dark5, overRitsuBackdrop));
         }
 
         protected virtual Drawable CreateContent() => Empty();

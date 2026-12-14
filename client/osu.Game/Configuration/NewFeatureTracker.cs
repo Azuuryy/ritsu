@@ -85,7 +85,8 @@ namespace osu.Game.Configuration
 
         public NewFeatureTracker(Storage baseStorage)
         {
-            toriiStorage = baseStorage.GetStorageForDirectory(@"torii");
+            Offline.RitsuDataNames.MigrateSidecarFile(baseStorage, filename);
+            toriiStorage = baseStorage.GetStorageForDirectory(Offline.RitsuDataNames.SidecarFolderName(baseStorage));
         }
 
         /// <summary>

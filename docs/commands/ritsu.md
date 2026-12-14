@@ -33,9 +33,9 @@ Ouvrir la palette avec **Ctrl+Maj+P** depuis le menu principal, le Song Select s
 | `/queue up` | Choisir une difficulté à remonter |
 | `/queue down` | Choisir une difficulté à descendre |
 | `/bpm [cible] [--keep-ar]` | Ouvrir le dialogue BPM. La compensation DA est disponible en standard et en catch |
-| `/profiler start` | Démarrer une capture locale Windows de 30 secondes |
-| `/profiler continuous` | Enregistrer en continu jusqu’à l’arrêt, par segments, sous Windows |
-| `/profiler spikes` | Enregistrer les frames Draw de 8 ms ou plus et leur contexte |
+| `/profiler start` | Démarrer une capture locale de 30 secondes sous Windows ou Linux |
+| `/profiler continuous` | Enregistrer en continu jusqu’à l’arrêt, par segments, sous Windows ou Linux |
+| `/profiler spikes` | Enregistrer les frames Draw de 8 ms ou plus et leur contexte sous Windows ou Linux |
 | `/profiler stop` | Terminer la capture et exporter le rapport |
 
 Les mêmes captures se lancent depuis **Réglages › Debug › Frame profiler**. Voir [le profilage local](../frame-profiling.md).

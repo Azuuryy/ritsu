@@ -7,6 +7,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -17,6 +18,7 @@ using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Mods;
@@ -267,8 +269,8 @@ namespace osu.Game.Tests.Visual.UserInterface
             AddStep("select difficulty adjust via panel", () => getPanelForMod(typeof(OsuModDifficultyAdjust)).TriggerClick());
             assertCustomisationToggleState(disabled: false, active: true);
 
-            AddStep("select variant with only a hidden version setting", () => SelectedMods.Value = new[] { new OsuModHalfStream() });
-            assertCustomisationToggleState(disabled: true, active: false);
+            AddStep("select Streamline with a configurable threshold", () => SelectedMods.Value = new[] { new OsuModHalfStream() });
+            assertCustomisationToggleState(disabled: false, active: false);
 
             AddStep("select decoys with visible settings", () => SelectedMods.Value = new[] { new OsuModDecoyCircles() });
             assertCustomisationToggleState(disabled: false, active: false);
@@ -279,6 +281,29 @@ namespace osu.Game.Tests.Visual.UserInterface
                 InputManager.Click(MouseButton.Left);
             });
             assertCustomisationToggleState(disabled: false, active: false);
+        }
+
+        [Test]
+        public void TestRandomV2PatternPreviewsFollowTheHoveredPattern()
+        {
+            createScreen();
+            AddStep("select RandomV2 with patterns enabled", () =>
+                SelectedMods.Value = new[] { new OsuModRandomV2 { CustomAngle = { Value = true } } });
+            AddStep("open customisation", () => InputManager.MoveMouseTo(modSelectOverlay.ChildrenOfType<ModCustomisationHeader>().Single()));
+            assertCustomisationToggleState(disabled: false, active: true);
+            AddUntilStep("pattern controls are loaded", () => patternSettings()?.IsLoaded == true);
+            AddStep("scroll to the patterns", () => pattern("Arc").FindClosestParent<OsuScrollContainer>()!.ScrollIntoView(pattern("Arc"), false));
+            AddStep("hover Arc", () => InputManager.MoveMouseTo(pattern("Arc")));
+            AddUntilStep("Arc preview shown", () => hasPreview("Arc"));
+            AddStep("hover Back and Forth", () => InputManager.MoveMouseTo(pattern("Back and Forth")));
+            AddUntilStep("Back and Forth preview shown", () => hasPreview("Back and Forth"));
+
+            OsuModRandomV2.PatternSetting? patternSettings() => modSelectOverlay.ChildrenOfType<OsuModRandomV2.PatternSetting>()
+                                                                               .SingleOrDefault(item => item.GetType() == typeof(OsuModRandomV2.PatternSetting));
+
+            OsuCheckbox pattern(string name) => patternSettings()!.ChildrenOfType<OsuCheckbox>().Single(checkbox => checkbox.Name == name);
+
+            bool hasPreview(string name) => this.ChildrenOfType<CompositeDrawable>().Any(drawable => drawable.IsPresent && drawable.Name == $"RandomV2 pattern preview: {name}");
         }
 
         [Test]

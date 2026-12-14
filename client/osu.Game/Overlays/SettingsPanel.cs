@@ -14,6 +14,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Backdrops;
+using osu.Game.Graphics.Backgrounds;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Effects;
@@ -81,6 +82,8 @@ namespace osu.Game.Overlays
         private System.IDisposable customUiHueBinding;
         // torii DARK GLASS: GlassBackdrop en vez de Box plano, para blurear la escena detras del panel.
         private GlassBackdrop panelBackground = null!;
+        // Ritsu: the interface style backdrop, built the first time the panel is shown.
+        private RitsuPanelBackdrop ritsuBackdrop = null!;
 
         [Resolved(CanBeNull = true)]
         private osu.Game.Online.API.IAPIProvider api { get; set; }
@@ -105,6 +108,14 @@ namespace osu.Game.Overlays
                 RelativeSizeAxes = Axes.Y,
                 Children = new Drawable[]
                 {
+                    // Ritsu: covers the same area as the glass below, so the style also reaches the sidebar. It is made wider
+                    // instead of scaled, which would stretch its image.
+                    ritsuBackdrop = new RitsuPanelBackdrop(panel: true)
+                    {
+                        Anchor = Anchor.TopRight,
+                        Origin = Anchor.TopRight,
+                        Width = 2, // over-extend to the left for transitions
+                    },
                     panelBackground = new GlassBackdrop
                     {
                         Anchor = Anchor.TopRight,
@@ -112,7 +123,7 @@ namespace osu.Game.Overlays
                         Scale = new Vector2(2, 1), // over-extend to the left for transitions
                         RelativeSizeAxes = Axes.Both,
                         TintColour = colourProvider.Background4.Opacity(ThemeAware.GlassAlpha(0.8f)), // torii dark glass
-                        Alpha = 1,
+                        Alpha = 0, // Ritsu: hidden, the interface style backdrop replaces it.
                     },
                     loading = new LoadingLayer
                     {
@@ -188,6 +199,8 @@ namespace osu.Game.Overlays
 
         protected override void PopIn()
         {
+            ritsuBackdrop.Activate();
+
             ContentContainer.MoveToX(ExpandedPosition, TRANSITION_LENGTH, Easing.OutQuint);
 
             SectionsContainer.FadeEdgeEffectTo(WaveContainer.SHADOW_OPACITY, WaveContainer.APPEAR_DURATION, Easing.Out);
@@ -350,12 +363,16 @@ namespace osu.Game.Overlays
                     Direction = FillDirection.Vertical,
                 };
 
+            // Ritsu: when present, the header is translucent so that the interface style shows through it.
+            [Resolved(CanBeNull = true)]
+            private OsuConfigManager config { get; set; }
+
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider)
             {
                 HeaderBackground = new Box
                 {
-                    Colour = colourProvider.Background5.Opacity(ThemeAware.GlassAlpha(0.85f)), // torii dark glass
+                    Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Background5.Opacity(ThemeAware.GlassAlpha(0.85f)), config != null), // torii dark glass
                     RelativeSizeAxes = Axes.Both
                 };
 

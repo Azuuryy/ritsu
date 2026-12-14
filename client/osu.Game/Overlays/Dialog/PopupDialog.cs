@@ -6,6 +6,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -14,8 +15,8 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Backdrops;
 using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osuTK;
@@ -34,6 +35,9 @@ namespace osu.Game.Overlays.Dialog
 
         private readonly Box flashLayer;
         private Sample? flashSample;
+        private Bindable<RitsuInterfaceStyle> interfaceStyle = null!;
+        private RitsuInterfacePalette palette = RitsuInterfacePalette.For(RitsuInterfaceStyle.Background);
+        private Color4? ringColour;
 
         private readonly Container content;
         private readonly Container ring;
@@ -45,6 +49,19 @@ namespace osu.Game.Overlays.Dialog
         protected override Container<Drawable> Content => content;
 
         public Container MainContent { get; private set; }
+
+        /// <summary>
+        /// A ring colour chosen by this dialog. When <c>null</c>, the ring follows the Ritsu interface style palette.
+        /// </summary>
+        public Color4? RingColour
+        {
+            get => ringColour;
+            set
+            {
+                ringColour = value;
+                applyRingColour();
+            }
+        }
 
         private bool actionInvoked;
 
@@ -163,18 +180,10 @@ namespace osu.Game.Overlays.Dialog
                             RelativeSizeAxes = Axes.Both,
                             Children = new Drawable[]
                             {
-                                // torii dark glass: fondo del popup como vidrio (blur de la escena detras)
-                                new GlassBackdrop
+                                new RitsuPanelBackdrop
                                 {
-                                    RelativeSizeAxes = Axes.Both,
-                                    TintColour = Color4Extensions.FromHex(@"221a21").Opacity(ThemeAware.GlassAlpha(0.8f)),
-                                },
-                                new Triangles
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    ColourLight = Color4Extensions.FromHex(@"271e26"),
-                                    ColourDark = Color4Extensions.FromHex(@"1e171e"),
-                                    TriangleScale = 4,
+                                    CornerRadius = 20,
+                                    CornerExponent = 2.5f,
                                 },
                                 flashLayer = new Box
                                 {
@@ -274,9 +283,28 @@ namespace osu.Game.Overlays.Dialog
         }
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, OsuConfigManager config)
         {
             flashSample = audio.Samples.Get(@"UI/default-select-disabled");
+
+            interfaceStyle = RitsuInterfacePalette.Track(config, p =>
+            {
+                palette = p;
+                applyRingColour();
+            });
+        }
+
+        private void applyRingColour()
+        {
+            Color4 colour = ringColour ?? palette.IconRing;
+            ring.BorderColour = colour;
+            icon.Colour = colour;
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            interfaceStyle?.UnbindAll();
+            base.Dispose(isDisposing);
         }
 
         /// <summary>

@@ -532,7 +532,13 @@ namespace osu.Game.Tests.Visual.Ranking
         {
             ResultsScreen results = null;
 
-            AddStep("load results", () => Child = resultsContainer = new TestResultsContainer(results = createResults()));
+            AddStep("load default results", () =>
+            {
+                var config = Dependencies.Get<OsuConfigManager>();
+                config.SetValue(OsuSetting.UseV2ResultsScreen, false);
+                config.SetValue(OsuSetting.ToriiStableResults, false);
+                Child = resultsContainer = new TestResultsContainer(results = createResults());
+            });
 
             // expanded panel should be centered the moment results screen is loaded
             // but can potentially be scrolled away on certain specific load scenarios.

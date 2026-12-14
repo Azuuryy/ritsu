@@ -71,10 +71,21 @@ namespace osu.Game.Skinning
             };
         }
 
-        public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT) => Textures?.Get(componentName, wrapModeS, wrapModeT);
+        public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT)
+        {
+            // Ritsu: retain the scale of the imported texture.
+            if (Retouches?.TryGetTexture(componentName, wrapModeS, wrapModeT, out var retouched) == true)
+                return retouched;
+
+            return Textures?.Get(componentName, wrapModeS, wrapModeT);
+        }
 
         public override ISample? GetSample(ISampleInfo sampleInfo)
         {
+            // Ritsu: prefer the skin's retouched sample.
+            if (Retouches?.TryGetSample(sampleInfo, out var retouched) == true)
+                return retouched;
+
             foreach (string lookup in sampleInfo.LookupNames)
             {
                 var sample = GetSampleFromSkinFiles(lookup, sampleInfo.IsHitsound)
@@ -287,6 +298,10 @@ namespace osu.Game.Skinning
 
         public override IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup)
         {
+            // Ritsu: prefer the skin's retouched configuration.
+            if (Retouches?.TryGetConfig<TLookup, TValue>(lookup, out var retouched) == true)
+                return retouched;
+
             // todo: this code is pulled from LegacySkin and should not exist.
             // will likely change based on how databased storage of skin configuration goes.
             switch (lookup)

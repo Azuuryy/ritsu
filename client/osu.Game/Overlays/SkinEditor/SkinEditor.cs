@@ -19,6 +19,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using Web = osu.Game.Resources.Localisation.Web;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using osu.Game.Database;
 using osu.Game.Graphics;
@@ -33,20 +34,25 @@ using osu.Game.Screens.Edit;
 using osu.Game.Screens.Edit.Components;
 using osu.Game.Screens.Edit.Components.Menus;
 using osu.Game.Skinning;
+using osu.Game.Screens;
+using osu.Game.Screens.Select;
+using osu.Game.Screens.SkinWorkshop;
 using osu.Framework.Graphics.Cursor;
 using osu.Game.Input.Bindings;
 using osu.Game.Utils;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Overlays.SkinEditor
 {
     [Cached(typeof(SkinEditor))]
-    public partial class SkinEditor : VisibilityContainer, ICanAcceptFiles, IKeyBindingHandler<PlatformAction>, IKeyBindingHandler<GlobalAction>, IEditorChangeHandler
+    [Cached(typeof(ISkinLayoutEditor))] // Ritsu: the layout tools resolve their host through this (Skin Workshop interfaces, part 1).
+    public partial class SkinEditor : VisibilityContainer, ICanAcceptFiles, IKeyBindingHandler<PlatformAction>, IKeyBindingHandler<GlobalAction>, IEditorChangeHandler, ISkinLayoutEditor
     {
         public const double TRANSITION_DURATION = 300;
 
         public const float MENU_HEIGHT = 40;
 
-        public readonly BindableList<ISerialisableDrawable> SelectedComponents = new BindableList<ISerialisableDrawable>();
+        public BindableList<ISerialisableDrawable> SelectedComponents { get; } = new BindableList<ISerialisableDrawable>();
 
         public bool ExternalEditInProgress => externalEditOperation != null && !externalEditOperation.IsCompleted;
 
@@ -74,10 +80,17 @@ namespace osu.Game.Overlays.SkinEditor
         [Resolved]
         private SkinEditorOverlay? skinEditorOverlay { get; set; }
 
+        // Ritsu: opens the Skin Workshop from the File menu.
+        [Resolved]
+        private IPerformFromScreenRunner? performer { get; set; }
+
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
 
         private readonly Bindable<GlobalSkinnableContainerLookup?> selectedTarget = new Bindable<GlobalSkinnableContainerLookup?>();
+
+        // Ritsu: the container new and pasted components go to (tests).
+        internal Bindable<GlobalSkinnableContainerLookup?> SelectedTarget => selectedTarget;
 
         private bool hasBegunMutating;
 
@@ -86,7 +99,23 @@ namespace osu.Game.Overlays.SkinEditor
         private EditorSidebar componentsSidebar = null!;
         private EditorSidebar settingsSidebar = null!;
 
-        private SkinEditorChangeHandler? changeHandler;
+        private EditorChangeHandler? changeHandler;
+
+        // Ritsu: interface zones are edited in an interface version, never in the skin.
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayoutSet? interfaceSet { get; set; }
+
+        [Resolved(CanBeNull = true)]
+        private RitsuInterfaceLayouts? gameplayLayouts { get; set; }
+
+        /// <summary>
+        /// Ritsu: set when the editor sits inside the Skin Workshop's Gameplay tab. The scene library, "Open Skin Workshop" and "Exit"
+        /// are hidden there, since they would leave the workshop.
+        /// </summary>
+        public bool Embedded { get; init; }
+
+        /// <summary>Ritsu: the interface version being edited for the target screen.</summary>
+        public RitsuInterfaceEditSession? InterfaceSession { get; private set; }
 
         private EditorMenuItem undoMenuItem = null!;
         private EditorMenuItem redoMenuItem = null!;
@@ -118,6 +147,31 @@ namespace osu.Game.Overlays.SkinEditor
         public SkinEditor(Drawable targetScreen)
         {
             UpdateTargetScreen(targetScreen);
+        }
+
+        private OsuMenuItem[] createFileMenuItems()
+        {
+            var items = new List<OsuMenuItem>
+            {
+                new EditorMenuItem(Web.CommonStrings.ButtonsSave, MenuItemType.Standard, () => Save()) { Hotkey = new Hotkey(PlatformAction.Save) },
+                new EditorMenuItem(CommonStrings.Export, MenuItemType.Standard, () => skins.ExportCurrentSkin()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
+                new EditorMenuItem(EditorStrings.EditExternally, MenuItemType.Standard, () => _ = editExternally()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
+            };
+
+            // Ritsu: retouch the current skin without changing its files; not offered from inside the workshop.
+            if (!Embedded)
+                items.Add(new EditorMenuItem("Open Skin Workshop", MenuItemType.Standard, openSkinWorkshop));
+
+            items.Add(new OsuMenuItemSpacer());
+            items.Add(new EditorMenuItem(CommonStrings.RevertToDefault, MenuItemType.Destructive, () => dialogOverlay?.Push(new RevertConfirmDialog(revert))));
+
+            if (!Embedded)
+            {
+                items.Add(new OsuMenuItemSpacer());
+                items.Add(new EditorMenuItem(CommonStrings.Exit, MenuItemType.Standard, () => skinEditorOverlay?.Hide()));
+            }
+
+            return items.ToArray();
         }
 
         [BackgroundDependencyLoader]
@@ -162,16 +216,7 @@ namespace osu.Game.Overlays.SkinEditor
                                             {
                                                 new MenuItem(CommonStrings.MenuBarFile)
                                                 {
-                                                    Items = new OsuMenuItem[]
-                                                    {
-                                                        new EditorMenuItem(Web.CommonStrings.ButtonsSave, MenuItemType.Standard, () => Save()) { Hotkey = new Hotkey(PlatformAction.Save) },
-                                                        new EditorMenuItem(CommonStrings.Export, MenuItemType.Standard, () => skins.ExportCurrentSkin()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
-                                                        new EditorMenuItem(EditorStrings.EditExternally, MenuItemType.Standard, () => _ = editExternally()) { Action = { Disabled = !RuntimeInfo.IsDesktop } },
-                                                        new OsuMenuItemSpacer(),
-                                                        new EditorMenuItem(CommonStrings.RevertToDefault, MenuItemType.Destructive, () => dialogOverlay?.Push(new RevertConfirmDialog(revert))),
-                                                        new OsuMenuItemSpacer(),
-                                                        new EditorMenuItem(CommonStrings.Exit, MenuItemType.Standard, () => skinEditorOverlay?.Hide()),
-                                                    },
+                                                    Items = createFileMenuItems(),
                                                 },
                                                 new MenuItem(CommonStrings.MenuBarEdit)
                                                 {
@@ -202,10 +247,13 @@ namespace osu.Game.Overlays.SkinEditor
                             },
                             new Drawable[]
                             {
-                                new SkinEditorSceneLibrary
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                },
+                                // Ritsu: the workshop's Gameplay tab has no scenes to switch to.
+                                Embedded
+                                    ? Empty()
+                                    : new SkinEditorSceneLibrary
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                    },
                             },
                             new Drawable[]
                             {
@@ -273,7 +321,7 @@ namespace osu.Game.Overlays.SkinEditor
             currentSkin.BindValueChanged(val =>
             {
                 if (val.OldValue != null && hasBegunMutating)
-                    save(val.OldValue);
+                    save(val.OldValue, onSkinChange: true);
 
                 hasBegunMutating = false;
                 Scheduler.AddOnce(skinChanged);
@@ -353,6 +401,7 @@ namespace osu.Game.Overlays.SkinEditor
 
         public void UpdateTargetScreen(Drawable targetScreen)
         {
+            bool screenChanged = this.targetScreen != targetScreen;
             this.targetScreen = targetScreen;
 
             changeHandler?.Dispose();
@@ -364,8 +413,13 @@ namespace osu.Game.Overlays.SkinEditor
             Scheduler.AddOnce(loadBlueprintContainer);
             Scheduler.AddOnce(populateSettings);
 
+            if (screenChanged && currentSkin != null)
+                Scheduler.AddOnce(skinChanged);
+
             void loadBlueprintContainer()
             {
+                updateInterfaceSession();
+
                 selectedTarget.Default = getFirstTarget()?.Lookup;
 
                 if (!availableTargets.Any(t => t.Lookup.Equals(selectedTarget.Value)))
@@ -413,6 +467,10 @@ namespace osu.Game.Overlays.SkinEditor
                 },
             };
 
+            // Ritsu: the interface version's one list of layers, above the component toolboxes (Skin Workshop interfaces, part 1).
+            if (InterfaceSession is { } interfaceSession)
+                componentsSidebar.Add(new LayersSidebarSection(new RitsuLayersSection(interfaceSession, SelectedComponents)));
+
             // Pinned at the top: the Torii-exclusive components
             // (anything implementing IToriiSkinComponent). Drawn from
             // both osu.Game and the active ruleset's assembly so a
@@ -456,15 +514,66 @@ namespace osu.Game.Overlays.SkinEditor
 
             void bindChangeHandler(SkinnableContainer skinnableContainer)
             {
-                changeHandler = new SkinEditorChangeHandler(skinnableContainer);
+                changeHandler = createChangeHandler(skinnableContainer);
                 changeHandler.CanUndo.BindValueChanged(v => undoMenuItem.Action.Disabled = !v.NewValue, true);
                 changeHandler.CanRedo.BindValueChanged(v => redoMenuItem.Action.Disabled = !v.NewValue, true);
             }
         }
 
+        private RitsuInterfaceLayouts? getInterfaceLayouts()
+        {
+            if (availableTargets.Any(t => RitsuInterfaceZones.Of(t.Lookup) == RitsuInterfaceZone.SongSelect))
+                return interfaceSet?.SongSelect;
+
+            return availableTargets.Any(t => RitsuInterfaceZones.For(t.Lookup) != null) ? gameplayLayouts ?? interfaceSet?.Gameplay : null;
+        }
+
+        private void updateInterfaceSession()
+        {
+            var layouts = getInterfaceLayouts();
+
+            if (ReferenceEquals(InterfaceSession?.Store, layouts?.Store))
+            {
+                InterfaceSession?.Attach();
+                return;
+            }
+
+            InterfaceSession?.End();
+            InterfaceSession = layouts == null ? null : new RitsuInterfaceEditSession(layouts, () => availableTargets);
+        }
+
+        private bool isInterfaceZone(SkinnableContainer target)
+            => InterfaceSession is { } session && isInterfaceZone(target, session.Store.Screen);
+
+        private static bool isInterfaceZone(SkinnableContainer target, RitsuInterfaceScreen screen)
+            => RitsuInterfaceZones.Of(target.Lookup) is RitsuInterfaceZone zone && RitsuInterfaceZones.ScreenOf(zone) == screen;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (State.Value != Visibility.Visible || targetScreen is not SongSelect songSelect
+                || InterfaceSession is not { ReloadPending: false, Comparing: false } session)
+                return;
+
+            var target = availableTargets.FirstOrDefault(isInterfaceZone);
+            if (target is { ComponentsLoaded: true })
+                RitsuSongSelectFrames.AddMissing(target, songSelect, session);
+        }
+
+        private EditorChangeHandler createChangeHandler(SkinnableContainer target) =>
+            isInterfaceZone(target) ? new RitsuInterfaceChangeHandler(InterfaceSession!, availableTargets) : new SkinEditorChangeHandler(target);
+
         private void skinChanged()
         {
-            if (skins.EnsureMutableSkin())
+            if (targetScreen == null)
+                return;
+
+            // Ritsu: a screen showing only interface zones needs no editable copy of the skin.
+            var layouts = getInterfaceLayouts();
+            bool interfaceOnly = layouts != null && availableTargets.All(t => isInterfaceZone(t, layouts.Store.Screen));
+
+            if (!interfaceOnly && skins.EnsureMutableSkin())
                 // Another skin changed event will arrive which will complete the process.
                 return;
 
@@ -496,7 +605,7 @@ namespace osu.Game.Overlays.SkinEditor
                 var targetContainer = getTarget(selectedTarget.Value);
 
                 if (targetContainer != null)
-                    changeHandler = new SkinEditorChangeHandler(targetContainer);
+                    changeHandler = createChangeHandler(targetContainer);
 
                 hasBegunMutating = true;
 
@@ -539,6 +648,7 @@ namespace osu.Game.Overlays.SkinEditor
             }
 
             SelectedComponents.Add(component);
+            InterfaceSession?.MarkEdited();
 
             if (!component.UsesFixedAnchor)
                 SkinSelectionHandler.ApplyClosestAnchorOrigin(drawableComponent);
@@ -553,7 +663,8 @@ namespace osu.Game.Overlays.SkinEditor
                 settingsSidebar.Add(new SkinSettingsToolbox(component));
         }
 
-        private IEnumerable<SkinnableContainer> availableTargets => targetScreen.ChildrenOfType<SkinnableContainer>();
+        private IEnumerable<SkinnableContainer> availableTargets => targetScreen.ChildrenOfType<SkinnableContainer>()
+                                                                                 .Where(target => target.Lookup.Lookup != GlobalSkinnableContainers.Results);
 
         private SkinnableContainer? getFirstTarget() => availableTargets.FirstOrDefault();
 
@@ -568,11 +679,17 @@ namespace osu.Game.Overlays.SkinEditor
 
             foreach (var t in targetContainers)
             {
+                // Ritsu: interface zones go back to the skin's layout in the interface draft, saved with Save.
+                if (isInterfaceZone(t))
+                    continue;
+
                 currentSkin.Value.ResetDrawableTarget(t);
 
                 // add back default components
                 getTarget(t.Lookup)?.Reload();
             }
+
+            InterfaceSession?.RevertToDefault();
         }
 
         protected void Cut()
@@ -583,7 +700,11 @@ namespace osu.Game.Overlays.SkinEditor
 
         protected void Copy()
         {
-            clipboardContent.Value = JsonConvert.SerializeObject(SelectedComponents.Cast<Drawable>().Select(s => s.CreateSerialisedInfo()).ToArray());
+            // Ritsu: a screen's own component has one frame; it is never copied (Interface Workshop, part 1a).
+            var copied = SelectedComponents.Cast<Drawable>().Where(d => d is not RitsuMainComponent).ToArray();
+
+            if (copied.Length > 0)
+                clipboardContent.Value = JsonConvert.SerializeObject(copied.Select(s => s.CreateSerialisedInfo()).ToArray());
         }
 
         protected void Clone()
@@ -601,14 +722,17 @@ namespace osu.Game.Overlays.SkinEditor
             if (!canPaste.Value)
                 return;
 
-            changeHandler?.BeginChange();
+            beginEdit();
 
             var drawableInfo = JsonConvert.DeserializeObject<SerialisedDrawableInfo[]>(clipboardContent.Value);
 
             if (drawableInfo == null)
                 return;
 
-            var instances = drawableInfo.Select(d => d.CreateInstance())
+            bool interfaceTarget = getTarget(selectedTarget.Value) is SkinnableContainer pasteTarget && isInterfaceZone(pasteTarget);
+
+            var instances = Pastable(drawableInfo, interfaceTarget)
+                                        .Select(d => d.CreateInstance())
                                         .OfType<ISerialisableDrawable>()
                                         .ToArray();
 
@@ -620,15 +744,33 @@ namespace osu.Game.Overlays.SkinEditor
             changeHandler?.EndChange();
         }
 
-        protected void Undo() => changeHandler?.RestoreState(-1);
+        /// <summary>
+        /// Ritsu: what a paste adds. A skin piece lives only in the gameplay interface; it is never written into a skin's layout. A screen's own
+        /// component exists once, so its frame is never pasted (Interface Workshop, part 1a).
+        /// </summary>
+        internal static IEnumerable<SerialisedDrawableInfo> Pastable(IEnumerable<SerialisedDrawableInfo> infos, bool interfaceTarget)
+            => infos.Where(d => (interfaceTarget || d.Type != typeof(RitsuSkinPiece)) && d.Type != typeof(RitsuMainComponent));
 
-        protected void Redo() => changeHandler?.RestoreState(1);
+        protected void Undo() => ((IEditorChangeHandler)this).RestoreState(-1);
 
-        void IEditorChangeHandler.RestoreState(int direction) => changeHandler?.RestoreState(direction);
+        protected void Redo() => ((IEditorChangeHandler)this).RestoreState(1);
+
+        void IEditorChangeHandler.RestoreState(int direction)
+        {
+            InterfaceSession?.MarkEdited();
+            changeHandler?.RestoreState(direction);
+        }
+
+        // Ritsu: an edit by the player, as opposed to the zones reloading on a skin change.
+        private void beginEdit()
+        {
+            InterfaceSession?.MarkEdited();
+            changeHandler?.BeginChange();
+        }
 
         public void Save(bool userTriggered = true) => save(currentSkin.Value, userTriggered);
 
-        private void save(Skin skin, bool userTriggered = true)
+        private void save(Skin skin, bool userTriggered = true, bool onSkinChange = false)
         {
             if (!hasBegunMutating)
                 return;
@@ -641,17 +783,39 @@ namespace osu.Game.Overlays.SkinEditor
             if (!targetContainers.All(c => c.ComponentsLoaded))
                 return;
 
+            bool skinTargets = false;
+
             foreach (var t in targetContainers)
+            {
+                // Ritsu: interface zones are saved in the interface version below, never in the skin.
+                if (isInterfaceZone(t))
+                    continue;
+
                 skin.UpdateDrawableTarget(t);
+                skinTargets = true;
+            }
+
+            // Ritsu: an automatic save (on a skin change or when the editor closes) creates no version unless something was edited.
+            bool interfaceEdited = (userTriggered && !onSkinChange) || InterfaceSession?.Edited == true;
+
+            if (interfaceEdited && InterfaceSession?.SaveToStore() is RitsuInterfaceVersion saved && userTriggered)
+                onScreenDisplay?.Display(new SkinEditorToast("Interface saved", saved.Name));
 
             // In the case the save was user triggered, always show the save message to make them feel confident.
-            if (skins.Save(skin) || userTriggered)
+            if (skinTargets && (skins.Save(skin) || userTriggered))
                 onScreenDisplay?.Display(new SkinEditorToast(ToastStrings.SkinSaved, skin.SkinInfo.ToString() ?? "Unknown"));
         }
 
         protected override bool OnHover(HoverEvent e) => true;
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
+
+        // Ritsu: the skin editor is hidden first so the workshop is not covered by it.
+        private void openSkinWorkshop()
+        {
+            skinEditorOverlay?.Hide();
+            performer?.PerformFromScreen(screen => screen.Push(new SkinWorkshopScreen()));
+        }
 
         public override void Hide()
         {
@@ -671,9 +835,10 @@ namespace osu.Game.Overlays.SkinEditor
 
         public void DeleteItems(ISerialisableDrawable[] items)
         {
-            changeHandler?.BeginChange();
+            beginEdit();
 
-            foreach (var item in items)
+            // Ritsu: a screen's own component keeps its frame (Interface Workshop, part 1a).
+            foreach (var item in items.Where(i => i is not RitsuMainComponent))
                 availableTargets.FirstOrDefault(t => t.Components.Contains(item))?.Remove(item, true);
 
             changeHandler?.EndChange();
@@ -684,7 +849,14 @@ namespace osu.Game.Overlays.SkinEditor
             if (getTarget(selectedTarget.Value) is not SkinnableContainer target)
                 return;
 
-            changeHandler?.BeginChange();
+            // Ritsu: in an interface version, the order is kept per layer.
+            if (isInterfaceZone(target))
+            {
+                InterfaceSession!.BringToFront(SelectedComponents.OfType<Drawable>());
+                return;
+            }
+
+            beginEdit();
 
             // Iterating by target components order ensures we maintain the same order across selected components, regardless
             // of the order they were selected in.
@@ -708,7 +880,14 @@ namespace osu.Game.Overlays.SkinEditor
             if (getTarget(selectedTarget.Value) is not SkinnableContainer target)
                 return;
 
-            changeHandler?.BeginChange();
+            // Ritsu: in an interface version, the order is kept per layer.
+            if (isInterfaceZone(target))
+            {
+                InterfaceSession!.SendToBack(SelectedComponents.OfType<Drawable>());
+                return;
+            }
+
+            beginEdit();
 
             foreach (var d in target.Components.ToArray())
             {
@@ -729,6 +908,13 @@ namespace osu.Game.Overlays.SkinEditor
             Schedule(() =>
             {
                 var file = new FileInfo(paths.First());
+
+                // Ritsu: images would be imported into the skin; interfaces take them in a later update (Skin Workshop step 5).
+                if ((getTarget(selectedTarget.Value) ?? getFirstTarget()) is SkinnableContainer imageTarget && isInterfaceZone(imageTarget))
+                {
+                    onScreenDisplay?.Display(new SkinEditorToast("Images can be added to interfaces in a later update", file.Name));
+                    return;
+                }
 
                 // import to skin
                 currentSkin.Value.SkinInfo.PerformWrite(skinInfo =>
@@ -774,6 +960,25 @@ namespace osu.Game.Overlays.SkinEditor
             base.Dispose(isDisposing);
 
             game?.UnregisterImportHandler(this);
+
+            // Ritsu: stop showing an unsaved interface draft.
+            InterfaceSession?.End();
+        }
+
+        /// <summary>Ritsu: holds the Layers section, which draws its own header, in the components sidebar.</summary>
+        private partial class LayersSidebarSection : EditorSidebarSection
+        {
+            public LayersSidebarSection(Drawable section)
+                : base(string.Empty)
+            {
+                InternalChild = new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Padding = new MarginPadding(10),
+                    Child = section,
+                };
+            }
         }
 
         private partial class SkinEditorToast : Toast
@@ -805,6 +1010,7 @@ namespace osu.Game.Overlays.SkinEditor
         {
             // Change handler may change between begin and end, which can cause unbalanced operations.
             // Let's track the one that was used when beginning the change so we can call EndChange on it specifically.
+            InterfaceSession?.MarkEdited();
             (beginChangeHandler = changeHandler)?.BeginChange();
 
             if (beginChangeHandler != null)

@@ -157,7 +157,7 @@ namespace osu.Game.Localisation
         /// <summary>
         /// "Minimise Torii when switching to another app"
         /// </summary>
-        public static LocalisableString MinimiseOnFocusLoss => new TranslatableString(getKey(@"minimise_on_focus_loss"), @"Minimise Torii when switching to another app");
+        public static LocalisableString MinimiseOnFocusLoss => new TranslatableString(getKey(@"minimise_on_focus_loss"), @"Minimise Ritsu when switching to another app");
 
         /// <summary>
         /// "Shrink game to avoid cameras and notches"

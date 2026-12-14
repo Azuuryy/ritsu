@@ -31,10 +31,7 @@ namespace osu.Game.Performance
         private Storage profileStorage = null!;
         private RitsuFrameProfiler profiler = null!;
 
-        /// <summary>
-        /// The profiler has only been validated on Windows.
-        /// </summary>
-        public static bool IsSupported => OperatingSystem.IsWindows();
+        public static bool IsSupported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
         public bool CanStart => IsSupported && profiler.CanStart;
 

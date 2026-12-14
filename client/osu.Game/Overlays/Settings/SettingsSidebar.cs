@@ -8,7 +8,9 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -30,6 +32,10 @@ namespace osu.Game.Overlays.Settings
         private Box background = null!;
         private OverlayColourProvider colourProvider = null!;
 
+        // Ritsu: the sidebar is translucent when the interface style backdrop is drawn behind it.
+        [Resolved(CanBeNull = true)]
+        private OsuConfigManager? config { get; set; }
+
         public SettingsSidebar(bool showBackButton)
             : base(CONTRACTED_WIDTH, EXPANDED_WIDTH)
         {
@@ -44,7 +50,7 @@ namespace osu.Game.Overlays.Settings
 
             AddInternal(background = new Box
             {
-                Colour = colourProvider.Background5,
+                Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Background5, config != null),
                 RelativeSizeAxes = Axes.Both,
                 Depth = float.MaxValue
             });
@@ -65,7 +71,7 @@ namespace osu.Game.Overlays.Settings
         private void updateTheme()
         {
             if (background != null)
-                background.Colour = colourProvider.Background5;
+                background.Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Background5, config != null);
         }
 
         protected override void Dispose(bool isDisposing)

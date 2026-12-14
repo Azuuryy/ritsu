@@ -153,6 +153,9 @@ namespace osu.Game.Rulesets.Osu.Skinning
 
             drawableSlider.HitObject.Path.GetPathToProgress(CurrentCurve, p0, p1);
 
+            // Ritsu: a gradient along the object stays fixed on the whole slider while it snakes (Skin Workshop colours, part 3).
+            Path.ProgressRange = new Vector2((float)p0, (float)p1);
+
             SetVertices(CurrentCurve);
 
             // The bounding box of the path expands as it snakes, which in turn shifts the position of the path.

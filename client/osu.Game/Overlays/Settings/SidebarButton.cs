@@ -4,6 +4,8 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
+using osu.Game.Configuration;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.UserInterface;
 
 namespace osu.Game.Overlays.Settings
@@ -14,6 +16,10 @@ namespace osu.Game.Overlays.Settings
 
         [Resolved]
         protected OverlayColourProvider ColourProvider { get; private set; } = null!;
+
+        // Ritsu: the button is translucent when the interface style backdrop is drawn behind it.
+        [Resolved(CanBeNull = true)]
+        private OsuConfigManager? config { get; set; }
 
         protected SidebarButton(HoverSampleSet? hoverSounds = HoverSampleSet.ButtonSidebar)
             : base(hoverSounds)
@@ -54,7 +60,7 @@ namespace osu.Game.Overlays.Settings
 
         private void updateTheme()
         {
-            BackgroundColour = ColourProvider.Background5;
+            BackgroundColour = RitsuPanelBackdrop.OverBackdrop(ColourProvider.Background5, config != null);
             Hover.Colour = ColourProvider.Light4;
 
             if (IsLoaded)

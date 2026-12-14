@@ -22,7 +22,7 @@ namespace osu.Game.Overlays.FirstRunSetup
         // MaintenanceSettingsStrings de este base no tiene RestartAndReOpenRequiredForCompletion, asi que
         // el texto va inline para no depender de un string que puede no existir tras un sync de upstream.
         private static readonly LocalisableString restart_required_message =
-            @"To complete this operation, Torii will close. Please open it again to use the new data location.";
+            @"To complete this operation, Ritsu will close. Please open it again to use the new data location.";
 
         /// <summary>
         /// Pide confirmacion y, al confirmar, migra el torii.ini al destino, apunta el storage ahi y cierra el juego.
@@ -66,7 +66,8 @@ namespace osu.Game.Overlays.FirstRunSetup
                 if (File.Exists(destination))
                     return;
 
-                string source = storage.GetFullPath(OsuConfigManager.TORII_CONFIG_FILENAME);
+                // el archivo que usa la config de esta carpeta (ritsu.ini en la carpeta propia, torii.ini si ya estaba vinculada).
+                string source = storage.GetFullPath(Offline.RitsuDataNames.ConfigFileName(storage));
 
                 if (!File.Exists(source))
                     return;

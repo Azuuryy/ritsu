@@ -79,9 +79,9 @@ namespace osu.Game
     public partial class OsuGameBase : Framework.Game, ICanAcceptFiles, IBeatSyncProvider
     {
 #if DEBUG
-        public const string GAME_NAME = "Torii Nova (development)";
+        public const string GAME_NAME = "Ritsu (development)";
 #else
-        public const string GAME_NAME = "Torii Nova";
+        public const string GAME_NAME = "Ritsu";
 #endif
 
         public const string OSU_PROTOCOL = "osu://";
@@ -224,6 +224,10 @@ namespace osu.Game
 
         private SessionAverageHitErrorTracker hitErrorTracker;
 
+        // Ritsu: the interface sets and the storage holding the old per-screen folders, for the one-time conversion (part 2a).
+        private Skinning.Interfaces.RitsuInterfaceSetStore? ritsuInterfaceSets;
+        private osu.Framework.Platform.Storage? ritsuInterfaceStorage;
+
         protected SpectatorClient SpectatorClient { get; private set; }
 
         protected MultiplayerClient MultiplayerClient { get; private set; }
@@ -301,6 +305,7 @@ namespace osu.Game
             Decoder.RegisterDependencies(RulesetStore);
 
             dependencies.CacheAs(Storage);
+            dependencies.Cache(new osu.Game.Graphics.Backgrounds.RitsuMenuBackground());
 
             // Torii: tracks which in-game "NEW" feature badges have been seen/dismissed
             // (sidecar JSON under the torii/ storage dir). Cached after Storage so its
@@ -323,6 +328,9 @@ namespace osu.Game
             Audio.Samples.PlaybackConcurrency = SAMPLE_CONCURRENCY;
 
             dependencies.Cache(SkinManager = new SkinManager(Storage, realm, Host, Resources, Audio, Scheduler));
+            // Ritsu: share the per-skin retouch store with the workshop.
+            dependencies.Cache(SkinManager.RetouchStore);
+            // Ritsu: the Skin Workshop's personal component library, shared by every skin and profile.
             dependencies.CacheAs<ISkinSource>(SkinManager);
 
             EndpointConfiguration endpoints = CreateEndpoints();
@@ -359,6 +367,24 @@ namespace osu.Game
             {
                 var libraryStorage = Storage is OsuStorage osuStorage ? Host.GetStorage(osuStorage.DefaultStoragePath) : Storage;
                 dependencies.Cache(new Library.RitsuLibrary(libraryStorage));
+
+                // Ritsu: interfaces live in Ritsu's own data, like the library, never in a linked folder (Skin Workshop interfaces, part 1).
+                // Ritsu: every screen's interface belongs to one set, chosen for the whole client (interface sets, part 2a).
+                var interfaceSets = ritsuInterfaceSets = new Skinning.Interfaces.RitsuInterfaceSetStore(libraryStorage);
+                ritsuInterfaceStorage = libraryStorage;
+                dependencies.Cache(interfaceSets);
+                var interfaceStore = new Skinning.Interfaces.RitsuInterfaceStore(interfaceSets);
+                dependencies.Cache(interfaceStore);
+                // Ritsu: interface elements copied from skins (Skin Workshop interface library), beside the interfaces.
+                dependencies.Cache(new Skinning.Interfaces.RitsuInterfacePieceStore(libraryStorage));
+                var gameplayLayouts = new Skinning.Interfaces.RitsuInterfaceLayouts(interfaceStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride));
+                dependencies.Cache(gameplayLayouts);
+                // Ritsu: Song Select's interfaces, apart from gameplay's (Interface Workshop, part 1a).
+                var songSelectStore = new Skinning.Interfaces.RitsuInterfaceStore(interfaceSets, Skinning.Interfaces.RitsuInterfaceScreen.SongSelect);
+                var resultsStore = new Skinning.Interfaces.RitsuInterfaceStore(interfaceSets, Skinning.Interfaces.RitsuInterfaceScreen.Results);
+                dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceLayoutSet(gameplayLayouts,
+                    new Skinning.Interfaces.RitsuInterfaceLayouts(songSelectStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride)),
+                    new Skinning.Interfaces.RitsuInterfaceLayouts(resultsStore, LocalConfig.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride))));
             }
             if (API is Offline.OfflineAPIProvider)
                 largeStore.AddTextureSource(Host.CreateTextureLoaderStore(new StorageBackedResourceStore(ritsuProfiles.AvatarStorage)));
@@ -527,6 +553,20 @@ namespace osu.Game
                 LocalConfig.SetValue(OsuSetting.ToriiStableOptInMigrated, true);
                 LocalConfig.Save();
             }
+
+            // Ritsu: once, the saved interface versions and the display options become interface sets. The old folders are only read.
+            if (ritsuInterfaceSets != null && ritsuInterfaceStorage != null && !ritsuInterfaceSets.ConversionComplete)
+            {
+                bool legacyResults = LocalConfig.Get<bool>(OsuSetting.ToriiStableResults);
+                var results = legacyResults ? ResultsScreenStyle.Legacy : LocalConfig.Get<bool>(OsuSetting.UseV2ResultsScreen) ? ResultsScreenStyle.V2 : ResultsScreenStyle.Default;
+
+                Skinning.Interfaces.RitsuInterfaceSetConversion.RunOnce(ritsuInterfaceStorage, ritsuInterfaceSets,
+                    LocalConfig.Get<bool>(OsuSetting.RitsuInterfaceSetsConverted), new Skinning.Interfaces.RitsuInterfaceSetConversion.OldOptions(
+                    LocalConfig.Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin), LocalConfig.Get<bool>(OsuSetting.ToriiLegacySongSelectFooter), results));
+            }
+
+            if (ritsuInterfaceSets != null)
+                dependencies.Cache(new Skinning.Interfaces.RitsuInterfaceSetSync(ritsuInterfaceSets, LocalConfig));
 
             // Torii: pin the cosmetic UI theme BEFORE OsuColour is constructed (its palette is
             // captured into the instance at build time). The dropdown prompts a restart on change.
@@ -809,9 +849,9 @@ namespace osu.Game
 
 
             // Torii: osu!stable's "Aller" UI font, for the legacy (stable-style) song-select UI.
-            AddFont(Resources, @"Fonts/Aller/Aller-Regular");
-            AddFont(Resources, @"Fonts/Aller/Aller-Light");
-            AddFont(Resources, @"Fonts/Aller/Aller-Bold");
+            // Ritsu: with digits as low as stable draws them.
+            foreach (string weight in new[] { "Regular", "Light", "Bold" })
+                Fonts.AddTextureSource(new Screens.Select.LegacyDigitGlyphStore(Resources, $@"Fonts/Aller/Aller-{weight}", Host.CreateTextureLoaderStore(Resources)));
 
             Fonts.AddStore(new OsuIcon.OsuIconStore(Textures));
         }

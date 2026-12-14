@@ -365,7 +365,7 @@ namespace osu.Game.Beatmaps.Drawables.Cards
                 {
                     if (!BeatmapSet.IsLocal)
                         items.Add(new OsuMenuItem("Copy osu! beatmap link", MenuItemType.Standard, () => catalogueGame?.CopyToClipboard($"https://osu.ppy.sh/beatmapsets/{BeatmapSet.OnlineID}")));
-                    items.Add(new OsuMenuItem("Copy Torii beatmap link", MenuItemType.Standard, () => catalogueGame?.CopyToClipboard($"https://lazer.shikkesora.com/beatmapsets/{BeatmapSet.OnlineID}")));
+                    items.Add(new OsuMenuItem("Copy Torii beatmap link", MenuItemType.Standard, () => catalogueGame?.CopyToClipboard($"https://toriinova.com/beatmapsets/{BeatmapSet.OnlineID}")));
                 }
 
                 foreach (var button in buttonContainer.Buttons)

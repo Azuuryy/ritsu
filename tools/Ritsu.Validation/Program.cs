@@ -56,7 +56,7 @@ if (args.Contains("--audit-control"))
 
 if (args.Contains("--checks"))
 {
-    var updater = Assembly.Load("torii").GetType("osu.Desktop.Updater.RitsuWindowsUpdateManager", throwOnError: true)!;
+    var updater = Assembly.Load("ritsu").GetType("osu.Desktop.Updater.RitsuWindowsUpdateManager", throwOnError: true)!;
     if (updater.GetProperty("IsManagedInstallation")?.GetValue(null) is not false)
         throw new InvalidOperationException("The validation build should detect a portable installation before Velopack starts.");
     Console.WriteLine("PASS: portable installation is detected before Velopack setup");
@@ -84,7 +84,7 @@ if (args.Length == 3 && args[0] is "--smoke" or "--reopen" or "--linked-smoke" o
     return;
 }
 
-Assembly desktop = Assembly.Load("torii");
+Assembly desktop = Assembly.Load("ritsu");
 Type gameType = desktop.GetType("osu.Desktop.OsuGameDesktop", throwOnError: true)!;
 var game = (osu.Framework.Game)Activator.CreateInstance(gameType, new object[] { Array.Empty<string>() })!;
 host.Run(game);

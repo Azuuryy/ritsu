@@ -21,7 +21,7 @@ namespace osu.Game.Online
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https") return false;
             return (uri.Host == "assets.ppy.sh" && uri.AbsolutePath.StartsWith("/beatmaps/", StringComparison.Ordinal))
                 || (uri.Host == "b.ppy.sh" && uri.AbsolutePath.StartsWith("/preview/", StringComparison.Ordinal))
-                || (uri.Host == "lazer-api.shikkesora.com" && (uri.AbsolutePath.StartsWith("/file/beatmapsets/", StringComparison.Ordinal)
+                || (uri.Host == "api.toriinova.com" && (uri.AbsolutePath.StartsWith("/file/beatmapsets/", StringComparison.Ordinal)
                     || (uri.IsDefaultPort && Regex.IsMatch(uri.AbsolutePath, @"\A/api/v2/beatmapsets/[0-9]+/covers/(?:cover|card|list|slimcover)(?:@2x)?\.jpg\z"))));
         }
 
@@ -30,7 +30,15 @@ namespace osu.Game.Online
         public new async Task<byte[]> GetAsync(string url, CancellationToken cancellationToken = default)
         {
             if (!IsCatalogueMedia(url)) return null!;
-            try { return await media.GetByteArrayAsync(url, cancellationToken).ConfigureAwait(false); }
+            try
+            {
+                // Ritsu: the media hosts see the same User-Agent as the catalogues.
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                RitsuUserAgent.Apply(request);
+                using var response = await media.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            }
             catch (HttpRequestException) { return null!; }
             catch (OperationCanceledException) { return null!; }
         }

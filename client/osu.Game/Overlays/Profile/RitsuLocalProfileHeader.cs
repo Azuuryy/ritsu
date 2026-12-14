@@ -374,7 +374,7 @@ namespace osu.Game.Overlays.Profile
         }
         public void SetPlaytimeMissing(int count)
         {
-            values["Estimated playtime"].TooltipText = $"Estimate from recorded scores. Failed scores use the full map; unsaved attempts are absent. {count:N0} scores omitted due to unavailable map data or unsupported variable speed. Change the method in Settings > Torii > Gameplay.";
+            values["Estimated playtime"].TooltipText = $"Estimate from recorded scores. Failed scores use the full map; unsaved attempts are absent. {count:N0} scores omitted due to unavailable map data or unsupported variable speed. Change the method in Settings > Ritsu > Gameplay.";
         }
 
         private partial class EntryValue : ExtendedDetails.ExtendedDetailsEntryValue, IHasTooltip

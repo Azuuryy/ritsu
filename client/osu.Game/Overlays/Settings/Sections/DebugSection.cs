@@ -29,8 +29,8 @@ namespace osu.Game.Overlays.Settings.Sections
 
             Add(new MemorySettings());
             Add(new ProfilerSettings());
-            Add(new PerfectPerformanceCacheSettings());
             Add(new InterfaceInspectorSettings());
+            Add(new RitsuStableListSettings());
         }
     }
 }

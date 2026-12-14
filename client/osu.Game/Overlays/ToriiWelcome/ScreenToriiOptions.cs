@@ -10,6 +10,7 @@ using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Localisation;
 using osu.Game.Overlays.Settings;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Overlays.ToriiWelcome
 {
@@ -20,6 +21,9 @@ namespace osu.Game.Overlays.ToriiWelcome
     ///
     /// Todo lo de aca esta bindeado al mismo key de OsuConfigManager que su copia en Settings > Torii,
     /// asi que tocarlo aca es exactamente igual que tocarlo alla.
+    ///
+    /// Ritsu: the stable song select and stable results options became one choice, the Stable interface set (interface sets, part 2a);
+    /// its checkbox switches between the Lazer and Stable sets, as the Interface set choice in Settings, User Interface does.
     /// </summary>
     [LocalisableDescription(typeof(ToriiWelcomeStrings), nameof(ToriiWelcomeStrings.OptionsTitle))]
     public partial class ScreenToriiOptions : WizardScreen
@@ -28,7 +32,7 @@ namespace osu.Game.Overlays.ToriiWelcome
         private OsuConfigManager config { get; set; } = null!;
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(RitsuInterfaceSetSync interfaceSets)
         {
             Content.Children = new Drawable[]
             {
@@ -58,17 +62,12 @@ namespace osu.Game.Overlays.ToriiWelcome
                 }),
                 // prenderlo dispara el disclaimer de "esto es experimental" que ya escucha OsuGame sobre
                 // este mismo bindable, asi que el aviso sale igual que si lo prendieran desde Settings.
+                // Ritsu: the bindable is now the Stable set's switch; the set drives the setting OsuGame listens to.
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = ToriiWelcomeStrings.OptionsLegacySongSelect,
-                    HintText = ToriiWelcomeStrings.OptionsLegacySongSelectHint,
-                    Current = config.GetBindable<bool>(OsuSetting.ToriiLegacyFooterUseSkin),
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = ToriiWelcomeStrings.OptionsStableResults,
-                    HintText = @"Show the classic osu!(stable) results screen after a play instead of the lazer one.",
-                    Current = config.GetBindable<bool>(OsuSetting.ToriiStableResults),
+                    HintText = "Switches to the Stable interface set, including the classic song select and results screens.",
+                    Current = interfaceSets.StableSwitch,
                 }),
                 new SettingsItemV2(new FormCheckBox
                 {

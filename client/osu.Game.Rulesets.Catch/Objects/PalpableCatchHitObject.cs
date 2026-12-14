@@ -6,6 +6,7 @@ using osu.Framework.Bindables;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Catch.Objects
@@ -49,5 +50,8 @@ namespace osu.Game.Rulesets.Catch.Objects
         }
 
         Color4 IHasComboInformation.GetComboColour(ISkin skin) => IHasComboInformation.GetSkinComboColour(this, skin, IndexInBeatmap + 1);
+
+        // Ritsu: same index as the combo colour above.
+        RitsuColour? IHasComboInformation.GetRitsuComboColour(ISkin skin) => skin.GetRitsuColour(RitsuColourElement.Combo, IndexInBeatmap + 1);
     }
 }

@@ -26,6 +26,9 @@ namespace osu.Game.Graphics.Backgrounds
 
         private BufferedContainer bufferedContainer;
 
+        /// <summary>Ritsu: the bundled picture this background was made with.</summary>
+        internal string TextureName => textureName;
+
         public Background(string textureName = @"")
         {
             this.textureName = textureName;
@@ -47,6 +50,16 @@ namespace osu.Game.Graphics.Backgrounds
                 Sprite.Texture = textures.Get(textureName);
         }
 
+        /// <summary>
+        /// The drawable blurred by <see cref="BlurTo"/>: the sprite, unless a background draws it inside something else.
+        /// </summary>
+        protected virtual Drawable BlurContent => Sprite;
+
+        /// <summary>
+        /// The buffer blurring <see cref="BlurContent"/>, once <see cref="BlurTo"/> has been called.
+        /// </summary>
+        protected BufferedContainer BlurBuffer => bufferedContainer;
+
         public Vector2 BlurSigma => Vector2.Divide(bufferedContainer?.BlurSigma ?? Vector2.Zero, blurScale);
 
         /// <summary>
@@ -57,13 +70,13 @@ namespace osu.Game.Graphics.Backgrounds
         {
             if (bufferedContainer == null && newBlurSigma != Vector2.Zero)
             {
-                RemoveInternal(Sprite, false);
+                RemoveInternal(BlurContent, false);
 
                 AddInternal(bufferedContainer = new BufferedContainer(cachedFrameBuffer: true)
                 {
                     RelativeSizeAxes = Axes.Both,
                     RedrawOnScale = false,
-                    Child = Sprite
+                    Child = BlurContent
                 });
             }
 

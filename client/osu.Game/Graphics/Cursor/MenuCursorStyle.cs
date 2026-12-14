@@ -50,7 +50,7 @@ namespace osu.Game.Graphics.Cursor
         /// cursor textures (and intentionally OVERRIDES them when
         /// they exist — this is a "use Torii regardless" choice).
         /// </summary>
-        [System.ComponentModel.Description("Torii cursor")]
+        [System.ComponentModel.Description("Ritsu cursor")]
         ToriiCursor,
     }
 }

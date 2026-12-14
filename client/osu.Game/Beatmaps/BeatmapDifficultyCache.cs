@@ -215,6 +215,11 @@ namespace osu.Game.Beatmaps
 
             var equivalent = (ModRateAdjust)Activator.CreateInstance(type)!;
             equivalent.SpeedChange.Value = speed;
+
+            // A difficulty change must stay part of the key.
+            if (source is IKeepArOdRate from && equivalent is IKeepArOdRate to)
+                to.KeepArAndOd.Value = from.KeepArAndOd.Value;
+
             return equivalent;
         }
 
@@ -302,7 +307,8 @@ namespace osu.Game.Beatmaps
 
             private string? getKey(BeatmapInfo beatmap)
             {
-                if (string.IsNullOrEmpty(beatmap.Hash)) return null;
+                if (owner.beatmapManager == null || string.IsNullOrEmpty(beatmap.Hash))
+                    return null;
                 var info = ruleset ?? beatmap.Ruleset;
                 int version;
                 lock (versions)
@@ -313,9 +319,9 @@ namespace osu.Game.Beatmaps
                 return CreateStablePerformanceKey(version, info.ShortName, beatmap.Hash, ModKey);
             }
 
-            internal bool TryGet(BeatmapInfo beatmap, out double value)
+            internal bool TryGet(BeatmapInfo beatmap, out double value, bool requireStars = false)
             {
-                double? cached = getCached(getKey(beatmap)) is { } entry ? valueOf(beatmap, entry) : null;
+                double? cached = getCached(getKey(beatmap)) is { } entry && (!requireStars || entry.Stars.HasValue) ? valueOf(beatmap, entry) : null;
                 value = cached ?? 0;
                 return cached.HasValue;
             }
@@ -402,17 +408,19 @@ namespace osu.Game.Beatmaps
             /// Calculates a missing value for a Song Select session on the background threads, so several difficulties can be calculated at once
             /// without delaying the single thread used for previews. The result is kept like a foreground calculation.
             /// </summary>
-            internal double? CalculateInBackground(BeatmapInfo beatmap, CancellationToken cancellationToken) =>
-                CalculateAsync(beatmap, cancellationToken, background: false, backgroundThreads: true).GetAwaiter().GetResult();
+            internal double? CalculateInBackground(BeatmapInfo beatmap, CancellationToken cancellationToken, bool requireStars = false) =>
+                CalculateAsync(beatmap, cancellationToken, background: false, backgroundThreads: true, requireStars: requireStars).GetAwaiter().GetResult();
 
             internal async Task<double?> CalculateAsync(BeatmapInfo beatmap, CancellationToken cancellationToken, bool background, bool loadPreset = true, Lazy<WorkingBeatmap>? workingBeatmap = null, Action? onCacheMiss = null,
-                                                            Lazy<PlayableCachedWorkingBeatmap>? sharedPlayableBeatmap = null, bool backgroundThreads = false)
+                                                            Lazy<PlayableCachedWorkingBeatmap>? sharedPlayableBeatmap = null, bool backgroundThreads = false, bool requireStars = false)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string? stable = getKey(beatmap);
 
                 // the background precalculation also fills the stars and the attributes of entries saved before they were stored.
-                bool complete(PerfectPerformanceStorage.Entry entry) => !background || (entry.Stars.HasValue && entry.Attributes != null);
+                bool complete(PerfectPerformanceStorage.Entry entry) => background
+                    ? entry.Stars.HasValue && entry.Attributes != null
+                    : !requireStars || entry.Stars.HasValue;
 
                 if (getCached(stable) is { } memory && complete(memory) && valueOf(beatmap, memory) is double fromMemory)
                     return fromMemory;

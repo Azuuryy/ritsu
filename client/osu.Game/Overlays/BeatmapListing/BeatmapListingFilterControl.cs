@@ -20,6 +20,7 @@ using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Beatmaps;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Online.API;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
@@ -151,10 +152,31 @@ namespace osu.Game.Overlays.BeatmapListing
         [Resolved]
         private OsuConfigManager config { get; set; }
 
+        // Ritsu: the sort strip is translucent when the interface style backdrop is drawn behind the listing.
+        private OverlayColourProvider sortColourProvider;
+        private bool overRitsuBackdrop;
+
+        public bool OverRitsuBackdrop
+        {
+            get => overRitsuBackdrop;
+            set
+            {
+                overRitsuBackdrop = value;
+                updateSortControlBackground();
+            }
+        }
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
-            sortControlBackground.Colour = colourProvider.Background4;
+            sortColourProvider = colourProvider;
+            updateSortControlBackground();
+        }
+
+        private void updateSortControlBackground()
+        {
+            if (sortColourProvider != null)
+                sortControlBackground.Colour = RitsuPanelBackdrop.OverBackdrop(sortColourProvider.Background4, overRitsuBackdrop);
         }
 
         public void Search(string query)

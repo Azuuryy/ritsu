@@ -35,6 +35,8 @@ namespace osu.Game.Screens.Ranking
         [Resolved(canBeNull: true)]
         private RitsuProfileManager? ritsuProfiles { get; set; }
 
+        protected override bool SupportsArrangement => true;
+
         public bool ShowLocalScoreRanks { get; init; }
 
         public Action? OnExitAction { get; init; }

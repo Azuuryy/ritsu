@@ -38,6 +38,9 @@ namespace osu.Game.Screens.Ranking
         private readonly ScoreInfo score;
         private readonly bool animate;
 
+        internal bool ShowActions { get; init; } = true;
+        internal bool ShowTotalScore { get; init; } = true;
+
         // constantes de layout de stable (espacio 480, "new layout" de skin v2+).
         private const int textx1 = 80;
         private const int imgx1 = 40;
@@ -140,10 +143,12 @@ namespace osu.Game.Screens.Ranking
                 Alpha = animate ? 0 : 1,
                 Text = score.TotalScore <= 9999999 ? $"{score.TotalScore:0000000}" : $"{score.TotalScore:00000000}",
             };
-            children.Add(scoreText);
-
             double t = 300;
-            entranceElements.Add((scoreText, false, null, t, 1));
+            if (ShowTotalScore)
+            {
+                children.Add(scoreText);
+                entranceElements.Add((scoreText, false, null, t, 1));
+            }
 
             // los seis slots de hit counts, staggereados como AddRankingSprites de stable.
             foreach (var (image, position, count) in hitRows())
@@ -303,7 +308,7 @@ namespace osu.Game.Screens.Ranking
             // botones retry / watch replay de stable: pegados al borde derecho (origen
             // centre-right), retry en y=360 y replay en y=420 (o 360 si no hay retry).
             // idle al 70% de alpha, hover al 100% — igual que stable.
-            bool showRetry = player != null && resultsScreen?.AllowRetry == true;
+            bool showRetry = ShowActions && player != null && resultsScreen?.AllowRetry == true;
 
             if (showRetry)
             {
@@ -315,7 +320,7 @@ namespace osu.Game.Screens.Ranking
                 });
             }
 
-            if (resultsScreen?.AllowWatchingReplay != false)
+            if (ShowActions && resultsScreen?.AllowWatchingReplay != false)
             {
                 children.Add(new LegacyWatchReplayButton(score, tex(@"pause-replay"))
                 {
@@ -392,7 +397,7 @@ namespace osu.Game.Screens.Ranking
         /// <summary>
         /// los nombres de mod de lazer que no coinciden con la textura de stable.
         /// </summary>
-        private static string mapModTextureName(string name) => name switch
+        internal static string mapModTextureName(string name) => name switch
         {
             @"autopilot" => @"relax2",
             @"targetpractice" => @"target",

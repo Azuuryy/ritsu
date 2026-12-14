@@ -200,6 +200,7 @@ namespace osu.Game.Overlays.Mods
                                 },
                                 customisationPanel = new ModCustomisationPanel
                                 {
+                                    OverRitsuBackdrop = OverRitsuBackdrop,
                                     Anchor = Anchor.TopRight,
                                     Origin = Anchor.TopRight,
                                     Width = 400,

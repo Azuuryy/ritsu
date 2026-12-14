@@ -96,7 +96,7 @@ namespace osu.Game.Tests.Visual.Settings
             PerfectPerformanceSettings settings = null!;
             var notifications = new TestNotifications();
             ProgressNotification? initialNotification = null;
-            SettingsButtonV2 button() => settings.ChildrenOfType<SettingsButtonV2>().Single();
+            SettingsButtonV2 button() => settings.ChildrenOfType<SettingsButtonV2>().Single(b => b is not DangerousSettingsButtonV2);
 
             AddStep("load Max PP settings", () =>
             {

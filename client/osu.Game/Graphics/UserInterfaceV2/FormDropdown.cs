@@ -17,6 +17,7 @@ using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osu.Game.Resources.Localisation.Web;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Graphics.UserInterfaceV2
 {
@@ -336,7 +337,7 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
                 MaskingContainer.BorderThickness = FormControlBackground.BORDER_THICKNESS;
                 MaskingContainer.CornerExponent = FormControlBackground.CORNER_EXPONENT;
-                MaskingContainer.BorderColour = colourProvider.Highlight1;
+                updateTheme();
 
                 colourProvider.ColoursChanged += updateTheme;
             }
@@ -357,7 +358,20 @@ namespace osu.Game.Graphics.UserInterfaceV2
                 this.TransformTo(nameof(Margin), new MarginPadding(), 300, Easing.OutQuint);
             }
 
-            private void updateTheme() => MaskingContainer.BorderColour = colourProvider.Highlight1;
+            // Ritsu: the border follows the interface style, and the colour provider's border is used when no style is set.
+            private Color4? ritsuBorder;
+
+            protected override void ApplyRitsuPalette(RitsuInterfacePalette palette)
+            {
+                base.ApplyRitsuPalette(palette);
+
+                ritsuBorder = palette.FieldBorder;
+
+                if (colourProvider != null)
+                    updateTheme();
+            }
+
+            private void updateTheme() => MaskingContainer.BorderColour = ritsuBorder ?? colourProvider.Highlight1;
 
             protected override void Dispose(bool isDisposing)
             {

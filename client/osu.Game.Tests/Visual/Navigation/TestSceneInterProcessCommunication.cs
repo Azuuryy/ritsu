@@ -84,7 +84,7 @@ namespace osu.Game.Tests.Visual.Navigation
 
             AddStep("import beatmap via IPC", () => archiveImportIPCSender.ImportAsync(beatmapFilepath = TestResources.GetQuickTestBeatmapForImport()).WaitSafely());
             AddUntilStep("import complete notification was presented", () => Game.Notifications.ChildrenOfType<ProgressCompletionNotification>().Count(), () => Is.EqualTo(1));
-            AddAssert("original file deleted", () => File.Exists(beatmapFilepath), () => Is.False);
+            AddAssert("original file kept", () => File.Exists(beatmapFilepath), () => Is.True);
         }
 
         public override void TearDownSteps()

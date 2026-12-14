@@ -12,7 +12,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Sprites;
 using osuTK;
 
@@ -66,6 +68,10 @@ namespace osu.Game.Overlays.Settings
 
         [Resolved(canBeNull: true)]
         private SettingsPanel settingsPanel { get; set; }
+
+        // Ritsu: the dimming of an unfocused section is translucent when the interface style backdrop is drawn behind it.
+        [Resolved(canBeNull: true)]
+        private OsuConfigManager config { get; set; }
 
         protected SettingsSection()
         {
@@ -129,7 +135,7 @@ namespace osu.Game.Overlays.Settings
                         dim = new Box
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = colourProvider.Background5,
+                            Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Background5, config != null),
                             Alpha = inactive_alpha,
                         },
                     }
@@ -189,7 +195,7 @@ namespace osu.Game.Overlays.Settings
                 separator.Colour = colourProvider.Background6;
 
             if (dim != null)
-                dim.Colour = colourProvider.Background5;
+                dim.Colour = RitsuPanelBackdrop.OverBackdrop(colourProvider.Background5, config != null);
         }
 
         protected override void Dispose(bool isDisposing)

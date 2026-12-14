@@ -7,6 +7,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -14,6 +15,7 @@ using osu.Framework.Utils;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -24,6 +26,15 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
         private DrawableSliderRepeat drawableRepeat { get; set; } = null!;
 
         private Bindable<Color4> accentColour = null!;
+
+        // Ritsu: a gradient combo colour (Skin Workshop colours, part 2b) on the icon, framed by the arrow.
+        private Bindable<RitsuColour> comboGradient = null!;
+
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
 
         private SpriteIcon icon = null!;
         private Container main = null!;
@@ -74,7 +85,16 @@ namespace osu.Game.Rulesets.Osu.Skinning.Argon
             };
 
             accentColour = drawableRepeat.AccentColour.GetBoundCopy();
-            accentColour.BindValueChanged(accent => icon.Colour = accent.NewValue.Darken(4), true);
+            comboGradient = drawableRepeat.ComboGradient.GetBoundCopy();
+            accentColour.BindValueChanged(_ => updateColour());
+            comboGradient.BindValueChanged(_ => updateColour(), true);
+        }
+
+        private void updateColour()
+        {
+            var gradient = comboGradient.Value;
+            icon.Colour = (gradient != null ? Color4.White : accentColour.Value).Darken(4);
+            RitsuGradientEffect.Show(icon, gradient, shaders, colourSources, gradient == null ? null : this);
         }
 
         protected override void Update()

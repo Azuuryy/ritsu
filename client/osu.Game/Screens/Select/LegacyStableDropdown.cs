@@ -117,7 +117,7 @@ namespace osu.Game.Screens.Select
 
                 Masking = true;
                 CornerRadius = 5;
-                BorderThickness = 2;
+                BorderThickness = 1.5f;
 
                 // semitransparente asi el color de la decoracion skinnable de arriba se transluce por la
                 // caja (las cajas Group/Sort/ranking de stable estan tinteadas, no negro solido).
@@ -133,7 +133,7 @@ namespace osu.Game.Screens.Select
                         Anchor = Anchor.CentreLeft,
                         Origin = Anchor.CentreLeft,
                         RelativeSizeAxes = Axes.X,
-                        Padding = new MarginPadding { Right = 16 },
+                        Padding = new MarginPadding { Right = 20 },
                         Font = LegacyFonts.Get(19, FontWeight.Regular),
                     },
                     new SpriteIcon
@@ -141,7 +141,7 @@ namespace osu.Game.Screens.Select
                         Anchor = Anchor.CentreRight,
                         Origin = Anchor.CentreRight,
                         Icon = FontAwesome.Solid.ChevronDown,
-                        Size = new Vector2(9),
+                        Size = new Vector2(13),
                     },
                 };
             }

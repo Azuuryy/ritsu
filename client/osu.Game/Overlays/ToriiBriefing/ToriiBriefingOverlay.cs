@@ -101,7 +101,9 @@ namespace osu.Game.Overlays.ToriiBriefing
             this.api = api;
             this.rulesets = rulesets;
             this.textures = textures;
-            briefingStorage = storage.GetStorageForDirectory(@"torii");
+            Offline.RitsuDataNames.MigrateSidecarFile(storage, snapshot_filename);
+            Offline.RitsuDataNames.MigrateSidecarFile(storage, last_briefing_filename);
+            briefingStorage = storage.GetStorageForDirectory(Offline.RitsuDataNames.SidecarFolderName(storage));
 
             InternalChildren = new Drawable[]
             {
@@ -397,7 +399,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                         Origin = Anchor.CentreRight,
                         Width = 196,
                         Height = 44,
-                        Text = "enter Torii",
+                        Text = "enter Ritsu",
                         BackgroundColour = BriefingTheme.AccentPink,
                         Action = Hide,
                     },

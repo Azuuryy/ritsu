@@ -11,6 +11,8 @@ using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.Configuration;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Input.Bindings;
 using osu.Game.Overlays;
 using osuTK;
@@ -30,6 +32,9 @@ namespace osu.Game.Graphics.UserInterfaceV2
         // required due to LoadAsyncComplete() in `VisibilityContainer` calling PopOut() during load - similar workaround to `OsuDropdownMenu`
         private bool wasOpened;
 
+        // Ritsu: the panel behind the content. It is added to the body, so the content stays above it, and it replaces the background box.
+        private RitsuPanelBackdrop? ritsuBackdrop;
+
         public OsuPopover(bool withPadding = true)
         {
             Content.Padding = withPadding ? new MarginPadding(20) : new MarginPadding();
@@ -47,22 +52,41 @@ namespace osu.Game.Graphics.UserInterfaceV2
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(OverlayColourProvider? colourProvider, OsuColour colours, AudioManager audio)
+        private void load(OverlayColourProvider? colourProvider, OsuColour colours, AudioManager audio, OsuConfigManager? config)
         {
             Background.Colour = Arrow.Colour = colourProvider?.Background4 ?? colours.GreySeaFoamDarker;
             samplePopIn = audio.Samples.Get(PopInSampleName);
             samplePopOut = audio.Samples.Get(PopOutSampleName);
+
+            if (config != null)
+            {
+                ritsuBackdrop = new RitsuPanelBackdrop(compact: true);
+                Body.Add(ritsuBackdrop);
+            }
         }
 
         protected override Drawable CreateArrow() => Empty();
 
         protected override void PopIn()
         {
+            activateRitsuBackdrop();
+
             this.ScaleTo(1, scale_duration, Easing.OutElasticHalf);
             this.FadeIn(fade_duration, Easing.OutQuint);
 
             samplePopIn?.Play();
             wasOpened = true;
+        }
+
+        private void activateRitsuBackdrop()
+        {
+            if (ritsuBackdrop == null)
+                return;
+
+            ritsuBackdrop.CornerRadius = Body.CornerRadius;
+            ritsuBackdrop.Activate();
+
+            Background.Alpha = 0;
         }
 
         protected override void PopOut()

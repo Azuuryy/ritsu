@@ -18,6 +18,7 @@ using osu.Game.Screens.Edit.Compose.Components;
 using osu.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
+using osu.Game.Skinning.Interfaces;
 
 namespace osu.Game.Overlays.SkinEditor
 {
@@ -82,7 +83,7 @@ namespace osu.Game.Overlays.SkinEditor
                         },
                         label = new OsuSpriteText
                         {
-                            Text = Item.GetType().Name,
+                            Text = RitsuElementNames.Of(Item),
                             Font = OsuFont.Default.With(size: 10, weight: FontWeight.Bold),
                             Alpha = 0,
                             Anchor = Anchor.BottomRight,

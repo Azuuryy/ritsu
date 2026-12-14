@@ -4,10 +4,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Cursor;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.UserInterface;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays.Settings;
 using osu.Game.Rulesets.Modosu.Utils;
@@ -21,6 +27,7 @@ namespace osu.Game.Rulesets.Osu.Mods
     public partial class OsuModRandomV2
     {
         private const float octagon_diagonal = 0.70710678f;
+        private const int spiral_pattern_mask = 1 << 15;
 
         private static readonly Pattern[] patterns =
         {
@@ -40,13 +47,15 @@ namespace osu.Game.Rulesets.Osu.Mods
             new Pattern(1 << 13, "Hub and Spoke", new(0, 0), new(1, 0), new(0, 0), new(0, 1), new(0, 0), new(-1, 0), new(0, 0), new(0, -1)),
             new Pattern(1 << 14, "Octagon (45°)", new(1, 0), new(octagon_diagonal, octagon_diagonal), new(0, 1), new(-octagon_diagonal, octagon_diagonal),
                 new(-1, 0), new(-octagon_diagonal, -octagon_diagonal), new(0, -1), new(octagon_diagonal, -octagon_diagonal)),
+            new Pattern(spiral_pattern_mask, "Spiral", new(-0.42f, -1.02f), new(0.63f, -1.17f), new(1.43f, -0.5f),
+                new(1.6f, 0.52f), new(1.13f, 1.44f), new(0.25f, 1.95f), new(-0.77f, 1.95f), new(-1.67f, 1.46f), new(-2.25f, 0.63f), new(-2.41f, -0.38f)),
         };
 
         private static readonly int known_pattern_mask = patterns.Aggregate(0, (mask, pattern) => mask | pattern.Mask);
 
         private void applyPatterns(OsuBeatmap beatmap, IReadOnlyList<ModosuHitObjectGenerationUtils.ObjectPositionInfo> positionInfos)
         {
-            var selected = patterns.Where(pattern => (pattern.Mask & PatternMask.Value) != 0).ToArray();
+            var selected = patterns.Where(pattern => (pattern.Mask & PatternMask.Value & ~spiral_pattern_mask) != 0).ToArray();
             if (selected.Length == 0)
                 return;
 
@@ -207,6 +216,7 @@ namespace osu.Game.Rulesets.Osu.Mods
         {
             public readonly int Mask;
             public readonly string Name;
+            public readonly Vector2[] Points;
             public readonly Vector2[] Steps;
             public readonly float AverageStep;
 
@@ -214,6 +224,7 @@ namespace osu.Game.Rulesets.Osu.Mods
             {
                 Mask = mask;
                 Name = name;
+                Points = points;
                 Steps = new Vector2[points.Length];
                 for (int i = 0; i < points.Length; i++)
                     Steps[i] = points[(i + 1) % points.Length] - points[i];
@@ -317,9 +328,9 @@ namespace osu.Game.Rulesets.Osu.Mods
                 Direction = FillDirection.Full;
                 Spacing = new Vector2(0, 4);
 
-                foreach (var pattern in patterns)
+                foreach (var pattern in patterns.OrderBy(pattern => pattern.Name, StringComparer.OrdinalIgnoreCase))
                 {
-                    var checkbox = new OsuCheckbox(nubOnRight: false, nubSize: 12)
+                    var checkbox = new PatternCheckbox(pattern)
                     {
                         Width = 0.5f,
                         LabelText = pattern.Name,
@@ -331,6 +342,108 @@ namespace osu.Game.Rulesets.Osu.Mods
                     Add(checkbox);
                 }
             }
+        }
+
+        private partial class PatternCheckbox : OsuCheckbox, IHasCustomTooltip
+        {
+            private readonly PatternTooltip tooltip;
+            private readonly Pattern pattern;
+
+            public PatternCheckbox(Pattern pattern)
+                : base(nubOnRight: false, nubSize: 12)
+            {
+                this.pattern = pattern;
+                Name = pattern.Name;
+                tooltip = new PatternTooltip(pattern);
+            }
+
+            object IHasCustomTooltip.TooltipContent => pattern;
+
+            ITooltip IHasCustomTooltip.GetCustomTooltip() => tooltip;
+        }
+
+        private partial class PatternTooltip : CompositeDrawable, ITooltip<Pattern>
+        {
+            private Pattern pattern;
+            private OsuColour? colours;
+
+            public PatternTooltip(Pattern pattern)
+            {
+                this.pattern = pattern;
+                Name = $"RandomV2 pattern preview: {pattern.Name}";
+                Size = new Vector2(204, 148);
+                CornerRadius = 8;
+                Masking = true;
+            }
+
+            [BackgroundDependencyLoader]
+            private void load(OsuColour colours)
+            {
+                this.colours = colours;
+                rebuild(colours);
+            }
+
+            private void rebuild(OsuColour colours)
+            {
+                ClearInternal();
+                var minimum = new Vector2(pattern.Points.Min(p => p.X), pattern.Points.Min(p => p.Y));
+                var maximum = new Vector2(pattern.Points.Max(p => p.X), pattern.Points.Max(p => p.Y));
+                var span = maximum - minimum;
+                float scale = Math.Min(156 / Math.Max(0.01f, span.X), 91 / Math.Max(0.01f, span.Y));
+                var centre = (minimum + maximum) / 2;
+                var positions = pattern.Points.Select(point => (point - centre) * scale + new Vector2(102, 87)).ToArray();
+
+                AddInternal(new Box { RelativeSizeAxes = Axes.Both, Colour = colours.Gray2 });
+                AddInternal(new OsuSpriteText
+                {
+                    Anchor = Anchor.TopCentre,
+                    Origin = Anchor.TopCentre,
+                    Y = 8,
+                    Text = pattern.Name,
+                    Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold),
+                });
+
+                for (int i = 1; i < positions.Length; i++)
+                {
+                    var delta = positions[i] - positions[i - 1];
+                    AddInternal(new Box
+                    {
+                        Position = positions[i - 1],
+                        Origin = Anchor.CentreLeft,
+                        Size = new Vector2(delta.Length, 2),
+                        Rotation = MathF.Atan2(delta.Y, delta.X) * 180 / MathF.PI,
+                        Colour = colours.Pink1.Opacity(0.55f),
+                    });
+                }
+
+                foreach (var group in positions.Select((point, index) => (point, index)).GroupBy(entry => entry.point).Reverse())
+                {
+                    string label = string.Join("/", group.Select(entry => entry.index + 1));
+                    AddInternal(new Container
+                    {
+                        Position = group.Key,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(label.Length > 2 ? 31 : 23),
+                        Child = new StaticCirclePiece(label, group.First().index == 0 ? colours.Pink1 : colours.Blue1)
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                        },
+                    });
+                }
+            }
+
+            public void SetContent(Pattern content)
+            {
+                if (ReferenceEquals(pattern, content))
+                    return;
+
+                pattern = content;
+                Name = $"RandomV2 pattern preview: {pattern.Name}";
+                if (colours != null)
+                    rebuild(colours);
+            }
+
+            public void Move(Vector2 pos) => Position = pos;
         }
     }
 }

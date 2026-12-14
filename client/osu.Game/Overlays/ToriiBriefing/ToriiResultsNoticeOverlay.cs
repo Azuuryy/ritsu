@@ -17,6 +17,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Input.Bindings;
+using osu.Game.Skinning.Interfaces;
 using osuTK;
 using osuTK.Graphics;
 
@@ -32,18 +33,14 @@ namespace osu.Game.Overlays.ToriiBriefing
     {
         public Action? OnDismiss { get; set; }
 
-        private readonly Bindable<bool> useV2ResultsScreen;
-        private readonly Bindable<bool> useLegacyResults;
         private readonly Bindable<bool> noticeSeen;
 
         private Container panel = null!;
         private Sample? samplePopIn;
         private Sample? samplePopOut;
 
-        public ToriiResultsNoticeOverlay(Bindable<bool> useV2ResultsScreen, Bindable<bool> useLegacyResults, Bindable<bool> noticeSeen)
+        public ToriiResultsNoticeOverlay(Bindable<bool> noticeSeen)
         {
-            this.useV2ResultsScreen = useV2ResultsScreen;
-            this.useLegacyResults = useLegacyResults;
             this.noticeSeen = noticeSeen;
 
             RelativeSizeAxes = Axes.Both;
@@ -54,7 +51,7 @@ namespace osu.Game.Overlays.ToriiBriefing
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, RitsuInterfaceSetStore sets)
         {
             samplePopIn = audio.Samples.Get(@"UI/overlay-pop-in");
             samplePopOut = audio.Samples.Get(@"UI/overlay-pop-out");
@@ -123,7 +120,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                 },
                 new OsuSpriteText
                 {
-                    Text = "New Results Screen",
+                    Text = "Modern V2 Results",
                     Font = OsuFont.GetFont(size: BriefingTheme.TypeTitle, weight: FontWeight.SemiBold),
                 },
                 new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: BriefingTheme.TypeBody))
@@ -131,7 +128,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Colour = Color4.White.Opacity(BriefingTheme.InkSecondary),
-                    Text = "We're introducing a modern results screen featuring a refreshed layout, visual score metrics, expanded hit statistics, and quick access to leaderboards.\n\nPrefer the classic Lazer design or osu!stable style? You can switch anytime in Settings or right here:",
+                    Text = "The g0v0 interface set features Modern V2 results with visual score metrics, expanded hit statistics, and quick access to leaderboards.\n\nYou can switch to the Lazer or Stable interface set here or under Interface set in Settings, User Interface.",
                 },
                 // Card for in-situ layout choices
                 new BriefingGlass
@@ -164,8 +161,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                                     {
                                         Action = () =>
                                         {
-                                            useV2ResultsScreen.Value = false;
-                                            useLegacyResults.Value = false;
+                                            sets.ActiveID = RitsuBuiltInSets.LAZER;
                                             dismiss();
                                         }
                                     },
@@ -174,8 +170,7 @@ namespace osu.Game.Overlays.ToriiBriefing
                                     {
                                         Action = () =>
                                         {
-                                            useLegacyResults.Value = true;
-                                            useV2ResultsScreen.Value = false;
+                                            sets.ActiveID = RitsuBuiltInSets.STABLE;
                                             dismiss();
                                         }
                                     },

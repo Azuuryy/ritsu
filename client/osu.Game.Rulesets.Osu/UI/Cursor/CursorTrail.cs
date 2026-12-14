@@ -7,6 +7,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Rendering;
@@ -18,6 +19,8 @@ using osu.Framework.Graphics.Visualisation;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Timing;
+using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Graphics.ES30;
@@ -27,7 +30,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
     [DrawVisualiserHidden]
     public partial class CursorTrail : Drawable, IRequireHighFrequencyMousePosition
     {
-        private const int max_sprites = 2048;
+        internal const int MAX_SPRITES = 2048;
+
+        private const int max_sprites = MAX_SPRITES;
 
         /// <summary>
         /// An exponentiating factor to ease the trail fade.
@@ -77,7 +82,17 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         private readonly TrailPart[] parts = new TrailPart[max_sprites];
         private Anchor trailOrigin = Anchor.Centre;
         private int currentIndex;
+
+        // The live parts are the ring from tailIndex, activeCount long: parts are added in time order, so the oldest is at the tail.
+        private int tailIndex;
+        private int activeCount;
+        private bool hadActiveParts;
         private IShader shader;
+
+        // Ritsu: used instead of shader while a retouched trail colour applies, so the colour replaces the texture's hue.
+        private IShader recolourShader;
+        private bool recolour;
+
         private double timeOffset;
         private float time;
 
@@ -100,6 +115,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             texture ??= renderer.WhitePixel;
             shader = shaders.Load(@"CursorTrail", FragmentShaderDescriptor.TEXTURE);
+            recolourShader = shaders.Load(@"CursorTrail", @"RitsuRecolourTexture");
         }
 
         protected override void LoadComplete()
@@ -128,19 +144,114 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         /// </summary>
         protected virtual double FadeDuration => 300;
 
+        /// <summary>
+        /// Ritsu: multiplier applied to <see cref="FadeDuration"/>, from the retouched trail length (Skin Workshop).
+        /// </summary>
+        protected float FadeDurationMultiplier { get; set; } = 1;
+
+        /// <summary>
+        /// Ritsu: the fade duration actually used, <see cref="FadeDuration"/> times <see cref="FadeDurationMultiplier"/>.
+        /// </summary>
+        public double EffectiveFadeDuration => FadeDuration * FadeDurationMultiplier;
+
+        /// <summary>Ritsu: the Skin Workshop trail density, a multiplier of how often parts appear (1 unless retouched).</summary>
+        public float Density { get; private set; } = 1;
+
+        /// <summary>Ritsu: the Skin Workshop trail width, a multiplier of each part's size (1 unless retouched).</summary>
+        public float PartWidth { get; private set; } = 1;
+
+#nullable enable annotations
+        // Ritsu: the Skin Workshop gradient sampled from the newest trail part to the fully faded tail.
+        internal RitsuColour? Gradient { get; private set; }
+#nullable disable annotations
+
+        /// <summary>
+        /// Ritsu: reads the retouched trail length and colour from <paramref name="skin"/>. Without retouches, nothing changes.
+        /// </summary>
+        protected void ApplyRetouches(ISkin skin)
+        {
+            // Clamped here too: a draft from the workshop preview never goes through SkinRetouches.Clamp, and 0 would divide by zero.
+            FadeDurationMultiplier = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailLength)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_LENGTH);
+            Density = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailDensity)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_DENSITY);
+            PartWidth = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorTrailWidth)?.Value ?? 1, SkinRetouches.CURSOR_TRAIL_WIDTH);
+
+            Gradient = skin.GetRitsuColour(RitsuColourElement.CursorTrail) is { Kind: RitsuColourKind.Gradient } gradient ? gradient : null;
+            var trailColour = skin.GetConfig<RitsuSkinSetting, Color4>(RitsuSkinSetting.CursorTrailColour)?.Value;
+
+            recolour = Gradient is not null || trailColour.HasValue;
+
+            if (Gradient is not null)
+                Colour = Color4.White;
+            else if (trailColour.HasValue)
+                Colour = trailColour.Value;
+        }
+
+        /// <summary>
+        /// The colour of a trail part: the gradient's first stop at birth, its last stop at <paramref name="oldest"/>, the life left to the
+        /// oldest part shown (0 unless every slot is taken and the trail is cut before its parts fade).
+        /// </summary>
+        internal static Color4 PartColour(RitsuColour gradient, float partTime, float fadeClock, float oldest = 0)
+        {
+            float age = 1 - Math.Clamp(partTime - fadeClock, 0, 1);
+            return gradient.At(Math.Clamp(age / Math.Max(1 - oldest, 1e-4f), 0, 1));
+        }
+
+        /// <summary>
+        /// The life left to the oldest part shown when every slot holds a live part (the trail is cut before its parts fade), so the gradient
+        /// still reaches its last stop; 0 otherwise.
+        /// </summary>
+        internal static float OldestRemaining(TrailPart[] parts, float fadeClock) => OldestRemaining(parts, parts.Length, fadeClock);
+
+        /// <summary>
+        /// As <see cref="OldestRemaining(TrailPart[], float)"/>, but only the first <paramref name="count"/> parts are the live ones.
+        /// </summary>
+        internal static float OldestRemaining(TrailPart[] parts, int count, float fadeClock)
+        {
+            // a slot outside the live parts is empty, so every slot is only live when the count covers the whole ring.
+            if (count < parts.Length)
+                return 0;
+
+            float oldest = 1;
+
+            for (int i = 0; i < count; i++)
+            {
+                var part = parts[i];
+
+                if (part.InvalidationID == -1 || fadeClock - part.Time >= 1)
+                    return 0;
+
+                oldest = Math.Min(oldest, part.Time - fadeClock);
+            }
+
+            return Math.Clamp(oldest, 0, 1);
+        }
+
         public override bool IsPresent => true;
 
         protected override void Update()
         {
             base.Update();
 
-            Invalidate(Invalidation.DrawNode);
-
             const int fade_clock_reset_threshold = 1000000;
 
-            time = (float)((Time.Current - timeOffset) / FadeDuration);
+            // Ritsu: the retouched trail length scales the fade.
+            time = (float)((Time.Current - timeOffset) / EffectiveFadeDuration);
             if (time > fade_clock_reset_threshold)
                 resetTime();
+
+            // drop the parts that have faded from the tail, so that only live parts are copied and drawn.
+            while (activeCount > 0 && (parts[tailIndex].InvalidationID == -1 || time - parts[tailIndex].Time >= 1))
+            {
+                tailIndex = (tailIndex + 1) % max_sprites;
+                activeCount--;
+            }
+
+            // the draw node is refreshed while parts are live, and once more when the last of them fades.
+            if (activeCount > 0 || hadActiveParts)
+            {
+                Invalidate(Invalidation.DrawNode);
+                hadActiveParts = activeCount > 0;
+            }
         }
 
         private void resetTime()
@@ -198,7 +309,8 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                     float distance = diff.Length;
                     Vector2 direction = diff / distance;
 
-                    float interval = Texture.DisplayWidth * CursorScale.X / 2.5f * IntervalMultiplier;
+                    // Ritsu: parts closer than a pixel add nothing visible, so a very high density stops there.
+                    float interval = Math.Max(Texture.DisplayWidth * CursorScale.X / 2.5f * IntervalMultiplier / Density, 1);
                     float stopAt = distance - (AvoidDrawingNearCursor ? interval : 0);
 
                     for (float d = interval; d < stopAt; d += interval)
@@ -219,15 +331,21 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
         {
             parts[currentIndex].Position = localSpacePosition;
             parts[currentIndex].Time = time + 1;
-            parts[currentIndex].Scale = NewPartScale;
+            parts[currentIndex].Scale = NewPartScale * PartWidth;
             ++parts[currentIndex].InvalidationID;
 
             currentIndex = (currentIndex + 1) % max_sprites;
+
+            // a full ring reuses its oldest slot, which is now the one after the new part; otherwise the live parts grow by one.
+            if (activeCount == max_sprites)
+                tailIndex = currentIndex;
+            else
+                activeCount++;
         }
 
         protected override DrawNode CreateDrawNode() => new TrailDrawNode(this);
 
-        private struct TrailPart
+        internal struct TrailPart
         {
             public Vector2 Position;
             public float Time;
@@ -241,6 +359,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
             private IShader shader;
             private Texture texture;
+            private RitsuColour gradient;
 
             private float time;
             private float fadeExponent;
@@ -248,6 +367,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             private Vector2 cursorScale;
 
             private readonly TrailPart[] parts = new TrailPart[max_sprites];
+            private int activeCount;
             private Vector2 originPosition;
 
             private IVertexBatch<TexturedTrailVertex> vertexBatch;
@@ -261,8 +381,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             {
                 base.ApplyState();
 
-                shader = Source.shader;
+                shader = Source.recolour ? Source.recolourShader : Source.shader;
                 texture = Source.texture;
+                gradient = Source.Gradient;
                 time = Source.time;
                 fadeExponent = Source.FadeExponent;
                 angle = Source.AllowPartRotation ? float.DegreesToRadians(Source.PartRotation) : 0;
@@ -280,7 +401,20 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 else if (Source.TrailOrigin.HasFlag(Anchor.y2))
                     originPosition.Y = 1f;
 
-                Source.parts.CopyTo(parts, 0);
+                // only the live parts are copied, from the tail, wrapping around the ring.
+                int count = Source.activeCount;
+                activeCount = count;
+
+                if (count > 0)
+                {
+                    int start = Source.tailIndex;
+                    int firstChunk = Math.Min(count, max_sprites - start);
+                    Array.Copy(Source.parts, start, parts, 0, firstChunk);
+
+                    int remaining = count - firstChunk;
+                    if (remaining > 0)
+                        Array.Copy(Source.parts, 0, parts, firstChunk, remaining);
+                }
             }
 
             private IUniformBuffer<CursorTrailParameters> cursorTrailParameters;
@@ -288,6 +422,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
             protected override void Draw(IRenderer renderer)
             {
                 base.Draw(renderer);
+
+                if (activeCount == 0)
+                    return;
 
                 vertexBatch ??= renderer.CreateQuadBatch<TexturedTrailVertex>(max_sprites, 1);
 
@@ -310,13 +447,32 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 float sin = MathF.Sin(angle);
                 float cos = MathF.Cos(angle);
 
-                foreach (var part in parts)
+                var drawColour = DrawColourInfo.Colour;
+                var corners = (drawColour.BottomLeft.Linear, drawColour.BottomRight.Linear, drawColour.TopRight.Linear, drawColour.TopLeft.Linear);
+
+                // Ritsu: a trail cut before its parts fade still ends on the gradient's last stop.
+                float oldest = gradient is null ? 0 : OldestRemaining(parts, activeCount, time);
+
+                for (int i = 0; i < activeCount; i++)
                 {
+                    var part = parts[i];
+
                     if (part.InvalidationID == -1)
                         continue;
 
                     if (time - part.Time >= 1)
                         continue;
+
+                    var (bottomLeft, bottomRight, topRight, topLeft) = corners;
+
+                    if (gradient is RitsuColour trailGradient)
+                    {
+                        Color4 tint = PartColour(trailGradient, part.Time, time, oldest).ToLinear();
+                        bottomLeft = Color4Extensions.Multiply(bottomLeft, tint);
+                        bottomRight = Color4Extensions.Multiply(bottomRight, tint);
+                        topRight = Color4Extensions.Multiply(topRight, tint);
+                        topLeft = Color4Extensions.Multiply(topLeft, tint);
+                    }
 
                     vertexBatch.Add(new TexturedTrailVertex
                     {
@@ -327,7 +483,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.BottomLeft,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.BottomLeft.Linear,
+                        Colour = bottomLeft,
                         Time = part.Time
                     });
 
@@ -340,7 +496,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.BottomRight,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.BottomRight.Linear,
+                        Colour = bottomRight,
                         Time = part.Time
                     });
 
@@ -353,7 +509,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.TopRight,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.TopRight.Linear,
+                        Colour = topRight,
                         Time = part.Time
                     });
 
@@ -366,7 +522,7 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                             part.Position, sin, cos),
                         TexturePosition = textureRect.TopLeft,
                         TextureRect = new Vector4(0, 0, 1, 1),
-                        Colour = DrawColourInfo.Colour.TopLeft.Linear,
+                        Colour = topLeft,
                         Time = part.Time
                     });
                 }

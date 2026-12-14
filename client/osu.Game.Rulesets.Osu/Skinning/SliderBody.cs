@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Lines;
+using osu.Framework.Graphics.Sprites;
 using osu.Game.Rulesets.Osu.Skinning.Default;
 using osuTK;
 using osuTK.Graphics;
@@ -86,6 +87,32 @@ namespace osu.Game.Rulesets.Osu.Skinning
             RecyclePath();
         }
 
+        private bool drawsGradient;
+
+        /// <summary>
+        /// Ritsu: whether the path writes gradient coordinates (Skin Workshop colours, part 3). Read by <see cref="CreateSliderPath"/>;
+        /// changing it recycles the path, whose buffer format is fixed when it is created.
+        /// </summary>
+        public bool DrawsGradient
+        {
+            get => drawsGradient;
+            set
+            {
+                if (drawsGradient == value)
+                    return;
+
+                drawsGradient = value;
+                RecyclePath();
+            }
+        }
+
+        /// <summary>Ritsu: the shader effect drawing the path's gradients, kept on a recycled path.</summary>
+        public ISpriteShaderEffect PathEffect
+        {
+            get => path.ShaderEffect;
+            set => path.ShaderEffect = value;
+        }
+
         /// <summary>
         /// Initialises a new <see cref="DrawableSliderPath"/>, releasing all resources retained by the old one.
         /// </summary>
@@ -99,6 +126,8 @@ namespace osu.Game.Rulesets.Osu.Skinning
                 p.BorderColour = path?.BorderColour ?? Color4.White;
                 p.BorderSize = path?.BorderSize ?? 1;
                 p.Vertices = path?.Vertices ?? Array.Empty<Vector2>();
+                p.ProgressRange = path?.ProgressRange ?? new Vector2(0, 1);
+                p.ShaderEffect = path?.ShaderEffect;
             });
         }
 

@@ -9,10 +9,13 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using osu.Game.Graphics.UserInterface;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Overlays;
+using osu.Game.Overlays.BeatmapListing;
 using osu.Game.Overlays.Settings;
 using osu.Game.Overlays.Settings.Sections;
 using osu.Game.Overlays.Settings.Sections.Input;
+using osu.Game.Overlays.Settings.Sections.Torii;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.Settings
@@ -42,6 +45,22 @@ namespace osu.Game.Tests.Visual.Settings
         {
             AddStep("do nothing", () => { });
             AddToggleStep("toggle visibility", visible => settings.State.Value = visible ? Visibility.Visible : Visibility.Hidden);
+        }
+
+        [Test]
+        public void TestBeatmapCatalogueUsesSharedPreference()
+        {
+            FormEnumDropdown<RitsuCatalogueProvider> dropdown = null;
+            var previous = RitsuCatalogueSources.Preference.Value;
+            AddUntilStep("catalogue setting loaded", () => (dropdown = settings.SectionsContainer
+                .ChildrenOfType<ToriiCatalogueSettings>()
+                .SelectMany(section => section.ChildrenOfType<FormEnumDropdown<RitsuCatalogueProvider>>())
+                .FirstOrDefault())?.IsLoaded == true);
+            AddStep("select Hinai in settings", () => dropdown.Current.Value = RitsuCatalogueProvider.Hinai);
+            AddAssert("catalogue uses Hinai", () => RitsuCatalogueSources.Preference.Value == RitsuCatalogueProvider.Hinai);
+            AddStep("select Torii in catalogue", () => RitsuCatalogueSources.Preference.Value = RitsuCatalogueProvider.Torii);
+            AddAssert("settings shows Torii", () => dropdown.Current.Value == RitsuCatalogueProvider.Torii);
+            AddStep("restore preference", () => RitsuCatalogueSources.Preference.Value = previous);
         }
 
         [Test]

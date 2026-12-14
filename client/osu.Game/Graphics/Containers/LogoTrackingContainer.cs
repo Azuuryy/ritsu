@@ -29,6 +29,31 @@ namespace osu.Game.Graphics.Containers
         private double duration;
 
         /// <summary>
+        /// Ritsu: multiplies the tracked logo's scale on top of the scale its owner sets (the Play button's frame, Interface Workshop, part 2b).
+        /// One leaves the logo as its owner set it.
+        /// </summary>
+        public Vector2 ScaleMultiplier { get; set; } = Vector2.One;
+
+        /// <summary>
+        /// Ritsu: multiplies the tracked logo's opacity on top of the opacity its owner sets. Zero hides the logo, which keeps tracking the facade.
+        /// </summary>
+        public float AlphaMultiplier { get; set; } = 1;
+
+        /// <summary>Ritsu: the logo being tracked, if any.</summary>
+        public OsuLogo? TrackedLogo => Logo;
+
+        // Ritsu: the scale and opacity the logo's owner set, and what was last applied on top of them, while a multiplier is in use. A change to the
+        // logo that was not made here (its owner's transform) becomes the owner's new value. A tracker without multipliers never touches the logo.
+        private bool styled;
+        private Vector2 ownerScale;
+        private Vector2 appliedScale;
+        private float ownerAlpha;
+        private float appliedAlpha;
+
+        // Ritsu: a logo hidden by a multiplier keeps updating, so that its owner's transforms (a fade in) still run and give the owner's value.
+        private bool alwaysPresentBeforeStyling;
+
+        /// <summary>
         /// Assign the logo that should track the facade's position, as well as how it should transform to its initial position.
         /// </summary>
         /// <param name="logo">The instance of the logo to be used for tracking.</param>
@@ -62,6 +87,9 @@ namespace osu.Game.Graphics.Containers
             {
                 Debug.Assert(Logo != null);
 
+                restoreLogoStyle();
+                ScaleMultiplier = Vector2.One;
+                AlphaMultiplier = 1;
                 Logo.IsTracking = false;
                 Logo = null;
             }
@@ -80,6 +108,54 @@ namespace osu.Game.Graphics.Containers
                 absolutePos.Y / Logo.Parent!.RelativeToAbsoluteFactor.Y);
         }
 
+        // Ritsu: applies the multipliers on top of what the owner set, and gives the owner's values back once they are neutral again.
+        private void applyLogoStyle()
+        {
+            if (ScaleMultiplier == Vector2.One && AlphaMultiplier == 1)
+            {
+                restoreLogoStyle();
+                return;
+            }
+
+            if (!styled)
+            {
+                styled = true;
+                alwaysPresentBeforeStyling = Logo!.AlwaysPresent;
+                Logo.AlwaysPresent = true;
+                ownerScale = Logo.Scale;
+                ownerAlpha = Logo.Alpha;
+            }
+            else
+            {
+                if (Logo!.Scale != appliedScale)
+                    ownerScale = Logo.Scale;
+
+                if (Logo.Alpha != appliedAlpha)
+                    ownerAlpha = Logo.Alpha;
+            }
+
+            appliedScale = ownerScale * ScaleMultiplier;
+            appliedAlpha = ownerAlpha * AlphaMultiplier;
+            Logo.Scale = appliedScale;
+            Logo.Alpha = appliedAlpha;
+        }
+
+        // Ritsu: only values still ours are given back: what the owner set since then stays.
+        private void restoreLogoStyle()
+        {
+            if (!styled || Logo == null)
+                return;
+
+            if (Logo.Scale == appliedScale)
+                Logo.Scale = ownerScale;
+
+            if (Logo.Alpha == appliedAlpha)
+                Logo.Alpha = ownerAlpha;
+
+            Logo.AlwaysPresent = alwaysPresentBeforeStyling;
+            styled = false;
+        }
+
         protected override void UpdateAfterChildren()
         {
             base.UpdateAfterChildren();
@@ -90,8 +166,10 @@ namespace osu.Game.Graphics.Containers
             if (Logo.RelativePositionAxes != Axes.Both)
                 throw new InvalidOperationException($"Tracking logo must have {nameof(RelativePositionAxes)} = Axes.Both");
 
-            // Account for the scale of the actual OsuLogo, as SizeForFlow only accounts for the sprite scale.
-            facade.SetSize(new Vector2(Logo.SizeForFlow * Logo.Scale.X));
+            applyLogoStyle();
+
+            // Account for the scale of the actual OsuLogo, as SizeForFlow only accounts for the sprite scale. The owner's scale, so that a multiplier does not resize the facade.
+            facade.SetSize(new Vector2(Logo.SizeForFlow * (styled ? ownerScale.X : Logo.Scale.X)));
 
             var localPos = ComputeLogoTrackingPosition();
 
@@ -122,6 +200,9 @@ namespace osu.Game.Graphics.Containers
 
         protected override void Dispose(bool isDisposing)
         {
+            if (Logo != null)
+                restoreLogoStyle();
+
             Logo?.IsTracking = false;
 
             base.Dispose(isDisposing);

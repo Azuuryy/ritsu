@@ -28,7 +28,7 @@ namespace osu.Game.Overlays.SkinEditor
         private AnchorMenuItem[]? fixedAnchors;
 
         [Resolved]
-        private SkinEditor skinEditor { get; set; } = null!;
+        private ISkinLayoutEditor skinEditor { get; set; } = null!;
 
         public override SelectionRotationHandler CreateRotationHandler() => new SkinSelectionRotationHandler
         {
@@ -113,6 +113,20 @@ namespace osu.Game.Overlays.SkinEditor
 
             return true;
         }
+
+        /// <summary>Ritsu: anchors an element to a fixed point of its container, or to the closest one when <paramref name="anchor"/> is null; it stays in place.</summary>
+        internal static void SetAnchor(ISerialisableDrawable item, Anchor? anchor)
+        {
+            item.UsesFixedAnchor = anchor != null;
+
+            if (anchor is Anchor fixedAnchor)
+                applyAnchor((Drawable)item, fixedAnchor);
+            else
+                ApplyClosestAnchorOrigin((Drawable)item);
+        }
+
+        /// <summary>Ritsu: moves an element's origin; it stays in place.</summary>
+        internal static void SetOrigin(ISerialisableDrawable item, Anchor origin) => applyLocalSpaceOrigin((Drawable)item, origin);
 
         public static void ApplyClosestAnchorOrigin(Drawable drawable)
         {

@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
@@ -13,14 +14,17 @@ using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.Osu.Skinning;
+using osu.Game.Rulesets.UI;
 using osu.Game.Screens.Play;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
 namespace osu.Game.Rulesets.Osu.UI.Cursor
 {
-    public partial class OsuCursor : SkinReloadableDrawable
+    // Ritsu: pressable without input for the Skin Workshop's cursor view.
+    public partial class OsuCursor : SkinReloadableDrawable, IRitsuPressableCursor
     {
         public const float SIZE = 28;
 
@@ -52,6 +56,9 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
 
         private Bindable<float> userCursorScale = null!;
         private Bindable<bool> autoCursorScale = null!;
+
+        // Ritsu: retouched cursor scale of the current skin (Skin Workshop).
+        private float retouchCursorScale = 1;
 
         [Resolved(canBeNull: true)]
         private GameplayState state { get; set; }
@@ -110,22 +117,39 @@ namespace osu.Game.Rulesets.Osu.UI.Cursor
                 scale *= GetScaleForCircleSize(state.Beatmap.Difficulty.CircleSize);
             }
 
+            // Ritsu: the skin's retouched scale multiplies the user's size.
+            scale *= retouchCursorScale;
+
             return scale;
         }
 
         protected override void SkinChanged(ISkinSource skin)
         {
-            cursorExpand = skin.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorExpand)?.Value ?? true;
+            // Ritsu: a retouched pressed size makes the cursor grow even when the skin turns growth off.
+            cursorExpand = (skin.GetConfig<OsuSkinConfiguration, bool>(OsuSkinConfiguration.CursorExpand)?.Value ?? true)
+                           || skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorPressedScale) != null;
+
+            // Ritsu: recompute the size when the skin's retouched scale changes.
+            retouchCursorScale = SkinRetouches.Clamp(skin.GetConfig<RitsuSkinSetting, float>(RitsuSkinSetting.CursorScale)?.Value ?? 1, SkinRetouches.CURSOR_SCALE);
+            cursorScale.Value = CalculateCursorScale();
         }
 
         public void Expand()
         {
-            if (!cursorExpand) return;
+            if (!cursorExpand)
+            {
+                // Ritsu: a skin that disables expansion still shows the retouched pressed colour.
+                skinnableCursor.FadeToPressedColour();
+                return;
+            }
 
             skinnableCursor.Expand();
         }
 
         public void Contract() => skinnableCursor.Contract();
+
+        // Ritsu: the actions that expand the cursor in OsuCursorContainer.
+        public IReadOnlyCollection<int> PressActions { get; } = new[] { (int)OsuAction.LeftButton, (int)OsuAction.RightButton };
 
         /// <summary>
         /// Get the scale applicable to the ActiveCursor based on a beatmap's circle size.

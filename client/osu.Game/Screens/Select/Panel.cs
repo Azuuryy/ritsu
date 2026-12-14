@@ -318,8 +318,8 @@ namespace osu.Game.Screens.Select
 
             updateAccentColour();
 
+            // updateAccentColour already refreshes selected state without animation.
             updateXOffset(animated: false);
-            updateSelectedState(animated: false);
 
             this.FadeIn(DURATION, Easing.OutQuint);
         }
@@ -424,7 +424,10 @@ namespace osu.Game.Screens.Select
         protected override void Update()
         {
             base.Update();
-            contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = iconContainer.DrawWidth };
+
+            float targetLeft = iconContainer.DrawWidth;
+            if (contentPaddingContainer.Padding.Left != targetLeft)
+                contentPaddingContainer.Padding = contentPaddingContainer.Padding with { Left = targetLeft };
         }
 
         public abstract MenuItem[]? ContextMenuItems { get; }

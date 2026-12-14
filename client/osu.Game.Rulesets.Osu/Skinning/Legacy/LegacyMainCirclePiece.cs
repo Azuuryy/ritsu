@@ -7,6 +7,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Game.Graphics;
@@ -16,6 +17,7 @@ using osu.Game.Rulesets.Osu.Configuration;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Rulesets.Osu.Objects.Drawables;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 using System.Collections.Generic;
@@ -32,6 +34,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         private readonly string? priorityLookupPrefix;
 
         private readonly bool hasNumber;
+        private bool showNumber;
 
         protected LegacyKiaiFlashingDrawable CircleSprite = null!;
         protected Sprite OverlaySprite = null!;
@@ -41,6 +44,10 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         private SkinnableSpriteText hitCircleText = null!;
 
         private readonly Bindable<Color4> accentColour = new Bindable<Color4>();
+
+        // Ritsu: the judged object's colour, taken by the overlay and the number while they animate (Skin Workshop colours, part 4).
+        private readonly IBindable<RitsuColour> judgementColour = new Bindable<RitsuColour>();
+        private readonly IBindable<Color4> comboAccentColour = new Bindable<Color4>();
         private readonly IBindable<int> indexInCurrentCombo = new Bindable<int>();
 
         /// <summary>
@@ -121,6 +128,15 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
         [Resolved]
         private OsuRulesetConfigManager? osuConfig { get; set; }
 
+        // Ritsu: a gradient combo colour is drawn on the circle image (Skin Workshop colours).
+        [Resolved]
+        private ShaderManager shaders { get; set; } = null!;
+
+        [Resolved(CanBeNull = true)]
+        private IRitsuColourSources? colourSources { get; set; }
+
+        private readonly Bindable<RitsuColour?> comboGradient = new Bindable<RitsuColour?>();
+
         public LegacyMainCirclePiece(string? priorityLookupPrefix = null, bool hasNumber = true)
         {
             this.priorityLookupPrefix = priorityLookupPrefix;
@@ -195,7 +211,11 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                 CircleSprite.FlashingDrawable.CreateProxy(),
             };
 
-            if (hasNumber)
+            // Ritsu: retouches override Legacy number visibility while preserving the constructor opt-out.
+            showNumber = hasNumber && skin.GetConfig<RitsuSkinSetting, bool>(RitsuSkinSetting.ShowHitCircleNumbers)?.Value != false;
+            CircleSprite.FlashEnabled = skin.GetConfig<RitsuSkinSetting, bool>(RitsuSkinSetting.ShowKiaiFlash)?.Value != false;
+
+            if (showNumber)
             {
                 OverlayLayer.Add(new HitCircleNumberContainer(hitCircleText = new SkinnableSpriteText(new OsuSkinComponentLookup(OsuSkinComponents.HitCircleText), _ => new OsuSpriteText
                 {
@@ -216,6 +236,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             if (drawableOsuObject != null)
             {
                 accentColour.BindTo(drawableOsuObject.AccentColour);
+                comboAccentColour.BindTo(drawableOsuObject.ComboAccentColour);
+                comboGradient.BindTo(drawableOsuObject.ComboGradient!);
+                judgementColour.BindTo(drawableOsuObject.JudgementColour);
                 indexInCurrentCombo.BindTo(drawableOsuObject.IndexInCurrentComboBindable);
                 // Torii: bind to combo-index-with-offsets so the per-combo variant
                 // texture follows whichever colour slot is active. The bind happens
@@ -335,7 +358,9 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // index-cycling when the engine picked a colour from a source we
             // don't have cached (e.g. beatmap-overridden colours not present in
             // the user skin's `[Colours]`).
-            int slot = findSlotForColour(accentColour.Value);
+            //
+            // Ritsu: the combo colour rather than the accent, which shows the judgement colour once judged (Skin Workshop colours, part 4).
+            int slot = findSlotForColour(comboAccentColour.Value);
 
             CircleSprite.SetTexture(resolveVariant(slot, circleVariantTextures, circleVariantPresentSlots, baseCircleTexture));
             OverlaySprite.Texture = resolveVariant(slot, overlayVariantTextures, overlayVariantPresentSlots, baseOverlayTexture);
@@ -398,26 +423,50 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             return fallbackBase;
         }
 
+        private void updateColours()
+        {
+            // Ritsu: a gradient is drawn by the image's shader; the tint stays white so it is not multiplied by the gradient's first stop.
+            var gradient = comboGradient.Value;
+            Color4 objectColour = gradient != null ? Color4.White : accentColour.Value;
+
+            int add = Math.Max(25, 300 - (int)(objectColour.R * 255) - (int)(objectColour.G * 255) - (int)(objectColour.B * 255));
+
+            var kiaiTintColour = new Color4(
+                (byte)Math.Min((byte)(objectColour.R * 255) + add, 255),
+                (byte)Math.Min((byte)(objectColour.G * 255) + add, 255),
+                (byte)Math.Min((byte)(objectColour.B * 255) + add, 255),
+                255);
+
+            CircleSprite.Colour = LegacyColourCompatibility.DisallowZeroAlpha(objectColour);
+            CircleSprite.KiaiGlowColour = LegacyColourCompatibility.DisallowZeroAlpha(kiaiTintColour);
+            CircleSprite.ShowGradient(gradient, shaders, colourSources);
+        }
+
+        /// <summary>
+        /// Ritsu: the overlay and the number are white on a Legacy circle; once judged they take the judgement colour (the overlay its
+        /// gradient, the number its first stop) and go back to white when it is cleared.
+        /// </summary>
+        private void updateJudgementColour()
+        {
+            var colour = judgementColour.Value;
+            var gradient = colour?.Kind == RitsuColourKind.Gradient ? colour : null;
+
+            OverlaySprite.Colour = gradient != null || colour == null ? Color4.White : colour.Rest;
+            RitsuGradientEffect.Show(OverlaySprite, gradient, shaders, colourSources);
+
+            if (showNumber)
+                hitCircleText.Colour = colour?.Rest ?? Color4.White;
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            accentColour.BindValueChanged(colour =>
-            {
-                Color4 objectColour = colour.NewValue;
-                int add = Math.Max(25, 300 - (int)(objectColour.R * 255) - (int)(objectColour.G * 255) - (int)(objectColour.B * 255));
+            accentColour.BindValueChanged(_ => updateColours());
+            comboGradient.BindValueChanged(_ => updateColours(), true);
+            judgementColour.BindValueChanged(_ => updateJudgementColour(), true);
 
-                var kiaiTintColour = new Color4(
-                    (byte)Math.Min((byte)(objectColour.R * 255) + add, 255),
-                    (byte)Math.Min((byte)(objectColour.G * 255) + add, 255),
-                    (byte)Math.Min((byte)(objectColour.B * 255) + add, 255),
-                    255);
-
-                CircleSprite.Colour = LegacyColourCompatibility.DisallowZeroAlpha(colour.NewValue);
-                CircleSprite.KiaiGlowColour = LegacyColourCompatibility.DisallowZeroAlpha(kiaiTintColour);
-            }, true);
-
-            if (hasNumber)
+            if (showNumber)
             {
                 if (drawableObject is DrawableDecoyCircle decoy)
                     decoy.NumberText.BindValueChanged(value => hitCircleText.Text = value.NewValue, true);
@@ -430,6 +479,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
             // initial:true), and again on every ComboIndexWithOffsetsBindable change
             // — including pool reuse, which rebinds this through DrawableOsuHitObject.
             comboIndexWithOffsets.BindValueChanged(_ => updateCircleVariantTexture(), true);
+            comboAccentColour.BindValueChanged(_ => updateCircleVariantTexture());
 
             if (drawableObject != null)
             {
@@ -453,7 +503,7 @@ namespace osu.Game.Rulesets.Osu.Skinning.Legacy
                         OverlaySprite.FadeOut(legacy_fade_duration);
                         OverlaySprite.ScaleTo(1.4f, legacy_fade_duration, Easing.Out);
 
-                        if (hasNumber)
+                        if (showNumber)
                         {
                             decimal? legacyVersion = skin.GetConfig<SkinConfiguration.LegacySetting, decimal>(SkinConfiguration.LegacySetting.Version)?.Value;
 

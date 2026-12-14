@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics;
@@ -17,8 +18,21 @@ namespace osu.Game.Screens.Play.HUD
         public readonly Bindable<bool> IsCounting = new BindableBool(true);
 
         private readonly BindableList<InputTrigger> triggers = new BindableList<InputTrigger>();
+        private readonly object triggerLock = new object();
 
         public IBindableList<InputTrigger> Triggers => triggers;
+
+        internal InputTrigger[] GetTriggersSnapshot()
+        {
+            lock (triggerLock)
+                return triggers.ToArray();
+        }
+
+        internal void BindTriggers(IBindableList<InputTrigger> target)
+        {
+            lock (triggerLock)
+                target.BindTo(triggers);
+        }
 
         public void AddRange(IEnumerable<InputTrigger> triggers) => triggers.ForEach(Add);
 
@@ -26,8 +40,11 @@ namespace osu.Game.Screens.Play.HUD
         {
             // Note that these triggers are not added to the hierarchy here. It is presumed they are added externally at a
             // more correct location (ie. inside a RulesetInputManager).
-            triggers.Add(trigger);
-            trigger.IsCounting.BindTo(IsCounting);
+            lock (triggerLock)
+            {
+                triggers.Add(trigger);
+                trigger.IsCounting.BindTo(IsCounting);
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Humanizer;
 using osu.Framework.Allocation;
+using osu.Framework.Platform;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
@@ -34,6 +35,7 @@ using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Extensions;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Backgrounds;
 using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Cursor;
 using osu.Game.Graphics.Sprites;
@@ -241,6 +243,8 @@ namespace osu.Game.LocalPriority
                 // "New 'Speedrun' profile": the goal window, in the middle above everything.
                 speedrunGoalLayer = new Container { RelativeSizeAxes = Axes.Both },
             };
+
+            updatePageFills();
         }
 
         protected override void LoadComplete()
@@ -380,8 +384,7 @@ namespace osu.Game.LocalPriority
             pageFlow.SetLayoutPosition(Header, -1);
 
             UpdateColours();
-            lastLookBackground.Colour = BackgroundColour;
-            sectionsBackground.Colour = ColourProvider.Background5;
+            updatePageFills();
 
             // The top part is kept between refreshes when nothing in it changed: build it again in the new colours.
             currentTopSignature = null;
@@ -508,6 +511,17 @@ namespace osu.Game.LocalPriority
         private Container pageContent = null!;
 
         /// <summary>
+        /// Ritsu: the page's own fills are translucent so that the interface style shows through them. A dying profile's last look
+        /// is greyed as one opaque copy of the page, so they stay opaque while the page is in the grey-fading buffer.
+        /// </summary>
+        private void updatePageFills()
+        {
+            bool translucent = OverRitsuBackdrop && pageContent.Parent != lastLookFade;
+            lastLookBackground.Colour = RitsuPanelBackdrop.OverBackdrop(BackgroundColour, translucent);
+            sectionsBackground.Colour = RitsuPanelBackdrop.OverBackdrop(ColourProvider.Background5, translucent);
+        }
+
+        /// <summary>
         /// Moves the page into the grey-fading buffer (a dying profile's last look) or back out of it.
         /// </summary>
         private void usePageBuffer(bool buffered)
@@ -519,6 +533,7 @@ namespace osu.Game.LocalPriority
 
             ((Container<Drawable>)pageContent.Parent!).Remove(pageContent, false);
             target.Add(pageContent);
+            updatePageFills();
         }
         private Box lastLookBackground = null!;
         private Container countdownLayer = null!;
@@ -623,7 +638,10 @@ namespace osu.Game.LocalPriority
             glowProfileId = null;
             glowProgress = 1;
             if (currentTop != null)
+            {
                 currentTop.CountdownEnd = null;
+                currentTop.CancelBannerFraming();
+            }
 
             base.PopOut();
         }
@@ -1819,13 +1837,12 @@ namespace osu.Game.LocalPriority
                                     Direction = FillDirection.Vertical,
                                     Children = new Drawable[]
                                     {
-                                        // Local profiles have no online cover; a soft gradient in the overlay's colours instead (shown / hidden like the profile cover).
-                                        cover = new Box
+                                        // The profile's banner, or a soft gradient without one (shown / hidden like the profile cover).
+                                        cover = new LocalProfileBannerArea(profile.Id, profile.Banner, manager)
                                         {
                                             RelativeSizeAxes = Axes.X,
                                             Height = 0,
                                             Alpha = 0,
-                                            Colour = ColourInfo.GradientVertical(colours.Dark1, colours.Background3),
                                         },
                                         new Container
                                         {
@@ -1971,7 +1988,7 @@ namespace osu.Game.LocalPriority
             private const float header_content_height = 65;
             private const float header_vertical_padding = 10;
 
-            private Box cover = null!;
+            private LocalProfileBannerArea cover = null!;
             private FillFlowContainer headerFlow = null!;
             private AvatarButton avatar = null!;
             private ToggleCoverButton coverToggle = null!;
@@ -2003,11 +2020,16 @@ namespace osu.Game.LocalPriority
 
             private Bindable<bool> coverExpanded = null!;
 
+            public void CancelBannerFraming() => cover?.Cancel();
+
             private void updateCoverState()
             {
                 const float transition_duration = 500;
 
                 bool expanded = coverToggle.CoverExpanded.Value;
+
+                if (!expanded)
+                    cover.Cancel();
 
                 cover.ResizeHeightTo(expanded ? 250 : 0, transition_duration, Easing.OutQuint);
 
@@ -2077,7 +2099,7 @@ namespace osu.Game.LocalPriority
 
                 Size = new Vector2(65);
                 TooltipText = @"Click to change picture";
-                Action = this.ShowPopover;
+                Action = choosePicture;
             }
 
             [BackgroundDependencyLoader]
@@ -2139,6 +2161,12 @@ namespace osu.Game.LocalPriority
                 });
             }
 
+            [Resolved]
+            private GameHost host { get; set; } = null!;
+
+            // Ritsu: the system's own file window, or the in-game browser when the system cannot show one.
+            private void choosePicture() => RitsuNativeFileDialog.ChooseFile(host, @"Images", image_extensions, path => picture.Value = new FileInfo(path), this.ShowPopover);
+
             public Popover GetPopover() => new FormFileSelector.FileChooserPopover(image_extensions, picture, null, false);
 
             public MenuItem[] ContextMenuItems
@@ -2147,7 +2175,7 @@ namespace osu.Game.LocalPriority
                 {
                     var items = new List<MenuItem>
                     {
-                        new OsuMenuItem(@"Change picture", MenuItemType.Standard, this.ShowPopover),
+                        new OsuMenuItem(@"Change picture", MenuItemType.Standard, choosePicture),
                     };
 
                     if (profile.AvatarFile != null)
@@ -3281,7 +3309,7 @@ namespace osu.Game.LocalPriority
                     (@"Submitted Plays", stats?.SavedScoreCount.ToString(@"N0") ?? @"-"),
                 };
 
-                // Settings → Ritsu "Calculate and show total hit accuracy".
+                // Settings → Local profiles "Calculate and show total hit accuracy".
                 if (showTotalAccuracy)
                     entryList.Insert(2, (@"Total Accuracy", stats?.TotalAccuracy?.FormatAccuracy().ToString() ?? @"-"));
 
@@ -3642,6 +3670,9 @@ namespace osu.Game.LocalPriority
                 // The first rows were loaded with the statistics; "show more" loads the next ones here.
                 LocalScoreEntry.Load(adding, realm);
 
+                // Rows already in the list keep their places; the next one continues the count.
+                int position = flow.Children.OfType<ScoreRow>().Count();
+
                 foreach (var s in adding)
                 {
                     var score = s.Score;
@@ -3649,12 +3680,17 @@ namespace osu.Game.LocalPriority
                     if (score == null)
                         continue;
 
+                    position++;
+
                     // Failed / quit plays aren't saved scores: no results to open and no right-click menu (like on the website), but a click
                     // still goes to the beatmap they were played on, if it's still there.
                     if (s.Unfinished != null)
                     {
                         var showBeatmap = ShowBeatmap;
-                        flow.Add(new ScoreRow(score, null, null, score.BeatmapInfo != null && showBeatmap != null ? () => showBeatmap(score) : null));
+                        flow.Add(new ScoreRow(score, null, null, score.BeatmapInfo != null && showBeatmap != null ? () => showBeatmap(score) : null)
+                        {
+                            ListPosition = position,
+                        });
                         continue;
                     }
 
@@ -3663,6 +3699,7 @@ namespace osu.Game.LocalPriority
                         // Built when the menu opens (it looks up every profile), not for every row shown.
                         CreateContextMenuItems = () => menu(score),
                         NoPerformanceReason = s.NoPerformanceReason,
+                        ListPosition = position,
                     };
 
                     flow.Add(row);
@@ -3773,6 +3810,7 @@ namespace osu.Game.LocalPriority
         private partial class ScoreRow : OsuClickableContainer, IHasContextMenu, IHasCustomTooltip<ScoreRowTooltipContent>
         {
             private const float row_height = 40;
+            private const float number_width = 36;
             private const float performance_width = 100;
             private const float performance_background_shear = 0.45f;
 
@@ -3790,6 +3828,11 @@ namespace osu.Game.LocalPriority
             /// Set for scores that give no PP on the profile: the row is faded (its PP like an unranked play's PP on the results screen).
             /// </summary>
             public string? NoPerformanceReason { get; init; }
+
+            /// <summary>
+            /// The row's place in its list, counted from 1 (shown at the left of the row).
+            /// </summary>
+            public int ListPosition { get; init; }
 
             /// <summary>
             /// The faded look of scores that don't count for PP.
@@ -3845,11 +3888,29 @@ namespace osu.Game.LocalPriority
                     {
                         Children = new Drawable[]
                         {
+                            // The row's place in the list, in a fixed-width column so the rows stay aligned.
+                            new Container
+                            {
+                                RelativeSizeAxes = Axes.Y,
+                                Width = number_width,
+                                Anchor = Anchor.CentreLeft,
+                                Origin = Anchor.CentreLeft,
+                                Child = new OsuSpriteText
+                                {
+                                    Name = @"rank position",
+                                    Anchor = Anchor.Centre,
+                                    Origin = Anchor.Centre,
+                                    Text = ListPosition.ToString(),
+                                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
+                                    Colour = colours.Foreground1,
+                                    Alpha = counts ? 1 : non_counting_content_alpha,
+                                },
+                            },
                             new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Alpha = counts ? 1 : non_counting_content_alpha,
-                                Padding = new MarginPadding { Left = 20, Right = performance_width },
+                                Padding = new MarginPadding { Left = number_width + 20, Right = performance_width },
                                 Children = new Drawable[]
                                 {
                                     new FillFlowContainer

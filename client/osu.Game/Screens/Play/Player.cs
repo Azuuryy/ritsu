@@ -41,6 +41,7 @@ using osu.Game.Scoring;
 using osu.Game.Scoring.Legacy;
 using osu.Game.Screens.Ranking;
 using osu.Game.Skinning;
+using osu.Game.Skinning.Retouches;
 using osu.Game.Users;
 using osu.Game.Utils;
 using osuTK.Graphics;
@@ -71,7 +72,7 @@ namespace osu.Game.Screens.Play
 
         protected override UserActivity InitialActivity => new UserActivity.InSoloGame(Beatmap.Value.BeatmapInfo, Ruleset.Value);
 
-        public override float BackgroundParallaxAmount => 0.1f;
+        public override float BackgroundParallaxAmount => gameplayParallax.Value ? 0.1f : 0;
 
         public override bool HideOverlaysOnEnter => true;
 
@@ -111,6 +112,9 @@ namespace osu.Game.Screens.Play
         private bool skipExitTransition;
 
         private readonly Bindable<bool> storyboardReplacesBackground = new Bindable<bool>();
+
+        // Ritsu: the background follows the menu parallax only when this is on (General settings).
+        private readonly Bindable<bool> gameplayParallax = new Bindable<bool>(true);
 
         public IBindable<bool> LocalUserPlaying => localUserPlaying;
 
@@ -153,6 +157,9 @@ namespace osu.Game.Screens.Play
 
         [Resolved]
         private MusicController musicController { get; set; }
+
+        // Ritsu: embedded players can leave global music and audio settings under menu control.
+        protected virtual bool ManagesGlobalMusic => true;
 
         [Resolved]
         private OsuGameBase game { get; set; }
@@ -224,6 +231,9 @@ namespace osu.Game.Screens.Play
 
         private DependencyContainer dependencies;
 
+        [Resolved(CanBeNull = true)]
+        private RitsuColourClock colourClock { get; set; }
+
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
@@ -273,6 +283,7 @@ namespace osu.Game.Screens.Play
         {
             // torii: capturado aca porque loadPlayableBeatmap corre adentro de este load.
             constantHitsoundVolume = config.Get<bool>(OsuSetting.ToriiConstantHitsoundVolume);
+            config.BindWith(OsuSetting.GameplayParallax, gameplayParallax);
 
             var gameplayMods = Mods.Value.Select(m => m.DeepClone()).ToArray();
             if (this is SoloPlayer && RestartVariantSeed is int seed && gameplayMods.OfType<IRetrySeededMod>().FirstOrDefault() is { } seededMod)
@@ -334,6 +345,9 @@ namespace osu.Game.Screens.Play
             };
 
             AddInternal(screenSuspension = new ScreenSuspensionHandler(GameplayClockContainer));
+
+            var gameplayClock = GameplayClockContainer;
+            dependencies.CacheAs<IRitsuColourSources>(new GameplayColourSources(() => gameplayClock.CurrentTime, playableBeatmap.ControlPointInfo, colourClock));
 
             Score = CreateScore(playableBeatmap);
 
@@ -452,6 +466,10 @@ namespace osu.Game.Screens.Play
 
             DrawableRuleset.FrameStableClock.WaitingOnFrames.BindValueChanged(waiting =>
             {
+                // Ritsu: a music follower cannot pause to wait for replay frames.
+                if (GameplayClockContainer.FollowsSource)
+                    return;
+
                 if (waiting.NewValue)
                     GameplayClockContainer.Stop();
                 else
@@ -477,7 +495,8 @@ namespace osu.Game.Screens.Play
             // (reportado: 220ms tras una pausa con hiccups). Al resumir vuelve a apagarse.
             GameplayClockContainer.IsPaused.BindValueChanged(paused =>
             {
-                if (gameHost.AudioThread != null)
+                // Ritsu: workshop playback leaves the shared audio thread settings alone.
+                if (ManagesGlobalMusic && gameHost.AudioThread != null)
                     gameHost.AudioThread.AllowLatencyRepair.Value = paused.NewValue;
             });
 
@@ -985,7 +1004,13 @@ namespace osu.Game.Screens.Play
         /// </summary>
         /// <param name="quickRestart">Whether a quick restart was requested (skipping intro etc.).</param>
         /// <returns>Whether this call resulted in a restart.</returns>
-        public bool Restart(bool quickRestart = false) => restart(quickRestart, false);
+        public bool Restart(bool quickRestart = false)
+        {
+            bool newSeed = quickRestart && GameplayState?.Mods.OfType<IRetrySeededMod>().FirstOrDefault()?.KeepSeedOnEarlyRetry is bool keepEarlySeed
+                            && (!keepEarlySeed || (GameplayState.Beatmap.HitObjects.FirstOrDefault() is { } first
+                                                   && GameplayClockContainer.CurrentTime >= first.StartTime + 10_000));
+            return restart(quickRestart, newSeed);
+        }
 
         private bool canRetrySeededVariant => this is SoloPlayer && Configuration.AllowUserInteraction && Configuration.AllowRestart
                                               && SetVariantSeedForRestart != null && GameplayState?.Mods.OfType<IRetrySeededMod>().FirstOrDefault()?.Seed.Value != null;
@@ -999,7 +1024,8 @@ namespace osu.Game.Screens.Play
 
             // at the point of restarting the track should either already be paused or the volume should be zero.
             // stopping here is to ensure music doesn't become audible after exiting back to PlayerLoader.
-            musicController.Stop();
+            if (ManagesGlobalMusic)
+                musicController.Stop();
 
             skipExitTransition = quickRestart;
             int? seed = canRetrySeededVariant ? GameplayState.Mods.OfType<IRetrySeededMod>().First().Seed.Value : null;
@@ -1406,8 +1432,12 @@ namespace osu.Game.Screens.Play
             foreach (var mod in GameplayState.Mods.OfType<IApplicableToHUD>())
                 mod.ApplyToHUD(HUDOverlay);
 
-            foreach (var mod in GameplayState.Mods.OfType<IApplicableToTrack>())
-                mod.ApplyToTrack(GameplayClockContainer.AdjustmentsFromMods);
+            // Ritsu: preview players leave track adjustments to Now Playing.
+            if (ManagesGlobalMusic)
+            {
+                foreach (var mod in GameplayState.Mods.OfType<IApplicableToTrack>())
+                    mod.ApplyToTrack(GameplayClockContainer.AdjustmentsFromMods);
+            }
 
             updateGameplayState();
 
@@ -1470,7 +1500,8 @@ namespace osu.Game.Screens.Play
             // as we are no longer the current screen, we cannot guarantee the track is still usable.
             (GameplayClockContainer as MasterGameplayClockContainer)?.StopUsingBeatmapClock();
 
-            musicController.ResetTrackAdjustments();
+            if (ManagesGlobalMusic)
+                musicController.ResetTrackAdjustments();
 
             fadeOut();
 

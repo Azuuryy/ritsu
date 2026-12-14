@@ -24,6 +24,7 @@ using osu.Game.Online.API;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Mods;
 using osu.Game.Screens.Menu;
+using osu.Game.Skinning.Interfaces;
 using osuTK;
 
 namespace osu.Game.Screens.Footer
@@ -84,6 +85,9 @@ namespace osu.Game.Screens.Footer
         /// </summary>
         public bool DefaultChromeVisible { get; private set; } = true;
 
+        // Ritsu: hidden for the stable footer, this one must let the mouse through to what is drawn behind it.
+        protected override bool BlockPositionalInput => DefaultChromeVisible;
+
         /// <summary>Show/hide the default lazer footer chrome (used when the legacy footer takes over).</summary>
         public void SetDefaultChromeVisible(bool visible)
         {
@@ -91,11 +95,58 @@ namespace osu.Game.Screens.Footer
 
             background.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
             buttonsGrid.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
-            BackButton.FadeTo(visible ? 1 : 0, 120, Easing.OutQuint);
+        }
+
+        /// <summary>Ritsu: shows or hides the lazer Back button, apart from the rest of the footer (Interface Workshop, part 1b).</summary>
+        public void SetBackButtonVisible(bool visible) => BackButton.FadeTo(visible ? 1 : 0);
+
+        /// <summary>Ritsu: the footer that owns this one in the game, which lends Song Select its footer components (Interface Workshop, part 1b).</summary>
+        public ScreenStackFooter? Owner { get; internal set; }
+
+        /// <summary>Ritsu: the slot the footer's buttons and background are drawn in, given by <see cref="Owner"/>.</summary>
+        internal RitsuMainComponentSlot? ChromeSlot { get; init; }
+
+        /// <summary>Ritsu: the slot the Back button is drawn in, given by <see cref="Owner"/>.</summary>
+        internal RitsuMainComponentSlot? BackButtonSlot { get; init; }
+
+        /// <summary>Ritsu: the slot the logo is drawn in as the lazer version of the Play button, given by <see cref="Owner"/> (Interface Workshop, part 2b).</summary>
+        internal RitsuMainComponentSlot? PlayButtonSlot { get; init; }
+
+        /// <summary>Ritsu: holds <paramref name="content"/> as the lazer version of <paramref name="slot"/>, outlined by <paramref name="outline"/>.</summary>
+        private static Drawable slotted(RitsuMainComponentSlot? slot, Drawable content, Drawable outline)
+        {
+            if (slot == null)
+                return content;
+
+            var part = slot.Add(RitsuComponentVersion.Lazer, content, outline);
+            part.RelativeSizeAxes = Axes.Both;
+            return part;
         }
 
         /// <summary>Trigger the screen's footer button at the given index (legacy footer forwards to these).</summary>
         public void TriggerFooterButton(int index) => leftButtonsFlow.ElementAtOrDefault(index)?.TriggerClick();
+
+        /// <summary>Ritsu: how the tracked logo is drawn on top of its owner's style, by the Play button's stable version and frame (Interface Workshop, part 2b).</summary>
+        internal void StyleLogo(float alpha, Vector2 scale)
+        {
+            logoTrackingContainer.AlphaMultiplier = alpha;
+            logoTrackingContainer.ScaleMultiplier = scale;
+        }
+
+        /// <summary>Ritsu: runs the tracked logo's action, as a click on the logo does. The stable Play button uses it (Interface Workshop, part 2b).</summary>
+        internal void TriggerTrackedLogo() => logoTrackingContainer.TrackedLogo?.Action?.Invoke();
+
+        /// <summary>Ritsu: the logo as the lazer version of the Play button. It stays present while hidden, so it keeps following its facade.</summary>
+        private Drawable playButtonLazer(LogoTrackingContainer logo)
+        {
+            if (PlayButtonSlot == null)
+                return logo;
+
+            var part = PlayButtonSlot.Add(RitsuComponentVersion.Lazer, logo, logo.LogoFacade);
+            part.RelativeSizeAxes = Axes.Both;
+            part.AlwaysPresent = true;
+            return part;
+        }
 
         private LogoTrackingContainer logoTrackingContainer = null!;
         private IDisposable? logoTracking;
@@ -126,67 +177,92 @@ namespace osu.Game.Screens.Footer
         {
             colourProvider.ChangeColourScheme(CustomUiHueHelper.ResolveHue(config, OverlayColourScheme.Blue.GetHue(), CustomUiHueScope.Menu));
 
+            // Ritsu: the buttons with their background, and the Back button, are each one of Song Select's components (Interface Workshop, part 1b).
+            var chrome = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new Drawable[]
+                {
+                    background = new GlassBackdrop
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        TintColour = colourProvider.Background5.Opacity(ThemeAware.GlassAlpha(0.75f)) // torii dark glass
+                    },
+                    buttonsGrid = new GridContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Padding = new MarginPadding
+                        {
+                            Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding,
+                            Right = OsuGame.SCREEN_EDGE_MARGIN,
+                        },
+                        ColumnDimensions = new[]
+                        {
+                            new Dimension(GridSizeMode.AutoSize),
+                            new Dimension(),
+                            new Dimension(GridSizeMode.AutoSize),
+                        },
+                        Content = new[]
+                        {
+                            new Drawable[]
+                            {
+                                leftButtonsFlow = new FillFlowContainer<ScreenFooterButton>
+                                {
+                                    Name = @"Left footer buttons",
+                                    Anchor = Anchor.BottomLeft,
+                                    Origin = Anchor.BottomLeft,
+                                    Y = ScreenFooterButton.CORNER_RADIUS,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(7, 0),
+                                    AutoSizeAxes = Axes.Both,
+                                },
+                                overlayContentContainer = new Container
+                                {
+                                    Name = @"Overlay-provided content",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
+                                },
+                                rightButtonsFlow = new FillFlowContainer<ShearedButton>
+                                {
+                                    Name = @"Right footer buttons",
+                                    Anchor = Anchor.BottomRight,
+                                    Origin = Anchor.BottomRight,
+                                    Y = -OsuGame.SCREEN_EDGE_MARGIN,
+                                    Direction = FillDirection.Horizontal,
+                                    Spacing = new Vector2(7, 0),
+                                    AutoSizeAxes = Axes.Both,
+                                }
+                            },
+                        }
+                    },
+                }
+            };
+
+            // Ritsu: the logo is built here, so that the Play button's lazer version can hold it (Interface Workshop, part 2b).
+            logoTrackingContainer = new LogoTrackingContainer
+            {
+                RelativeSizeAxes = Axes.Both,
+            };
+
+            logoTrackingContainer.Child = logoTrackingContainer.LogoFacade.With(f =>
+            {
+                f.Anchor = Anchor.BottomRight;
+                f.Origin = Anchor.Centre;
+                f.Position = new Vector2(-76, -36);
+            });
+
+            BackButton = new ScreenBackButton
+            {
+                Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Left = OsuGame.SCREEN_EDGE_MARGIN },
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                Action = onBackPressed,
+            };
+
             InternalChildren = new Drawable[]
             {
-                background = new GlassBackdrop
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    TintColour = colourProvider.Background5.Opacity(ThemeAware.GlassAlpha(0.75f)) // torii dark glass
-                },
-                buttonsGrid = new GridContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding
-                    {
-                        Left = OsuGame.SCREEN_EDGE_MARGIN + ScreenBackButton.BUTTON_WIDTH + padding,
-                        Right = OsuGame.SCREEN_EDGE_MARGIN,
-                    },
-                    ColumnDimensions = new[]
-                    {
-                        new Dimension(GridSizeMode.AutoSize),
-                        new Dimension(),
-                        new Dimension(GridSizeMode.AutoSize),
-                    },
-                    Content = new[]
-                    {
-                        new Drawable[]
-                        {
-                            leftButtonsFlow = new FillFlowContainer<ScreenFooterButton>
-                            {
-                                Name = @"Left footer buttons",
-                                Anchor = Anchor.BottomLeft,
-                                Origin = Anchor.BottomLeft,
-                                Y = ScreenFooterButton.CORNER_RADIUS,
-                                Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(7, 0),
-                                AutoSizeAxes = Axes.Both,
-                            },
-                            overlayContentContainer = new Container
-                            {
-                                Name = @"Overlay-provided content",
-                                RelativeSizeAxes = Axes.Both,
-                                Y = -OsuGame.SCREEN_EDGE_MARGIN,
-                            },
-                            rightButtonsFlow = new FillFlowContainer<ShearedButton>
-                            {
-                                Name = @"Right footer buttons",
-                                Anchor = Anchor.BottomRight,
-                                Origin = Anchor.BottomRight,
-                                Y = -OsuGame.SCREEN_EDGE_MARGIN,
-                                Direction = FillDirection.Horizontal,
-                                Spacing = new Vector2(7, 0),
-                                AutoSizeAxes = Axes.Both,
-                            }
-                        },
-                    }
-                },
-                BackButton = new ScreenBackButton
-                {
-                    Margin = new MarginPadding { Bottom = OsuGame.SCREEN_EDGE_MARGIN, Left = OsuGame.SCREEN_EDGE_MARGIN },
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Action = onBackPressed,
-                },
+                slotted(ChromeSlot, chrome, background),
+                slotted(BackButtonSlot, BackButton, BackButton),
                 hiddenLeftButtonsContainer = new Container<ScreenFooterButton>
                 {
                     Name = "Hidden left footer buttons",
@@ -204,15 +280,7 @@ namespace osu.Game.Screens.Footer
                     Origin = Anchor.BottomRight,
                     AutoSizeAxes = Axes.Both,
                 },
-                (logoTrackingContainer = new LogoTrackingContainer
-                {
-                    RelativeSizeAxes = Axes.Both,
-                }).WithChild(logoTrackingContainer.LogoFacade.With(f =>
-                {
-                    f.Anchor = Anchor.BottomRight;
-                    f.Origin = Anchor.Centre;
-                    f.Position = new Vector2(-76, -36);
-                })),
+                playButtonLazer(logoTrackingContainer),
             };
 
             // Base hue: only applied when no overlay is "owning" the footer
@@ -244,15 +312,13 @@ namespace osu.Game.Screens.Footer
             var accentHue = config.GetBindable<float>(OsuSetting.CustomUIAccentHue);
             var hueEnabled = config.GetBindable<bool>(OsuSetting.CustomUIHueEnabled);
             var applyToMenu = config.GetBindable<bool>(OsuSetting.CustomUIHueApplyToMenu);
-            var accentUnlocked = config.GetBindable<bool>(OsuSetting.CustomUIAccentUnlocked);
             var localUser = api?.LocalUser.GetBoundCopy();
 
             void apply()
             {
-                // Mirror the central CustomUiHueHelper.ResolveAccentHue gate so
-                // the footer's accent obeys the same store-unlock check as every
-                // other surface (chrome / overlays / settings panel).
-                bool active = hueEnabled.Value && applyToMenu.Value && accentEnabled.Value && accentUnlocked.Value;
+                // Same toggles as CustomUiHueHelper.ResolveAccentHue for the Menu scope.
+                // The accent is not gated by the store unlock or supporter status.
+                bool active = IsFooterAccentActive(hueEnabled.Value, applyToMenu.Value, accentEnabled.Value);
 
                 if (active)
                     colourProvider.ChangeAccentColourScheme((int)accentHue.Value);
@@ -264,7 +330,6 @@ namespace osu.Game.Screens.Footer
             accentHue.BindValueChanged(_ => apply());
             hueEnabled.BindValueChanged(_ => apply());
             applyToMenu.BindValueChanged(_ => apply());
-            accentUnlocked.BindValueChanged(_ => apply());
             localUser?.BindValueChanged(_ => apply(), true);
 
             // If api wasn't available (test scenes etc.), fall back to
@@ -278,10 +343,12 @@ namespace osu.Game.Screens.Footer
                 accentHue.UnbindAll();
                 hueEnabled.UnbindAll();
                 applyToMenu.UnbindAll();
-                accentUnlocked.UnbindAll();
                 localUser?.UnbindAll();
             });
         }
+
+        internal static bool IsFooterAccentActive(bool hueEnabled, bool applyToMenu, bool accentEnabled)
+            => hueEnabled && applyToMenu && accentEnabled;
 
         private sealed class FooterAccentSubscription : IDisposable
         {

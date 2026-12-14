@@ -91,6 +91,10 @@ namespace osu.Game.Skinning
 
             try
             {
+                // Ritsu: prefer the skin's retouched configuration.
+                if (Retouches?.TryGetConfig<TLookup, TValue>(lookup, out var retouched) == true)
+                    return retouched;
+
                 switch (lookup)
                 {
                     case GlobalSkinColours colour:
@@ -550,6 +554,10 @@ namespace osu.Game.Skinning
 
         public override Texture? GetTexture(string componentName, WrapMode wrapModeS, WrapMode wrapModeT)
         {
+            // Ritsu: retain the scale of the imported texture.
+            if (Retouches?.TryGetTexture(componentName, wrapModeS, wrapModeT, out var retouched) == true)
+                return retouched;
+
             switch (componentName)
             {
                 case "Menu/fountain-star":
@@ -588,61 +596,76 @@ namespace osu.Game.Skinning
 
         public override ISample? GetSample(ISampleInfo sampleInfo)
         {
-            IEnumerable<string> lookupNames;
+            // Ritsu: prefer the skin's retouched sample.
+            if (Retouches?.TryGetSample(sampleInfo, out var retouched) == true)
+                return retouched;
+
+            bool isHitsound = sampleInfo.IsHitsound;
 
             if (sampleInfo is HitSampleInfo hitSample)
-                lookupNames = getLegacyLookupNames(hitSample);
-            else
             {
-                lookupNames = sampleInfo.LookupNames.SelectMany(getFallbackSampleNames);
+                string? suffix = string.IsNullOrEmpty(hitSample.Suffix) ? null : hitSample.Suffix;
+                bool useCustomSampleBanks = UseCustomSampleBanks;
+
+                foreach (string name in hitSample.LookupNames)
+                {
+                    ISample? sample = tryHitSampleLookup(name, suffix, useCustomSampleBanks, isHitsound);
+                    if (sample != null)
+                        return sample;
+
+                    // Fall back to the last piece for components coming from lazer (e.g. "Gameplay/normal-hitnormal" -> "normal-hitnormal").
+                    int lastSlash = name.LastIndexOf('/');
+                    if (lastSlash >= 0)
+                    {
+                        sample = tryHitSampleLookup(name[(lastSlash + 1)..], suffix, useCustomSampleBanks, isHitsound);
+                        if (sample != null)
+                            return sample;
+                    }
+                }
+
+                // also for compatibility, try falling back to non-bank samples (so-called "universal" samples) as the last resort.
+                // going forward specifying banks shall always be required, even for elements that wouldn't require it on stable,
+                // which is why this is done locally here.
+                return GetSampleFromSkinFiles(hitSample.Name, isHitsound);
             }
 
-            foreach (string lookup in lookupNames)
+            foreach (string name in sampleInfo.LookupNames)
             {
-                var sample = GetSampleFromSkinFiles(lookup, sampleInfo.IsHitsound);
-
+                ISample? sample = GetSampleFromSkinFiles(name, isHitsound);
                 if (sample != null)
-                {
                     return sample;
+
+                // Fall back to the last piece for components coming from lazer (e.g. "Gameplay/normal-hitnormal" -> "normal-hitnormal").
+                int lastSlash = name.LastIndexOf('/');
+                if (lastSlash >= 0)
+                {
+                    sample = GetSampleFromSkinFiles(name[(lastSlash + 1)..], isHitsound);
+                    if (sample != null)
+                        return sample;
                 }
             }
 
             return null;
         }
 
-        private IEnumerable<string> getLegacyLookupNames(HitSampleInfo hitSample)
+        /// <summary>
+        /// Looks up a single hit sample name, applying the custom sample bank rule for <paramref name="suffix"/> (if any).
+        /// </summary>
+        private ISample? tryHitSampleLookup(string name, string? suffix, bool useCustomSampleBanks, bool isHitsound)
         {
-            var lookupNames = hitSample.LookupNames.SelectMany(getFallbackSampleNames);
-
-            if (!string.IsNullOrEmpty(hitSample.Suffix))
+            if (suffix != null)
             {
                 // for compatibility with stable:
                 // - if the skin can use custom sample banks, it MUST use the custom sample bank suffix. it is not allowed to fall back to a non-custom sound.
                 // - if the skin cannot use custom sample banks, it MUST NOT use the custom sample bank suffix.
                 // using .EndsWith() is intentional as it ensures parity in all edge cases
                 // (see LegacyTaikoSampleInfo for an example of one - prioritising the taiko prefix should still apply).
-                if (UseCustomSampleBanks)
-                    lookupNames = lookupNames.Where(name => name.EndsWith(hitSample.Suffix, StringComparison.Ordinal));
-                else
-                    lookupNames = lookupNames.Where(name => !name.EndsWith(hitSample.Suffix, StringComparison.Ordinal));
+                bool endsWithSuffix = name.EndsWith(suffix, StringComparison.Ordinal);
+                if (endsWithSuffix != useCustomSampleBanks)
+                    return null;
             }
 
-            foreach (string l in lookupNames)
-                yield return l;
-
-            // also for compatibility, try falling back to non-bank samples (so-called "universal" samples) as the last resort.
-            // going forward specifying banks shall always be required, even for elements that wouldn't require it on stable,
-            // which is why this is done locally here.
-            yield return hitSample.Name;
-        }
-
-        private IEnumerable<string> getFallbackSampleNames(string name)
-        {
-            // May be something like "Gameplay/normal-hitnormal" from lazer.
-            yield return name;
-
-            // Fall back to using the last piece for components coming from lazer (e.g. "Gameplay/normal-hitnormal" -> "normal-hitnormal").
-            yield return name.Split('/').Last();
+            return GetSampleFromSkinFiles(name, isHitsound);
         }
     }
 }

@@ -24,7 +24,7 @@ namespace osu.Game.Screens.Select
         private void load(OsuColour colour)
         {
             Text = "Simulate";
-            Icon = FontAwesome.Solid.ChartLine;
+            Icon = FontAwesome.Solid.Calculator;
             AccentColour = colour.Pink1;
             TooltipText = "Estimate PP for the selected difficulty (F4)";
             Action = () => game?.ShowRitsuSimulation();

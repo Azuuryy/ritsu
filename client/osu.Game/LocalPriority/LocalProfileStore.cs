@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using osu.Game.Offline;
 using osu.Framework.Logging;
@@ -24,6 +25,7 @@ namespace osu.Game.LocalPriority
     {
         public const string DIRECTORY = @"ritsu/local-profiles";
         public const string AVATAR_DIRECTORY = @"avatars";
+        public const string BANNER_DIRECTORY = @"banners";
 
         private const string profiles_file = DIRECTORY + @"/profiles.json";
         private const string performance_file = DIRECTORY + @"/performance-cache-v2.json";
@@ -36,6 +38,8 @@ namespace osu.Game.LocalPriority
         public event Action? Changed;
 
         public Storage AvatarStorage { get; }
+
+        public Storage BannerStorage { get; }
 
         /// <summary>
         /// Tags given to beatmaps locally (song select's beatmap details, search, profile auto-switching).
@@ -53,6 +57,7 @@ namespace osu.Game.LocalPriority
             this.storage = storage;
             migrateLegacyDirectory();
             AvatarStorage = storage.GetStorageForDirectory($@"{DIRECTORY}/{AVATAR_DIRECTORY}");
+            BannerStorage = storage.GetStorageForDirectory($@"{DIRECTORY}/{BANNER_DIRECTORY}");
 
             data = read<StoreData>(profiles_file) ?? new StoreData();
             data.Profiles ??= new List<LocalProfile>();
@@ -295,7 +300,7 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu → Local profiles (confirmations, sync suggestion, profiles with mod rules).
+        /// Settings → Local profiles (confirmations, sync suggestion, profiles with mod rules).
         /// </summary>
         public LocalProfileOptions Options
         {
@@ -604,7 +609,7 @@ namespace osu.Game.LocalPriority
         }
 
         /// <summary>
-        /// Settings → Ritsu: start numbering Sudden Death / Perfect Death / Speedrun profiles from 1 again.
+        /// Settings → Local profiles: start numbering Sudden Death / Perfect Death / Speedrun profiles from 1 again.
         /// </summary>
         public void ResetDeathProfileCounts()
         {
@@ -798,12 +803,123 @@ namespace osu.Game.LocalPriority
             Changed?.Invoke();
         }
 
+        public const int BANNER_MAX_WIDTH = 2560, BANNER_MAX_HEIGHT = 1440;
+
+        /// <summary>
+        /// Writes a PNG copy of a picture for a profile's banner, scaled down (never up) to fit <see cref="BANNER_MAX_WIDTH"/> x <see cref="BANNER_MAX_HEIGHT"/>.
+        /// The copy is not assigned to any profile (see <see cref="SetBanner"/>). Throws when the picture cannot be read, leaving no file behind.
+        /// </summary>
+        /// <returns>The copy's file name inside <see cref="BannerStorage"/>.</returns>
+        public string ImportBannerFile(Guid id, FileInfo image)
+        {
+            string file = $@"{id:N}-{Guid.NewGuid():N}.png";
+
+            // Loaded before anything is written, so an unreadable picture leaves no file.
+            using (var source = image.OpenRead())
+            using (var picture = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(source))
+            {
+                if (picture.Width > BANNER_MAX_WIDTH || picture.Height > BANNER_MAX_HEIGHT)
+                {
+                    picture.Mutate(x => x.Resize(new ResizeOptions
+                    {
+                        Size = new SixLabors.ImageSharp.Size(BANNER_MAX_WIDTH, BANNER_MAX_HEIGHT),
+                        Mode = ResizeMode.Max,
+                    }));
+                }
+
+                LocalDurableFile.Write(BannerStorage, file, destination => picture.SaveAsPng(destination));
+            }
+
+            return file;
+        }
+
+        /// <summary>
+        /// Deletes a banner file that no profile uses (a picture imported and then cancelled). Does nothing when a profile uses it.
+        /// </summary>
+        public void DiscardBannerFile(string file)
+        {
+            lock (sync)
+            {
+                if (isBannerUsed(file))
+                    return;
+
+                deleteBannerFile(file);
+            }
+        }
+
+        /// <summary>
+        /// Gives the profile a copy of the banner (null removes it), with its framing clamped. The file it replaces is deleted unless another profile still uses it.
+        /// If the profile does not exist, the banner's file is deleted unless a profile uses it.
+        /// </summary>
+        public void SetBanner(Guid id, LocalProfileBanner? banner)
+        {
+            LocalProfileBanner? copy = banner == null ? null : new LocalProfileBanner
+            {
+                File = banner.File,
+                X = clampFraction(banner.X),
+                Y = clampFraction(banner.Y),
+                Zoom = clampZoom(banner.Zoom),
+            };
+
+            lock (sync)
+            {
+                var profile = data.Profiles.FirstOrDefault(p => p.Id == id);
+
+                if (profile == null)
+                {
+                    if (copy != null && !isBannerUsed(copy.File))
+                        deleteBannerFile(copy.File);
+                    return;
+                }
+
+                string? oldFile = profile.Banner?.File;
+                profile.Banner = copy;
+                save();
+
+                if (oldFile != null && oldFile != copy?.File && !isBannerUsed(oldFile))
+                    deleteBannerFile(oldFile);
+            }
+
+            Changed?.Invoke();
+        }
+
+        private bool isBannerUsed(string file) => data.Profiles.Any(p => p.Banner?.File == file);
+
+        private void deleteBannerFile(string file, int attemptsLeft = 5)
+        {
+            try
+            {
+                BannerStorage.Delete(file);
+            }
+            catch (IOException) when (attemptsLeft > 1)
+            {
+                // The page may still be loading the picture: try again shortly, unless a profile has taken it meanwhile.
+                Task.Delay(500).ContinueWith(_ =>
+                {
+                    lock (sync)
+                    {
+                        if (!isBannerUsed(file))
+                            deleteBannerFile(file, attemptsLeft - 1);
+                    }
+                });
+            }
+            catch (Exception e)
+            {
+                Logger.Log($@"Could not delete local profile banner {file}: {e.Message}");
+            }
+        }
+
+        private static float clampFraction(float value) => float.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0.5f;
+
+        private static float clampZoom(float value) => float.IsFinite(value) ? Math.Clamp(value, 1, LocalBannerFraming.MAX_ZOOM) : 1;
+
         /// <summary>
         /// Removes a profile from the list. Its scores stay in the database (they are simply no longer linked to a profile).
         /// </summary>
         public void DeleteProfile(Guid id)
         {
             string? avatar;
+            string? banner;
 
             lock (sync)
             {
@@ -812,12 +928,17 @@ namespace osu.Game.LocalPriority
                     return;
 
                 avatar = profile.AvatarFile;
+                banner = profile.Banner?.File;
                 data.Profiles.Remove(profile);
                 if (data.ActiveProfileId == id)
                     data.ActiveProfileId = null;
                 save();
 
                 UnfinishedPlays.Remove(profile.UserId);
+
+                // Kept while another profile still uses the same banner file.
+                if (banner != null && isBannerUsed(banner))
+                    banner = null;
             }
 
             if (avatar != null)
@@ -831,6 +952,9 @@ namespace osu.Game.LocalPriority
                     // not important.
                 }
             }
+
+            if (banner != null)
+                deleteBannerFile(banner);
 
             Changed?.Invoke();
         }
@@ -1287,7 +1411,7 @@ namespace osu.Game.LocalPriority
             public int SpeedrunProfilesCreated { get; set; }
 
             /// <summary>
-            /// Settings → Ritsu: local profiles may use the signed-in online account for beatmap / tag / leaderboard lookups.
+            /// Settings → Local profiles: local profiles may use the signed-in online account for beatmap / tag / leaderboard lookups.
             /// </summary>
             public bool LocalProfilesUseOnlineAccount { get; set; }
 
@@ -1317,6 +1441,11 @@ namespace osu.Game.LocalPriority
         /// File name inside "ritsu/local-profiles/avatars", or null for the default picture.
         /// </summary>
         public string? AvatarFile { get; set; }
+
+        /// <summary>
+        /// The banner (the cover at the top of the profile page), or null for the gradient.
+        /// </summary>
+        public LocalProfileBanner? Banner { get; set; }
 
         public DateTimeOffset Created { get; set; }
 
@@ -1396,6 +1525,13 @@ namespace osu.Game.LocalPriority
             Name = Name,
             Country = Country,
             AvatarFile = AvatarFile,
+            Banner = Banner == null ? null : new LocalProfileBanner
+            {
+                File = Banner.File,
+                X = Banner.X,
+                Y = Banner.Y,
+                Zoom = Banner.Zoom,
+            },
             Created = Created,
             IncludeRelaxAutopilot = IncludeRelaxAutopilot,
             CountAllAsRanked = CountAllAsRanked,
@@ -1418,6 +1554,32 @@ namespace osu.Game.LocalPriority
     }
 
     /// <summary>
+    /// A profile's banner: a picture in "ritsu/local-profiles/banners" and where it is framed (see <see cref="LocalBannerFraming"/>).
+    /// </summary>
+    public class LocalProfileBanner
+    {
+        /// <summary>
+        /// File name inside <see cref="LocalProfileStore.BannerStorage"/>.
+        /// </summary>
+        public string File { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The focal point, from 0 (the picture's left edge) to 1 (its right edge).
+        /// </summary>
+        public float X { get; set; } = 0.5f;
+
+        /// <summary>
+        /// The focal point, from 0 (the picture's top edge) to 1 (its bottom edge).
+        /// </summary>
+        public float Y { get; set; } = 0.5f;
+
+        /// <summary>
+        /// 1 fills the area; up to <see cref="LocalBannerFraming.MAX_ZOOM"/>.
+        /// </summary>
+        public float Zoom { get; set; } = 1;
+    }
+
+    /// <summary>
     /// Special profile kinds made from the profile page's "+" right-click menu.
     /// </summary>
     public enum LocalDeathMode
@@ -1436,7 +1598,7 @@ namespace osu.Game.LocalPriority
     }
 
     /// <summary>
-    /// Settings → Ritsu → Local profiles.
+    /// Settings → Local profiles.
     /// </summary>
     public class LocalProfileOptions : IEquatable<LocalProfileOptions>
     {

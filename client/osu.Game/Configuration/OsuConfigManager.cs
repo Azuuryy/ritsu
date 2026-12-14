@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
 using osu.Framework;
 using osu.Framework.Bindables;
@@ -15,6 +17,7 @@ using osu.Framework.Platform;
 using osu.Game.Beatmaps.Drawables.Cards;
 using osu.Game.Input;
 using osu.Game.Input.Bindings;
+using osu.Game.Library.Twitch;
 using osu.Game.Localisation;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Overlays;
@@ -44,12 +47,95 @@ namespace osu.Game.Configuration
 
         private const string upstream_config_filename = "game.ini";
 
-        protected override string Filename => TORII_CONFIG_FILENAME;
+        private Dictionary<OsuSetting, string>? interfaceOptionValuesOnDisk;
+
+        /// <summary>
+        /// The file this config reads and writes, chosen by <see cref="prepareRitsuStorage"/>.
+        /// </summary>
+        private string? configFilename;
+
+        /// <summary>
+        /// The file chosen for the constructor that is running on this thread. The base constructor loads the file through <see cref="Filename"/>
+        /// before <see cref="configFilename"/> is set, so it is read from here.
+        /// </summary>
+        [ThreadStatic]
+        private static string? constructingFilename;
+
+        protected override string Filename => configFilename ?? constructingFilename ?? TORII_CONFIG_FILENAME;
 
         public OsuConfigManager(Storage storage)
-            : base(Offline.RitsuOffline.Enabled ? storage : prepareMigratedStorage(storage))
+            : base(prepareRitsuStorage(storage))
         {
+            configFilename = constructingFilename;
+            constructingFilename = null;
         }
+
+        /// <summary>
+        /// Chooses the config file before the base constructor loads it. Own storage uses ritsu.ini: when it does not exist yet, torii.ini is copied to it once.
+        /// The torii.ini original is never moved, changed or deleted. A linked folder is shared with other clients and keeps torii.ini, with nothing copied.
+        /// </summary>
+        private static Storage prepareRitsuStorage(Storage storage)
+        {
+            string filename = Offline.RitsuDataNames.ConfigFileName(storage);
+
+            try
+            {
+                if (Offline.RitsuDataNames.IsOwnStorage(storage))
+                    Offline.RitsuDataNames.CopyLegacyFileOnce(storage, TORII_CONFIG_FILENAME, filename);
+            }
+            catch (Exception ex)
+            {
+                // el peor caso es un ritsu.ini de defaults (login una vez); torii.ini queda intacto.
+                Logger.Log($"[ritsu.ini] copia desde {TORII_CONFIG_FILENAME} fallo: {ex.Message}", LoggingTarget.Runtime, LogLevel.Important);
+            }
+
+            constructingFilename = filename;
+            return storage;
+        }
+
+        /// <summary>
+        /// Ritsu: takes every value <paramref name="source"/> holds, unsaved ones included, without reading its file (the Interface Workshop's
+        /// preview, part 2b).
+        /// </summary>
+        internal void CopyValuesFrom(OsuConfigManager source)
+        {
+            foreach (var (lookup, value) in source.ConfigStore)
+            {
+                if (ConfigStore.TryGetValue(lookup, out var mine) && mine is IParseable parseable)
+                    parseable.Parse(value.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            }
+        }
+
+        internal void KeepInterfaceSetOptionsInMemory()
+        {
+            interfaceOptionValuesOnDisk ??= new Dictionary<OsuSetting, string>
+            {
+                [OsuSetting.ToriiLegacyFooterUseSkin] = Get<bool>(OsuSetting.ToriiLegacyFooterUseSkin).ToString(),
+                [OsuSetting.ToriiLegacySongSelectFooter] = Get<bool>(OsuSetting.ToriiLegacySongSelectFooter).ToString(),
+                [OsuSetting.ToriiStableResults] = Get<bool>(OsuSetting.ToriiStableResults).ToString(),
+                [OsuSetting.UseV2ResultsScreen] = Get<bool>(OsuSetting.UseV2ResultsScreen).ToString(),
+            };
+        }
+
+        protected override void AddBindable<TBindable>(OsuSetting lookup, Bindable<TBindable> bindable)
+        {
+            if (lookup is OsuSetting.ToriiLegacyFooterUseSkin or OsuSetting.ToriiLegacySongSelectFooter or OsuSetting.ToriiStableResults or OsuSetting.UseV2ResultsScreen)
+            {
+                ConfigStore[lookup] = bindable;
+                bindable.ValueChanged += _ =>
+                {
+                    if (interfaceOptionValuesOnDisk == null)
+                        QueueBackgroundSave();
+                };
+            }
+            else
+                base.AddBindable(lookup, bindable);
+        }
+
+        protected override string GetPersistedValue(OsuSetting lookup, IBindable bindable)
+            => interfaceOptionValuesOnDisk != null && interfaceOptionValuesOnDisk.TryGetValue(lookup, out string? value)
+                ? value
+                : base.GetPersistedValue(lookup, bindable);
 
         /// <summary>
         /// migracion de una sola vez: deja torii.ini con el config + token que el usuario ya tenia (en
@@ -232,6 +318,7 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.MenuParallax, true);
 #pragma warning restore CS0612 // Type or member is obsolete
             SetDefault(OsuSetting.MenuParallaxScale, 1.0f, 0.0f, 2.0f, 0.1f);
+            SetDefault(OsuSetting.GameplayParallax, true);
 
             // See https://stackoverflow.com/a/63307411 for default sourcing.
             SetDefault(OsuSetting.Prefer24HourTime, !CultureInfoHelper.SystemCulture.DateTimeFormat.ShortTimePattern.Contains(@"tt"));
@@ -362,9 +449,26 @@ namespace osu.Game.Configuration
             SetDefault(OsuSetting.ToriiSkipBreaksEnabled, true);
             SetDefault(OsuSetting.RitsuPlaytimeMode, Offline.RitsuPlaytimeMode.MapLength);
             SetDefault(OsuSetting.RitsuSkipBreakToEnd, false);
+            // Ritsu: off, so the player's interface wins over a skin's own layout (Skin Workshop interfaces, part 1).
+            SetDefault(OsuSetting.RitsuSkinInterfacesOverride, false);
+            // Ritsu: whether the saved versions and display options were turned into interface sets (part 2a).
+            SetDefault(OsuSetting.RitsuInterfaceSetsConverted, false);
             SetDefault(OsuSetting.RitsuLiveStars, true);
             SetDefault(OsuSetting.RitsuPerformanceWorkerPriority, Beatmaps.PerfectPerformanceWorkerPriority.Low);
             SetDefault(OsuSetting.RitsuCatalogueProvider, Overlays.BeatmapListing.RitsuCatalogueProvider.Automatic);
+            // Ritsu: Twitch chat requests are off until the player enables them and enters a channel (read-only, anonymous).
+            SetDefault(OsuSetting.RitsuTwitchEnabled, false);
+            SetDefault(OsuSetting.RitsuTwitchChannel, string.Empty);
+            SetDefault(OsuSetting.RitsuTwitchAutoAdd, false);
+            SetDefault(OsuSetting.RitsuTwitchBlockedUsers, string.Empty);
+            SetDefault(OsuSetting.RitsuTwitchQueueOpen, true);
+            SetDefault(OsuSetting.RitsuTwitchQueueLimit, RitsuTwitchRules.DEFAULT_QUEUE_LIMIT);
+            SetDefault(OsuSetting.RitsuTwitchViewerLimit, RitsuTwitchRules.DEFAULT_VIEWER_LIMIT);
+            SetDefault(OsuSetting.RitsuStableListMovement, Screens.Select.RitsuStableListMovement.Lazer);
+            SetDefault(OsuSetting.RitsuTwitchStarMinimum, 0.0);
+            SetDefault(OsuSetting.RitsuTwitchStarMaximum, RitsuTwitchRules.NO_MAXIMUM_STARS);
+            // Ritsu: replies in the signed-in account's chat about requests. Off by default; only shown while signed in.
+            SetDefault(OsuSetting.RitsuTwitchReplies, false);
 
             // Torii: hitsounds a volumen constante, ignorando los cambios de volumen del
             // mapa (algunos mapas los silencian por completo y arruinan el reading).
@@ -428,7 +532,13 @@ namespace osu.Game.Configuration
 
             SetDefault(OsuSetting.IntroSequence, IntroSequence.Circles);
 
-            SetDefault(OsuSetting.MenuBackgroundSource, BackgroundSource.Skin);
+            SetDefault(OsuSetting.MenuBackgroundSource, BackgroundSource.Ritsu);
+            SetDefault(OsuSetting.RitsuBackgroundStyle, RitsuBackgroundStyle.Rotation);
+            SetDefault(OsuSetting.RitsuBackgroundAnimation, true);
+            SetDefault(OsuSetting.RitsuInterfaceStyle, RitsuInterfaceStyle.Background);
+            // Rotation stands for "the same as the menu" here.
+            SetDefault(OsuSetting.RitsuInterfaceBackground, RitsuBackgroundStyle.Rotation);
+            SetDefault(OsuSetting.RitsuBackgroundMigrated, false);
             SetDefault(OsuSetting.SeasonalBackgroundMode, SeasonalBackgroundMode.Sometimes);
 
             SetDefault(OsuSetting.DiscordRichPresence, DiscordRichPresenceMode.Full);
@@ -612,6 +722,7 @@ namespace osu.Game.Configuration
         MenuParallax, // todo: can be removed 20270101
 
         MenuParallaxScale,
+        GameplayParallax,
         Prefer24HourTime,
         BeatmapDetailTab,
         BeatmapLeaderboardSortMode,
@@ -669,6 +780,13 @@ namespace osu.Game.Configuration
         HitLighting,
         StarFountains,
         MenuBackgroundSource,
+        RitsuBackgroundStyle,
+        RitsuBackgroundAnimation,
+        RitsuBackgroundMigrated,
+        RitsuInterfaceStyle,
+
+        /// <summary>Ritsu: the background the interfaces are fixed to, or Rotation to show the menu's.</summary>
+        RitsuInterfaceBackground,
         GameplayDisableWinKey,
         SeasonalBackgroundMode,
         EditorWaveformOpacity,
@@ -804,6 +922,8 @@ namespace osu.Game.Configuration
         ToriiAppliedDifficultyVersions,
         ToriiSeenRealmDifficultyVersions,
         RitsuSkipBreakToEnd,
+        RitsuSkinInterfacesOverride,
+        RitsuInterfaceSetsConverted,
         RitsuLiveStars,
         RitsuPerformanceWorkerPriority,
         RitsuCatalogueProvider,
@@ -812,5 +932,16 @@ namespace osu.Game.Configuration
         RitsuLastVersion,
         RitsuPlaytimeMode,
         RitsuLeaderboardScope,
+        RitsuTwitchEnabled,
+        RitsuTwitchChannel,
+        RitsuTwitchAutoAdd,
+        RitsuTwitchBlockedUsers,
+        RitsuTwitchQueueOpen,
+        RitsuTwitchQueueLimit,
+        RitsuTwitchViewerLimit,
+        RitsuStableListMovement,
+        RitsuTwitchStarMinimum,
+        RitsuTwitchStarMaximum,
+        RitsuTwitchReplies,
     }
 }

@@ -7,7 +7,8 @@ using osu.Game.Beatmaps;
 
 namespace osu.Game.Library
 {
-    internal sealed record RitsuQueueItem(string Hash, string Title);
+    // Viewer is the Twitch viewer who requested the difficulty; null for a difficulty added by hand.
+    internal sealed record RitsuQueueItem(string Hash, string Title, string? Viewer = null);
 
     // Accessed on the update thread, including after navigation to Song Select.
     internal sealed class RitsuBeatmapQueue
@@ -26,6 +27,9 @@ namespace osu.Game.Library
         /// </summary>
         public string? Current { get; private set; }
 
+        // the viewer of the difficulty taken from the queue while it runs.
+        private string? currentViewer;
+
         public int Count => items.Count;
 
         public RitsuQueueItem[] Snapshot() => items.ToArray();
@@ -34,12 +38,14 @@ namespace osu.Game.Library
 
         public bool CanAdd(BeatmapInfo? beatmap) => IsAvailable(beatmap) && !Contains(beatmap);
 
-        public bool Add(BeatmapInfo beatmap)
+        /// <param name="beatmap">The difficulty to add.</param>
+        /// <param name="viewer">The Twitch viewer who requested the difficulty, if any.</param>
+        public bool Add(BeatmapInfo beatmap, string? viewer = null)
         {
             if (!CanAdd(beatmap))
                 return false;
 
-            items.Add(createItem(beatmap));
+            items.Add(createItem(beatmap, viewer));
             Changed?.Invoke();
             return true;
         }
@@ -47,7 +53,7 @@ namespace osu.Game.Library
         /// <summary>
         /// Puts the difficulty first in the queue, moving it there if it is already queued.
         /// </summary>
-        public bool AddNext(BeatmapInfo beatmap)
+        public bool AddNext(BeatmapInfo beatmap, string? viewer = null)
         {
             if (!IsAvailable(beatmap))
                 return false;
@@ -56,10 +62,13 @@ namespace osu.Game.Library
             if (index == 0)
                 return false;
 
+            // a queued difficulty keeps its viewer when it moves to the front.
+            var item = index > 0 ? items[index] : createItem(beatmap, viewer);
+
             if (index > 0)
                 items.RemoveAt(index);
 
-            items.Insert(0, createItem(beatmap));
+            items.Insert(0, item);
             Changed?.Invoke();
             return true;
         }
@@ -82,9 +91,10 @@ namespace osu.Game.Library
             if (index < 0)
                 return false;
 
+            var item = items[index];
             items.RemoveAt(index);
             if (Running)
-                Current = hash;
+                setCurrent(item);
             Changed?.Invoke();
             return true;
         }
@@ -164,7 +174,19 @@ namespace osu.Game.Library
         {
             Running = false;
             Current = null;
+            currentViewer = null;
         }
+
+        private void setCurrent(RitsuQueueItem item)
+        {
+            Current = item.Hash;
+            currentViewer = item.Viewer;
+        }
+
+        /// <summary>
+        /// The viewer who requested a difficulty: its queued item's, or that of the difficulty playing from the queue. Null otherwise.
+        /// </summary>
+        public string? ViewerOf(string hash) => hash == Current ? currentViewer : items.FirstOrDefault(item => item.Hash == hash)?.Viewer;
 
         /// <summary>
         /// Whether a play of the given difficulty should advance the running queue.
@@ -184,7 +206,7 @@ namespace osu.Game.Library
                     select(beatmap!);
                     items.Remove(item);
                     if (Running)
-                        Current = item.Hash;
+                        setCurrent(item);
                     Changed?.Invoke();
                     return true;
                 }
@@ -198,7 +220,7 @@ namespace osu.Game.Library
             return false;
         }
 
-        private static RitsuQueueItem createItem(BeatmapInfo beatmap) => new RitsuQueueItem(beatmap.MD5Hash, $"{beatmap.Metadata.Title} [{beatmap.DifficultyName}]");
+        private static RitsuQueueItem createItem(BeatmapInfo beatmap, string? viewer = null) => new RitsuQueueItem(beatmap.MD5Hash, $"{beatmap.Metadata.Title} [{beatmap.DifficultyName}]", viewer);
 
         internal static bool IsAvailable(BeatmapInfo? beatmap) =>
             beatmap is { Hidden: false, BeatmapSet: { DeletePending: false, Protected: false } }

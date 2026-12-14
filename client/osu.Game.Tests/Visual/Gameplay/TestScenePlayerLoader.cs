@@ -429,7 +429,7 @@ namespace osu.Game.Tests.Visual.Gameplay
             AddUntilStep("wait for new attempt", () => solo?.IsCurrentScreen() == true);
             AddAssert("new seed differs", () => solo.GameplayState.Mods.OfType<OsuModRandomV2>().Single().Seed.Value, () => Is.Not.EqualTo(firstSeed).And.Not.Null);
             AddAssert("song select seed untouched", () => selected.Seed.Value, () => Is.Null);
-            AddAssert("version stored on score", () => solo.Score.ScoreInfo.Mods.OfType<OsuModRandomV2>().Single().TransformationVersion.Value, () => Is.EqualTo(1));
+            AddAssert("version stored on score", () => solo.Score.ScoreInfo.Mods.OfType<OsuModRandomV2>().Single().TransformationVersion.Value, () => Is.EqualTo(3));
         }
 
         [Test]

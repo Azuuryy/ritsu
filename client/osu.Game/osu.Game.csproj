@@ -12,7 +12,7 @@
     <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup Label="Icon">
-    <None Include="..\assets\torii-512.png">
+    <None Include="..\assets\ritsu-512.png">
       <Pack>True</Pack>
       <PackagePath>icon.png</PackagePath>
     </None>
@@ -63,6 +63,16 @@
   <ItemGroup>
     <EmbeddedResource Include="Cosmetics\Definitions\Shipped\*.toriicosmetic" />
     <EmbeddedResource Include="Textures\Ritsu\logo.png" />
+    <EmbeddedResource Include="Textures\Ritsu\circle.png" />
+    <EmbeddedResource Include="Textures\Ritsu\calm-waves.png" />
+    <EmbeddedResource Include="Shaders\sh_RitsuRecolourTexture.fs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuGradientTexture.fs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuGradientPath.fs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuGradientTriangle.vs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuGradientTriangle.fs" />
+    <EmbeddedResource Include="Textures\Ritsu\Backgrounds\*.png" />
+    <EmbeddedResource Include="Shaders\sh_RitsuClouds.fs" />
+    <EmbeddedResource Include="Shaders\sh_RitsuMotion.fs" />
     <EmbeddedResource Include="Textures\Ritsu\collection-set-*.png" />
     <EmbeddedResource Include="Textures\Icons\Mods\ritsu-*.png" />
     <EmbeddedResource Include="..\..\VERSION" LogicalName="Ritsu.VERSION" />

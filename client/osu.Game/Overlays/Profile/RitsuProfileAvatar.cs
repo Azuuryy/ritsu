@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
+using osu.Game.Utils;
+using osu.Framework.Platform;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Bindables;
@@ -75,11 +77,17 @@ namespace osu.Game.Overlays.Profile
         {
             selectedProfileId = profiles.ActiveProfileId;
             selectedFile.Value = null;
-            this.ShowPopover();
+            // Ritsu: the system's own file window, or the in-game browser when the system cannot show one.
+            RitsuNativeFileDialog.ChooseFile(host, "Images", image_extensions, path => selectedFile.Value = new FileInfo(path), this.ShowPopover);
             return true;
         }
 
-        public Popover GetPopover() => new FormFileSelector.FileChooserPopover(new[] { ".png", ".jpg", ".jpeg", ".webp" }, selectedFile, null, false);
+        private static readonly string[] image_extensions = { ".png", ".jpg", ".jpeg", ".webp" };
+
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
+        public Popover GetPopover() => new FormFileSelector.FileChooserPopover(image_extensions, selectedFile, null, false);
 
         private void onFileSelected(FileInfo file)
         {

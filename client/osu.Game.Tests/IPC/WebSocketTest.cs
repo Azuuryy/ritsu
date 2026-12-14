@@ -46,10 +46,9 @@ namespace osu.Game.Tests.IPC
             Assert.That(duplexComplete.Wait(10_000));
 
             await client.StopAsync();
-            await server.StopAsync();
+            await stopAndDispose(server);
 
             client.Dispose();
-            server.Dispose();
         }
 
         [Test]
@@ -88,10 +87,9 @@ namespace osu.Game.Tests.IPC
             Assert.That(duplexComplete.Wait(10_000));
 
             await client.StopAsync();
-            await server.StopAsync();
+            await stopAndDispose(server);
 
             client.Dispose();
-            server.Dispose();
         }
 
         [Test]
@@ -135,8 +133,7 @@ namespace osu.Game.Tests.IPC
                 client.Dispose();
             }
 
-            await server.StopAsync();
-            server.Dispose();
+            await stopAndDispose(server);
         }
 
         [Test]
@@ -153,8 +150,7 @@ namespace osu.Game.Tests.IPC
             await client.StopAsync();
             client.Dispose();
 
-            await server.StopAsync();
-            server.Dispose();
+            await stopAndDispose(server);
         }
 
         [Test]
@@ -171,8 +167,7 @@ namespace osu.Game.Tests.IPC
             await client.StopAsync(new CancellationToken(true));
             client.Dispose();
 
-            await server.StopAsync();
-            server.Dispose();
+            await stopAndDispose(server);
         }
 
         [Test]
@@ -186,8 +181,7 @@ namespace osu.Game.Tests.IPC
             await server.StartAsync();
             await client.Start();
 
-            await server.StopAsync();
-            server.Dispose();
+            await stopAndDispose(server);
 
             await client.StopAsync();
             client.Dispose();
@@ -204,8 +198,7 @@ namespace osu.Game.Tests.IPC
             await server.StartAsync();
             await client.Start();
 
-            await server.StopAsync(new CancellationToken(true));
-            server.Dispose();
+            await stopAndDispose(server, new CancellationToken(true));
 
             await client.StopAsync();
             client.Dispose();
@@ -254,10 +247,9 @@ namespace osu.Game.Tests.IPC
             Assert.That(duplexComplete.Wait(10000));
 
             await client2.StopAsync();
-            await server.StopAsync();
+            await stopAndDispose(server);
 
             client2.Dispose();
-            server.Dispose();
         }
 
         [Test]
@@ -267,7 +259,17 @@ namespace osu.Game.Tests.IPC
 
             var server = new WebSocketServer(port);
             await server.StartAsync();
-            await server.StopAsync();
+            await stopAndDispose(server);
+        }
+
+        /// <summary>
+        /// Stopping the listener completes its pending request on another thread. <see cref="WebSocketServer"/> does not expect to be
+        /// disposed before that happens: the callback then throws and takes the whole test host down.
+        /// </summary>
+        private static async Task stopAndDispose(WebSocketServer server, CancellationToken stoppingToken = default)
+        {
+            await server.StopAsync(stoppingToken);
+            await Task.Delay(500);
             server.Dispose();
         }
     }

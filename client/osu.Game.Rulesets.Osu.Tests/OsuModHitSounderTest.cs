@@ -64,15 +64,18 @@ namespace osu.Game.Rulesets.Osu.Tests
             var beatmap = beatmapWith(slider);
             slider.ApplyDefaults(beatmap.ControlPointInfo, beatmap.Difficulty);
 
-            int nestedWithSamplesBefore = slider.NestedHitObjects.Count(h => h.Samples.Any());
+            var nestedSamples = slider.NestedHitObjects.Where(h => h != slider.HeadCircle).Select(h => h.Samples.ToArray()).ToArray();
+            var tailSamples = slider.TailSamples.ToArray();
+            var headSamples = slider.HeadCircle.Samples.ToArray();
+            Assert.That(headSamples, Is.Not.Empty);
 
-            new OsuModHitSounder().ApplyToBeatmap(beatmap);
+            var mod = new OsuModHitSounder();
+            mod.ApplyToBeatmap(beatmap);
 
-            Assert.That(slider.Samples, Is.Empty, "the slider head should be silent, your key covers it");
-            Assert.That(
-                slider.NestedHitObjects.Count(h => h.Samples.Any()),
-                Is.EqualTo(nestedWithSamplesBefore),
-                "nested samples (ticks, tail) must survive");
+            Assert.That(slider.HeadCircle.Samples, Is.Empty);
+            Assert.That(mod.SamplesForTesting(1000), Is.EqualTo(headSamples));
+            Assert.That(slider.NestedHitObjects.Where(h => h != slider.HeadCircle).Select(h => h.Samples.ToArray()), Is.EqualTo(nestedSamples));
+            Assert.That(slider.TailSamples, Is.EqualTo(tailSamples));
         }
 
         [Test]

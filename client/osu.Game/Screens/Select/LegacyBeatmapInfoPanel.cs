@@ -54,6 +54,11 @@ namespace osu.Game.Screens.Select
         [Resolved(CanBeNull = true)]
         private RitsuProfileManager? profiles { get; set; }
 
+        /// <summary>Ritsu: when set, says whether this panel is in use. While it is not, the panel does no work; it refreshes when it becomes active.</summary>
+        public IBindable<bool>? ActiveSource { get; init; }
+
+        private IBindable<bool> legacyActive = null!;
+
         private Sprite statusIcon = null!;
         private SpriteIcon statusGlyph = null!;
         private OsuSpriteText titleText = null!;
@@ -81,6 +86,7 @@ namespace osu.Game.Screens.Select
         // valor subido por mods = mas dificil = calido; bajado = mas facil = frio.
         private static readonly Color4 harder_colour = new Color4(255, 102, 102, 255);
         private static readonly Color4 easier_colour = new Color4(130, 220, 130, 255);
+        private static readonly string[] preferred_stat_order = { @"CS", @"AR", @"OD", @"HP" };
 
         private static string formatCounts(WorkingBeatmap working)
         {
@@ -147,7 +153,7 @@ namespace osu.Game.Screens.Select
                 titleText = line(new Vector2(34, -3), 28, FontWeight.Light, depth: 1),
                 mapperText = line(new Vector2(37, 19), 18, FontWeight.Light),
                 lengthLine = flowLine(new Vector2(2, 38)),
-                countsText = line(new Vector2(2, 58), 18, FontWeight.Bold),
+                countsText = line(new Vector2(2, 58), 18, FontWeight.Regular),
                 statsLine = flowLine(new Vector2(2, 78)),
             };
 
@@ -157,7 +163,8 @@ namespace osu.Game.Screens.Select
                 Origin = Anchor.TopLeft,
                 Position = position,
                 Font = LegacyFonts.Get(size, weight),
-                Shadow = true,
+                // Stable writes the header flat, unlike the leaderboard's outlined text.
+                Shadow = false,
                 Depth = depth,
             };
 
@@ -181,7 +188,7 @@ namespace osu.Game.Screens.Select
                 {
                     Text = text,
                     Font = LegacyFonts.Get(size, weight),
-                    Shadow = true,
+                    Shadow = false,
                     Colour = colour,
                 });
             }
@@ -191,22 +198,62 @@ namespace osu.Game.Screens.Select
         {
             base.LoadComplete();
             if (profiles != null) profiles.Changed += onProfileChanged;
-            beatmap.BindValueChanged(_ => updateDisplay(), true);
+
+            // Ritsu: keyed on the component being shown (its slot), not the stable setting, since interface sets can show this panel without it.
+            // Without a source the panel is always in use, as before.
+            legacyActive = ActiveSource?.GetBoundCopy() ?? new BindableBool(true);
+            legacyActive.BindValueChanged(e =>
+            {
+                if (e.NewValue)
+                    updateDisplay();
+                else
+                    cancelPendingWork();
+            }, true);
+
+            beatmap.BindValueChanged(_ =>
+            {
+                if (legacyActive.Value)
+                    updateDisplay();
+            });
             // mods y ruleset afectan la linea de length/BPM y la de stats; el bindable de star
             // rating de abajo ya trackea los cambios de mod/ruleset por su cuenta.
-            mods.BindValueChanged(_ => Scheduler.AddOnce(refreshModSensitiveLines));
+            mods.BindValueChanged(_ =>
+            {
+                if (legacyActive.Value)
+                    Scheduler.AddOnce(refreshModSensitiveLines);
+            });
             ruleset.BindValueChanged(_ =>
             {
+                if (!legacyActive.Value)
+                    return;
+
                 // el baseline sin mods depende del ruleset (convertidos cambian de SR).
                 refreshBaselineStars();
                 Scheduler.AddOnce(refreshModSensitiveLines);
             });
         }
 
+        private void cancelPendingWork()
+        {
+            countsCancellation?.Cancel();
+            countsCancellation = null;
+
+            starCancellation?.Cancel();
+            starCancellation = null;
+            starDifficulty?.UnbindAll();
+            starDifficulty = null;
+
+            baselineCancellation?.Cancel();
+            baselineCancellation = null;
+        }
+
         private void refreshBaselineStars()
         {
             baselineCancellation?.Cancel();
             baselineStars = null;
+
+            if (!legacyActive.Value)
+                return;
 
             var info = beatmap.Value.BeatmapInfo;
             var token = (baselineCancellation = new CancellationTokenSource()).Token;
@@ -229,6 +276,9 @@ namespace osu.Game.Screens.Select
 
         private void updateDisplay()
         {
+            if (!legacyActive.Value)
+                return;
+
             var working = beatmap.Value;
             var info = working.BeatmapInfo;
             var metadata = info.Metadata;
@@ -253,6 +303,7 @@ namespace osu.Game.Screens.Select
             // esta decodeado en memoria lo usamos directo; si no, decodeamos en un task de fondo
             // (los mapas grandes tardan unas decenas de ms) y llenamos la linea cuando termina.
             countsCancellation?.Cancel();
+            countsCancellation = null;
 
             if (working.BeatmapLoaded)
                 countsText.Text = formatCounts(working);
@@ -277,7 +328,7 @@ namespace osu.Game.Screens.Select
             updateStatus(info);
         }
 
-        private void onProfileChanged() => Schedule(() => { if (!IsDisposed) updateStatus(beatmap.Value.BeatmapInfo); });
+        private void onProfileChanged() => Schedule(() => { if (!IsDisposed && legacyActive.Value) updateStatus(beatmap.Value.BeatmapInfo); });
 
         private void updateStatus(BeatmapInfo info)
         {
@@ -305,6 +356,9 @@ namespace osu.Game.Screens.Select
 
         private void refreshModSensitiveLines()
         {
+            if (!legacyActive.Value)
+                return;
+
             refreshLengthLine();
             refreshStatsLine();
         }
@@ -339,12 +393,10 @@ namespace osu.Game.Screens.Select
             }
 
             // primero el orden de stats de stable (CS AR OD HP), despues los extras del ruleset.
-            string[] preferredOrder = { @"CS", @"AR", @"OD", @"HP" };
-
             var attributes = rulesetInstance.GetBeatmapAttributesForDisplay(info, mods.Value)
                                             .OrderBy(a =>
                                             {
-                                                int i = Array.IndexOf(preferredOrder, a.Acronym);
+                                                int i = Array.IndexOf(preferred_stat_order, a.Acronym);
                                                 return i < 0 ? int.MaxValue : i;
                                             });
 
@@ -374,15 +426,22 @@ namespace osu.Game.Screens.Select
 
             segments.Add(($"   Star Rating: {stars:0.0}", starColour));
 
-            setSegments(statsLine, 13, FontWeight.Bold, segments);
+            setSegments(statsLine, 13, FontWeight.Regular, segments);
+
+            // Ritsu: stable follows the rating with a star.
+            statsLine.Add(new SpriteIcon
+            {
+                Icon = FontAwesome.Solid.Star,
+                Size = new Vector2(9),
+                Margin = new MarginPadding { Left = 1, Top = 2 },
+                Colour = starColour,
+            });
         }
 
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing && profiles != null) profiles.Changed -= onProfileChanged;
-            countsCancellation?.Cancel();
-            starCancellation?.Cancel();
-            baselineCancellation?.Cancel();
+            cancelPendingWork();
             base.Dispose(isDisposing);
         }
 

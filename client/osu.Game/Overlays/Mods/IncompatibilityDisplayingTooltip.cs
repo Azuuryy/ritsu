@@ -11,6 +11,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Screens.Play.HUD;
+using osu.Game.Utils;
 using osuTK;
 
 namespace osu.Game.Overlays.Mods
@@ -49,11 +50,13 @@ namespace osu.Game.Overlays.Mods
         {
             base.UpdateDisplay(mod);
 
-            var incompatibleTypes = mod.IncompatibleMods;
-
             var allMods = ruleset.Value.CreateInstance().AllMods;
 
-            incompatibleMods.Value = allMods.Where(m => m.GetType() != mod.GetType() && incompatibleTypes.Any(t => t.IsInstanceOfType(m))).Select(m => m.CreateInstance()).ToList();
+            incompatibleMods.Value = allMods.OfType<Mod>()
+                                            .Where(candidate => candidate.GetType() != mod.GetType()
+                                                                && !ModUtils.CheckCompatibleSet(new[] { mod, candidate }))
+                                            .Select(candidate => ((IMod)candidate).CreateInstance())
+                                            .ToArray();
             incompatibleText.Text = incompatibleMods.Value.Any() ? "Incompatible with:" : "Compatible with all mods";
         }
     }

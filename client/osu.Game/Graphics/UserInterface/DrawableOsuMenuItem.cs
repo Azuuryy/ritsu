@@ -29,6 +29,24 @@ namespace osu.Game.Graphics.UserInterface
 
         public BindableBool ShowCheckbox { get; } = new BindableBool();
 
+        private static readonly Color4 default_hover_colour = Color4Extensions.FromHex(@"172023");
+
+        private Color4? hoverColourOverride;
+
+        /// <summary>
+        /// Ritsu: the hover colour chosen by the menu that owns this item, or <c>null</c> for the default.
+        /// It is kept when the item loads, so a menu may set it before the item is loaded.
+        /// </summary>
+        public Color4? HoverColourOverride
+        {
+            get => hoverColourOverride;
+            set
+            {
+                hoverColourOverride = value;
+                BackgroundColourHover = value ?? default_hover_colour;
+            }
+        }
+
         private TextContainer text;
         private HotkeyDisplay hotkey;
         private HoverClickSounds hoverClickSounds;
@@ -42,7 +60,7 @@ namespace osu.Game.Graphics.UserInterface
         private void load()
         {
             BackgroundColour = Color4.Transparent;
-            BackgroundColourHover = Color4Extensions.FromHex(@"172023");
+            BackgroundColourHover = hoverColourOverride ?? default_hover_colour;
 
             AddInternal(hotkey = new HotkeyDisplay
             {

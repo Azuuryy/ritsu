@@ -13,7 +13,9 @@ using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
 using osu.Game.Database;
 using osu.Game.Graphics;
+using osu.Game.Configuration;
 using osu.Game.Graphics.Backdrops;
+using osu.Game.Graphics.Backgrounds;
 using osuTK;
 using osuTK.Graphics;
 using Realms;
@@ -42,14 +44,19 @@ namespace osu.Game.Overlays.Music
 
         private Playlist list = null!;
 
-        [BackgroundDependencyLoader]
-        private void load(OsuColour colours, Bindable<WorkingBeatmap> beatmap)
+        // Ritsu: the interface style backdrop replaces the glass when the settings are available.
+        private Container frame = null!;
+        private GlassBackdrop glass = null!;
+        private RitsuPanelBackdrop? ritsuBackdrop;
+
+        [BackgroundDependencyLoader(permitNulls: true)]
+        private void load(OsuColour colours, Bindable<WorkingBeatmap> beatmap, OsuConfigManager? config)
         {
             this.beatmap.BindTo(beatmap);
 
             Children = new Drawable[]
             {
-                new Container
+                frame = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                     CornerRadius = 5,
@@ -63,7 +70,7 @@ namespace osu.Game.Overlays.Music
                     Children = new Drawable[]
                     {
                         // torii dark glass: fondo del panel de playlist como vidrio
-                        new GlassBackdrop
+                        glass = new GlassBackdrop
                         {
                             TintColour = colours.Gray3.Opacity(ThemeAware.GlassAlpha(0.8f)),
                             RelativeSizeAxes = Axes.Both,
@@ -76,6 +83,12 @@ namespace osu.Game.Overlays.Music
                     },
                 },
             };
+
+            if (config != null)
+            {
+                frame.Add(ritsuBackdrop = new RitsuPanelBackdrop(panel: true));
+                glass.Alpha = 0;
+            }
         }
 
         protected override void LoadComplete()
@@ -107,6 +120,8 @@ namespace osu.Game.Overlays.Music
 
         protected override void PopIn()
         {
+            ritsuBackdrop?.Activate();
+
             this.ResizeTo(new Vector2(1, RelativeSizeAxes.HasFlag(Axes.Y) ? 1f : PLAYLIST_HEIGHT), transition_duration, Easing.OutQuint);
             this.FadeIn(transition_duration, Easing.OutQuint);
         }

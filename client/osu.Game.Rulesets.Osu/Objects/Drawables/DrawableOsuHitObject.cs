@@ -17,6 +17,7 @@ using osu.Game.Rulesets.Osu.Judgements;
 using osu.Game.Rulesets.Osu.Scoring;
 using osu.Game.Rulesets.Osu.UI;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Skinning.Retouches;
 using osuTK;
 using osuTK.Graphics;
 
@@ -58,6 +59,12 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
         {
             Alpha = 0;
         }
+
+        /// <summary>Ritsu: whether this object takes the colour of its judgement (Skin Workshop colours, part 4: circles, slider heads and sliders).</summary>
+        protected virtual bool TakesJudgementColour => false;
+
+        protected override RitsuColour GetJudgementColour(HitResult result)
+            => TakesJudgementColour && RitsuColourElements.ForJudgement(result) is RitsuColourElement element ? CurrentSkin?.GetRitsuColour(element) : null;
 
         protected override void OnApply()
         {
@@ -155,7 +162,11 @@ namespace osu.Game.Rulesets.Osu.Objects.Drawables
         /// Calculates the position of the given <paramref name="drawable"/> relative to the playfield area.
         /// </summary>
         /// <param name="drawable">The drawable to calculate its relative position.</param>
-        protected float CalculateDrawableRelativePosition(Drawable drawable) => (drawable.ScreenSpaceDrawQuad.Centre.X - parentScreenSpaceRectangle.X) / parentScreenSpaceRectangle.Width;
+        protected float CalculateDrawableRelativePosition(Drawable drawable)
+        {
+            var rect = parentScreenSpaceRectangle;
+            return (drawable.ScreenSpaceDrawQuad.Centre.X - rect.X) / rect.Width;
+        }
 
         protected override JudgementResult CreateResult(Judgement judgement) => new OsuJudgementResult(HitObject, judgement);
 

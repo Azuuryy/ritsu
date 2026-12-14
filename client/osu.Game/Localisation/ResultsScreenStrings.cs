@@ -152,6 +152,13 @@ namespace osu.Game.Localisation
         /// </summary>
         public static LocalisableString ClickToFullComboTooltip => new TranslatableString(getKey(@"click_to_full_combo_tooltip"), @"Click to switch to FC case.");
 
+        /// <summary>
+        /// "Accuracy:
+        /// Error: {0:0.00}ms - {1:0.00}ms avg
+        /// Unstable Rate: {2:0.00}"
+        /// </summary>
+        public static LocalisableString LegacyHealthGraphTooltipText(double earlyAverage, double lateAverage, double unstableRate) => new TranslatableString(getKey(@"legacy_health_graph_tooltip_text"), "Accuracy:\nError: {0:0.00}ms - {1:0.00}ms avg\nUnstable Rate: {2:0.00}", earlyAverage, lateAverage, unstableRate);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

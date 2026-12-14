@@ -13,11 +13,13 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Localisation;
+using osu.Game.Collections;
 using osu.Game.Library;
 using osu.Game.Configuration;
 using osu.Game.Offline;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Localisation;
 using osu.Game.Screens.Select.Filter;
 using osu.Game.Skinning;
 using osuTK;
@@ -41,7 +43,13 @@ namespace osu.Game.Screens.Select
         private const float dropdown_width = 193;
 
         // alto de la franja songselect-top de stable en el espacio logico 1366x768 (el art stock es 1366x155).
-        private const float panel_height = 155;
+        private const float panel_height = PANEL_HEIGHT;
+
+        /// <summary>Ritsu: the height of the top strip, which outlines the stable search component (Interface Workshop, part 1a).</summary>
+        public const float PANEL_HEIGHT = 155;
+
+        /// <summary>Ritsu: Song Select draws the beatmap info as its own component (Interface Workshop, part 1a).</summary>
+        public bool ShowsBeatmapInfo { get; init; } = true;
 
         // ancho logico del espacio de la UI legacy (el TargetDrawSize.X del DrawSizePreservingFillContainer).
         private const float logical_width = 1366;
@@ -100,6 +108,9 @@ namespace osu.Game.Screens.Select
                     Origin = Anchor.TopLeft,
                     // unos px de padding a la izquierda asi el badge de status + el texto no quedan pegados al borde.
                     Position = new Vector2(5, 0),
+                    Alpha = ShowsBeatmapInfo ? 1 : 0,
+                    // Ritsu: the panel is only in use when this top shows the beatmap info.
+                    ActiveSource = new BindableBool(ShowsBeatmapInfo),
                 },
                 // label Group + dropdown (stable: x = WidthScaled-140-118-sortLabelWidth). todo el
                 // cluster de la derecha tiene que entrar arriba del contorno azul del panel (~y78), asi
@@ -137,10 +148,8 @@ namespace osu.Game.Screens.Select
                 // pero siguen clickeables (la decoracion es un sprite sin input, asi que los clicks pasan).
                 groupTabs = new LegacyGroupTabs
                 {
-                    Anchor = Anchor.TopRight,
-                    Origin = Anchor.TopRight,
                     Depth = 2.5f,
-                    Margin = new MarginPadding { Top = 54, Right = 28 },
+                    Position = LegacyGroupTabs.POSITION,
                     Current = { BindTarget = groupBindable },
                 },
                 // campo de search (arriba a la derecha, justo abajo del contorno del panel).
@@ -148,7 +157,7 @@ namespace osu.Game.Screens.Select
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
-                    Margin = new MarginPadding { Top = 82, Right = 14 },
+                    Margin = new MarginPadding { Top = 84, Right = 56 },
                     Current = { BindTarget = FilterControl.SearchQuery },
                     FilterControl = FilterControl,
                 },
@@ -156,17 +165,77 @@ namespace osu.Game.Screens.Select
 
             if (RitsuOffline.Enabled)
             {
-                AddInternal(new CollectionDropdown
+                // Stable has no collection list here. It shows only while a collection chosen elsewhere filters the list, to undo it.
+                var collections = new CollectionDropdown
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
                     Position = new Vector2(-343, 82),
                     Width = 163,
                     Depth = -1,
-                });
+                    Alpha = 0,
+                };
+                collections.Current.BindValueChanged(c => collections.Alpha = c.NewValue is AllBeatmapsCollectionFilterMenuItem ? 0 : 1);
+                AddInternal(collections);
             }
 
+            // Where stable's search is. Under the skin's songselect-top (Depth 3) and over the classic one (Depth 4): a skin that
+            // draws its own search there covers these, and the input above merges with its drawing.
+            AddRangeInternal(new Drawable[]
+            {
+                new Container
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    Position = new Vector2(-6, 82),
+                    Size = new Vector2(357, 30),
+                    Depth = 3.5f,
+                    Masking = true,
+                    CornerRadius = 5,
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = new Color4(0f, 0f, 0f, 0.4f),
+                    },
+                },
+                new OsuSpriteText
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.Centre,
+                    Position = new Vector2(-320, 97),
+                    Depth = 3.5f,
+                    Text = @"Search:",
+                    Font = LegacyFonts.Get(20, FontWeight.Bold),
+                    Colour = Color4.GreenYellow,
+                    Shadow = true,
+                },
+            });
+
+            AddInternal(found = new OsuSpriteText
+            {
+                Position = new Vector2(1012, 113),
+                Font = LegacyFonts.Get(16, FontWeight.Bold),
+                Shadow = true,
+            });
+
             rebuildTopLayers();
+        }
+
+        private OsuSpriteText found = null!;
+
+        protected override void Update()
+        {
+            base.Update();
+
+            found.Alpha = string.IsNullOrEmpty(FilterControl.SearchQuery.Value) ? 0 : 1;
+
+            if (found.Alpha > 0)
+            {
+                // Stable says how to get the list back when a search finds nothing.
+                found.Text = FilterControl.StatusText.Equals(SongSelectStrings.MatchesCount(0))
+                    ? "No results! Press Esc to reset."
+                    : FilterControl.StatusText;
+            }
         }
 
         protected override void LoadComplete()
@@ -179,11 +248,9 @@ namespace osu.Game.Screens.Select
         }
 
         /// <summary>
-        /// rearma las dos capas apiladas del songselect-top, como stable:
-        ///   (atras) el top classic "default" bundleado, siempre; su panel opaco a la izquierda banca la
-        ///           info del beatmap asi se lee aunque el top propio del skin sea transparente ahi.
-        ///   (medio) el songselect-top PROPIO del skin, solo si trae uno (muchos skins no traen).
-        /// con su Depth mas alto quedan detras de la decoracion (Depth 2) y del chrome.
+        /// rearma el songselect-top, como stable: el del skin si trae uno, si no el classic bundleado.
+        /// Ritsu: never both, the classic one's blue edge showed beside the skin's panel.
+        /// con su Depth mas alto queda detras de la decoracion (Depth 2) y del chrome.
         /// </summary>
         private void rebuildTopLayers()
         {
@@ -198,10 +265,9 @@ namespace osu.Game.Screens.Select
             var bundledTop = skins.DefaultClassicSkin.GetTexture(@"songselect-top");
             var skinTop = skins.CurrentSkin.Value.GetTexture(@"songselect-top");
 
-            topLayers.Add(topLayer(bundledTop, depth: 4));
-
-            if (skinTop != null && skins.CurrentSkin.Value != skins.DefaultClassicSkin)
-                topLayers.Add(topLayer(skinTop, depth: 3));
+            topLayers.Add(skinTop != null && skins.CurrentSkin.Value != skins.DefaultClassicSkin
+                ? skinTopLayer(skinTop)
+                : topLayer(bundledTop, depth: 4));
 
             AddRangeInternal(topLayers);
         }
@@ -213,6 +279,15 @@ namespace osu.Game.Screens.Select
 
             base.Dispose(isDisposing);
         }
+
+        // Ritsu: stable draws a skin's songselect-top at its own size from the top left, whole: a skin may make it wider than the screen
+        // and paint its panel's curve and shadow below the classic one's height. Fitted to the screen's width, it shrank.
+        private static Drawable skinTopLayer(Texture texture) => new Sprite
+        {
+            Texture = texture,
+            Size = new Vector2(texture.DisplayWidth, texture.DisplayHeight),
+            Depth = 3,
+        };
 
         /// <summary>
         /// una capa de textura songselect-top: full-width a su aspecto natural (pegada arriba), recortada

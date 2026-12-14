@@ -26,12 +26,12 @@ namespace osu.Game.Skinning.Select
 
             if (old)
             {
+                // Ritsu: stable draws a skin's menu-back on the screen's bottom edge, where its border meets the footer's.
+                Y = 0;
                 InternalChild = new LegacyOldBackButtonPiece
                 {
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
-                    // skinned menu-back renders 2px too low otherwise.
-                    Y = -2,
                 };
             }
             else

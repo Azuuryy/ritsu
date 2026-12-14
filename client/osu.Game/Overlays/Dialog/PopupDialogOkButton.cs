@@ -2,6 +2,8 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Game.Configuration;
 using osu.Game.Graphics;
 using osu.Game.Graphics.UserInterface;
 
@@ -9,10 +11,22 @@ namespace osu.Game.Overlays.Dialog
 {
     public partial class PopupDialogOkButton : PopupDialogButton
     {
+        private Bindable<RitsuInterfaceStyle> interfaceStyle = null!;
+
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        private void load(OsuConfigManager config)
         {
-            ButtonColour = colours.Pink;
+            interfaceStyle = RitsuInterfacePalette.Track(config, palette =>
+            {
+                ButtonColour = palette.PrimaryButton;
+                TextColour = palette.PrimaryButtonText;
+            });
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            interfaceStyle?.UnbindAll();
+            base.Dispose(isDisposing);
         }
 
         public PopupDialogOkButton()

@@ -467,7 +467,7 @@ namespace osu.Game.Overlays.Toolbar
             if (captured == null)
             {
                 footerText.Text = pulse?.ConnectionState.Value == ToriiServerPulseConnectionState.Disabled
-                    ? "widget disabled · enable in Settings → Torii"
+                    ? "widget disabled · enable in Settings → Online"
                     : "waiting for first snapshot…";
                 return;
             }

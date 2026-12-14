@@ -60,6 +60,17 @@ namespace osu.Game.Screens.Select
 
             var list = items as List<CarouselItem> ?? items.ToList();
 
+            if (criteria.Sort == SortMode.Difficulty && criteria.PerformanceSession is { CalculatesStars: true } starSession)
+            {
+                foreach (var item in list)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var beatmap = (BeatmapInfo)item.Model;
+                    if (beatmap.Ruleset.ShortName == "osu")
+                        starSession.Get(beatmap);
+                }
+            }
+
             Dictionary<BeatmapInfo, double?>? performance = null;
             if (criteria.Sort is SortMode.PerformancePoints or SortMode.Farmability)
             {

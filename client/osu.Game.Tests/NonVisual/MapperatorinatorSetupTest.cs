@@ -162,6 +162,20 @@ namespace osu.Game.Tests.NonVisual
             Assert.That(File.Exists(Path.Combine(root, @"Mapperatorinator-main", @"requirements.txt")), Is.True);
         }
 
+        [TestCase(@"https://github.com/OliBomby/Mapperatorinator/archive/refs/heads/main.tar.gz", true)]
+        [TestCase(@"https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip", true)]
+        [TestCase(@"http://github.com/OliBomby/Mapperatorinator/archive/refs/heads/main.tar.gz", false)]
+        [TestCase(@"https://github.com/someone/else/archive/refs/heads/main.tar.gz", false)]
+        [TestCase(@"https://github.com.example.test/OliBomby/Mapperatorinator/x", false)]
+        [TestCase(@"https://github.com/OliBomby/Mapperatorinator/../../someone/else/x", false)]
+        public void TestOnlySetupSourcesAreAllowed(string address, bool allowed)
+            => Assert.That(MapperatorinatorSetup.IsAllowedSource(new Uri(address)), Is.EqualTo(allowed));
+
+        [Test]
+        public void TestOtherDownloadsStayBlocked()
+            => Assert.ThrowsAsync<osu.Game.Offline.OfflineOperationException>(
+                () => MapperatorinatorSetup.DownloadAsync(new Uri(@"https://example.test/archive"), Path.Combine(root, @"download.zip"), CancellationToken.None));
+
         [Test]
         public async Task TestManagedTarExtraction()
         {

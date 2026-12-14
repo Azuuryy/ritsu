@@ -68,6 +68,8 @@ namespace osu.Game.Overlays.Toolbar
         /// </summary>
         private const float avatar_inset = 2;
 
+        protected override Anchor TooltipAnchor => Anchor.TopRight;
+
         public ToolbarUserButton()
         {
             ButtonContent.AutoSizeAxes = Axes.X;

@@ -34,7 +34,7 @@ namespace osu.Game.Screens.Menu
             BodyText =
                 "You can't connect to Torii with custom rulesets installed, sorry.\n\n"
                 + $"Found: {found}\n\n"
-                + "Delete them from the \"rulesets\" folder in your Torii folder and restart.";
+                + "Delete them from the \"rulesets\" folder in your Ritsu folder and restart.";
 
             Buttons = new List<PopupDialogButton>
             {
