@@ -116,13 +116,7 @@ namespace osu.Game.Screens.Ranking.Expanded
             };
             void showScore(ScoreInfo displayed)
             {
-                circleHolder.Child = new AccuracyCircle(displayed, withFlair)
-                {
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    RelativeSizeAxes = Axes.Both,
-                    FillMode = FillMode.Fit,
-                };
+                circleHolder.Child = CreateAccuracyCircle(displayed, withFlair);
                 mods.Current.Value = displayed.Mods;
             }
 
@@ -136,13 +130,13 @@ namespace osu.Game.Screens.Ranking.Expanded
 
             components.Add(RitsuResultsComponent.Beatmap, new ClickableMetadata(beatmap.OnlineID, metadata));
             components.Add(RitsuResultsComponent.Accuracy, circleHolder);
-            components.Add(RitsuResultsComponent.Score, simulationHeadline ?? (scoreCounter = new TotalScoreCounter(!withFlair)
+            components.Add(RitsuResultsComponent.Score, simulationHeadline ?? (scoreCounter = CreateTotalScoreCounter(playSamples: !withFlair)));
+            if (scoreCounter != null)
             {
-                Margin = new MarginPadding { Bottom = 5 },
-                Current = { Value = 0 },
-                Alpha = 0,
-                AlwaysPresent = true
-            }));
+                scoreCounter.Alpha = 0;
+                scoreCounter.AlwaysPresent = true;
+            }
+
             components.Add(RitsuResultsComponent.Difficulty, new FillFlowContainer
             {
                 Anchor = Anchor.TopCentre,
@@ -194,7 +188,7 @@ namespace osu.Game.Screens.Ranking.Expanded
                     })
                 }
             });
-            var statistics = simulationStatistics ?? createStatistics();
+            var statistics = simulationStatistics ?? CreateStatistics(score, statisticDisplays);
             statistics.Margin = new MarginPadding { Top = 20 };
             components.Add(RitsuResultsComponent.Statistics, statistics);
 
@@ -210,13 +204,33 @@ namespace osu.Game.Screens.Ranking.Expanded
                 AddInternal(new PlayedOnText(score.Date, true));
         }
 
-        private Drawable createStatistics()
+        internal static AccuracyCircle CreateAccuracyCircle(ScoreInfo score, bool withFlair) => new AccuracyCircle(score, withFlair)
+        {
+            Anchor = Anchor.Centre,
+            Origin = Anchor.Centre,
+            RelativeSizeAxes = Axes.Both,
+            FillMode = FillMode.Fit,
+        };
+
+        internal static TotalScoreCounter CreateTotalScoreCounter(bool playSamples = false, bool instant = false)
+        {
+            TotalScoreCounter counter = instant ? new ImmediateTotalScoreCounter() : new TotalScoreCounter(playSamples);
+            counter.Margin = new MarginPadding { Bottom = 5 };
+            return counter;
+        }
+
+        private partial class ImmediateTotalScoreCounter : TotalScoreCounter
+        {
+            protected override double RollingDuration => 0;
+        }
+
+        internal static Drawable CreateStatistics(ScoreInfo score, List<StatisticDisplay> statisticDisplays, StatisticDisplay? performance = null)
         {
             var topStatistics = new StatisticDisplay[]
             {
                 new AccuracyStatistic(score.Accuracy),
                 new ComboStatistic(score.MaxCombo, score.GetMaximumAchievableCombo()),
-                new PerformanceStatistic(score),
+                performance ?? new PerformanceStatistic(score),
             };
             var bottomStatistics = score.GetStatisticsForDisplay().Select(result => new HitResultStatistic(result)).ToArray();
             statisticDisplays.AddRange(topStatistics);

@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -84,7 +85,9 @@ namespace osu.Game.Skinning.Interfaces
             updatePlacement();
         }
 
-        public string DisplayName => RitsuSongSelectComponents.NameOf(ComponentID.Value);
+        public string DisplayName => RitsuResultsBlocks.All.Contains(ComponentID.Value)
+            ? RitsuResultsBlocks.NameOf(ComponentID.Value)
+            : RitsuSongSelectComponents.NameOf(ComponentID.Value);
 
         /// <summary>The slot this frame drives, once loaded on a screen that has its component, while it drives it.</summary>
         public RitsuMainComponentSlot? Slot => slot?.Driver == this ? slot : null;

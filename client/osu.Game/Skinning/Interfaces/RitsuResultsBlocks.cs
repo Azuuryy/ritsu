@@ -1,0 +1,46 @@
+﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+
+using System.Collections.Generic;
+
+namespace osu.Game.Skinning.Interfaces
+{
+    public static class RitsuResultsBlocks
+    {
+        public const string TITLE = "results.title";
+        public const string SCORE = "results.score";
+        public const string RANK = "results.rank";
+        public const string GRAPH = "results.graph";
+        public const string PERFECT = "results.perfect";
+        public const string MODS = "results.mods";
+        public const string BUTTONS = "results.buttons";
+        public const string BACK = "results.back";
+        public const string OTHER_SCORES = "results.other-scores";
+
+        public static readonly IReadOnlyList<string> All = new[] { TITLE, SCORE, RANK, GRAPH, PERFECT, MODS, BUTTONS, BACK, OTHER_SCORES };
+
+        private static readonly IReadOnlyList<RitsuComponentVersion> lazer = new[] { RitsuComponentVersion.Lazer };
+        private static readonly IReadOnlyList<RitsuComponentVersion> stable = new[] { RitsuComponentVersion.Stable };
+        private static readonly IReadOnlyList<RitsuComponentVersion> both = new[] { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable };
+
+        public static IReadOnlyList<RitsuComponentVersion> VersionsOf(string id) => id switch
+        {
+            OTHER_SCORES => lazer,
+            PERFECT => stable,
+            _ => both,
+        };
+
+        public static string NameOf(string id) => id switch
+        {
+            TITLE => "Map and player",
+            SCORE => "Score and judgments",
+            RANK => "Rank",
+            GRAPH => "Graph",
+            PERFECT => "Perfect",
+            MODS => "Mods",
+            BUTTONS => "Buttons",
+            BACK => "Back",
+            OTHER_SCORES => "Other scores",
+            _ => id,
+        };
+    }
+}
