@@ -110,6 +110,17 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public void PanelLetGoBeforeItsFirstFrameIsSkipped()
+        {
+            StablePanelGroup group = null!;
+
+            AddStep("show a group", () => Child = group = new StablePanelGroup());
+            AddUntilStep("loaded", () => group.IsLoaded);
+            AddStep("prepare it without an item", () => group.Prepare());
+            AddAssert("nothing broke", () => group.Item, () => Is.Null);
+        }
+
+        [Test]
         public void SkinWithoutImagesUsesClassic()
         {
             show(true);

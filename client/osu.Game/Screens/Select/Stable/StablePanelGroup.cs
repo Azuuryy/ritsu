@@ -1,6 +1,5 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
-using System.Diagnostics;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
@@ -28,7 +27,9 @@ namespace osu.Game.Screens.Select.Stable
 
         protected override void PrepareForUse()
         {
-            Debug.Assert(Item != null);
+            // Ritsu: a panel the list let go of before its first frame has nothing to show.
+            if (Item == null)
+                return;
 
             int maps = Item.NestedItemCount;
             title.Text = LocalisableString.Interpolate($"{((GroupDefinition)Item.Model).Title} ({maps:N0} {(maps == 1 ? "map" : "maps")})");

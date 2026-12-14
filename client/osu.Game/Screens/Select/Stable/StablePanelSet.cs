@@ -52,6 +52,10 @@ namespace osu.Game.Screens.Select.Stable
 
         protected override void PrepareForUse()
         {
+            // Ritsu: a panel the list let go of before its first frame has nothing to show.
+            if (Item == null)
+                return;
+
             // The lowest beatmap id of the set, as the lazer panels choose its picture.
             thumbnail.Beatmap = set.Beatmaps.MinBy(b => b.OnlineID);
             title.Text = new RomanisableString(set.Metadata.TitleUnicode, set.Metadata.Title);

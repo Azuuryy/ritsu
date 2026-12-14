@@ -74,6 +74,10 @@ namespace osu.Game.Screens.Select.Stable
 
         protected override void PrepareForUse()
         {
+            // Ritsu: a panel the list let go of before its first frame has nothing to show.
+            if (Item == null)
+                return;
+
             var beatmap = Beatmap;
 
             thumbnail.Beatmap = beatmap;
