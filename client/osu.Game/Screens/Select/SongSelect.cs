@@ -680,6 +680,9 @@ namespace osu.Game.Screens.Select
         // Ritsu: outlines of the stable components in the 1366x768 space, from where each draws (Interface Workshop, part 1a).
         private static readonly Vector2 legacy_list_position = new Vector2(726, 0);
         private static readonly Vector2 legacy_list_size = new Vector2(640, 768);
+
+        /// <summary>Where the stable list starts to show, as measured on stable.</summary>
+        internal const float LEGACY_LIST_TOP = 108;
         private static readonly Vector2 legacy_info_position = new Vector2(5, 0);
         private static readonly Vector2 legacy_info_size = new Vector2(640, 100);
         private static readonly Vector2 legacy_leaderboard_position = new Vector2(2, 117);
@@ -695,8 +698,27 @@ namespace osu.Game.Screens.Select
             var outline = new Container { Position = legacy_list_position, Size = legacy_list_size };
             var content = new OsuContextMenuContainer { RelativeSizeAxes = Axes.Both, Child = stableListHolder };
 
+            // As stable, the list is cut off under the search row: nothing of it shows through the header, or between its images.
+            var clipped = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Padding = new MarginPadding { Top = LEGACY_LIST_TOP },
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Masking = true,
+                    Child = new Container
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        Height = legacy_list_size.Y,
+                        Y = -LEGACY_LIST_TOP,
+                        Child = content,
+                    },
+                },
+            };
+
             return slotted(RitsuSongSelectComponents.BEATMAP_LIST, RitsuComponentVersion.Stable,
-                new Container { RelativeSizeAxes = Axes.Both, Children = new Drawable[] { content, outline } }, outline);
+                new Container { RelativeSizeAxes = Axes.Both, Children = new Drawable[] { clipped, outline } }, outline);
         }
 
         /// <summary>Ritsu: moves the list to the holder of <paramref name="version"/> and draws it in that style. Nothing of it is rebuilt.</summary>
