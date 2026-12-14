@@ -923,7 +923,7 @@ namespace osu.Game.Screens.Select
 
         private partial class PerformanceCalculationButton : ShearedToggleButton, IHasTooltip
         {
-            public override LocalisableString TooltipText => "Calculate PP for maps. When disabled, only cached values are used.";
+            public override LocalisableString TooltipText => "Calculate missing PP and exact osu! stars for the active mods when sorting by difficulty.";
         }
 
         private partial class GroupModeDropdown : ShearedDropdown<GroupModeDropdownItem>

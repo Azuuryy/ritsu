@@ -47,13 +47,16 @@ namespace osu.Game.Screens.Select
 
         private readonly int workers = 1;
         private int lastReported;
+        internal bool CalculatesStars { get; }
 
-        internal PerfectPerformanceSession(BeatmapDifficultyCache cache, RulesetInfo? ruleset, IReadOnlyList<Mod>? mods, Action<PerfectPerformanceSession> changed, bool allowCalculations = true)
+        internal PerfectPerformanceSession(BeatmapDifficultyCache cache, RulesetInfo? ruleset, IReadOnlyList<Mod>? mods, Action<PerfectPerformanceSession> changed,
+                                           bool allowCalculations = true, bool requireStars = false)
         {
             var lookup = cache.CreatePerfectPerformanceLookup(ruleset, mods);
-            tryCached = beatmap => (lookup.TryGet(beatmap, out double value), value);
+            CalculatesStars = requireStars;
+            tryCached = beatmap => (lookup.TryGet(beatmap, out double value, requireStars), value);
             calculate = allowCalculations
-                ? lookup.CalculateInBackground
+                ? (beatmap, token) => lookup.CalculateInBackground(beatmap, token, requireStars)
                 : (beatmap, _) => lookup.ReadPersisted(beatmap, loadPreset: true);
             workers = cache.BenchmarkWorkers ?? DefaultWorkers;
             flush = cache.FlushPerfectPerformanceCache;
@@ -75,8 +78,8 @@ namespace osu.Game.Screens.Select
             CalculatesMissingValues = allowCalculations;
         }
 
-        internal bool Matches(RulesetInfo? ruleset, IReadOnlyList<Mod>? mods, bool calculateMissing)
-            => CalculatesMissingValues == calculateMissing && rulesetName == ruleset?.ShortName
+        internal bool Matches(RulesetInfo? ruleset, IReadOnlyList<Mod>? mods, bool calculateMissing, bool requireStars)
+            => CalculatesMissingValues == calculateMissing && CalculatesStars == requireStars && rulesetName == ruleset?.ShortName
                && modKey == BeatmapDifficultyCache.CreatePerfectPerformanceSessionKey(mods);
 
         internal (int completed, int total, int cached, int failures) Progress

@@ -896,7 +896,6 @@ namespace osu.Game.Screens.Select
             var filterPart = slots[RitsuSongSelectComponents.SEARCH].PartOf(RitsuComponentVersion.Lazer)!;
             FilterControl.AlwaysPresent = filterPart.AlwaysPresent = true;
             FilterControl.OnLoadComplete += _ => Schedule(() => FilterControl.AlwaysPresent = filterPart.AlwaysPresent = false);
-            carousel.PerformanceProgressChanged += updatePerformanceStatus;
 
             modSelectOverlay.State.BindValueChanged(v =>
             {
@@ -1478,7 +1477,7 @@ namespace osu.Game.Screens.Select
 
         private void updatePerformanceStatus()
         {
-            FilterControl.StatusText = carousel.PerformanceProgressText ?? SongSelectStrings.MatchesCount(carousel.MatchedBeatmapsCount);
+            FilterControl.StatusText = SongSelectStrings.MatchesCount(carousel.MatchedBeatmapsCount);
         }
 
         private void newItemsPresented(IEnumerable<CarouselItem> carouselItems)

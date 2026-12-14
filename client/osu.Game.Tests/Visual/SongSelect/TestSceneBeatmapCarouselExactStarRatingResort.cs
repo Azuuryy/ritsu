@@ -13,6 +13,7 @@ using osu.Framework.Testing;
 using osu.Framework.Threading;
 using osu.Game.Beatmaps;
 using osu.Game.Rulesets.Mods;
+using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
@@ -78,6 +79,31 @@ namespace osu.Game.Tests.Visual.SongSelect
 
             waitForResortDebounce();
             AddAssert("not re-sorted again", () => Carousel.FilterCount, () => Is.EqualTo(filterCountBeforeArrivals + 1));
+        }
+
+        [Test]
+        public void TestOptInCalculatesUncachedStarsForTheSortMods()
+        {
+            AddStep("set exact star ratings for the requested speed", () =>
+            {
+                SelectedMods.Value = Array.Empty<Mod>();
+                difficultyCache.ComputeDifficulty = lookup => new StarDifficulty(
+                    lookup.OrderedMods.OfType<OsuModDoubleTime>().Any(mod => Math.Abs(mod.SpeedChange.Value - 1.37) < 0.0001)
+                        ? 14 - 2 * lookup.BeatmapInfo.StarRating
+                        : lookup.BeatmapInfo.StarRating, 0);
+            });
+
+            addBeatmaps(4.0, 5.0);
+            ApplyToFilterAndWaitForFilter("sort by difficulty and calculate uncached stars", criteria =>
+            {
+                criteria.Sort = SortMode.Difficulty;
+                criteria.Ruleset = new OsuRuleset().RulesetInfo;
+                criteria.Mods = new Mod[] { new OsuModDoubleTime { SpeedChange = { Value = 1.37 } } };
+                criteria.CalculateMapPerformance = true;
+            });
+
+            AddUntilStep("re-sorted using the requested speed", () => Carousel.PostFilterBeatmaps.Select(b => b.StarRating),
+                () => Is.EqualTo(new[] { 5.0, 4.0 }));
         }
 
         [Test]

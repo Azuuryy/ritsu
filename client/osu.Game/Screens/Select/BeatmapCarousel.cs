@@ -18,6 +18,7 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Pooling;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using osu.Framework.Threading;
 using osu.Framework.Utils;
@@ -27,6 +28,7 @@ using osu.Game.Configuration;
 using osu.Game.Database;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Library;
 using osu.Game.Online.API;
@@ -100,6 +102,7 @@ namespace osu.Game.Screens.Select
                 bool stable = value == RitsuListStyle.Stable;
                 Scroll.ScrollbarPaddingTop = stable ? SongSelect.LEGACY_LIST_TOP + 5 : 5;
                 Scroll.ScrollbarPaddingBottom = stable ? stable_footer_height + 5 : 70;
+                performanceIndicator.Y = -Scroll.ScrollbarPaddingBottom;
 
                 // Positions and drawables both depend on the style.
                 if (IsLoaded && Criteria != null)
@@ -214,11 +217,37 @@ namespace osu.Game.Screens.Select
             };
 
             AddInternal(loading = new LoadingLayer());
+            AddInternal(performanceIndicator = new Container
+            {
+                Anchor = Anchor.BottomCentre,
+                Origin = Anchor.BottomCentre,
+                Y = -Scroll.ScrollbarPaddingBottom,
+                Size = new osuTK.Vector2(180, 22),
+                Alpha = 0,
+                Depth = -1,
+                Masking = true,
+                CornerRadius = 11,
+                Children = new Drawable[]
+                {
+                    new Box { RelativeSizeAxes = Axes.Both, Colour = OsuColour.Gray(0.16f) },
+                    performanceBar = new ProgressBar(false)
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                    },
+                    performanceLabel = new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold),
+                    },
+                },
+            });
         }
 
         [BackgroundDependencyLoader]
-        private void load(BeatmapStore beatmapStore, AudioManager audio, OsuConfigManager config, BeatmapDifficultyCache? difficultyCache, CancellationToken? cancellationToken)
+        private void load(BeatmapStore beatmapStore, AudioManager audio, OsuConfigManager config, OsuColour colours, BeatmapDifficultyCache? difficultyCache, CancellationToken? cancellationToken)
         {
+            performanceBar.FillColour = colours.BlueDarker;
             matching.DifficultyCache = difficultyCache;
             sorting.DifficultyCache = difficultyCache;
             grouping.DifficultyCache = difficultyCache;
@@ -598,7 +627,7 @@ namespace osu.Game.Screens.Select
         protected override void HandleFilterCompleted()
         {
             base.HandleFilterCompleted();
-            PerformanceProgressChanged?.Invoke();
+            updatePerformanceIndicator();
 
             if (CurrentSelection is GroupedBeatmap selection)
             {
@@ -963,16 +992,24 @@ namespace osu.Game.Screens.Select
         private PerfectPerformanceSession? performanceSession;
         private ScheduledDelegate? performanceRefresh;
         private bool performanceSuspended;
-        public event Action? PerformanceProgressChanged;
+        private readonly Container performanceIndicator;
+        private readonly ProgressBar performanceBar;
+        private readonly OsuSpriteText performanceLabel;
 
-        public string? PerformanceProgressText
+        private void updatePerformanceIndicator()
         {
-            get
-            {
-                if (performanceSession?.CalculatesMissingValues != true) return null;
-                var progress = performanceSession.Progress;
-                return progress.total > progress.completed ? $"Calculating PP: {progress.completed}/{progress.total}" : null;
-            }
+            performanceIndicator.Hide();
+            if (performanceSession?.CalculatesMissingValues != true)
+                return;
+
+            var (completed, total, _, _) = performanceSession.Progress;
+            if (completed >= total)
+                return;
+
+            performanceBar.CurrentTime = (double)completed / total;
+            string metric = performanceSession.CalculatesStars ? "stars" : "PP";
+            performanceLabel.Text = $"Calculating {metric}: {completed}/{total}";
+            performanceIndicator.Show();
         }
 
         public void SuspendPerformanceCalculations()
@@ -988,7 +1025,7 @@ namespace osu.Game.Screens.Select
                 if (Criteria.SmartCollectionCriteria != null)
                     Criteria.SmartCollectionCriteria.PerformanceSession = null;
             }
-            PerformanceProgressChanged?.Invoke();
+            updatePerformanceIndicator();
         }
 
         public void ResumePerformanceCalculations()
@@ -1001,7 +1038,7 @@ namespace osu.Game.Screens.Select
         private void performanceChanged(PerfectPerformanceSession session) => Schedule(() =>
         {
             if (session != performanceSession || IsDisposed) return;
-            PerformanceProgressChanged?.Invoke();
+            updatePerformanceIndicator();
             performanceRefresh ??= Scheduler.AddDelayed(refreshPerformance, 1000);
         });
 
@@ -1009,13 +1046,14 @@ namespace osu.Game.Screens.Select
         {
             performanceRefresh = null;
             if (performanceSession == null || IsDisposed) return;
-            if (IsFiltering || Scroll.IsUserDragging)
+            if (IsFiltering || Scroll.IsUserDragging
+                            || (performanceSession.CalculatesStars && Time.Current - lastScrollMovementTime < star_rating_resort_scroll_idle_time))
             {
                 performanceRefresh = Scheduler.AddDelayed(refreshPerformance, 250);
                 return;
             }
             FilterAsync();
-            PerformanceProgressChanged?.Invoke();
+            updatePerformanceIndicator();
         }
 
         public void Filter(FilterCriteria criteria, bool showLoadingImmediately = false)
@@ -1024,13 +1062,17 @@ namespace osu.Game.Screens.Select
 
             bool usesPerformance = criteria.UsesPerformanceFilter || criteria.Sort is SortMode.PerformancePoints or SortMode.Farmability || criteria.Group == GroupMode.PerformancePoints100;
             bool calculateMissing = criteria.CalculateMapPerformance || criteria.SmartCollectionCriteria?.CalculateMapPerformance == true;
-            if (!usesPerformance || performanceSession?.Matches(criteria.Ruleset, criteria.Mods, calculateMissing) != true)
+            bool modsAffectDifficulty = criteria.Mods != null && ModUtils.FlattenMods(criteria.Mods).Any(StarRatingApproximator.ModAffectsDifficulty);
+            bool sweepStars = criteria.CalculateMapPerformance && criteria.Sort == SortMode.Difficulty
+                              && criteria.Ruleset?.ShortName == "osu" && modsAffectDifficulty;
+            if ((!usesPerformance && !sweepStars) || performanceSession?.Matches(criteria.Ruleset, criteria.Mods, calculateMissing, sweepStars) != true)
             {
                 performanceSession?.Dispose();
                 performanceRefresh?.Cancel();
                 performanceRefresh = null;
-                performanceSession = usesPerformance && difficultyCache != null
-                    ? new PerfectPerformanceSession(difficultyCache, criteria.Ruleset, criteria.Mods, performanceChanged, calculateMissing)
+                performanceSession = (usesPerformance || sweepStars) && difficultyCache != null
+                    ? new PerfectPerformanceSession(difficultyCache, criteria.Ruleset, criteria.Mods, performanceChanged,
+                        allowCalculations: calculateMissing, requireStars: sweepStars)
                     : null;
             }
             criteria.PerformanceSession = performanceSession;
@@ -1041,10 +1083,10 @@ namespace osu.Game.Screens.Select
                 criteria.SmartCollectionCriteria.LocalProfile = criteria.LocalProfile;
             }
             Criteria = criteria;
-            PerformanceProgressChanged?.Invoke();
+            updatePerformanceIndicator();
 
             // Exact star ratings are only used for sorting when a mod changes star rating. Otherwise, the stored star rating is used regardless.
-            criteriaUsesExactStarRatings = criteria.Mods != null && ModUtils.FlattenMods(criteria.Mods).Any(StarRatingApproximator.ModAffectsDifficulty);
+            criteriaUsesExactStarRatings = modsAffectDifficulty;
 
             // This filter picks up every exact star rating cached so far, so nothing pending needs a separate re-sort.
             resetStarRatingResort();
