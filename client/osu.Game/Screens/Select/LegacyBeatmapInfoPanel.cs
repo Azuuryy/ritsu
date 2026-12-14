@@ -427,6 +427,15 @@ namespace osu.Game.Screens.Select
             segments.Add(($"   Star Rating: {stars:0.0}", starColour));
 
             setSegments(statsLine, 13, FontWeight.Regular, segments);
+
+            // Ritsu: stable follows the rating with a star.
+            statsLine.Add(new SpriteIcon
+            {
+                Icon = FontAwesome.Solid.Star,
+                Size = new Vector2(9),
+                Margin = new MarginPadding { Left = 1, Top = 2 },
+                Colour = starColour,
+            });
         }
 
         protected override void Dispose(bool isDisposing)

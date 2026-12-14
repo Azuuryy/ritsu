@@ -70,8 +70,12 @@ namespace osu.Game.Tests.Visual.SongSelect
         [TestCase(240, 60, 1)]
         [TestCase(290, 60, 2)]
         [TestCase(290, 10, 3)]
-        [TestCase(330, 80, -1)]
-        [TestCase(150, 10, -1)]
+        // Beyond the paint, the nearest button still answers, but not from too far.
+        [TestCase(320, 80, 2)]
+        [TestCase(150, 10, 1)]
+        [TestCase(360, 20, 3)]
+        [TestCase(200, 140, -1)]
+        [TestCase(385, 20, -1)]
         public void TestClickGoesToTheButtonPaintedThere(int x, int up, int expected)
         {
             AddAssert("only that button answers", () =>

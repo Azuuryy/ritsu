@@ -49,6 +49,10 @@ namespace osu.Game.Skinning.Select
         // Ritsu: where the button is drawn, from its bottom left, y downwards. Null answers anywhere in its box.
         private RectangleF? drawnArea;
 
+        /// <summary>How far beyond its painted area a button still answers, where no other is nearer: small ones are hard to hit.</summary>
+        internal const float REACH = 30;
+
+        private LegacyFooterButton[] others = Array.Empty<LegacyFooterButton>();
         private LegacyFooterButton[] yieldsTo = Array.Empty<LegacyFooterButton>();
 
         /// <summary>
@@ -60,15 +64,42 @@ namespace osu.Game.Skinning.Select
             mode.yieldsTo = new[] { mods };
             random.yieldsTo = new[] { mods, mode };
             options.yieldsTo = new[] { mods, mode, random };
+
+            var all = new[] { mode, mods, random, options };
+            foreach (var button in all)
+                button.others = all.Where(b => b != button).ToArray();
         }
 
+        // The nearest painted area answers; where two are as near, as where they overlap, the one set to keep it.
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
-            => covers(screenSpacePos) && !yieldsTo.Any(b => b.covers(screenSpacePos));
+        {
+            float distance = distanceTo(screenSpacePos);
 
-        private bool covers(Vector2 screenSpacePos)
-            => drawnArea is RectangleF area
-                ? area.Contains(ToLocalSpace(screenSpacePos) - new Vector2(0, DrawHeight))
-                : base.ReceivePositionalInputAt(screenSpacePos);
+            if (distance > REACH)
+                return false;
+
+            foreach (var other in others)
+            {
+                float theirs = other.distanceTo(screenSpacePos);
+
+                if (theirs < distance || (theirs == distance && yieldsTo.Contains(other)))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // From the painted area, or from the button's box when its images tell none; 0 inside.
+        private float distanceTo(Vector2 screenSpacePos)
+        {
+            var at = ToLocalSpace(screenSpacePos) - new Vector2(0, DrawHeight);
+            var area = drawnArea ?? new RectangleF(0, -DrawHeight, DrawWidth, DrawHeight);
+
+            float x = Math.Max(0, Math.Max(area.Left - at.X, at.X - area.Right));
+            float y = Math.Max(0, Math.Max(area.Top - at.Y, at.Y - area.Bottom));
+
+            return MathF.Sqrt(x * x + y * y);
+        }
 
         public LegacyFooterButton(string kind)
         {
