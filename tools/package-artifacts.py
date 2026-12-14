@@ -130,7 +130,7 @@ def package_macos(staging, output, root, version, rid, arch):
     plist = {
         'CFBundleName': 'Ritsu',
         'CFBundleDisplayName': 'Ritsu',
-        'CFBundleIdentifier': 'com.shikkesora.torii',
+        'CFBundleIdentifier': 'com.ritsu.desktop',
         'CFBundleVersion': version,
         'CFBundleShortVersionString': version,
         'CFBundlePackageType': 'APPL',

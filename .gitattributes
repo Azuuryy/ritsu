@@ -2,3 +2,7 @@
 # patch section that contains CRLF line endings, which breaks Bootstrap.ps1
 # when core.autocrlf is enabled.
 *.patch text eol=lf
+
+# The macOS update script runs under bash on macOS: keep LF on checkout.
+client/osu.Desktop/Updater/ritsu-mac-update.sh text eol=lf
+tools/test-mac-update.sh text eol=lf
