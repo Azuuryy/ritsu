@@ -1,11 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
-using System.IO;
-using System.Net.Http;
-using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -17,28 +12,28 @@ using osu.Game.Configuration;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.Notifications;
+using osu.Game.Online.Chat;
 using osu.Game.Screens.Menu;
 using osu.Game.Screens.Play;
-using Velopack;
-using Velopack.Locators;
-using Velopack.Sources;
+using osu.Game.Updater;
 
 namespace osu.Desktop.Updater
 {
-    internal partial class RitsuWindowsUpdateManager : osu.Game.Updater.UpdateManager
+    internal abstract partial class RitsuUpdateManager : osu.Game.Updater.UpdateManager
     {
-        private const string app_id = "Ritsu.Desktop";
-        private const string channel = "win-x64";
-        private const string repository = "https://github.com/Azuuryy/ritsu";
-        private static readonly string? signingKey = loadSigningKey();
-        private static readonly Lazy<IVelopackLocator?> installation = new Lazy<IVelopackLocator?>(() =>
-            OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64 && Environment.ProcessPath is { } path
-                ? new WindowsVelopackLocator(path, (uint)Environment.ProcessId, null!)
-                : null);
+        protected static string? PublicKey { get; } = loadPublicKey();
 
-        public static bool IsManagedInstallation => installation.Value is { AppId: app_id, IsPortable: false };
+        public static bool IsManagedInstallation => RitsuVelopackUpdateManager.ManagedInstallation;
 
-        public override bool CanCheckForUpdate => IsManagedInstallation && signingKey != null;
+        public static RitsuUpdateManager? Create()
+        {
+            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+                return null;
+
+            return RitsuVelopackUpdateManager.TryCreate();
+        }
+
+        public override bool CanCheckForUpdate => IsManagedInstallation && PublicKey != null;
         public override bool UsesRitsuReleaseFeed => true;
 
         [Resolved]
@@ -53,6 +48,8 @@ namespace osu.Desktop.Updater
         private volatile bool busy = true;
         private volatile bool ready;
         private bool retryOnReturn;
+
+        protected abstract Task<RitsuPendingUpdate?> Download(CancellationToken cancellationToken);
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
@@ -108,41 +105,22 @@ namespace osu.Desktop.Updater
 
             try
             {
-                var locator = installation.Value!;
-                var updater = new Velopack.UpdateManager(new GithubSource(repository, null, false), new UpdateOptions { ExplicitChannel = channel }, locator);
-                var update = await updater.CheckForUpdatesAsync().ConfigureAwait(false);
+                var update = await Download(current.Token).ConfigureAwait(false);
                 current.Token.ThrowIfCancellationRequested();
                 if (update == null)
                     return false;
 
-                var package = update.TargetFullRelease;
-                if (package.PackageId != app_id || updater.CurrentVersion == null || package.Version <= updater.CurrentVersion || package.Version.IsPrerelease
-                    || Path.GetFileName(package.FileName) != package.FileName || locator.PackagesDir == null)
-                    return false;
-
-                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-                byte[] signature = await client.GetByteArrayAsync($"{repository}/releases/download/v{package.Version}/Ritsu-win-x64.update.sig", current.Token).ConfigureAwait(false);
-                await updater.DownloadUpdatesAsync(new UpdateInfo(package, false, null, Array.Empty<VelopackAsset>()), cancelToken: current.Token).ConfigureAwait(false);
-                current.Token.ThrowIfCancellationRequested();
-                string path = Path.Combine(locator.PackagesDir, package.FileName);
-                if (!verifyPackage(path, package.Version.ToString(), signature))
-                {
-                    File.Delete(path);
-                    throw new CryptographicException("Ritsu update package signature is invalid.");
-                }
-
-                current.Token.ThrowIfCancellationRequested();
                 ready = true;
                 Schedule(() => Notifications.Post(new SimpleNotification
                 {
-                    Text = $"Ritsu {package.Version} is ready to install.",
+                    Text = $"Ritsu {update.Version} is ready to install.",
                     Activated = () =>
                     {
                         if (busy)
                             return false;
-                        dialogs.Push(new InstallDialog(package, () => game.PerformFromScreen(menu =>
+                        dialogs.Push(new InstallDialog(update, () => game.PerformFromScreen(menu =>
                         {
-                            game.RestartOnExitAction = () => updater.WaitExitThenApplyUpdates(package);
+                            game.RestartOnExitAction = update.Apply;
                             menu.Exit();
                         }, new[] { typeof(MainMenu) })));
                         return true;
@@ -157,7 +135,15 @@ namespace osu.Desktop.Updater
             catch (Exception error)
             {
                 Logger.Error(error, "Could not check for or download a Ritsu update");
-                Schedule(() => Notifications.Post(new SimpleNotification { Text = "Ritsu could not check for or download the update. Try again later." }));
+                Schedule(() => Notifications.Post(new SimpleNotification
+                {
+                    Text = "Ritsu could not check for or download the update. Try again later.",
+                    Activated = () =>
+                    {
+                        game.OpenUrlExternally(osu.Game.Updater.RitsuUpdatePackages.REPOSITORY + "/releases/latest", LinkWarnMode.NeverWarn);
+                        return true;
+                    },
+                }));
                 return true;
             }
             finally
@@ -167,33 +153,22 @@ namespace osu.Desktop.Updater
             }
         }
 
-        private static bool verifyPackage(string path, string version, byte[] signature)
+        private static string? loadPublicKey()
         {
-            using var file = File.OpenRead(path);
-            string hash = Convert.ToHexString(SHA256.HashData(file));
-            byte[] data = Encoding.UTF8.GetBytes($"{app_id}\n{channel}\n{version}\n{hash}\n");
-            using var rsa = RSA.Create();
-            rsa.ImportFromPem(signingKey);
-            return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        }
-
-        private static string? loadSigningKey()
-        {
-            using var stream = typeof(RitsuWindowsUpdateManager).Assembly.GetManifestResourceStream("Ritsu.UpdatePublicKey.pem");
+            using var stream = typeof(RitsuUpdateManager).Assembly.GetManifestResourceStream("Ritsu.UpdatePublicKey.pem");
             if (stream == null)
                 return null;
 
-            using var reader = new StreamReader(stream);
+            using var reader = new System.IO.StreamReader(stream);
             return reader.ReadToEnd();
         }
 
         private partial class InstallDialog : PopupDialog
         {
-            public InstallDialog(VelopackAsset package, Action install)
+            public InstallDialog(RitsuPendingUpdate update, Action install)
             {
-                HeaderText = $"Install Ritsu {package.Version}?";
-                string notes = package.NotesMarkdown ?? string.Empty;
-                BodyText = notes.Length > 1200 ? notes[..1200] + "…" : notes;
+                HeaderText = $"Install Ritsu {update.Version}?";
+                BodyText = update.Notes.Length > 1200 ? update.Notes[..1200] + "…" : update.Notes;
                 Buttons = new PopupDialogButton[]
                 {
                     new PopupDialogOkButton { Text = "Restart and install", Action = install },
@@ -202,4 +177,6 @@ namespace osu.Desktop.Updater
             }
         }
     }
+
+    internal record RitsuPendingUpdate(string Version, string Notes, Action Apply);
 }

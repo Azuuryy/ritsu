@@ -28,6 +28,7 @@
 
   <PropertyGroup>
     <StartupObject>osu.Desktop.Program</StartupObject>
+    <RitsuUpdatePublicKey Condition="'$(RitsuUpdatePublicKey)' == '' and Exists('$(MSBuildProjectDirectory)/ritsu-update.pub.pem')">$(MSBuildProjectDirectory)/ritsu-update.pub.pem</RitsuUpdatePublicKey>
   </PropertyGroup>
   <ItemGroup Label="Project References">
     <ProjectReference Include="..\osu.Game.Tournament\osu.Game.Tournament.csproj" />
