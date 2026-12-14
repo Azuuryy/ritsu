@@ -47,12 +47,12 @@ namespace osu.Game.Screens.Ranking.Arranged
             RitsuResultsBlocks.TITLE, RitsuResultsBlocks.SCORE, RitsuResultsBlocks.RANK, RitsuResultsBlocks.GRAPH, RitsuResultsBlocks.MODS,
         };
 
-        internal static Drawable CreateForScore(string id, ScoreInfo score) => id switch
+        internal static Drawable CreateForScore(string id, ScoreInfo score, IBeatmap? previewBeatmap) => id switch
         {
             RitsuResultsBlocks.TITLE => createTitle(score),
             RitsuResultsBlocks.SCORE => surface(new InstantScoreContent(score), 12),
             RitsuResultsBlocks.RANK => surface(ExpandedPanelMiddleContent.CreateAccuracyCircle(score, withFlair: false), 23),
-            RitsuResultsBlocks.GRAPH => createGraph(score),
+            RitsuResultsBlocks.GRAPH => createGraph(score, previewBeatmap),
             RitsuResultsBlocks.MODS => surface(new ModDisplay
             {
                 Anchor = Anchor.CentreLeft,
@@ -90,19 +90,27 @@ namespace osu.Game.Screens.Ranking.Arranged
             Font = OsuFont.Torus.With(size: size, weight: weight),
         };
 
-        private static Drawable createGraph(ScoreInfo score)
+        private static Drawable createGraph(ScoreInfo score, IBeatmap? previewBeatmap)
         {
-            return surface(new BasicScrollContainer
-            {
-                RelativeSizeAxes = Axes.Both,
-                Child = new EmbeddedStatistics
+            Drawable graphs = previewBeatmap == null
+                ? new EmbeddedStatistics
                 {
                     RelativeSizeAxes = Axes.X,
                     AutoSizeAxes = Axes.Y,
                     Score = { Value = score.HitEvents.Count == 0 ? null : score },
                     State = { Value = Visibility.Visible },
-                },
-            });
+                }
+                : new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Vertical,
+                    ChildrenEnumerable = score.Ruleset.CreateInstance().CreateStatisticsForScore(score, previewBeatmap)
+                                              .Where(item => item.RequiresHitEvents)
+                                              .Select(item => new StatisticItemContainer(item) { Width = 1 }),
+                };
+
+            return surface(new BasicScrollContainer { RelativeSizeAxes = Axes.Both, Child = graphs });
         }
 
         internal static Drawable CreateBack(Action? back) => surface(new ScreenBackButton

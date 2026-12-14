@@ -6,6 +6,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Game.Beatmaps;
 using osu.Game.Overlays;
 using osu.Game.Scoring;
 using osu.Game.Skinning;
@@ -18,9 +19,13 @@ namespace osu.Game.Screens.Ranking.Arranged
     {
         private readonly RitsuComponentVersion start;
         private readonly Bindable<ScoreInfo> score;
-        private readonly IReadOnlyList<ScoreInfo> otherScores;
+        private IReadOnlyList<ScoreInfo> otherScores;
         private readonly Dictionary<string, RitsuMainComponentSlot> slots = new Dictionary<string, RitsuMainComponentSlot>();
         private ScoreInfo displayed = null!;
+
+        internal IBindable<ScoreInfo> SelectedScore => score;
+
+        internal IBeatmap? PreviewBeatmap { get; init; }
 
         public Action? Back { get; init; }
         public Drawable[] Buttons { get; init; } = Array.Empty<Drawable>();
@@ -72,8 +77,8 @@ namespace osu.Game.Screens.Ranking.Arranged
                 {
                     RitsuResultsBlocks.BACK => LazerResultsBlocks.CreateBack(Back),
                     RitsuResultsBlocks.BUTTONS => LazerResultsBlocks.CreateButtons(Buttons),
-                    RitsuResultsBlocks.OTHER_SCORES => LazerResultsBlocks.CreateOtherScores(otherScores, selected => score.Value = selected),
-                    _ => LazerResultsBlocks.CreateForScore(id, displayed),
+                    RitsuResultsBlocks.OTHER_SCORES => createOtherScores(),
+                    _ => LazerResultsBlocks.CreateForScore(id, displayed, PreviewBeatmap),
                 };
 
                 var part = slot.Add(RitsuComponentVersion.Lazer, content);
@@ -97,6 +102,14 @@ namespace osu.Game.Screens.Ranking.Arranged
             score.BindValueChanged(_ => Scheduler.AddOnce(updateScore), true);
         }
 
+        internal void SetOtherScores(IReadOnlyList<ScoreInfo> scores)
+        {
+            otherScores = scores;
+            slots[RitsuResultsBlocks.OTHER_SCORES].PartOf(RitsuComponentVersion.Lazer)!.SetContent(createOtherScores());
+        }
+
+        private Drawable createOtherScores() => LazerResultsBlocks.CreateOtherScores(otherScores, selected => score.Value = selected);
+
         private void updateScore()
         {
             var next = score.Value;
@@ -106,7 +119,7 @@ namespace osu.Game.Screens.Ranking.Arranged
             displayed = next;
 
             foreach (string id in LazerResultsBlocks.ScoreDependent)
-                slots[id].PartOf(RitsuComponentVersion.Lazer)!.SetContent(LazerResultsBlocks.CreateForScore(id, next));
+                slots[id].PartOf(RitsuComponentVersion.Lazer)!.SetContent(LazerResultsBlocks.CreateForScore(id, next, PreviewBeatmap));
         }
     }
 }

@@ -53,6 +53,11 @@ namespace osu.Game.Screens.InterfaceWorkshop
         /// <summary>The Results category's centre and style draft (interface sets, part 2a).</summary>
         public WorkshopResultsEditor? Results { get; private set; }
 
+        private WorkshopResultsLayoutEditor? resultsLayout;
+        private WorkshopInterfaceEditor? panelEditor;
+        private WorkshopInterfaceEditor? fullPreviewEditor;
+        private Container styleHolder = null!;
+
         /// <summary>The category rows, in order.</summary>
         public IReadOnlyList<WorkshopListRow> CategoryRows => categoryRows;
 
@@ -117,7 +122,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 Icon = FontAwesome.Solid.Adjust,
                 AccentColour = colours.Purple1,
                 TooltipText = "Show the screen without the version (F3)",
-                Action = () => Editor?.Comparing.Toggle(),
+                Action = () => shownEditor?.Comparing.Toggle(),
             };
             saveButton = new ScreenFooterButton
             {
@@ -133,7 +138,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 Icon = FontAwesome.Solid.ThLarge,
                 AccentColour = colours.Lime1,
                 TooltipText = "Show the library instead of the screen (Tab)",
-                Action = () => Editor?.ShowLibrary.Toggle(),
+                Action = () => shownEditor?.ShowLibrary.Toggle(),
             };
             fullPreviewButton = new ScreenFooterButton
             {
@@ -226,7 +231,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                                         {
                                             createHeader(),
                                             Empty(),
-                                            Empty(),
+                                            styleHolder = new Container { RelativeSizeAxes = Axes.Both },
                                             Empty(),
                                             saveState = new OsuSpriteText
                                             {
@@ -322,13 +327,18 @@ namespace osu.Game.Screens.InterfaceWorkshop
             centre.Add(Editor = new WorkshopSongSelectEditor { RelativeSizeAxes = Axes.Both });
             Editor.Comparing.BindValueChanged(_ => updateFooterState());
             Editor.ShowLibrary.BindValueChanged(_ => updateFooterState());
-            Panel.Attach(Editor);
             Editor.Testing.BindTo(TestMode);
 
-            // The results style is a draft of the same set: the Play menu editor saves, discards and asks about it with its layout.
-            centre.Add(Results = new WorkshopResultsEditor(interfaces.SongSelect.Store.Sets) { RelativeSizeAxes = Axes.Both, Alpha = 0 });
+            Results = new WorkshopResultsEditor(interfaces.SongSelect.Store.Sets) { RelativeSizeAxes = Axes.Both, Alpha = 0, Depth = -1 };
+            centre.Add(resultsLayout = new WorkshopResultsLayoutEditor(Results) { RelativeSizeAxes = Axes.Both, Alpha = 0 });
+            centre.Add(Results);
+            Results.LayoutEditor = resultsLayout;
+            Results.Style.BindValueChanged(_ => refreshLayoutTools());
             Editor.SetDraft = Results;
-            Panel.Extra = Results.StyleSwitch;
+            resultsLayout.Comparing.BindValueChanged(_ => updateFooterState());
+            resultsLayout.ShowLibrary.BindValueChanged(_ => updateFooterState());
+            resultsLayout.Testing.BindTo(TestMode);
+            styleHolder.Child = Results.StyleSwitch;
             interfaces.SongSelect.Store.Sets.ActivationRequested += activateSet;
 
             SelectedCategory.BindValueChanged(c => showCategory(c.NewValue), true);
@@ -359,34 +369,79 @@ namespace osu.Game.Screens.InterfaceWorkshop
             base.Dispose(isDisposing);
         }
 
-        private bool showsLayout => SelectedCategory.Value == InterfaceWorkshopCategory.SongSelect;
+        private bool showsPlayMenu => SelectedCategory.Value == InterfaceWorkshopCategory.SongSelect;
+
+        private WorkshopInterfaceEditor? shownEditor => showsPlayMenu ? Editor : Results?.CanArrange == true ? resultsLayout : null;
+
+        private void refreshLayoutTools()
+        {
+            var next = showsPlayMenu ? (WorkshopInterfaceEditor?)Editor : resultsLayout;
+            if (next != panelEditor)
+            {
+                if (panelEditor == resultsLayout)
+                    routeSetActions(Editor, add: false);
+
+                Panel.Attach(panelEditor = next);
+
+                if (next != null && next == resultsLayout)
+                {
+                    routeSetActions(next, add: false);
+                    routeSetActions(Editor, add: true);
+                }
+            }
+
+            Panel.ShowsLayout.Value = shownEditor != null;
+            updateFooterState();
+        }
+
+        private void routeSetActions(WorkshopInterfaceEditor? editor, bool add)
+        {
+            if (editor == null)
+                return;
+
+            var versions = Panel.Versions;
+            if (add)
+            {
+                versions.ActivateRequested += editor.Activate;
+                versions.NewVersionRequested += editor.NewVersion;
+                versions.RenameRequested += editor.Rename;
+                versions.DuplicateRequested += editor.Duplicate;
+                versions.DeleteConfirmed += editor.Delete;
+            }
+            else
+            {
+                versions.ActivateRequested -= editor.Activate;
+                versions.NewVersionRequested -= editor.NewVersion;
+                versions.RenameRequested -= editor.Rename;
+                versions.DuplicateRequested -= editor.Duplicate;
+                versions.DeleteConfirmed -= editor.Delete;
+            }
+        }
 
         private void showCategory(InterfaceWorkshopCategory category)
         {
             for (int i = 0; i < categoryRows.Count; i++)
                 categoryRows[i].UpdateState(i == (int)category, false);
 
-            if (!showsLayout)
-            {
-                TestMode.Value = false;
-                FullPreview.Value = false;
+            TestMode.Value = false;
+            FullPreview.Value = false;
 
-                if (Editor != null)
-                {
-                    Editor.ShowLibrary.Value = false;
-                    Editor.Comparing.Value = false;
-                    Editor.SelectedComponents.Clear();
-                }
+            var leaving = showsPlayMenu ? (WorkshopInterfaceEditor?)resultsLayout : Editor;
+            if (leaving != null)
+            {
+                leaving.ShowLibrary.Value = false;
+                leaving.Comparing.Value = false;
+                leaving.SelectedComponents.Clear();
             }
 
-            // The Play menu editor stays loaded behind the results: the set's sections and its drafts stay with it.
-            Editor?.FadeTo(showsLayout ? 1 : 0, 150, Easing.OutQuint);
-            Results?.FadeTo(showsLayout ? 0 : 1, 150, Easing.OutQuint);
-            Panel.ShowsLayout.Value = showsLayout;
-            updateFooterState();
+            Editor?.FadeTo(showsPlayMenu ? 1 : 0, 150, Easing.OutQuint);
+            resultsLayout?.FadeTo(showsPlayMenu ? 0 : 1, 150, Easing.OutQuint);
+            Results?.FadeTo(showsPlayMenu ? 0 : 1, 150, Easing.OutQuint);
+            styleHolder.Alpha = showsPlayMenu ? 0 : 1;
+            refreshLayoutTools();
         }
 
-        private bool canTest => showsLayout && Editor?.Session != null && !Editor.Comparing.Value && !Editor.ShowLibrary.Value;
+        private bool canTest => shownEditor is { Session: not null, Comparing.Value: false, ShowLibrary.Value: false };
 
         private void toggleTestMode()
         {
@@ -399,31 +454,32 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         private void save()
         {
-            Editor?.Save();
+            if (unsaved)
+                Editor?.Save();
+
             updateFooterState();
         }
 
         private void resetLayout()
         {
-            if (showsLayout)
+            if (showsPlayMenu)
                 Editor?.RevertToDefault();
             else
-                Results?.ResetLayout();
+                resultsLayout?.ResetLayout();
         }
 
         // Moves the editor to the whole window and back; the toolbar and the footer hide meanwhile.
         private void updateFullPreview(ValueChangedEvent<bool> change)
         {
-            var editor = Editor;
-
-            if (editor == null)
-            {
-                FullPreview.Value = false;
-                return;
-            }
-
             if (change.NewValue)
             {
+                if (shownEditor is not { } editor)
+                {
+                    FullPreview.Value = false;
+                    return;
+                }
+
+                fullPreviewEditor = editor;
                 centre.Remove(editor, false);
                 fullPreviewHolder.Add(editor);
                 editor.Previewing.Value = true;
@@ -436,11 +492,12 @@ namespace osu.Game.Screens.InterfaceWorkshop
             }
             else
             {
-                if (editor.Parent == fullPreviewHolder)
+                if (fullPreviewEditor is { } editor)
                 {
                     fullPreviewHolder.Remove(editor, false);
                     centre.Add(editor);
                     editor.Previewing.Value = false;
+                    fullPreviewEditor = null;
                 }
 
                 if (fullPreviewLayer.Alpha > 0)
@@ -468,7 +525,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             }
 
             if (resetButton != null)
-                resetButton.Enabled.Value = !TestMode.Value && (showsLayout ? Editor?.Session?.Draft?.Layers.Count > 0 : Results?.CanResetLayout == true);
+                resetButton.Enabled.Value = !TestMode.Value && (showsPlayMenu ? Editor?.Session?.Draft?.Layers.Count > 0 : resultsLayout?.CanReset == true);
 
             if (testButton != null)
                 testButton.Enabled.Value = TestMode.Value || canTest;
@@ -485,18 +542,17 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (saveButton != null)
                 saveButton.Enabled.Value = unsaved && !TestMode.Value;
 
-            // The results screen has no layout to compare, browse or preview.
             foreach (var button in new[] { compareButton, libraryButton, fullPreviewButton })
             {
                 if (button != null)
-                    button.Enabled.Value = showsLayout && (!TestMode.Value || button == fullPreviewButton);
+                    button.Enabled.Value = shownEditor != null && (!TestMode.Value || button == fullPreviewButton);
             }
 
             if (compareButton != null)
-                compareButton.OverlayState.Value = Editor?.Comparing.Value == true ? Visibility.Visible : Visibility.Hidden;
+                compareButton.OverlayState.Value = shownEditor?.Comparing.Value == true ? Visibility.Visible : Visibility.Hidden;
 
             if (libraryButton != null)
-                libraryButton.OverlayState.Value = Editor?.ShowLibrary.Value == true ? Visibility.Visible : Visibility.Hidden;
+                libraryButton.OverlayState.Value = shownEditor?.ShowLibrary.Value == true ? Visibility.Visible : Visibility.Hidden;
 
             if (testButton != null)
                 testButton.OverlayState.Value = TestMode.Value ? Visibility.Visible : Visibility.Hidden;
@@ -529,7 +585,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
                 if (!e.ControlPressed && e.Key == Key.F3)
                 {
-                    press(compareButton, () => Editor?.Comparing.Toggle());
+                    press(compareButton, () => shownEditor?.Comparing.Toggle());
                     return true;
                 }
 
@@ -542,7 +598,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 if (!e.ControlPressed && e.Key == Key.Tab)
                 {
                     GetContainingFocusManager()?.ChangeFocus(null);
-                    press(libraryButton, () => Editor?.ShowLibrary.Toggle());
+                    press(libraryButton, () => shownEditor?.ShowLibrary.Toggle());
                     return true;
                 }
 
@@ -623,8 +679,12 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (base.OnExiting(e))
                 return true;
 
+            if (panelEditor == resultsLayout)
+                routeSetActions(Editor, add: false);
+
             Panel.Attach(null);
             Editor?.Stop();
+            resultsLayout?.Stop();
             return false;
         }
 

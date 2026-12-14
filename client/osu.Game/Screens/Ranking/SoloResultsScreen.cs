@@ -35,6 +35,8 @@ namespace osu.Game.Screens.Ranking
         [Resolved(canBeNull: true)]
         private RitsuProfileManager? ritsuProfiles { get; set; }
 
+        protected override bool SupportsArrangement => true;
+
         public bool ShowLocalScoreRanks { get; init; }
 
         public Action? OnExitAction { get; init; }
@@ -229,7 +231,8 @@ namespace osu.Game.Screens.Ranking
             // but that is not actually coupled to `ScorePosition` of the relevant score panel in any way,
             // so ensure that the drawable panel also receives the updated position.
             // note that this is valid to do precisely because we ensured `Score` was in `sortedScores` earlier.
-            ScorePanelList.GetPanelForScore(Score).ScorePosition.Value = Score.Position;
+            if (Arranged == null)
+                ScorePanelList.GetPanelForScore(Score).ScorePosition.Value = Score.Position;
 
             sortedScores.Remove(Score);
             return sortedScores.ToArray();

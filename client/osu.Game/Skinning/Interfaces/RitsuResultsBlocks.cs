@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System.Collections.Generic;
+using osu.Game.Configuration;
 
 namespace osu.Game.Skinning.Interfaces
 {
@@ -20,13 +21,17 @@ namespace osu.Game.Skinning.Interfaces
 
         private static readonly IReadOnlyList<RitsuComponentVersion> lazer = new[] { RitsuComponentVersion.Lazer };
         private static readonly IReadOnlyList<RitsuComponentVersion> stable = new[] { RitsuComponentVersion.Stable };
-        private static readonly IReadOnlyList<RitsuComponentVersion> both = new[] { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable };
 
         public static IReadOnlyList<RitsuComponentVersion> VersionsOf(string id) => id switch
         {
-            OTHER_SCORES => lazer,
             PERFECT => stable,
-            _ => both,
+            _ => lazer,
+        };
+
+        internal static RitsuComponentVersion? StartingPointFor(ResultsScreenStyle style) => style switch
+        {
+            ResultsScreenStyle.Default => RitsuComponentVersion.Lazer,
+            _ => null,
         };
 
         public static string NameOf(string id) => id switch

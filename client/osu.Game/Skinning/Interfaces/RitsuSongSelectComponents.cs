@@ -55,7 +55,7 @@ namespace osu.Game.Skinning.Interfaces
                     return new[] { RitsuComponentVersion.Stable };
 
                 default:
-                    return both;
+                    return RitsuResultsBlocks.All.Contains(id) ? RitsuResultsBlocks.VersionsOf(id) : both;
             }
         }
 
@@ -91,7 +91,7 @@ namespace osu.Game.Skinning.Interfaces
                     return "Play button";
 
                 default:
-                    return id;
+                    return RitsuResultsBlocks.NameOf(id);
             }
         }
     }

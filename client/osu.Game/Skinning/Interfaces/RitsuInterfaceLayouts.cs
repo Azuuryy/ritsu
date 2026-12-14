@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -71,8 +72,17 @@ namespace osu.Game.Skinning.Interfaces
             // Ritsu: Song Select lays out its container from its own versions; the skin override does not apply to it yet (Interface Workshop, part 1a).
             if (zone is RitsuInterfaceZone.SongSelect or RitsuInterfaceZone.Results)
             {
-                if (Shown is not RitsuInterfaceVersion shown || shown.Layers.Count == 0)
+                if (Shown is not { Layers.Count: > 0 } shown)
                     return null;
+
+                if (zone == RitsuInterfaceZone.Results)
+                {
+                    if (!shown.HasValidStructure || shown.StartingPoint is not RitsuComponentVersion start
+                        || draft == null && start != RitsuResultsBlocks.StartingPointFor(Store.Sets.Active.Results))
+                        return null;
+
+                    return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = build(shown.Layers, false, info => isResultsFrame(info, start)) };
+                }
 
                 return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = Build(shown.Layers, false) };
             }
@@ -118,7 +128,18 @@ namespace osu.Game.Skinning.Interfaces
         private static RulesetInfo osuRuleset() => new RulesetInfo { ShortName = RitsuInterfaceZones.OSU_RULESET, OnlineID = 0 };
 
         /// <summary>The drawables of the visible layers' elements that follow (or not) the playfield. A screen's own component is built once.</summary>
-        public static IEnumerable<Drawable> Build(List<RitsuInterfaceLayer> layers, bool playfield)
+        public static IEnumerable<Drawable> Build(List<RitsuInterfaceLayer> layers, bool playfield) => build(layers, playfield, null);
+
+        private static bool isResultsFrame(SerialisedDrawableInfo info, RitsuComponentVersion start) =>
+            info.Settings != null
+            && RitsuMainComponent.StoredComponentID(info) is string id
+            && RitsuResultsBlocks.All.Contains(id)
+            && RitsuResultsBlocks.VersionsOf(id).Contains(start)
+            && float.IsFinite(info.Position.X) && float.IsFinite(info.Position.Y)
+            && float.IsFinite(info.Scale.X) && float.IsFinite(info.Scale.Y)
+            && float.IsFinite(info.Rotation);
+
+        private static IEnumerable<Drawable> build(List<RitsuInterfaceLayer> layers, bool playfield, Func<SerialisedDrawableInfo, bool>? include)
         {
             // The first layer is drawn at the back.
             float depth = 0;
@@ -128,7 +149,7 @@ namespace osu.Game.Skinning.Interfaces
             {
                 foreach (var (info, followsPlayfield) in layer.Readable())
                 {
-                    if (followsPlayfield != playfield)
+                    if (followsPlayfield != playfield || include?.Invoke(info) == false)
                         continue;
 
                     // Ritsu: the first frame owns the component, even when its layer is hidden (Interface Workshop, part 1a).

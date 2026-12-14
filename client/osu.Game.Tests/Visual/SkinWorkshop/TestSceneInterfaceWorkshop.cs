@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
+using System;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
@@ -12,8 +14,10 @@ using osu.Framework.Testing;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Database;
+using osu.Game.Online.API;
 using osu.Game.Online.Leaderboards;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.Containers;
 using osu.Game.Overlays;
 using osu.Game.Overlays.Dialog;
 using osu.Game.Overlays.SkinEditor;
@@ -22,6 +26,7 @@ using osu.Game.Overlays.Toolbar;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.InterfaceWorkshop;
+using osu.Game.Screens.Ranking.Arranged;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
@@ -321,37 +326,179 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         private Configuration.OsuConfigManager config { get; set; } = null!;
 
         [Test]
-        public void ResultsSectionsCanBeReorderedAndSaved()
+        public void TestSelectingABlockAndMovingItSaves()
         {
             openWorkshop();
-            AddStep("show Results", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
-            AddUntilStep("the results preview is ready", () => screen.Results?.Alpha > 0.99f && panel()?.IsLoaded == true);
-            AddStep("drag the beatmap section below the difficulty", () =>
+            openResults();
+            moveResultsTitle();
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("the moved frame is persisted", () => storedResultsTitle()?.Position.X > 40);
+            AddAssert("one copy of Lazer contains the arrangement", () => store.Sets.Active.Name, () => Is.EqualTo("Lazer (copy)"));
+        }
+
+        [Test]
+        public void TestResetEmptiesTheLayout()
+        {
+            seedResultsLayout();
+            openWorkshop();
+            openResults();
+            AddUntilStep("the saved title is shown", () => resultsPreview()?.Slots[RitsuResultsBlocks.TITLE].Driver != null);
+            AddStep("reset Results", () => InputManager.Key(Key.F2));
+            AddUntilStep("the preview title returns to its default", () => resultsPreview()?.Slots[RitsuResultsBlocks.TITLE].Driver == null);
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("the set has no results layout", () => store.Sets.Active.ResultsLayout == null);
+        }
+
+        [TestCase(ResultsScreenStyle.Legacy)]
+        [TestCase(ResultsScreenStyle.V2)]
+        public void TestStyleChangeEmptiesTheDraftLayout(ResultsScreenStyle style)
+        {
+            seedResultsLayout();
+            openWorkshop();
+            openResults();
+            AddUntilStep("the saved title is shown", () => resultsPreview()?.Slots[RitsuResultsBlocks.TITLE].Driver != null);
+            AddStep("choose a different style", () => screen.Results!.StyleSwitch.OptionFor(style).TriggerClick());
+            AddUntilStep("the draft has no frames", () => resultsEditor()?.Session?.Draft?.Layers.All(l => l.Elements.Count == 0) == true);
+            AddAssert("the saved layout is intact", () => storedResultsTitle()?.Position, () => Is.EqualTo(new Vector2(90, 60)));
+            AddStep("undo", () => InputManager.Keys(PlatformAction.Undo));
+            AddUntilStep("undo restores the Default style and the frame", () => screen.Results!.Style.Value == ResultsScreenStyle.Default
+                && resultsPreview()?.Slots[RitsuResultsBlocks.TITLE].Driver is RitsuMainComponent f && f.Position == new Vector2(90, 60));
+        }
+
+        [Test]
+        public void TestSavingBothScreensOfABuiltInSetMakesOneCopy()
+        {
+            openWorkshop();
+            pickStartingPoint(RitsuComponentVersion.Stable);
+            AddUntilStep("Play menu edit is pending", () => editor.Kept.draft?.StartingPoint == RitsuComponentVersion.Stable);
+            openResults();
+            moveResultsTitle();
+            AddStep("save both screens", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("both layouts are in the active set", () => store.Sets.Active.PlayMenu != null && storedResultsTitle() != null);
+            AddAssert("only one copy was made", () => store.Sets.Sets.Count(s => !s.IsBuiltIn), () => Is.EqualTo(1));
+            AddAssert("Play menu uses the edited starting point", () => store.Sets.Active.PlayMenuStart, () => Is.EqualTo(RitsuComponentVersion.Stable));
+        }
+
+        [TestCase(ResultsScreenStyle.V2)]
+        [TestCase(ResultsScreenStyle.Legacy)]
+        public void TestModernV2ShowsNothingToArrange(ResultsScreenStyle style)
+        {
+            openWorkshop();
+            openResults();
+            AddStep("choose a style without blocks", () => screen.Results!.StyleSwitch.OptionFor(style).TriggerClick());
+            AddUntilStep("there is nothing to arrange", () => screen.ChildrenOfType<OsuTextFlowContainer>()
+                .Any(t => t.IsPresent && string.Concat(t.ChildrenOfType<OsuSpriteText>().Select(text => text.Text.ToString())).Contains("Nothing to arrange")));
+            AddAssert("layout tools are hidden", () => !screen.Panel.ShowsLayout.Value);
+            AddStep("try to open the library", () => InputManager.Key(Key.Tab));
+            AddAssert("no results library opens", () => resultsEditor()?.ShowLibrary.Value == false);
+        }
+
+        [Test]
+        public void TestLeavingAsksAboutUnsavedResults()
+        {
+            openWorkshop();
+            openResults();
+            moveResultsTitle();
+            AddStep("deselect the block", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the selection is clear", () => resultsEditor()!.SelectedComponents.Count == 0);
+            AddStep("leave the workshop", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the workshop asks about unsaved changes", () => DialogOverlay.CurrentDialog is WorkshopUnsavedChangesDialog { IsLoaded: true });
+            AddAssert("the workshop stays open", () => screen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestOpeningAndSavingNothingWritesNothing()
+        {
+            int files = 0;
+            int requests = 0;
+            Func<APIRequest, bool>? originalHandler = null;
+            openWorkshop();
+            AddStep("observe set files and API requests", () =>
             {
-                var sections = panel()!.Components;
-                var start = sections[RitsuResultsComponent.Beatmap].ScreenSpaceDrawQuad.Centre;
-                var end = sections[RitsuResultsComponent.Difficulty].ScreenSpaceDrawQuad.Centre;
+                files = songSelectFiles();
+                var api = (DummyAPIAccess)API;
+                originalHandler = api.HandleRequest;
+                api.HandleRequest = request =>
+                {
+                    Interlocked.Increment(ref requests);
+                    return originalHandler?.Invoke(request) == true;
+                };
+            });
+            openResults();
+            AddStep("open the results library", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the results library is loaded", () => resultsEditor()!.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault()?.IsLoaded == true);
+            AddAssert("one tile per Lazer block", () => resultsEditor()!.ChildrenOfType<WorkshopComponentLibrary>().Single().Tiles
+                .Select(tile => tile.Entry).OfType<MainComponentEntry>().Select(entry => (entry.ComponentID, entry.Version)),
+                () => Is.EquivalentTo(RitsuResultsBlocks.All.Where(id => id != RitsuResultsBlocks.PERFECT).Select(id => (id, RitsuComponentVersion.Lazer))));
+            AddStep("return to the preview", () => InputManager.Key(Key.Tab));
+            AddStep("save without changing anything", () => InputManager.Keys(PlatformAction.Save));
+            AddAssert("the built-in set is still active", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
+            AddAssert("no set file was written", songSelectFiles, () => Is.EqualTo(files));
+            AddStep("select the title at its default place", () =>
+            {
+                InputManager.MoveMouseTo(resultsPreview()!.Slots[RitsuResultsBlocks.TITLE].DefaultScreenBounds.Centre);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the default title was selected", () => resultsEditor()!.SelectedComponents.Count == 1);
+            AddStep("save after selecting a block", () => InputManager.Keys(PlatformAction.Save));
+            AddAssert("selecting a default block stores no layout", () => store.Sets.Active.ResultsLayout, () => Is.Null);
+            AddAssert("selection wrote no set file", songSelectFiles, () => Is.EqualTo(files));
+            AddStep("stop observing API requests", () => ((DummyAPIAccess)API).HandleRequest = originalHandler);
+            AddAssert("the results preview issued no request", () => Volatile.Read(ref requests), () => Is.Zero);
+        }
+
+        private WorkshopInterfaceEditor? resultsEditor() => screen.ChildrenOfType<WorkshopInterfaceEditor>().SingleOrDefault(e => e.DefaultName == "Results");
+
+        private RitsuArrangedResults? resultsPreview() => screen.ChildrenOfType<RitsuArrangedResults>().SingleOrDefault();
+
+        private void openResults()
+        {
+            AddStep("show Results", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
+            AddUntilStep("Results layout tools are ready", () => resultsEditor() is { Alpha: > 0.99f, Session.ReloadPending: false }
+                && resultsPreview()?.Slots[RitsuResultsBlocks.TITLE].DefaultScreenBounds.Width > 0);
+        }
+
+        private void moveResultsTitle()
+        {
+            Vector2 start = Vector2.Zero;
+            AddAssert("title starts without a frame", () => resultsPreview()!.Slots[RitsuResultsBlocks.TITLE].Driver, () => Is.Null);
+            AddStep("select the map title", () =>
+            {
+                start = resultsPreview()!.Slots[RitsuResultsBlocks.TITLE].DefaultScreenBounds.Centre;
                 InputManager.MoveMouseTo(start);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("a title frame is selected", () => resultsEditor()!.SelectedComponents.SingleOrDefault() is RitsuMainComponent { ComponentID.Value: RitsuResultsBlocks.TITLE });
+            AddStep("drag the title right", () =>
+            {
                 InputManager.PressButton(MouseButton.Left);
-                InputManager.MoveMouseTo(Vector2.Lerp(start, end, 0.5f));
-                InputManager.MoveMouseTo(end);
+                InputManager.MoveMouseTo(start + new Vector2(15, 0));
+                InputManager.MoveMouseTo(start + new Vector2(40, 0));
                 InputManager.ReleaseButton(MouseButton.Left);
             });
-            AddUntilStep("the beatmap section moves after difficulty", () => screen.Results!.ComponentOrder[3] == RitsuResultsComponent.Beatmap);
-            AddAssert("the built-in set is untouched", () => store.Sets.Active.DefaultResultsOrder == null && editor.HasUnsavedChanges);
-            AddStep("save the set", () => InputManager.Keys(PlatformAction.Save));
-            AddUntilStep("the order is saved in a custom set", () =>
-                !store.Sets.Active.IsBuiltIn && store.Sets.Active.DefaultResultsOrder?[3] == RitsuResultsComponent.Beatmap);
-            AddStep("reset and discard", () =>
+            AddUntilStep("the title moves", () =>
             {
-                screen.Results!.ResetLayout();
-                editor.Discard();
+                var slot = resultsPreview()!.Slots[RitsuResultsBlocks.TITLE];
+                return slot.PartOf(RitsuComponentVersion.Lazer)!.Held!.ScreenSpaceDrawQuad.TopLeft.X > slot.DefaultScreenBounds.Left + 20;
             });
-            AddAssert("discard restores the saved order", () => screen.Results!.ComponentOrder[3] == RitsuResultsComponent.Beatmap && !editor.HasUnsavedChanges);
-
-            osu.Game.Screens.Ranking.Expanded.ExpandedPanelMiddleContent? panel() =>
-                screen.Results?.ChildrenOfType<osu.Game.Screens.Ranking.Expanded.ExpandedPanelMiddleContent>().SingleOrDefault();
         }
+
+        private void seedResultsLayout() => AddStep("activate a set with a moved title", () =>
+        {
+            var title = RitsuMainComponent.For(RitsuResultsBlocks.TITLE, RitsuComponentVersion.Lazer);
+            title.FollowsDefault.Value = false;
+            title.Position = new Vector2(90, 60);
+            var layer = new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME };
+            layer.Add(title.CreateSerialisedInfo(), false);
+            store.ActiveID = store.Sets.Edit(System.Guid.NewGuid().ToString(), set =>
+            {
+                set.Name = "Results arrangement";
+                set.ResultsLayout = new RitsuInterfaceVersion { StartingPoint = RitsuComponentVersion.Lazer, Layers = { layer } };
+            });
+        });
+
+        private SerialisedDrawableInfo? storedResultsTitle() => store.Sets.Active.ResultsLayout?.Layers.SelectMany(l => l.Readable())
+            .Select(e => e.info).SingleOrDefault(i => RitsuMainComponent.StoredComponentID(i) == RitsuResultsBlocks.TITLE);
 
         [Test]
         public void PreviewLeavesTheGameAlone()
