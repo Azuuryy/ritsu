@@ -49,6 +49,9 @@ namespace osu.Desktop.Updater
         private volatile bool ready;
         private bool retryOnReturn;
 
+        // set while the check about to run was not asked for by the player: it fails silently.
+        private volatile bool automaticCheck;
+
         protected abstract Task<RitsuPendingUpdate?> Download(CancellationToken cancellationToken);
 
         protected void PostNotification(string text)
@@ -59,7 +62,7 @@ namespace osu.Desktop.Updater
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
-            automatic = config.GetBindable<bool>(OsuSetting.RitsuAutomaticUpdates);
+            automatic = config.GetBindable<bool>(OsuSetting.RitsuAutomaticUpdateCheck);
         }
 
         protected override void LoadComplete()
@@ -94,12 +97,18 @@ namespace osu.Desktop.Updater
             {
                 retryOnReturn = false;
                 if (automatic.Value && !ready)
+                {
+                    automaticCheck = true;
                     CheckForUpdate();
+                }
             }
         }
 
         protected override async Task<bool> PerformUpdateCheck(CancellationToken cancellationToken)
         {
+            bool quiet = automaticCheck;
+            automaticCheck = false;
+
             using var current = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             lock (transferLock)
             {
@@ -139,6 +148,13 @@ namespace osu.Desktop.Updater
             }
             catch (Exception error)
             {
+                // playing offline is normal: no message at startup or every 15 minutes.
+                if (quiet)
+                {
+                    Logger.Log($"Could not check for or download a Ritsu update: {error.Message}");
+                    return true;
+                }
+
                 Logger.Error(error, "Could not check for or download a Ritsu update");
                 Schedule(() => Notifications.Post(new SimpleNotification
                 {

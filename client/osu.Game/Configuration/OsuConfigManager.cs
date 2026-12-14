@@ -351,7 +351,7 @@ namespace osu.Game.Configuration
 
             // Update
             SetDefault(OsuSetting.ReleaseStream, ReleaseStream.Torii);
-            SetDefault(OsuSetting.RitsuAutomaticUpdates, false);
+            SetDefault(OsuSetting.RitsuAutomaticUpdateCheck, true);
             // torii: ultimo stream del BUILD que vimos, sacado del suffix de la version
             // (-nova/-torii/-vanilla). se usa para alinear ReleaseStream al stream real
             // del build al arrancar, sin pisar un cambio de stream a medio aplicar.
@@ -729,7 +729,7 @@ namespace osu.Game.Configuration
         BeatmapDetailModsFilter,
         Username,
         ReleaseStream,
-        RitsuAutomaticUpdates,
+        RitsuAutomaticUpdateCheck,
         LastKnownBuildStream,
         SavePassword,
         SaveUsername,

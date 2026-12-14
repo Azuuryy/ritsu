@@ -53,7 +53,7 @@ namespace osu.Game.Overlays.Settings.Sections.General
                 Add(new SettingsItemV2(new FormCheckBox
                 {
                     Caption = "Automatically check for and download Ritsu updates",
-                    Current = { BindTarget = config.GetBindable<bool>(OsuSetting.RitsuAutomaticUpdates) },
+                    Current = { BindTarget = config.GetBindable<bool>(OsuSetting.RitsuAutomaticUpdateCheck) },
                 }));
             }
             else if (isDesktop)
