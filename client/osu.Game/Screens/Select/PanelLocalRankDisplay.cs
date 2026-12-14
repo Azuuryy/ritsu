@@ -38,6 +38,24 @@ namespace osu.Game.Screens.Select
             }
         }
 
+        private BeatmapSetInfo? beatmapSet;
+
+        /// <summary>Ritsu: instead of one beatmap, the best rank among a set's difficulties (a closed set's panel).</summary>
+        public BeatmapSetInfo? BeatmapSet
+        {
+            get => beatmapSet;
+            set
+            {
+                if (beatmapSet?.Equals(value) == true)
+                    return;
+
+                beatmapSet = value;
+
+                if (IsLoaded)
+                    updateSubscription();
+            }
+        }
+
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
@@ -90,6 +108,17 @@ namespace osu.Game.Screens.Select
             scoreSubscription?.Dispose();
             setRankFromScore(null);
 
+            if (beatmapSet != null)
+            {
+                // Scores still on the version of each difficulty the set has now.
+                Guid setId = beatmapSet.ID;
+                scoreSubscription = realm.RegisterForNotifications(r => r.All<ScoreInfo>().Filter(
+                    $@"{nameof(ScoreInfo.BeatmapInfo)}.{nameof(BeatmapInfo.BeatmapSet)}.{nameof(BeatmapSetInfo.ID)} == $0"
+                    + $@" AND {nameof(ScoreInfo.BeatmapInfo)}.{nameof(BeatmapInfo.Hash)} == {nameof(ScoreInfo.BeatmapHash)}"
+                    + $@" AND {nameof(ScoreInfo.DeletePending)} == false", setId), localScoresChanged);
+                return;
+            }
+
             if (beatmap == null)
                 return;
 
@@ -103,12 +132,23 @@ namespace osu.Game.Screens.Select
             if (changes?.HasCollectionChanges() == false)
                 return;
 
-            ScoreInfo? topScore = sender
-                                  // doing these post realm filter is most efficient.
-                                  .Where(s => ritsuProfiles?.BelongsToActiveProfile(s.ID)
-                                              ?? (s.UserID == localUser.Value.Id || s.UserID <= 1))
-                                  .Where(s => ruleset.Value.Equals(s.Ruleset))
-                                  .MaxBy(info => (info.TotalScore, -info.Date.UtcDateTime.Ticks));
+            var mine = sender
+                       // doing these post realm filter is most efficient.
+                       .Where(s => ritsuProfiles?.BelongsToActiveProfile(s.ID)
+                                   ?? (s.UserID == localUser.Value.Id || s.UserID <= 1))
+                       .Where(s => ruleset.Value.Equals(s.Ruleset));
+
+            // Ritsu: for a set, each difficulty's own rank (that of its top score), and the best of them.
+            if (beatmapSet != null)
+            {
+                ShowRank(mine.GroupBy(s => s.BeatmapHash)
+                             .Select(g => g.MaxBy(info => (info.TotalScore, -info.Date.UtcDateTime.Ticks))!.Rank)
+                             .Select(r => (ScoreRank?)r)
+                             .Max());
+                return;
+            }
+
+            ScoreInfo? topScore = mine.MaxBy(info => (info.TotalScore, -info.Date.UtcDateTime.Ticks));
 
             setRankFromScore(topScore);
         }

@@ -18,6 +18,7 @@ namespace osu.Game.Screens.Select.Stable
         private readonly RitsuSetPanelMenu menu = new RitsuSetPanelMenu();
 
         private StableThumbnail thumbnail = null!;
+        private StablePanelRank rank = null!;
         private OsuSpriteText title = null!;
         private OsuSpriteText artist = null!;
 
@@ -34,10 +35,24 @@ namespace osu.Game.Screens.Select.Stable
             Children = new Drawable[]
             {
                 thumbnail = new StableThumbnail { Position = new Vector2(8, 4), Size = new Vector2(114, 85) },
-                title = Text(26, 136, 22),
-                artist = Text(20, 136, 42),
+                // As on a difficulty's panel: the best rank of the set, and the names move right to leave it room.
+                rank = new StablePanelRank { Position = new Vector2(120, 46), Changed = placeTexts },
+                title = Text(26, text_x, 22),
+                artist = Text(20, text_x, 42),
             }
         };
+
+        private const float text_x = 136;
+        private const float column_width = 30;
+
+        private void placeTexts() => title.X = artist.X = text_x + (rank.Shown ? column_width : 0);
+
+        protected override void ApplySkin()
+        {
+            base.ApplySkin();
+            rank.Refresh();
+            placeTexts();
+        }
 
         protected override Color4 RestingColour => Played(set) ? PLAYED : NOT_PLAYED;
 
@@ -60,6 +75,7 @@ namespace osu.Game.Screens.Select.Stable
             thumbnail.Beatmap = set.Beatmaps.MinBy(b => b.OnlineID);
             title.Text = new RomanisableString(set.Metadata.TitleUnicode, set.Metadata.Title);
             artist.Text = LocalisableString.Interpolate($"{new RomanisableString(set.Metadata.ArtistUnicode, set.Metadata.Artist)} // {set.Metadata.Author.Username}");
+            rank.BeatmapSet = set;
 
             base.PrepareForUse();
         }
@@ -67,6 +83,7 @@ namespace osu.Game.Screens.Select.Stable
         protected override void FreeAfterUse()
         {
             thumbnail.Beatmap = null;
+            rank.BeatmapSet = null;
             base.FreeAfterUse();
         }
 
