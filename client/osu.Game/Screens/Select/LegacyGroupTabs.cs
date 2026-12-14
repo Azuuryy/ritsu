@@ -38,10 +38,10 @@ namespace osu.Game.Screens.Select
         // The classic selection-tab's height: its middle is the strip's.
         private const float classic_tab_height = 24;
 
-        // Where the tabs answer, as measured on stable: the header's right part, split in five, down to under the tab names.
+        // Where the tabs answer, as measured on stable: the header's right part, split in five, down to where the list starts.
         private const float slot_left = 730;
         private const float slot_width = (1366 - slot_left) / 5;
-        private const float slot_height = 80;
+        private const float slot_height = 104;
 
         private readonly OsuClickableContainer[] slots = new OsuClickableContainer[5];
 

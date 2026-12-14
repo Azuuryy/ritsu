@@ -30,6 +30,7 @@ namespace osu.Game.Tests.Visual.SongSelect
         [TestCase(1360, 5, GroupMode.None)]
         [TestCase(735, 75, GroupMode.Collections)]
         [TestCase(1000, 10, GroupMode.Artist)]
+        [TestCase(1000, 100, GroupMode.Artist)]
         public void TestTabsAnswerOverTheHeader(float x, float y, GroupMode expected)
         {
             AddStep("click there", () =>
