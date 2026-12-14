@@ -469,8 +469,12 @@ namespace osu.Game.Screens.Ranking
         private IReadOnlyList<ScoreInfo> withOwnScore(IReadOnlyList<ScoreInfo> others)
             => others.Count == 0 ? Array.Empty<ScoreInfo>() : others.Prepend(Score!).ToArray();
 
-        private void addLegacyOverlay()
-            => AddInternal(legacyOverlay = new LegacyRankingOverlay(this, StatisticsPanel, VerticalScrollContent, bottomPanel, autoShowDetails: this is SoloResultsScreen) { Depth = float.MinValue });
+        private void addLegacyOverlay(bool applaud = true)
+            => AddInternal(legacyOverlay = new LegacyRankingOverlay(this, StatisticsPanel, VerticalScrollContent, bottomPanel, autoShowDetails: this is SoloResultsScreen)
+            {
+                Depth = float.MinValue,
+                Applauds = applaud,
+            });
 
         /// <summary>Ritsu: follows a change of style or interface set while the screen is open.</summary>
         private void applyStyle()
@@ -510,7 +514,8 @@ namespace osu.Game.Screens.Ranking
                 showArrangement();
             }
             else if (start == null && style == ResultsScreenStyle.Legacy && legacyOverlay == null)
-                addLegacyOverlay();
+                // The score was already applauded when the screen was entered.
+                addLegacyOverlay(applaud: false);
         }
 
         private void onSetsChanged() => Scheduler.AddOnce(applyStyle);
@@ -657,7 +662,11 @@ namespace osu.Game.Screens.Ranking
             if (!this.IsCurrentScreen())
                 return;
 
-            rankApplauseSound?.Dispose();
+            // Ritsu: a sample already on screen has to leave it before it is disposed of; one still loading never joins.
+            if (rankApplauseSound?.Parent != null)
+                RemoveInternal(rankApplauseSound, true);
+            else
+                rankApplauseSound?.Dispose();
 
             var applauseSamples = new List<string>();
 

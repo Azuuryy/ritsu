@@ -93,6 +93,27 @@ namespace osu.Game.Tests.Visual.Ranking
         }
 
         [Test]
+        public void TestSwitchingToStableAfterTheApplauseDoesNotReplayIt()
+        {
+            PoolableSkinnableSample[] applause() => screen.ChildrenOfType<PoolableSkinnableSample>()
+                                                          .Where(s => ReferenceEquals(s.Parent, screen)).ToArray();
+
+            PoolableSkinnableSample first = null!;
+
+            show();
+            AddStep("play the applause", () => screen.PlayApplause(ScoreRank.A));
+            AddUntilStep("it plays", () => applause().Length == 1);
+            AddStep("remember it", () => first = applause().Single());
+            switchTo(null, ResultsScreenStyle.Legacy);
+            AddUntilStep("the stable ranking is shown", () => screen.ChildrenOfType<LegacyRankingOverlay>().Any());
+            AddWaitStep("let it run", 5);
+            AddAssert("the applause was not played again", () => applause().SequenceEqual(new[] { first }));
+            AddStep("play it again", () => screen.PlayApplause(ScoreRank.A));
+            AddWaitStep("let it run", 5);
+            AddAssert("only the new one is left", () => applause().Length == 1 && applause().Single() != first);
+        }
+
+        [Test]
         public void TestSwitchingFromStableWhileOpenRemovesTheStableRanking()
         {
             show(style: ResultsScreenStyle.Legacy);

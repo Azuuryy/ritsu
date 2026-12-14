@@ -83,6 +83,9 @@ namespace osu.Game.Screens.Ranking
 
         private OsuGame? game;
 
+        /// <summary>Ritsu: whether appearing plays the applause, as when the screen is entered.</summary>
+        public bool Applauds { get; init; } = true;
+
         // Ritsu: copies, so an overlay removed with a change of style no longer answers the screen.
         private IBindable<Visibility>? detailsState;
         private IBindable<ScoreInfo?>? selectedScore;
@@ -313,7 +316,7 @@ namespace osu.Game.Screens.Ranking
                 // que era quien lo disparaba al final de su animacion) se suprime en este modo,
                 // asi que lo tocamos nosotros. Schedule: PlayApplause exige IsCurrentScreen.
                 var score = screen.SelectedScore.Value ?? screen.Score;
-                if (score != null)
+                if (score != null && Applauds)
                     Schedule(() => screen.PlayApplause(score.Rank));
             }
             else
