@@ -139,6 +139,9 @@ namespace osu.Game.Skinning
             // skininfo files may be null for default skin.
             foreach (GlobalSkinnableContainers skinnableTarget in Enum.GetValues<GlobalSkinnableContainers>())
             {
+                if (skinnableTarget == GlobalSkinnableContainers.Results)
+                    continue;
+
                 string filename = $"{skinnableTarget}.json";
 
                 byte[]? bytes = store?.Get(filename);

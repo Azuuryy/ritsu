@@ -7,5 +7,6 @@ namespace osu.Game.Skinning.Interfaces
     {
         Gameplay,
         SongSelect,
+        Results,
     }
 }

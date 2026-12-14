@@ -38,6 +38,9 @@ namespace osu.Game.Skinning.Interfaces
         public ResultsScreenStyle Results { get; set; } = ResultsScreenStyle.Default;
 
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public RitsuInterfaceVersion? ResultsLayout { get; set; }
+
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public RitsuResultsComponent[]? DefaultResultsOrder { get; set; }
 
         [JsonIgnore]
@@ -51,23 +54,42 @@ namespace osu.Game.Skinning.Interfaces
             PlayMenuStart = PlayMenuStart,
             PlayMenu = PlayMenu?.Duplicate(name),
             Results = Results,
+            ResultsLayout = ResultsLayout?.Duplicate(name),
             DefaultResultsOrder = DefaultResultsOrder?.ToArray(),
         };
 
-        public RitsuInterfaceVersion? EntryFor(RitsuInterfaceScreen screen) => screen == RitsuInterfaceScreen.SongSelect ? PlayMenu : Gameplay;
+        public RitsuInterfaceVersion? EntryFor(RitsuInterfaceScreen screen) => screen switch
+        {
+            RitsuInterfaceScreen.Gameplay => Gameplay,
+            RitsuInterfaceScreen.SongSelect => PlayMenu,
+            RitsuInterfaceScreen.Results => ResultsLayout,
+            _ => throw new ArgumentOutOfRangeException(nameof(screen)),
+        };
 
         /// <summary>Stores <paramref name="version"/> as the entry of <paramref name="screen"/>; a Play menu draft's starting point becomes the set's.</summary>
         public void SetEntry(RitsuInterfaceScreen screen, RitsuInterfaceVersion? version)
         {
-            if (screen == RitsuInterfaceScreen.SongSelect)
+            switch (screen)
             {
-                PlayMenu = version;
+                case RitsuInterfaceScreen.Gameplay:
+                    Gameplay = version;
+                    break;
 
-                if (version?.StartingPoint is RitsuComponentVersion start)
-                    PlayMenuStart = start;
+                case RitsuInterfaceScreen.SongSelect:
+                    PlayMenu = version;
+
+                    if (version?.StartingPoint is RitsuComponentVersion start)
+                        PlayMenuStart = start;
+
+                    break;
+
+                case RitsuInterfaceScreen.Results:
+                    ResultsLayout = version;
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(screen));
             }
-            else
-                Gameplay = version;
         }
     }
 

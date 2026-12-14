@@ -28,7 +28,12 @@ namespace osu.Game.Skinning.Interfaces
         public RitsuInterfaceFolder(Storage gameStorage, RitsuInterfaceScreen screen)
         {
             Screen = screen;
-            storage = gameStorage.GetStorageForDirectory(screen == RitsuInterfaceScreen.SongSelect ? "ritsu/interfaces/song-select" : "ritsu/interfaces/gameplay");
+            storage = gameStorage.GetStorageForDirectory(screen switch
+            {
+                RitsuInterfaceScreen.Gameplay => "ritsu/interfaces/gameplay",
+                RitsuInterfaceScreen.SongSelect => "ritsu/interfaces/song-select",
+                _ => throw new ArgumentOutOfRangeException(nameof(screen)),
+            });
             load();
         }
 

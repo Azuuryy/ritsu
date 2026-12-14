@@ -77,11 +77,15 @@ namespace osu.Game.Skinning
                 ? RitsuInterfaceZones.ScreenOf(zone) == RitsuInterfaceScreen.Gameplay ? interfaces : interfaceSet?.For(zone)
                 : null;
 
-        public void Reload() => Reload((
-                (interfaceHidden == null ? layouts?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo) : null)
-                ?? CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup))
-                ?? CurrentSkin.GetDrawableComponent(Lookup))
-            as Container);
+        public void Reload()
+        {
+            Drawable? layout = interfaceHidden == null ? layouts?.CreateLayout(Lookup, CurrentSkin, gameplayState?.Ruleset.RulesetInfo) : null;
+
+            if (layout == null && Lookup.Lookup != GlobalSkinnableContainers.Results)
+                layout = CurrentSkin.GetDrawableComponent(new UserSkinComponentLookup(Lookup)) ?? CurrentSkin.GetDrawableComponent(Lookup);
+
+            Reload(layout as Container);
+        }
 
         protected override void LoadComplete()
         {

@@ -151,7 +151,7 @@ namespace osu.Game.Skinning.Interfaces
         {
             set.FormatVersion = RitsuInterfaceSet.CURRENT_FORMAT;
 
-            foreach (var entry in new[] { set.Gameplay, set.PlayMenu })
+            foreach (var entry in new[] { set.Gameplay, set.PlayMenu, set.ResultsLayout })
             {
                 if (entry == null)
                     continue;
@@ -184,7 +184,8 @@ namespace osu.Game.Skinning.Interfaces
                 var set = read<RitsuInterfaceSet>(path, s => s.FormatVersion <= RitsuInterfaceSet.CURRENT_FORMAT && !string.IsNullOrEmpty(s.ID)
                                                              && !RitsuBuiltInSets.IsBuiltIn(s.ID)
                                                              && (s.Gameplay == null || s.Gameplay.HasValidStructure)
-                                                             && (s.PlayMenu == null || s.PlayMenu.HasValidStructure));
+                                                             && (s.PlayMenu == null || s.PlayMenu.HasValidStructure)
+                                                             && (s.ResultsLayout == null || s.ResultsLayout.HasValidStructure));
 
                 if (set != null && playerSets.All(s => s.ID != set.ID))
                     playerSets.Add(set);

@@ -69,7 +69,7 @@ namespace osu.Game.Skinning.Interfaces
                 return null;
 
             // Ritsu: Song Select lays out its container from its own versions; the skin override does not apply to it yet (Interface Workshop, part 1a).
-            if (zone == RitsuInterfaceZone.SongSelect)
+            if (zone is RitsuInterfaceZone.SongSelect or RitsuInterfaceZone.Results)
             {
                 if (Shown is not RitsuInterfaceVersion shown || shown.Layers.Count == 0)
                     return null;

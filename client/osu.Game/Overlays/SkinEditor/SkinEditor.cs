@@ -663,7 +663,8 @@ namespace osu.Game.Overlays.SkinEditor
                 settingsSidebar.Add(new SkinSettingsToolbox(component));
         }
 
-        private IEnumerable<SkinnableContainer> availableTargets => targetScreen.ChildrenOfType<SkinnableContainer>();
+        private IEnumerable<SkinnableContainer> availableTargets => targetScreen.ChildrenOfType<SkinnableContainer>()
+                                                                                 .Where(target => target.Lookup.Lookup != GlobalSkinnableContainers.Results);
 
         private SkinnableContainer? getFirstTarget() => availableTargets.FirstOrDefault();
 

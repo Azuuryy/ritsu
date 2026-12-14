@@ -16,6 +16,8 @@ namespace osu.Game.Skinning.Interfaces
 
         /// <summary>Song Select's skinnable container (Interface Workshop, part 1a).</summary>
         SongSelect,
+
+        Results,
     }
 
     public static class RitsuInterfaceZones
@@ -24,9 +26,19 @@ namespace osu.Game.Skinning.Interfaces
 
         /// <summary>The zone of any screen a container lookup belongs to, or null when interfaces leave it to the skin.</summary>
         public static RitsuInterfaceZone? Of(GlobalSkinnableContainerLookup lookup)
-            => For(lookup) ?? (lookup.Lookup == GlobalSkinnableContainers.SongSelect ? RitsuInterfaceZone.SongSelect : null);
+            => lookup.Lookup switch
+            {
+                GlobalSkinnableContainers.SongSelect => RitsuInterfaceZone.SongSelect,
+                GlobalSkinnableContainers.Results => RitsuInterfaceZone.Results,
+                _ => For(lookup),
+            };
 
-        public static RitsuInterfaceScreen ScreenOf(RitsuInterfaceZone zone) => zone == RitsuInterfaceZone.SongSelect ? RitsuInterfaceScreen.SongSelect : RitsuInterfaceScreen.Gameplay;
+        public static RitsuInterfaceScreen ScreenOf(RitsuInterfaceZone zone) => zone switch
+        {
+            RitsuInterfaceZone.SongSelect => RitsuInterfaceScreen.SongSelect,
+            RitsuInterfaceZone.Results => RitsuInterfaceScreen.Results,
+            _ => RitsuInterfaceScreen.Gameplay,
+        };
 
         /// <summary>The gameplay zone a container lookup belongs to, or null when interfaces leave it to the skin or it is another screen's.</summary>
         public static RitsuInterfaceZone? For(GlobalSkinnableContainerLookup lookup)
