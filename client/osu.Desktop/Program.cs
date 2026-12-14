@@ -311,12 +311,12 @@ namespace osu.Desktop
             try
             {
                 string text = $"[{DateTime.UtcNow:O}] {context}: {ex}\n";
-                string baseLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "torii-crash.txt");
+                string baseLog = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ritsu-crash.txt");
                 File.AppendAllText(baseLog, text);
 
                 if (OperatingSystem.IsWindows())
                 {
-                    MessageBoxW(IntPtr.Zero, $"{context}:\n\n{ex.Message}\n\nCheck torii-crash.txt for full details.", "Ritsu - Fatal Error", 0x10);
+                    MessageBoxW(IntPtr.Zero, $"{context}:\n\n{ex.Message}\n\nCheck ritsu-crash.txt for full details.", "Ritsu - Fatal Error", 0x10);
                 }
             }
             catch
