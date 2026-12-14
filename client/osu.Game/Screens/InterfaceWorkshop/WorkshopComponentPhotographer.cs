@@ -37,7 +37,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
         /// <summary>Whether pictures are still being taken.</summary>
         public bool Running => queue.Count > 0 || job != null;
 
-        private readonly WorkshopSongSelectPreview preview;
+        private readonly IWorkshopPictureSource preview;
         private readonly RitsuLibraryPictures pictures;
         private readonly Queue<(string id, RitsuComponentVersion version)> queue = new Queue<(string, RitsuComponentVersion)>();
 
@@ -55,7 +55,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
         [Resolved]
         private IRenderer renderer { get; set; } = null!;
 
-        public WorkshopComponentPhotographer(WorkshopSongSelectPreview preview, RitsuLibraryPictures pictures)
+        public WorkshopComponentPhotographer(IWorkshopPictureSource preview, RitsuLibraryPictures pictures)
         {
             this.preview = preview;
             this.pictures = pictures;
@@ -68,15 +68,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (Running)
                 return;
 
-            foreach (string id in RitsuSongSelectComponents.All)
-            {
-                foreach (var version in RitsuSongSelectComponents.VersionsOf(id))
-                {
-                    // The stable top bar is no bar: there is nothing to draw.
-                    if (id != RitsuSongSelectComponents.TOP_BAR || version != RitsuComponentVersion.Stable)
-                        queue.Enqueue((id, version));
-                }
-            }
+            foreach (var wanted in preview.WantedPictures)
+                queue.Enqueue(wanted);
         }
 
         /// <summary>Stops and puts the preview back; what is left is taken the next time.</summary>
@@ -119,7 +112,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         private void next()
         {
-            if (!queue.TryDequeue(out var wanted) || !preview.SongSelect.IsLoaded || !preview.SongSelect.Slots.TryGetValue(wanted.id, out var slot))
+            if (!queue.TryDequeue(out var wanted) || preview.PictureSlot(wanted.id) is not RitsuMainComponentSlot slot)
                 return;
 
             Guid? skin = null;
@@ -137,8 +130,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (pictures.IsCurrent(wanted.id, wanted.version, skin, key))
                 return;
 
-            job = new Job(slot, wanted.version, skin, key, slot.Photograph(wanted.version),
-                wanted.id == RitsuSongSelectComponents.ACTIVE_MODS ? preview.ShowSampleMods() : null);
+            job = new Job(slot, wanted.version, skin, key, slot.Photograph(wanted.version), preview.ShowPictureSample(wanted.id));
         }
 
         // A local build keeps its version number, so the executable's hash says which build drew the picture.

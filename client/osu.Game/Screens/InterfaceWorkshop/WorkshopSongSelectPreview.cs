@@ -37,7 +37,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
     /// above it select and move its components. In <see cref="TestMode"/> (part 2b) it can be tried: the list, the search and sorting controls,
     /// the details tabs and the leaderboard's scrolling react, and nothing else.
     /// </summary>
-    public partial class WorkshopSongSelectPreview : Container
+    public partial class WorkshopSongSelectPreview : Container, IWorkshopPictureSource
     {
         private readonly Bindable<WorkingBeatmap> beatmap = new Bindable<WorkingBeatmap>();
         private readonly Bindable<RulesetInfo> ruleset = new Bindable<RulesetInfo>();
@@ -283,8 +283,18 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 GetContainingFocusManager()?.ChangeFocus(search);
         }
 
+        IEnumerable<(string id, RitsuComponentVersion version)> IWorkshopPictureSource.WantedPictures
+            => RitsuSongSelectComponents.All.SelectMany(id => RitsuSongSelectComponents.VersionsOf(id).Select(version => (id, version)))
+                                        // The stable top bar is no bar: there is nothing to draw.
+                                        .Where(wanted => wanted.id != RitsuSongSelectComponents.TOP_BAR || wanted.version != RitsuComponentVersion.Stable);
+
+        RitsuMainComponentSlot? IWorkshopPictureSource.PictureSlot(string id)
+            => SongSelect.IsLoaded && SongSelect.Slots.TryGetValue(id, out var slot) ? slot : null;
+
+        IDisposable? IWorkshopPictureSource.ShowPictureSample(string id) => id == RitsuSongSelectComponents.ACTIVE_MODS ? ShowSampleMods() : null;
+
         /// <summary>Ritsu: what is photographed for a component's version (part 2c). The lazer Play button is the logo, which the slot only holds a place for.</summary>
-        internal Drawable? PictureSubject(RitsuMainComponentSlot slot, RitsuComponentVersion version)
+        public Drawable? PictureSubject(RitsuMainComponentSlot slot, RitsuComponentVersion version)
             => slot.ID == RitsuSongSelectComponents.PLAY_BUTTON && version == RitsuComponentVersion.Lazer ? logo : slot.DrawableOf(version);
 
         /// <summary>Ritsu: two mods in the preview only, so the active mods have something to show in their picture; disposing gives the preview's back.</summary>

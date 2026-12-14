@@ -10,6 +10,7 @@ using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Rooms;
+using osu.Game.Online;
 using osu.Game.Rulesets.Mods;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Scoring;
@@ -39,6 +40,9 @@ namespace osu.Game.Tests.Visual.Ranking
 
         [Cached(typeof(Player))]
         private readonly Player player = new TestPlayer();
+
+        [Cached(typeof(LocalUserStatisticsProvider))]
+        private readonly Online.TestSceneUserPanel.TestUserStatisticsProvider statisticsProvider = new Online.TestSceneUserPanel.TestUserStatisticsProvider();
 
         private ResultsScreen screen = null!;
 
@@ -171,13 +175,57 @@ namespace osu.Game.Tests.Visual.Ranking
 
         [TestCase(ResultsScreenStyle.Default, RitsuComponentVersion.Stable)]
         [TestCase(ResultsScreenStyle.Legacy, RitsuComponentVersion.Lazer)]
-        [TestCase(ResultsScreenStyle.Legacy, RitsuComponentVersion.Stable)]
         public void TestOtherStyleIgnoresLayout(ResultsScreenStyle style, RitsuComponentVersion start)
         {
             var layout = layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.TITLE, RitsuComponentVersion.Lazer));
             layout.StartingPoint = start;
             show(layout, style);
             AddAssert("layout is ignored", () => screen.Arranged, () => Is.Null);
+        }
+
+        [Test]
+        public void TestStableLayoutShowsStableBlocks()
+        {
+            show(stableLayout(), ResultsScreenStyle.Legacy);
+            AddUntilStep("the stable blocks are shown", () => screen.Arranged?.Slots[RitsuResultsBlocks.SCORE] is { Version.Value: RitsuComponentVersion.Stable }
+                                                              && screen.Arranged.ChildrenOfType<StableResultsPieces>().Any());
+            AddAssert("in place of the unarranged ranking", () => !screen.ChildrenOfType<LegacyRankingOverlay>().Any());
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("Escape leaves", () => !screen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestLeavingTheStableArrangementShowsTheScoreCard()
+        {
+            show(stableLayout(), ResultsScreenStyle.Legacy);
+            AddUntilStep("the blocks are shown", () => screen.Arranged?.IsLoaded == true);
+            switchTo(null, ResultsScreenStyle.Default);
+            AddUntilStep("the blocks are gone", () => screen.Arranged == null && !screen.ChildrenOfType<RitsuArrangedResults>().Any());
+            AddUntilStep("the score card is back", () => screen.ChildrenOfType<ScorePanel>().Any(panel => panel.IsPresent));
+        }
+
+        [Test]
+        public void TestLazerBlockInAStableArrangement()
+        {
+            var layout = layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.SCORE, RitsuComponentVersion.Lazer));
+            layout.StartingPoint = RitsuComponentVersion.Stable;
+            show(layout, ResultsScreenStyle.Legacy);
+            AddUntilStep("the score block is lazer's", () => screen.Arranged?.Slots[RitsuResultsBlocks.SCORE] is { Driver: not null, Version.Value: RitsuComponentVersion.Lazer });
+            AddAssert("the rank block is stable's", () => screen.Arranged!.Slots[RitsuResultsBlocks.RANK].Version.Value, () => Is.EqualTo(RitsuComponentVersion.Stable));
+        }
+
+        [Test]
+        public void TestOwnScoreKeepsTheOnlineRankingPage()
+        {
+            show(stableLayout(), ResultsScreenStyle.Legacy, ownScore: true);
+            AddUntilStep("the second page is there", () => screen.Arranged?.ChildrenOfType<LegacyOnlineRanking>().Any() == true);
+        }
+
+        private static RitsuInterfaceVersion stableLayout()
+        {
+            var layout = layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.TITLE, RitsuComponentVersion.Stable));
+            layout.StartingPoint = RitsuComponentVersion.Stable;
+            return layout;
         }
 
         [TestCase(true)]
@@ -241,7 +289,7 @@ namespace osu.Game.Tests.Visual.Ranking
             config.SetValue(OsuSetting.UseV2ResultsScreen, style == ResultsScreenStyle.V2);
         }
 
-        private void show(RitsuInterfaceVersion? layout = null, ResultsScreenStyle style = ResultsScreenStyle.Default, bool playlist = false, bool otherScores = false)
+        private void show(RitsuInterfaceVersion? layout = null, ResultsScreenStyle style = ResultsScreenStyle.Default, bool playlist = false, bool otherScores = false, bool ownScore = false)
         {
             AddStep("open results with the selected set", () =>
             {
@@ -258,6 +306,8 @@ namespace osu.Game.Tests.Visual.Ranking
 
                 var score = TestResources.CreateTestScoreInfo();
                 score.PP = 200;
+                if (ownScore)
+                    score.User = API.LocalUser.Value;
                 if (playlist)
                     score.OnlineID = -1;
 

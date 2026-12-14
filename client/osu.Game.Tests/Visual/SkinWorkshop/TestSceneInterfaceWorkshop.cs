@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
+using SixLabors.ImageSharp.PixelFormats;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -381,13 +383,12 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("Play menu uses the edited starting point", () => store.Sets.Active.PlayMenuStart, () => Is.EqualTo(RitsuComponentVersion.Stable));
         }
 
-        [TestCase(ResultsScreenStyle.V2)]
-        [TestCase(ResultsScreenStyle.Legacy)]
-        public void TestModernV2ShowsNothingToArrange(ResultsScreenStyle style)
+        [Test]
+        public void TestModernV2ShowsNothingToArrange()
         {
             openWorkshop();
             openResults();
-            AddStep("choose a style without blocks", () => screen.Results!.StyleSwitch.OptionFor(style).TriggerClick());
+            AddStep("choose a style without blocks", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.V2).TriggerClick());
             AddUntilStep("there is nothing to arrange", () => screen.ChildrenOfType<OsuTextFlowContainer>()
                 .Any(t => t.IsPresent && string.Concat(t.ChildrenOfType<OsuSpriteText>().Select(text => text.Text.ToString())).Contains("Nothing to arrange")));
             AddAssert("layout tools are hidden", () => !screen.Panel.ShowsLayout.Value);
@@ -429,9 +430,11 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             openResults();
             AddStep("open the results library", () => InputManager.Key(Key.Tab));
             AddUntilStep("the results library is loaded", () => resultsEditor()!.ChildrenOfType<WorkshopComponentLibrary>().SingleOrDefault()?.IsLoaded == true);
-            AddAssert("one tile per Lazer block", () => resultsEditor()!.ChildrenOfType<WorkshopComponentLibrary>().Single().Tiles
+            AddAssert("one tile per version of each block", () => resultsEditor()!.ChildrenOfType<WorkshopComponentLibrary>().Single().Tiles
                 .Select(tile => tile.Entry).OfType<MainComponentEntry>().Select(entry => (entry.ComponentID, entry.Version)),
-                () => Is.EquivalentTo(RitsuResultsBlocks.All.Where(id => id != RitsuResultsBlocks.PERFECT).Select(id => (id, RitsuComponentVersion.Lazer))));
+                () => Is.EquivalentTo(RitsuResultsBlocks.All.SelectMany(id => RitsuResultsBlocks.VersionsOf(id).Select(v => (id, v)))));
+            AddAssert("tiles are named after their block", () => resultsEditor()!.ChildrenOfType<WorkshopComponentLibrary>().Single().Tiles
+                .Select(tile => tile.Entry).OfType<MainComponentEntry>().All(entry => !entry.Name.Contains("results.")));
             AddStep("return to the preview", () => InputManager.Key(Key.Tab));
             AddStep("save without changing anything", () => InputManager.Keys(PlatformAction.Save));
             AddAssert("the built-in set is still active", () => store.ActiveID, () => Is.EqualTo(RitsuBuiltInSets.LAZER));
@@ -458,6 +461,71 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("mods are shown", () => resultsPreview()!.Slots[RitsuResultsBlocks.MODS].PartOf(RitsuComponentVersion.Lazer)!.ChildrenOfType<ModIcon>().Any());
             AddAssert("buttons are shown", () => resultsPreview()!.Slots[RitsuResultsBlocks.BUTTONS].PartOf(RitsuComponentVersion.Lazer)!.ChildrenOfType<RoundedButton>().Count(), () => Is.EqualTo(2));
         }
+
+        [Test]
+        public void TestAStableBlockMixesIntoTheDefaultStyle()
+        {
+            openWorkshop();
+            openResults();
+            AddStep("place the stable score block", () => resultsEditor()!.SetVersion(RitsuResultsBlocks.SCORE, RitsuComponentVersion.Stable));
+            AddUntilStep("the preview shows it", () => resultsPreview()!.Slots[RitsuResultsBlocks.SCORE] is { Driver: RitsuMainComponent, Version.Value: RitsuComponentVersion.Stable });
+            AddAssert("unsaved", () => editor.HasUnsavedChanges);
+            AddStep("switch it back", () => resultsEditor()!.SetVersion(RitsuResultsBlocks.SCORE, RitsuComponentVersion.Lazer));
+            AddUntilStep("lazer is shown", () => resultsPreview()!.Slots[RitsuResultsBlocks.SCORE].Version.Value == RitsuComponentVersion.Lazer);
+            AddStep("and stable again", () => resultsEditor()!.SetVersion(RitsuResultsBlocks.SCORE, RitsuComponentVersion.Stable));
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("the version is stored", () => storedResultsVersion(RitsuResultsBlocks.SCORE) == RitsuComponentVersion.Stable);
+            AddAssert("the style stays Default", () => store.Sets.Active.Results, () => Is.EqualTo(ResultsScreenStyle.Default));
+        }
+
+        [Test]
+        public void TestLegacyStyleArrangesStableBlocks()
+        {
+            openWorkshop();
+            openResults();
+            AddStep("pick Legacy", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.Legacy).TriggerClick());
+            AddUntilStep("the preview shows stable blocks", () => resultsPreview()!.Slots[RitsuResultsBlocks.SCORE].Version.Value == RitsuComponentVersion.Stable
+                                                                  && resultsPreview()!.Slots[RitsuResultsBlocks.SCORE].DefaultScreenBounds.Width > 0);
+            AddAssert("there is something to arrange", () => screen.Panel.ShowsLayout.Value);
+            AddStep("place the graph", () => resultsEditor()!.SetVersion(RitsuResultsBlocks.GRAPH, RitsuComponentVersion.Lazer));
+            AddStep("save", () => InputManager.Keys(PlatformAction.Save));
+            AddUntilStep("a stable layout is stored", () => store.Sets.Active.ResultsLayout?.StartingPoint == RitsuComponentVersion.Stable);
+            AddAssert("with the lazer graph", () => storedResultsVersion(RitsuResultsBlocks.GRAPH), () => Is.EqualTo(RitsuComponentVersion.Lazer));
+            AddAssert("in the Legacy style", () => store.Sets.Active.Results, () => Is.EqualTo(ResultsScreenStyle.Legacy));
+        }
+
+        [Test]
+        public void TestTheLibraryPhotographsEveryResultsBlockVersion()
+        {
+            var taken = new List<(string id, RitsuComponentVersion version)>();
+
+            openWorkshop();
+            openResults();
+            AddStep("capture without a renderer", () =>
+            {
+                taken.Clear();
+                var photographer = ((WorkshopResultsLayoutEditor)resultsEditor()!).Photographer;
+                // Longer than a version's fade in.
+                photographer.SettleTime = 300;
+                photographer.Capture = (target, received) =>
+                {
+                    var slot = resultsPreview()!.Slots.Values.Single(s => s.Photographing);
+                    var image = new SixLabors.ImageSharp.Image<Rgba32>(8, 8, new Rgba32(255, 255, 255, 255));
+                    taken.Add((slot.ID, slot.Version.Value));
+                    received(image);
+                    return Empty();
+                };
+            });
+            AddStep("open the library", () => InputManager.Key(Key.Tab));
+            AddUntilStep("every version is photographed", () => taken.Distinct().Count(),
+                () => Is.EqualTo(RitsuResultsBlocks.All.Sum(id => RitsuResultsBlocks.VersionsOf(id).Count)));
+            AddStep("return to the preview", () => InputManager.Key(Key.Tab));
+            AddAssert("nothing to save", () => editor.HasUnsavedChanges, () => Is.False);
+        }
+
+        private RitsuComponentVersion? storedResultsVersion(string id) => store.Sets.Active.ResultsLayout?.Layers.SelectMany(l => l.Readable())
+                                                                              .Select(e => e.info.CreateInstance()).OfType<RitsuMainComponent>()
+                                                                              .FirstOrDefault(f => f.ComponentID.Value == id)?.Version.Value;
 
         private WorkshopInterfaceEditor? resultsEditor() => screen.ChildrenOfType<WorkshopInterfaceEditor>().SingleOrDefault(e => e.DefaultName == "Results");
 

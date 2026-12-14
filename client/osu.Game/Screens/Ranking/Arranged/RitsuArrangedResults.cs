@@ -2,13 +2,17 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
+using osu.Game.Graphics.Containers;
 using osu.Game.Overlays;
 using osu.Game.Scoring;
+using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
 using osuTK;
@@ -17,15 +21,41 @@ namespace osu.Game.Screens.Ranking.Arranged
 {
     public partial class RitsuArrangedResults : CompositeDrawable, IRitsuMainComponentHost
     {
-        private readonly RitsuComponentVersion start;
+        private static readonly IReadOnlyList<string> order = new[]
+        {
+            // Drawn in this order, as stable stacks its own: the header last, over the light behind the rank.
+            RitsuResultsBlocks.RANK, RitsuResultsBlocks.SCORE, RitsuResultsBlocks.GRAPH, RitsuResultsBlocks.PERFECT, RitsuResultsBlocks.MODS,
+            RitsuResultsBlocks.BUTTONS, RitsuResultsBlocks.BACK, RitsuResultsBlocks.OTHER_SCORES, RitsuResultsBlocks.TITLE,
+        };
+
+        private RitsuComponentVersion start;
         private readonly Bindable<ScoreInfo> score;
         private IReadOnlyList<ScoreInfo> otherScores;
         private readonly Dictionary<string, RitsuMainComponentSlot> slots = new Dictionary<string, RitsuMainComponentSlot>();
         private ScoreInfo displayed = null!;
+        private Box dim = null!;
+        private int settledFrames;
+        private OsuScrollContainer? scroll;
+        private Container? firstPage;
+        private Container? secondPageHolder;
+        private Drawable? secondPageHint;
 
         internal IBindable<ScoreInfo> SelectedScore => score;
 
+        /// <summary>The beatmap of an example score: set in a preview, where no button does anything.</summary>
         internal IBeatmap? PreviewBeatmap { get; init; }
+
+        /// <summary>Whether the stable pieces shown play their entrance, as when the screen is entered.</summary>
+        public bool Animate { get; init; }
+
+        /// <summary>
+        /// Stable's online ranking page, reached by scrolling below the blocks; null when the score has none. Only used when the screen
+        /// starts from stable.
+        /// </summary>
+        public Func<ScoreInfo, Drawable>? SecondPage { get; init; }
+
+        /// <summary>Plays the applause, when no stable rank piece shown does.</summary>
+        public Action? Applaud { get; init; }
 
         public Action? Back { get; init; }
         public Drawable[] Buttons { get; init; } = Array.Empty<Drawable>();
@@ -59,41 +89,163 @@ namespace osu.Game.Screens.Ranking.Arranged
         }
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(SkinManager skins)
         {
             displayed = score.Value;
             var space = new Container { RelativeSizeAxes = Axes.Both };
+            var places = LazerResultsBlocks.Places.ToDictionary(p => p.ID, p => p.Bounds);
 
-            foreach (var (id, bounds) in LazerResultsBlocks.Places)
+            foreach (string id in order)
             {
-                var slot = new RitsuMainComponentSlot(id)
-                {
-                    DefaultVersion = { Value = start },
-                    ShownByDefault = { Value = start != RitsuComponentVersion.Lazer || id != RitsuResultsBlocks.GRAPH },
-                };
+                var slot = new RitsuMainComponentSlot(id);
                 slots.Add(id, slot);
-
-                var content = id switch
-                {
-                    RitsuResultsBlocks.BACK => LazerResultsBlocks.CreateBack(Back),
-                    RitsuResultsBlocks.BUTTONS => LazerResultsBlocks.CreateButtons(Buttons),
-                    RitsuResultsBlocks.OTHER_SCORES => createOtherScores(),
-                    _ => LazerResultsBlocks.CreateForScore(id, displayed, PreviewBeatmap),
-                };
-
-                var part = slot.Add(RitsuComponentVersion.Lazer, content);
-                part.Position = bounds.TopLeft;
-                part.Size = bounds.Size;
                 space.Add(slot);
-                space.Add(part);
+
+                var versions = RitsuResultsBlocks.VersionsOf(id);
+
+                if (versions.Contains(RitsuComponentVersion.Lazer))
+                {
+                    var content = id switch
+                    {
+                        RitsuResultsBlocks.BACK => LazerResultsBlocks.CreateBack(Back),
+                        RitsuResultsBlocks.BUTTONS => LazerResultsBlocks.CreateButtons(Buttons),
+                        RitsuResultsBlocks.OTHER_SCORES => createOtherScores(),
+                        _ => LazerResultsBlocks.CreateForScore(id, displayed, PreviewBeatmap),
+                    };
+
+                    var part = slot.Add(RitsuComponentVersion.Lazer, content);
+                    part.Position = places[id].TopLeft;
+                    part.Size = places[id].Size;
+                    space.Add(part);
+                }
+
+                if (versions.Contains(RitsuComponentVersion.Stable))
+                {
+                    var block = createStableBlock(id);
+                    var part = slot.Add(RitsuComponentVersion.Stable, block, block.Outline);
+                    part.RelativeSizeAxes = Axes.Both;
+                    space.Add(part);
+                }
             }
 
             space.Add(Zone);
-            InternalChild = new DrawSizePreservingFillContainer
+            InternalChildren = new Drawable[]
             {
-                TargetDrawSize = new Vector2(1366, 768),
-                Child = space,
+                // Stable darkens the beatmap's background behind its results.
+                dim = new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.Black },
+                new DrawSizePreservingFillContainer
+                {
+                    TargetDrawSize = new Vector2(1366, 768),
+                    Child = SecondPage == null || start != RitsuComponentVersion.Stable ? space : createPages(space, skins),
+                },
             };
+
+            applyStart();
+        }
+
+        private Drawable createPages(Drawable blocks, SkinManager skins) => new SkinProvidingContainer(skins.DefaultClassicSkin)
+        {
+            RelativeSizeAxes = Axes.Both,
+            Child = new SkinProvidingContainer(skins.CurrentSkin.Value)
+            {
+                RelativeSizeAxes = Axes.Both,
+                Children = new[]
+                {
+                    scroll = new OsuScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ScrollbarVisible = false,
+                        Child = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Vertical,
+                            Children = new Drawable[]
+                            {
+                                firstPage = new Container { RelativeSizeAxes = Axes.X, Height = 768, Child = blocks },
+                                secondPageHolder = new Container
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Child = SecondPage!(displayed),
+                                },
+                            },
+                        },
+                    },
+                    secondPageHint = new LegacyRankingOverlay.ScrollHintButton(@"v  Online Ranking  v") { Action = () => scroll?.ScrollToEnd() },
+                },
+            },
+        };
+
+        /// <summary>Goes back to the blocks from the second page; false when they are already shown.</summary>
+        internal bool HandleBackScroll()
+        {
+            if (scroll == null || scroll.Current <= 32)
+                return false;
+
+            scroll.ScrollToStart();
+            return true;
+        }
+
+        /// <summary>Changes which version each block has, and whether it shows, without a frame: the workshop's preview follows the style.</summary>
+        internal void SetStart(RitsuComponentVersion value)
+        {
+            if (value == start)
+                return;
+
+            start = value;
+            applyStart();
+        }
+
+        private void applyStart()
+        {
+            dim.Alpha = start == RitsuComponentVersion.Stable ? 0.8f : 0;
+
+            foreach (var (id, slot) in slots)
+            {
+                slot.ShownByDefault.Value = !RitsuResultsBlocks.HiddenByDefault(id, start);
+                slot.DefaultVersion.Value = start;
+            }
+        }
+
+        /// <summary>What the library's picture of a block's version shows: a stable block's main piece rather than the whole space it covers.</summary>
+        internal Drawable? PictureSubject(RitsuMainComponentSlot slot, RitsuComponentVersion version)
+            => slot.DrawableOf(version) is StableResultsBlock block ? block.Subject : slot.DrawableOf(version);
+
+        private StableResultsBlock createStableBlock(string id) => StableResultsBlock.Create(id, displayed, Back, PreviewBeatmap != null);
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (scroll != null)
+            {
+                // The first page is as high as the view, which may be higher than 768.
+                if (Math.Abs(firstPage!.Height - scroll.DrawHeight) > 0.1f)
+                    firstPage.Height = scroll.DrawHeight;
+
+                secondPageHint!.Alpha = scroll.Current <= 32 ? 1 : 0;
+            }
+
+            // The entrance waits for the frames to have chosen each block's version: they load with the zone, then claim their slot.
+            if (settledFrames < 3 && Zone.ComponentsLoaded && ++settledFrames == 3)
+                enter();
+        }
+
+        private void enter()
+        {
+            if (!Animate)
+                return;
+
+            var pieces = slots.Values.Where(s => s.Version.Value == RitsuComponentVersion.Stable && (s.Driver != null || s.ShownByDefault.Value))
+                              .Select(s => s.DrawableOf(RitsuComponentVersion.Stable)).OfType<StableResultsBlock>()
+                              .SelectMany(b => b.Pieces).ToArray();
+
+            StableResultsLayout.Animate(pieces, Time.Current);
+
+            // The stable rank piece applauds from a B up.
+            if (displayed.Rank < ScoreRank.B || !pieces.OfType<LegacyRankingGrade>().Any())
+                Applaud?.Invoke();
         }
 
         protected override void LoadComplete()
@@ -122,6 +274,18 @@ namespace osu.Game.Screens.Ranking.Arranged
 
             foreach (string id in LazerResultsBlocks.ScoreDependent)
                 slots[id].PartOf(RitsuComponentVersion.Lazer)!.SetContent(LazerResultsBlocks.CreateForScore(id, next, PreviewBeatmap));
+
+            foreach (var (id, slot) in slots)
+            {
+                if (id == RitsuResultsBlocks.BACK || slot.PartOf(RitsuComponentVersion.Stable) is not RitsuSlotPart part)
+                    continue;
+
+                var block = createStableBlock(id);
+                part.SetContent(block, block.Outline);
+            }
+
+            if (secondPageHolder != null)
+                secondPageHolder.Child = SecondPage!(next);
         }
     }
 }

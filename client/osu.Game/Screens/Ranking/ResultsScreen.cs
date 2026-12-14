@@ -67,6 +67,12 @@ namespace osu.Game.Screens.Ranking
 
         protected virtual bool SupportsArrangement => false;
 
+        [Resolved]
+        private OsuGame? game { get; set; }
+
+        [Resolved]
+        private osu.Game.Online.API.IAPIProvider localApi { get; set; } = null!;
+
         internal RitsuArrangedResults? Arranged { get; private set; }
 
         /// <summary>Ritsu: everything the screen shows of its own, hidden behind an arrangement.</summary>
@@ -351,7 +357,7 @@ namespace osu.Game.Screens.Ranking
             // el legacy skineado. Depth MinValue: los subclasses (multi team results) agregan su
             // chrome DESPUES de este load y quedaria dibujado encima del panel legacy si no.
             if (arrange)
-                showArrangement();
+                showArrangement(entering: true);
             else if (useLegacyResults.Value)
                 addLegacyOverlay();
 
@@ -448,22 +454,31 @@ namespace osu.Game.Screens.Ranking
                 : null;
         }
 
-        private void showArrangement()
+        private void showArrangement(bool entering)
         {
             arrangedStart = arrangementStart()!.Value;
 
+            var shown = SelectedScore.Value ?? Score!;
             var actions = createActionButtons();
             foreach (var action in actions.Where(b => b is ReplayDownloadButton or RetryButton))
                 action.Width = 180;
 
             StockContent.Hide();
-            popover.Add(Arranged = new RitsuArrangedResults(arrangedStart.Value, new Bindable<ScoreInfo>(SelectedScore.Value ?? Score!), withOwnScore(fetchedScores))
+            popover.Add(Arranged = new RitsuArrangedResults(arrangedStart.Value, new Bindable<ScoreInfo>(shown), withOwnScore(fetchedScores))
             {
                 Back = this.Exit,
                 Buttons = actions.ToArray(),
+                Animate = entering,
+                Applaud = () => PlayApplause(shown.Rank),
+                // Like the unarranged stable screen: only the player's own scores have an online ranking page.
+                SecondPage = shown.UserID == localApi.LocalUser.Value?.OnlineID ? s => new LegacyOnlineRanking(s) : null,
             });
             Arranged.SelectedScore.BindValueChanged(s => SelectedScore.Value = s.NewValue);
             BackButtonVisibility.Value = false;
+
+            // The stable results have no top bar.
+            if (!entering && arrangedStart == RitsuComponentVersion.Stable)
+                game?.Toolbar.Hide();
         }
 
         private IReadOnlyList<ScoreInfo> withOwnScore(IReadOnlyList<ScoreInfo> others)
@@ -490,6 +505,10 @@ namespace osu.Game.Screens.Ranking
 
             if (start != arrangedStart && Arranged != null)
             {
+                // The unarranged stable ranking has no top bar either: showing it in between would make it flash.
+                if (arrangedStart == RitsuComponentVersion.Stable && style != ResultsScreenStyle.Legacy && this.IsCurrentScreen())
+                    game?.Toolbar.Show();
+
                 popover.Remove(Arranged, true);
                 Arranged = null;
                 arrangedStart = null;
@@ -511,7 +530,7 @@ namespace osu.Game.Screens.Ranking
             if (start != null && Arranged == null)
             {
                 StatisticsPanel.Hide();
-                showArrangement();
+                showArrangement(entering: false);
             }
             else if (start == null && style == ResultsScreenStyle.Legacy && legacyOverlay == null)
                 // The score was already applauded when the screen was entered.
@@ -844,7 +863,7 @@ namespace osu.Game.Screens.Ranking
         public override bool OnBackButton()
         {
             if (Arranged != null)
-                return false;
+                return Arranged.HandleBackScroll();
 
             if (noticeOverlay?.State.Value == Visibility.Visible)
             {

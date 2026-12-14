@@ -118,7 +118,14 @@ namespace osu.Game.Screens.Ranking
     public partial class StableResultsPieces : CompositeDrawable, IRitsuStableResultsActions, IKeyBindingHandler<GlobalAction>
     {
         private readonly ScoreInfo score;
-        private readonly bool animate;
+        private readonly bool? animate;
+        private readonly Func<IReadOnlyList<Drawable>> create;
+
+        /// <summary>Whether these pieces hold the replay: its download state, and the save and export hotkeys.</summary>
+        public bool HandlesReplay { get; init; } = true;
+
+        /// <summary>Whether this is an example, in a preview: the retry and watch replay buttons show and do nothing.</summary>
+        public bool Example { get; init; }
 
         private readonly Bindable<IScoreInfo> scoreBindable;
         private readonly Bindable<DownloadState> replayState = new Bindable<DownloadState>();
@@ -141,10 +148,14 @@ namespace osu.Game.Screens.Ranking
         [Resolved]
         private ScoreModelDownloader scoreDownloader { get; set; } = null!;
 
-        public StableResultsPieces(ScoreInfo score, bool animate)
+        /// <param name="score">The score shown.</param>
+        /// <param name="animate">True to play the entrance, false to show the pieces at rest, null when whoever holds them plays it.</param>
+        /// <param name="create">The pieces to draw; all of them when null.</param>
+        public StableResultsPieces(ScoreInfo score, bool? animate, Func<IReadOnlyList<Drawable>>? create = null)
         {
             this.score = score;
             this.animate = animate;
+            this.create = create ?? StableResultsLayout.CreatePieces;
             scoreBindable = new Bindable<IScoreInfo>(score);
             RelativeSizeAxes = Axes.Both;
         }
@@ -160,10 +171,11 @@ namespace osu.Game.Screens.Ranking
         [BackgroundDependencyLoader]
         private void load(ISkinSource skin)
         {
-            Pieces = StableResultsLayout.CreatePieces();
+            Pieces = create();
             StableResultsLayout.Apply(Pieces, skin);
 
-            AddInternal(new ScoreDownloadTracker(score) { State = { BindTarget = replayState } });
+            if (HandlesReplay && !Example)
+                AddInternal(new ScoreDownloadTracker(score) { State = { BindTarget = replayState } });
             AddRangeInternal(Pieces);
         }
 
@@ -171,19 +183,19 @@ namespace osu.Game.Screens.Ranking
         {
             base.LoadComplete();
 
-            replayState.BindValueChanged(_ => canWatchReplay.Value = resultsScreen?.AllowWatchingReplay != false
-                                                                     && (replayState.Value == DownloadState.LocallyAvailable || score.HasOnlineReplay), true);
+            replayState.BindValueChanged(_ => canWatchReplay.Value = Example || (resultsScreen?.AllowWatchingReplay != false
+                                                                                 && (replayState.Value == DownloadState.LocallyAvailable || score.HasOnlineReplay)), true);
 
-            if (animate)
+            if (animate == true)
                 StableResultsLayout.Animate(Pieces, Time.Current);
-            else
+            else if (animate == false)
             {
                 foreach (var piece in Pieces.OfType<IAnimatableSkinnable>())
                     piece.FinishAnimating();
             }
         }
 
-        public bool CanRetry => player != null && resultsScreen?.AllowRetry == true;
+        public bool CanRetry => Example || (player != null && resultsScreen?.AllowRetry == true);
 
         public void PerformRetry() => player?.Restart();
 
@@ -206,7 +218,7 @@ namespace osu.Game.Screens.Ranking
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
-            if (e.Repeat)
+            if (e.Repeat || !HandlesReplay || Example)
                 return false;
 
             switch (e.Action)

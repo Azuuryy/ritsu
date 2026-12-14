@@ -39,8 +39,11 @@ namespace osu.Game.Screens.SkinWorkshop
 
     /// <summary>Ritsu: one version of one of a screen's own components (Interface Workshop, part 1a).</summary>
     public sealed record MainComponentEntry(string ComponentID, RitsuComponentVersion Version)
-        : WorkshopInterfaceEntry($"{RitsuSongSelectComponents.NameOf(ComponentID)} — {versionName(ComponentID, Version)}")
+        : WorkshopInterfaceEntry($"{componentName(ComponentID)} — {versionName(ComponentID, Version)}")
     {
+        private static string componentName(string id)
+            => RitsuResultsBlocks.All.Contains(id) ? RitsuResultsBlocks.NameOf(id) : RitsuSongSelectComponents.NameOf(id);
+
         // The stable top bar is no bar at all: its tile says so.
         private static string versionName(string id, RitsuComponentVersion version)
             => id == RitsuSongSelectComponents.TOP_BAR && version == RitsuComponentVersion.Stable ? "No top bar" : version.ToString();

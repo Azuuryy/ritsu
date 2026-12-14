@@ -7,6 +7,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Platform;
 using osu.Framework.Input.Events;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
@@ -27,11 +28,10 @@ using osuTK.Input;
 
 namespace osu.Game.Screens.InterfaceWorkshop
 {
-    public partial class WorkshopResultsLayoutEditor : WorkshopInterfaceEditor
+    public partial class WorkshopResultsLayoutEditor : WorkshopInterfaceEditor, IWorkshopPictureSource
     {
         private readonly WorkshopResultsEditor styles;
         private RitsuInterfaceEditSession? observedSession;
-        private ResultsScreenStyle unsupportedStyle;
         private RitsuArrangedResults preview = null!;
         private Container canvas = null!;
         private WorkshopScreenSurround surround = null!;
@@ -53,14 +53,31 @@ namespace osu.Game.Screens.InterfaceWorkshop
         public WorkshopResultsLayoutEditor(WorkshopResultsEditor styles)
         {
             this.styles = styles;
-            unsupportedStyle = styles.Style.Value;
         }
+
+        // Ritsu: the library's pictures of the blocks, and what takes them from the preview.
+        private RitsuLibraryPictures pictures = null!;
+
+        internal WorkshopComponentPhotographer Photographer { get; private set; } = null!;
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
             rulesets = parent.Get<IRulesetStore>();
-            return base.CreateChildDependencies(parent);
+            var dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
+            dependencies.Cache(pictures = new RitsuLibraryPictures(parent.Get<Storage>()));
+            return dependencies;
         }
+
+        IEnumerable<(string id, RitsuComponentVersion version)> IWorkshopPictureSource.WantedPictures
+            => RitsuResultsBlocks.All.SelectMany(id => RitsuResultsBlocks.VersionsOf(id).Select(version => (id, version)));
+
+        RitsuMainComponentSlot? IWorkshopPictureSource.PictureSlot(string id)
+            => preview.IsLoaded ? preview.Slots.GetValueOrDefault(id) : null;
+
+        Drawable? IWorkshopPictureSource.PictureSubject(RitsuMainComponentSlot slot, RitsuComponentVersion version) => preview.PictureSubject(slot, version);
+
+        // The example score already shows everything.
+        IDisposable? IWorkshopPictureSource.ShowPictureSample(string id) => null;
 
         protected override Drawable CreatePreview()
         {
@@ -149,6 +166,17 @@ namespace osu.Game.Screens.InterfaceWorkshop
             base.LoadComplete();
             AddInternal(new BlockPicker(selectAt) { RelativeSizeAxes = Axes.Both, Depth = float.MinValue });
             Previewing.BindValueChanged(p => surround.ShowOutline = !p.NewValue, true);
+
+            AddInternal(Photographer = new WorkshopComponentPhotographer(this, pictures) { RelativeSizeAxes = Axes.Both });
+
+            // The library hides the preview, so the versions are switched behind it.
+            ShowLibrary.BindValueChanged(_ =>
+            {
+                if (ShowLibrary.Value)
+                    Photographer.Start();
+                else
+                    Photographer.Stop();
+            }, true);
             styles.Style.BindValueChanged(_ => canvas.Alpha = styles.CanArrange ? 1 : 0, true);
         }
 
@@ -158,6 +186,10 @@ namespace osu.Game.Screens.InterfaceWorkshop
         protected override void Update()
         {
             base.Update();
+
+            // The preview follows the style, and an undo which changes it.
+            if (RitsuResultsBlocks.StartingPointFor(styles.Style.Value) is RitsuComponentVersion shown)
+                preview.SetStart(shown);
             if (AttachedPreview != null || !preview.Zone.ComponentsLoaded || preview.Zone.InterfaceReloadScheduled)
                 return;
 
@@ -173,9 +205,6 @@ namespace osu.Game.Screens.InterfaceWorkshop
         {
             var start = RitsuResultsBlocks.StartingPointFor(next);
             var previousStart = RitsuResultsBlocks.StartingPointFor(previous);
-
-            if (start == null)
-                unsupportedStyle = next;
 
             if (Session == null || start == previousStart)
                 return;
@@ -224,12 +253,12 @@ namespace osu.Game.Screens.InterfaceWorkshop
         private void restoreStyleFromDraft()
         {
             var start = observedSession?.Draft?.StartingPoint;
+
+            // A style without blocks shows an empty stable draft: that says nothing about the style.
             if (start == null || start == RitsuResultsBlocks.StartingPointFor(styles.Style.Value) || !styles.CanArrange && start == RitsuComponentVersion.Stable)
                 return;
 
-            styles.RestoreStyle(start == RitsuResultsBlocks.StartingPointFor(ResultsScreenStyle.Default)
-                ? ResultsScreenStyle.Default
-                : unsupportedStyle);
+            styles.RestoreStyle(start == RitsuComponentVersion.Lazer ? ResultsScreenStyle.Default : ResultsScreenStyle.Legacy);
         }
 
         internal void ResetLayout()
@@ -259,6 +288,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         public override void Stop()
         {
+            // Null if the editor never loaded.
+            Photographer?.Stop();
             stopObserving();
             base.Stop();
         }
@@ -284,7 +315,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 bool atDefaultPlace = frame.FollowsDefault.Value == true || (frame.Anchor == Anchor.TopLeft && frame.Origin == Anchor.TopLeft
                     && Vector2.Distance(frame.Position, preview.Zone.ToLocalSpace(slot.DefaultScreenBounds.TopLeft)) < 0.1f);
 
-                return layer.Hidden || layer.Locked || !atDefaultPlace || !slot.ShownByDefault.Value || frame.Version.Value != start
+                return layer.Hidden || layer.Locked || !atDefaultPlace || !slot.ShownByDefault.Value || frame.Version.Value != slot.Offered(start)
                        || frame.Opacity.Value != 1 || frame.Tint.Value != Colour4.White || frame.Scale != Vector2.One || frame.Rotation != 0;
             }));
 
@@ -297,12 +328,12 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 return false;
 
             var slot = preview.Slots.Values.LastOrDefault(s => s.Driver == null && s.ShownByDefault.Value && s.DefaultScreenBounds.Contains(position));
-            return slot != null && SetVersion(slot.ID, slot.DefaultVersion.Value);
+            return slot != null && SetVersion(slot.ID, slot.Offered(slot.DefaultVersion.Value));
         }
 
         public override bool SetVersion(string componentID, RitsuComponentVersion version)
         {
-            if (!styles.CanArrange || version != RitsuResultsBlocks.StartingPointFor(styles.Style.Value)
+            if (!styles.CanArrange
                 || Session is not { ReloadPending: false } session || !CanPlace(out var target)
                 || !target.ComponentsLoaded || !preview.Slots.TryGetValue(componentID, out var slot) || slot.PartOf(version) == null)
                 return false;
@@ -314,7 +345,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
                     return false;
 
                 frame = RitsuMainComponent.For(componentID, version);
-                if (slot.ShownByDefault.Value)
+                // A frame for what the screen already shows changes nothing: it is not an undo step, so selecting saves nothing.
+                if (slot.ShownByDefault.Value && version == slot.Offered(slot.DefaultVersion.Value))
                     target.Add(frame);
                 else
                 {
@@ -327,6 +359,16 @@ namespace osu.Game.Screens.InterfaceWorkshop
             if (session.IsLocked(frame))
                 return false;
 
+            if (frame.Version.Value != version)
+            {
+                BeginChange();
+                frame.Version.Value = version;
+                frame.Scale = Vector2.One;
+                frame.Rotation = 0;
+                frame.ResetToDefaultPlace();
+                EndChange();
+            }
+
             SelectedComponents.Clear();
             SelectedComponents.Add(frame);
             return true;
@@ -334,11 +376,10 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         protected override Drawable? CreateLibrary()
         {
-            if (!styles.CanArrange || PlacementTarget is not SkinnableContainer target
-                || RitsuResultsBlocks.StartingPointFor(styles.Style.Value) is not RitsuComponentVersion start)
+            if (!styles.CanArrange || PlacementTarget is not SkinnableContainer target)
                 return null;
 
-            var entries = preview.Slots.Values.Where(s => s.PartOf(start) != null).Select(s => new MainComponentEntry(s.ID, start)).ToArray();
+            var entries = RitsuResultsBlocks.All.SelectMany(id => RitsuResultsBlocks.VersionsOf(id).Select(v => new MainComponentEntry(id, v))).ToArray();
             var library = new WorkshopComponentLibrary(target, entries);
             library.Picked += entry =>
             {

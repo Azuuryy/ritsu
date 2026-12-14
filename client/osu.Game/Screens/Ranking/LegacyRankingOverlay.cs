@@ -316,7 +316,8 @@ namespace osu.Game.Screens.Ranking
                 // que era quien lo disparaba al final de su animacion) se suprime en este modo,
                 // asi que lo tocamos nosotros. Schedule: PlayApplause exige IsCurrentScreen.
                 var score = screen.SelectedScore.Value ?? screen.Score;
-                if (score != null && Applauds)
+                // Ritsu: from a B up, the stable rank piece applauds itself; playing it here too would double it.
+                if (score != null && Applauds && score.Rank < ScoreRank.B)
                     Schedule(() => screen.PlayApplause(score.Rank));
             }
             else
@@ -468,7 +469,7 @@ namespace osu.Game.Screens.Ranking
         /// el titulo del mapa / creador / jugador, y el ranking-title colgando arriba a la
         /// derecha. no scrollea con el panel.
         /// </summary>
-        private partial class HeaderStrip : CompositeDrawable
+        internal partial class HeaderStrip : CompositeDrawable
         {
             private readonly ScoreInfo score;
 
@@ -531,7 +532,7 @@ namespace osu.Game.Screens.Ranking
         /// REAL de stable (texturas button-left/middle/right, three-slice, tinte BlueViolet),
         /// invita a scrollear a la seccion de abajo y desaparece mientras la vista no este arriba.
         /// </summary>
-        private partial class ScrollHintButton : OsuClickableContainer
+        internal partial class ScrollHintButton : OsuClickableContainer
         {
             private readonly string text;
 
