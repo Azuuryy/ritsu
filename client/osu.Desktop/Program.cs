@@ -345,7 +345,7 @@ namespace osu.Desktop
             try
             {
             bool isUpdateHook = (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) && args.Length > 0 && args[0] is "--veloapp-install" or "--veloapp-updated" or "--veloapp-obsolete" or "--veloapp-uninstall";
-            if (isUpdateHook || Updater.RitsuUpdateManager.IsManagedInstallation)
+            if (!OperatingSystem.IsMacOS() && (isUpdateHook || Updater.RitsuUpdateManager.IsManagedInstallation))
                 VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
             if (isUpdateHook)
                 return;

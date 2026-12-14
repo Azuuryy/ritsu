@@ -23,7 +23,7 @@ namespace osu.Desktop.Updater
     {
         protected static string? PublicKey { get; } = loadPublicKey();
 
-        public static bool IsManagedInstallation => RitsuVelopackUpdateManager.ManagedInstallation;
+        public static bool IsManagedInstallation => OperatingSystem.IsMacOS() ? RitsuMacUpdateManager.ManagedInstallation : RitsuVelopackUpdateManager.ManagedInstallation;
 
         public static RitsuUpdateManager? Create()
         {
@@ -37,7 +37,7 @@ namespace osu.Desktop.Updater
         public override bool UsesRitsuReleaseFeed => true;
 
         [Resolved]
-        private OsuGame game { get; set; } = null!;
+        protected OsuGame game { get; set; } = null!;
 
         [Resolved]
         private IDialogOverlay dialogs { get; set; } = null!;
@@ -50,6 +50,11 @@ namespace osu.Desktop.Updater
         private bool retryOnReturn;
 
         protected abstract Task<RitsuPendingUpdate?> Download(CancellationToken cancellationToken);
+
+        protected void PostNotification(string text)
+        {
+            Schedule(() => Notifications.Post(new SimpleNotification { Text = text }));
+        }
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)

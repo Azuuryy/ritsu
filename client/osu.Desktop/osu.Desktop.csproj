@@ -46,6 +46,7 @@
   </ItemGroup>
   <ItemGroup Label="Resources">
     <EmbeddedResource Include="ritsu.ico" />
+    <EmbeddedResource Include="Updater/ritsu-mac-update.sh" LogicalName="Ritsu.MacUpdate.sh" />
     <EmbeddedResource Include="$(RitsuUpdatePublicKey)" LogicalName="Ritsu.UpdatePublicKey.pem" Condition="'$(RitsuUpdatePublicKey)' != ''" />
     <!-- CC BY-NC 4.0 seccion 3(a): la atribucion tiene que viajar con el material -->
     <Content Include="../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
