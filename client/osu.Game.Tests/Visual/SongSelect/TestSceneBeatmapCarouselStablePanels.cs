@@ -130,6 +130,16 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
+        public void ScrollbarKeepsToTheShownList()
+        {
+            useStable();
+            AddAssert("below the header", () => Carousel.ScrollbarPadding.top, () => Is.EqualTo(Screens.Select.SongSelect.LEGACY_LIST_TOP + 5));
+            AddAssert("above the footer", () => Carousel.ScrollbarPadding.bottom, () => Is.EqualTo(101));
+            AddStep("lazer panels", () => Carousel.PanelStyle = RitsuListStyle.Lazer);
+            AddAssert("lazer's again", () => Carousel.ScrollbarPadding.bottom, () => Is.EqualTo(70));
+        }
+
+        [Test]
         public void StylesKeepSelection()
         {
             AddBeatmaps(10, 3);

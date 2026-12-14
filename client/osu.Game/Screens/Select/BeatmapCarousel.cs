@@ -79,6 +79,11 @@ namespace osu.Game.Screens.Select
 
         private RitsuListStyle panelStyle;
 
+        internal (float top, float bottom) ScrollbarPadding => (Scroll.ScrollbarPaddingTop, Scroll.ScrollbarPaddingBottom);
+
+        // The stable footer's bar, in the stable 1366x768 space.
+        private const float stable_footer_height = 96;
+
         /// <summary>Ritsu: which panels the list draws (part 2e). The filter, the selection and the keyboard are the same for both.</summary>
         internal RitsuListStyle PanelStyle
         {
@@ -90,6 +95,11 @@ namespace osu.Game.Screens.Select
 
                 panelStyle = value;
                 applyMovement();
+
+                // Ritsu: the stable list's scrollbar keeps to where the list shows, between the header and the footer.
+                bool stable = value == RitsuListStyle.Stable;
+                Scroll.ScrollbarPaddingTop = stable ? SongSelect.LEGACY_LIST_TOP + 5 : 5;
+                Scroll.ScrollbarPaddingBottom = stable ? stable_footer_height + 5 : 70;
 
                 // Positions and drawables both depend on the style.
                 if (IsLoaded && Criteria != null)
