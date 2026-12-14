@@ -35,6 +35,9 @@ namespace osu.Game.Screens.Select
         private const float step = 118.4f;
         private const float tab_height = 38.4f;
 
+        // The classic selection-tab's height: its middle is the strip's.
+        private const float classic_tab_height = 24;
+
         /// <summary>Where the strip sits in the 1366x768 space.</summary>
         public static readonly Vector2 POSITION = new Vector2(733.8f, 46.8f);
 
@@ -74,8 +77,11 @@ namespace osu.Game.Screens.Select
                 backgroundLayer.Add(backgrounds[i] = new Sprite
                 {
                     Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.Centre,
+                    // Ritsu: placed by its top, where the classic tab's is: a skin's taller tab paints its band there, under the holes
+                    // its image above leaves for the tab names.
+                    Origin = Anchor.TopCentre,
                     X = i * step + step / 2,
+                    Y = -classic_tab_height / 2,
                     Size = tabTexture == null ? Vector2.Zero : new Vector2(tabTexture.DisplayWidth, tabTexture.DisplayHeight),
                     Texture = tabTexture,
                     Colour = crimson,
