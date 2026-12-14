@@ -2684,7 +2684,10 @@ namespace osu.Game
 
                 // Ritsu: the stable ranking has no top bar; showing it until the screen has loaded would make it flash.
                 if (newScreen.HideOverlaysOnEnter || newScreen is SoloResultsScreen { Score: not null } && LocalConfig.Get<bool>(OsuSetting.ToriiStableResults))
+                {
                     CloseAllOverlays();
+                    Toolbar.StayClosed();
+                }
                 else
                     Toolbar.Show();
 

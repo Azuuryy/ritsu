@@ -208,6 +208,9 @@ namespace osu.Game.Overlays.Toolbar
         }
 
         /// <summary>Ritsu: gives the top bar back to the screen that leads now. Its default version is Lazer until Song Select lends it again.</summary>
+        /// <summary>Ritsu: the bar given back by a screen that removed it does not open by itself, for a screen which is entered without it.</summary>
+        internal void StayClosed() => wasRemoved = false;
+
         internal void ReleaseTopBar()
         {
             TopBarSlot.DefaultVersion.Value = RitsuComponentVersion.Lazer;
