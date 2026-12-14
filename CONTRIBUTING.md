@@ -79,4 +79,4 @@ Keep the upstream copyright headers and notices, and add new credits only when t
 
 ## Reporting issues
 
-Report bugs and suggest features in [GitHub issues](https://github.com/Azuuryy/ritsu/issues), or on the [Discord server](https://discord.gg/QESZQbgzBv) for questions. Include the Ritsu version, your operating system and its version (Windows, or the Linux and macOS preview builds), whether the data source is local storage or a linked osu!lazer folder, reproduction steps, and `torii-crash.txt` from **Settings → General → Open Torii folder** when the client does not start.
+Report bugs and suggest features in [GitHub issues](https://github.com/Azuuryy/ritsu/issues), or on the [Discord server](https://discord.gg/QESZQbgzBv) for questions. Include the Ritsu version, your operating system and its version (Windows, or the Linux and macOS preview builds), whether the data source is local storage or a linked osu!lazer folder, reproduction steps, and `ritsu-crash.txt` from **Settings → General → Open Ritsu folder** when the client does not start.

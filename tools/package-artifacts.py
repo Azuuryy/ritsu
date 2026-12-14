@@ -28,7 +28,7 @@ PREVIEW_NOTE = '''Ritsu {version} preview build for {platform}.
 
 This package was cross-published from Windows and has not been launched or validated on {platform}. It is provided for volunteer compatibility feedback, not as a confirmed supported build.
 
-Ritsu is an offline local-play client. Online services remain disabled. Report the OS version, CPU architecture, launch result, and torii-crash.txt if startup fails.
+Ritsu is an offline local-play client. Online services remain disabled. Report the OS version, CPU architecture, launch result, and ritsu-crash.txt if startup fails.
 
 macOS package: unsigned and not notarized. macOS may display a Gatekeeper warning.
 '''
@@ -113,7 +113,7 @@ def package_linux(staging, output, version):
 
 
 def package_macos(staging, output, root, version, rid, arch):
-    app = staging / 'Torii Nova.app'
+    app = staging / 'Ritsu.app'
     contents = app / 'Contents'
     macos = contents / 'MacOS'
     resources = contents / 'Resources'
@@ -122,14 +122,14 @@ def package_macos(staging, output, root, version, rid, arch):
 
     write_preview_note(staging, version, f'macOS {arch}')
     for item in list(staging.iterdir()):
-        if item == app or item.name == 'PREVIEW-PLATFORMS.txt' or item.name == 'Torii Nova.app':
+        if item == app or item.name == 'PREVIEW-PLATFORMS.txt' or item.name == 'Ritsu.app':
             continue
         shutil.move(str(item), macos / item.name)
     shutil.copy2(root / 'client/osu.Desktop/torii.icns', resources / 'torii.icns')
 
     plist = {
-        'CFBundleName': 'Torii Nova',
-        'CFBundleDisplayName': 'Torii Nova',
+        'CFBundleName': 'Ritsu',
+        'CFBundleDisplayName': 'Ritsu',
         'CFBundleIdentifier': 'com.shikkesora.torii',
         'CFBundleVersion': version,
         'CFBundleShortVersionString': version,

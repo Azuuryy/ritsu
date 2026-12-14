@@ -2,6 +2,20 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## 0.7.0: results in blocks — 2026-12-14
+
+Nathan validated in game, on `feat/skin-workshop-retouches`, the results screen's stable and lazer blocks at commit `ed0762e5d3`, then the g0v0 blocks at commit `e93a903dd0`, both on 2026-12-14.
+
+- **Automated, at `e93a903dd0`.** The results, ranking, interface and workshop tests: 679 of 685 passed. The six failures predate this work (`TestPPShownAsProvisionalWhenBeatmapHasNoLeaderboard`, `TestOnePause`, `TestLocalLeaderboardWithOfflineScore`, `TestLocalLeaderboardWithOnlineScore`, `TestTaggingInteractionWithLocalScores`, `TestTaggingWhenRankTooLow`). `TestTaggingConvert` failed once in an earlier run of the same suite on a value of the PP breakdown chart that was not a number, then passed alone three times.
+- The release packages of 0.7.0 have not been built or launched yet. Linux and macOS packages stay unvalidated previews.
+
+## Desktop builds, shader comparison and Song Select sweeper — 2026-12-14
+
+- **Linux x64 under Ubuntu WSL2.** A self-contained Debug build reached the main menu and the first-run storage screen with OpenGL under WSLg and dummy audio. MIDI initialisation reported a missing `asound` library. The standalone Max PP worker completed all eight variants of a repository test beatmap with server GC enabled. Native audio, gameplay and long sessions still need checking.
+- **macOS x64 and arm64.** Self-contained Debug builds cross-published from Windows. Both macOS builds and the Linux build exclude the Windows x64 DXVK and Zink libraries. macOS runtime checks and Windows and Linux ARM64 builds remain open.
+- **Windows x64 shaders.** Fixed samples exercised the texture, slider path and triangle gradients on Direct3D 11, OpenGL, Vulkan, Deferred Direct3D 11 and Deferred Vulkan. The path and triangle regions matched pixel for pixel. The texture region differed by at most one RGB level across 29 pixels. The Skin Workshop comparison scene is available as `TestSceneRitsuShaderComparison` in the test browser. Cursor trails in motion and the other renderer configurations still need visual checks.
+- **Song Select.** Bootstrap and 71 targeted tests passed. The sweeper regression checks that an uncached difficulty sort is updated using stars for the requested custom Double Time speed. The progress pill still needs an in-game review in both layouts.
+
 ## Interface sets and Play menu (parts 2a to 2c) — 2026-12-13
 
 Nathan validated the Play menu in the Interface Workshop in game on 2026-12-13, at commit `847e9afaf3` of `feat/skin-workshop-retouches`. Reported then: on the stable screen the beatmap list is still lazer's (its stable version is not built yet).

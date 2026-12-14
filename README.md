@@ -43,6 +43,10 @@ The Modosu/MOsu training mods are part of the shared osu! mod list, with presets
 
 <!-- MEDIA: RandomV2 and Circle Generation in action (480x270 each). -->
 
+### Make it yours
+
+The Skin Workshop retouches any skin without changing its files and arranges the gameplay screen. The Interface Workshop arranges Song Select and the results screen, mixing lazer, stable and g0v0 parts.
+
 ### Find the right map
 
 Sort and group beatmaps by perfect-play PP or farmability, filter by PP range, and precalculate Max PP in the background. Local leaderboards sort by PP, and a play queue lets you chain maps, shuffle them and play through them.
@@ -83,5 +87,6 @@ Ritsu is based on Torii `v2026.1026.0-torii`. The November 2026 review used Tori
 - [**osu!**](https://github.com/ppy/osu) / [**osu!framework**](https://github.com/ppy/osu-framework), by ppy and their contributors: the engine, gameplay, and original tools.
 - [**Modosu**](https://github.com/Azuuryy/Modosu), maintained by Azury.
 - [**MOsu**](https://github.com/p-720/mosu), by p-720 and its contributors: the origin of the Modosu work. MOsu has since been discontinued and points its players to Ritsu.
+- [**Patchsu v1.5**](https://github.com/UrQty1/Patchsu/releases/tag/v1.5), by PorkingMane and Patchsu contributors: a reference for editable score simulation, RandomV2, Streamline's stream detection, and the Hit Sounder correction.
 
 Contributions from these projects remain credited to their original authors. Client, framework, and resource notices are preserved. The Metronome, Spacing Adjust, Fun Spacing, Circle Generation, No Sliding, RandomV2, and Miss Challenge mods are adapted from Modosu/MOsu; their GPL-3.0 license is kept in [`LICENCE-Modosu.txt`](LICENCE-Modosu.txt) and in the package.

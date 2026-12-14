@@ -117,3 +117,12 @@ Use for any stable-version component of Song Select.
 
 - Pop-ups, menus and panels show the menu's background by default, in sync with its rotation, never a background of their own.
 - A picture (beatmap or skin) is darkened more than a Ritsu style, and a setting lets the player fix a Ritsu style instead.
+
+## Approved: results blocks (Nathan, 2026-12-14)
+
+Use for any block of an arranged screen (`RitsuArrangedResults`, `RitsuResultsBlocks`).
+
+- A screen is cut into blocks named by what the player reads (rank, score, mods), not by their code. Each block offers every version that draws it: lazer, stable, g0v0.
+- A version is the original screen's own drawing, not a lookalike: build the screen's pieces and keep one block's.
+- A set without a saved layout keeps the unchanged screen.
+- A screen's buttons act on the blocks: details open over the rank and Escape closes them; a block the player has placed is never moved by a button.
