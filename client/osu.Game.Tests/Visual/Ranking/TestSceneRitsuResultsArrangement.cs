@@ -18,6 +18,8 @@ using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Contracted;
+using osu.Framework.Graphics.Containers;
+using osu.Game.Screens.Ranking.Arranged;
 using osu.Game.Skinning;
 using osu.Game.Skinning.Interfaces;
 using osu.Game.Tests.Resources;
@@ -63,7 +65,7 @@ namespace osu.Game.Tests.Visual.Ranking
 
                 return Vector2.Distance(view.Zone.ToLocalSpace(title.ScreenSpaceDrawQuad.TopLeft), frame.Position) < 0.1f;
             });
-            AddAssert("original score card is hidden", () => !screen.ChildrenOfType<ScorePanel>().Any());
+            AddUntilStep("original score card is hidden", () => !screen.StockContent.IsPresent);
         }
 
         [Test]
@@ -79,6 +81,44 @@ namespace osu.Game.Tests.Visual.Ranking
             });
             AddStep("show the same score in the view", () => screen.Arranged!.Show(screen.SelectedScore.Value!));
             AddUntilStep("no panel is drawn", () => !screen.Arranged!.Slots[RitsuResultsBlocks.MODS].PartOf(RitsuComponentVersion.Lazer)!.ChildrenOfType<Box>().Any());
+        }
+
+        [Test]
+        public void TestSwitchingToStableWhileOpenShowsTheStableRanking()
+        {
+            show();
+            AddAssert("no stable ranking", () => !screen.ChildrenOfType<LegacyRankingOverlay>().Any());
+            switchTo(null, ResultsScreenStyle.Legacy);
+            AddUntilStep("the stable ranking is shown", () => screen.ChildrenOfType<LegacyRankingOverlay>().SingleOrDefault()?.ChildrenOfType<StableResultsPieces>().Any() == true);
+        }
+
+        [Test]
+        public void TestSwitchingFromStableWhileOpenRemovesTheStableRanking()
+        {
+            show(style: ResultsScreenStyle.Legacy);
+            AddUntilStep("the stable ranking is shown", () => screen.ChildrenOfType<LegacyRankingOverlay>().Any());
+            AddWaitStep("let the details settle", 5);
+            switchTo(null, ResultsScreenStyle.V2);
+            AddUntilStep("Modern V2 is on screen", () => !screen.ChildrenOfType<LegacyRankingOverlay>().Any()
+                && screen.ChildrenOfType<V2ResultsPanel>().SingleOrDefault()?.IsPresent == true);
+            switchTo(null, ResultsScreenStyle.Default);
+            AddUntilStep("the score card is on screen", () => screen.ChildrenOfType<ScorePanelList>().Single().IsPresent
+                && screen.ChildrenOfType<ScorePanel>().Any(panel => panel.IsPresent));
+            AddAssert("the statistics are closed", () => screen.DetailsVisibility, () => Is.EqualTo(Visibility.Hidden));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("Escape leaves", () => !screen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestSwitchingSetsWhileOpenAppliesTheLayout()
+        {
+            show();
+            switchTo(layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.TITLE, RitsuComponentVersion.Lazer)), ResultsScreenStyle.Default);
+            AddUntilStep("the blocks are shown", () => screen.Arranged?.IsLoaded == true);
+            AddUntilStep("the score card is hidden", () => !screen.StockContent.IsPresent);
+            switchTo(null, ResultsScreenStyle.Default);
+            AddUntilStep("the blocks are gone", () => screen.Arranged == null && !screen.ChildrenOfType<RitsuArrangedResults>().Any());
+            AddUntilStep("the score card is back", () => screen.ChildrenOfType<ScorePanel>().Any(panel => panel.IsPresent));
         }
 
         [Test]
@@ -163,6 +203,21 @@ namespace osu.Game.Tests.Visual.Ranking
             AddUntilStep("frame hides the block", () =>
                 screen.Arranged?.Slots[id].Driver is RitsuMainComponent driver && driver.Opacity.Value == 0
                 && driver.Slot?.PartOf(RitsuComponentVersion.Lazer)?.Children.Single().Alpha == 0);
+        }
+
+        private void switchTo(RitsuInterfaceVersion? layout, ResultsScreenStyle style) => AddStep($"switch to {style}{(layout == null ? "" : " with a layout")}", () => select(layout, style));
+
+        private void select(RitsuInterfaceVersion? layout, ResultsScreenStyle style)
+        {
+            var sets = interfaces.Results.Store.Sets;
+            sets.ActiveID = sets.Edit(Guid.NewGuid().ToString(), set =>
+            {
+                set.Name = "Results test";
+                set.Results = style;
+                set.ResultsLayout = layout;
+            });
+            config.SetValue(OsuSetting.ToriiStableResults, style == ResultsScreenStyle.Legacy);
+            config.SetValue(OsuSetting.UseV2ResultsScreen, style == ResultsScreenStyle.V2);
         }
 
         private void show(RitsuInterfaceVersion? layout = null, ResultsScreenStyle style = ResultsScreenStyle.Default, bool playlist = false, bool otherScores = false)

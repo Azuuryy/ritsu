@@ -3,6 +3,7 @@
 
 using System;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -81,6 +82,10 @@ namespace osu.Game.Screens.Ranking
         private SkinManager skins { get; set; } = null!;
 
         private OsuGame? game;
+
+        // Ritsu: copies, so an overlay removed with a change of style no longer answers the screen.
+        private IBindable<Visibility>? detailsState;
+        private IBindable<ScoreInfo?>? selectedScore;
 
         public LegacyRankingOverlay(ResultsScreen screen, StatisticsPanel statisticsPanel, Drawable scrollContent, Drawable stockBottomPanel, bool autoShowDetails)
         {
@@ -277,6 +282,7 @@ namespace osu.Game.Screens.Ranking
             // (InvalidThreadForMutationException). LoadComplete corre siempre en el update thread.
             screen.BackButtonVisibility.Value = false;
             stockBottomPanel.Height = 0;
+            detailsState = statisticsPanel.State.GetBoundCopy();
 
             if (directModeActive)
             {
@@ -286,11 +292,11 @@ namespace osu.Game.Screens.Ranking
                 // hubiera abierto la vista de detalles — todo tapado por el panel legacy.
                 // en este modo NUNCA volvemos al chrome stock: el bind ignora el hide, y el
                 // screen (LegacyStableDirectMode) hace que back salga directo y Select no togglee.
-                statisticsPanel.State.BindValueChanged(v =>
+                detailsState.BindValueChanged(v =>
                 {
                     if (v.NewValue == Visibility.Visible)
                         show();
-                });
+                }, true);
 
                 screen.LegacyStableDirectMode = true;
 
@@ -312,7 +318,7 @@ namespace osu.Game.Screens.Ranking
             }
             else
             {
-                statisticsPanel.State.BindValueChanged(v =>
+                detailsState.BindValueChanged(v =>
                 {
                     if (v.NewValue == Visibility.Visible)
                         show();
@@ -322,11 +328,26 @@ namespace osu.Game.Screens.Ranking
             }
 
             // cambio de score (flechas izq/der) con la vista de detalles abierta.
-            screen.SelectedScore.BindValueChanged(_ =>
+            selectedScore = screen.SelectedScore.GetBoundCopy();
+            selectedScore.BindValueChanged(_ =>
             {
                 if (directModeActive || statisticsPanel.State.Value == Visibility.Visible)
                     show();
             });
+        }
+
+        /// <summary>Ritsu: gives back what the overlay took from the screen, before it is removed.</summary>
+        public void Restore()
+        {
+            detailsState?.UnbindAll();
+            selectedScore?.UnbindAll();
+            scrollContent.FadeIn(200);
+
+            if (toolbarHidden)
+            {
+                game?.Toolbar.Show();
+                toolbarHidden = false;
+            }
         }
 
         private void show()

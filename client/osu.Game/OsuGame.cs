@@ -2682,7 +2682,8 @@ namespace osu.Game
                 // Handle various configuration updates based on new screen settings.
                 GlobalCursorDisplay.MenuCursor.HideCursorOnNonMouseInput = newScreen.HideMenuCursorOnNonMouseInput;
 
-                if (newScreen.HideOverlaysOnEnter)
+                // Ritsu: the stable ranking has no top bar; showing it until the screen has loaded would make it flash.
+                if (newScreen.HideOverlaysOnEnter || newScreen is SoloResultsScreen { Score: not null } && LocalConfig.Get<bool>(OsuSetting.ToriiStableResults))
                     CloseAllOverlays();
                 else
                     Toolbar.Show();

@@ -69,6 +69,18 @@ namespace osu.Game.Screens.Ranking
 
         internal RitsuArrangedResults? Arranged { get; private set; }
 
+        /// <summary>Ritsu: everything the screen shows of its own, hidden behind an arrangement.</summary>
+        internal Drawable StockContent { get; private set; } = null!;
+
+        internal Visibility DetailsVisibility => StatisticsPanel.State.Value;
+
+        // Ritsu: the style can change while the screen is open, with the interface set.
+        private PopoverContainer popover = null!;
+        private RitsuInterfaceLayoutSet? interfaces;
+        private RitsuComponentVersion? arrangedStart;
+        private ResultsScreenStyle appliedStyle;
+        private readonly List<ScoreInfo> fetchedScores = new List<ScoreInfo>();
+
         protected ScorePanelList ScorePanelList { get; private set; } = null!;
 
         protected VerticalScrollContainer VerticalScrollContent { get; private set; } = null!;
@@ -152,18 +164,13 @@ namespace osu.Game.Screens.Ranking
             config.BindWith(Configuration.OsuSetting.ToriiStableResults, useLegacyResults);
             config.BindWith(Configuration.OsuSetting.ToriiResultsNoticeSeen, noticeSeen);
 
-            var active = interfaces?.Results.Store.Sets.Active;
-            var style = useLegacyResults.Value ? ResultsScreenStyle.Legacy
-                : useV2ResultsScreen.Value ? ResultsScreenStyle.V2
-                : ResultsScreenStyle.Default;
-            var start = active?.Results == style ? RitsuResultsBlocks.StartingPointFor(style) : null;
-            bool arrange = SupportsArrangement && Score?.BeatmapInfo != null && start != null
-                           && active?.ResultsLayout is { HasValidStructure: true, Layers.Count: > 0 } layout
-                           && layout.StartingPoint == start;
+            this.interfaces = interfaces;
+            appliedStyle = currentStyle();
+            bool arrange = arrangementStart() != null;
 
             popInSample = audio.Samples.Get(@"UI/overlay-pop-in");
 
-            var popover = new PopoverContainer
+            popover = new PopoverContainer
             {
                 RelativeSizeAxes = Axes.Both,
                 Child = new GridContainer
@@ -244,6 +251,7 @@ namespace osu.Game.Screens.Ranking
             };
 
             InternalChild = popover;
+            StockContent = popover.Child;
 
             ((Container)bottomPanel).Add(v2Footer = new V2ResultsFooter
             {
@@ -278,8 +286,7 @@ namespace osu.Game.Screens.Ranking
                 // only show flair / animation when arriving after watching a play that isn't autoplay.
                 bool shouldFlair = !arrange && shouldFlairForCurrentScore;
 
-                if (!arrange)
-                    ScorePanelList.AddScore(Score, shouldFlair && !v2LayoutEnabled);
+                ScorePanelList.AddScore(Score, shouldFlair && !v2LayoutEnabled);
 
                 if (!arrange && v2LayoutEnabled)
                     v2PanelContainer.Add(new V2ResultsPanel(Score, shouldFlair));
@@ -313,42 +320,10 @@ namespace osu.Game.Screens.Ranking
                 Alpha = 0,
             });
 
-            bool allowHotkeyRetry = false;
+            buttons.AddRange(createActionButtons());
 
-            if (AllowWatchingReplay)
-            {
-                buttons.Add(new ReplayDownloadButton(SelectedScore.Value)
-                {
-                    Score = { BindTarget = SelectedScore },
-                    Width = 300
-                });
-
-                // for simplicity, only allow this when coming from a replay player where we know the replay is ready to be played.
-                //
-                // if we show it in all cases, consider the case where a user comes from song select and potentially has to download
-                // the replay before it can be played back. it wouldn't flow well with the quick retry in such a case.
-                allowHotkeyRetry = player is ReplayPlayer;
-            }
-
-            if (player != null && AllowRetry)
-            {
-                buttons.Add(new RetryButton { Width = 300 });
-                allowHotkeyRetry = true;
-            }
-
-            // torii: render a video (rojo) + nota de la play (azul), entre retry y
-            // collections. bindeados a SelectedScore asi tambien salen en playlist/
-            // multi/daily challenge (el score se resuelve despues del load); cada boton
-            // se auto-muestra cuando aplica (render: score online; nota: propio online).
-            buttons.Add(new RenderVideoButton(SelectedScore.Value)
-            {
-                Score = { BindTarget = SelectedScore },
-            });
-            buttons.Add(new AddNoteButton(SelectedScore.Value)
-            {
-                Score = { BindTarget = SelectedScore },
-            });
-            buttons.Add(CreateSimulationButton());
+            // for simplicity, only allow a quick replay restart when coming from a replay player where we know the replay is ready to be played.
+            bool allowHotkeyRetry = (AllowWatchingReplay && player is ReplayPlayer) || (player != null && AllowRetry);
 
             if (allowHotkeyRetry)
             {
@@ -370,39 +345,15 @@ namespace osu.Game.Screens.Ranking
                 });
             }
 
-            if (Score?.BeatmapInfo != null)
-                buttons.Add(new CollectionButton(Score.BeatmapInfo) { Score = Score });
-
-            if (Score?.BeatmapInfo?.BeatmapSet != null && Score.BeatmapInfo.BeatmapSet.OnlineID > 0)
-                buttons.Add(new FavouriteButton(Score.BeatmapInfo.BeatmapSet));
-
-            if (arrange)
-            {
-                var actions = buttons.Children.Where(b => b != backButton && b != layoutButton).ToArray();
-                foreach (var action in actions)
-                {
-                    buttons.Remove(action, false);
-                    if (action is ReplayDownloadButton or RetryButton)
-                        action.Width = 180;
-                }
-
-                popover.Child.Hide();
-                popover.Add(Arranged = new RitsuArrangedResults(start!.Value, new Bindable<ScoreInfo>(Score!), Array.Empty<ScoreInfo>())
-                {
-                    Back = this.Exit,
-                    Buttons = actions,
-                });
-                Arranged.SelectedScore.BindValueChanged(s => SelectedScore.Value = s.NewValue);
-                BackButtonVisibility.Value = false;
-            }
-
             // torii: results estilo stable. montado ENCIMA de todo el contenido del screen: la
             // vista de detalles (statistics panel) pasa a mostrarse como el ranking panel de
             // stable, la barra stock de abajo se re-estiliza flotante y el back button pasa a ser
             // el legacy skineado. Depth MinValue: los subclasses (multi team results) agregan su
             // chrome DESPUES de este load y quedaria dibujado encima del panel legacy si no.
-            if (!arrange && useLegacyResults.Value)
-                AddInternal(legacyOverlay = new LegacyRankingOverlay(this, StatisticsPanel, VerticalScrollContent, bottomPanel, autoShowDetails: this is SoloResultsScreen) { Depth = float.MinValue });
+            if (arrange)
+                showArrangement();
+            else if (useLegacyResults.Value)
+                addLegacyOverlay();
 
             AddInternal(noticeOverlay = new ToriiResultsNoticeOverlay(noticeSeen)
             {
@@ -440,27 +391,149 @@ namespace osu.Game.Screens.Ranking
             this.Push(new RitsuSimulationScreen(working, score, style));
         }
 
+        private List<Drawable> createActionButtons()
+        {
+            var actions = new List<Drawable>();
+
+            if (AllowWatchingReplay)
+            {
+                actions.Add(new ReplayDownloadButton(SelectedScore.Value)
+                {
+                    Score = { BindTarget = SelectedScore },
+                    Width = 300
+                });
+            }
+
+            if (player != null && AllowRetry)
+                actions.Add(new RetryButton { Width = 300 });
+
+            // torii: render a video (rojo) + nota de la play (azul), entre retry y
+            // collections. bindeados a SelectedScore asi tambien salen en playlist/
+            // multi/daily challenge (el score se resuelve despues del load); cada boton
+            // se auto-muestra cuando aplica (render: score online; nota: propio online).
+            actions.Add(new RenderVideoButton(SelectedScore.Value)
+            {
+                Score = { BindTarget = SelectedScore },
+            });
+            actions.Add(new AddNoteButton(SelectedScore.Value)
+            {
+                Score = { BindTarget = SelectedScore },
+            });
+            actions.Add(CreateSimulationButton());
+
+            if (Score?.BeatmapInfo != null)
+                actions.Add(new CollectionButton(Score.BeatmapInfo) { Score = Score });
+
+            if (Score?.BeatmapInfo?.BeatmapSet != null && Score.BeatmapInfo.BeatmapSet.OnlineID > 0)
+                actions.Add(new FavouriteButton(Score.BeatmapInfo.BeatmapSet));
+
+            return actions;
+        }
+
+        private ResultsScreenStyle currentStyle() => useLegacyResults.Value ? ResultsScreenStyle.Legacy
+            : useV2ResultsScreen.Value ? ResultsScreenStyle.V2
+            : ResultsScreenStyle.Default;
+
+        /// <summary>Ritsu: what the active set's results layout is drawn from, or null when the screen is not arranged.</summary>
+        private RitsuComponentVersion? arrangementStart()
+        {
+            var style = currentStyle();
+            var active = interfaces?.Results.Store.Sets.Active;
+            var start = active?.Results == style ? RitsuResultsBlocks.StartingPointFor(style) : null;
+
+            return SupportsArrangement && Score?.BeatmapInfo != null
+                                       && active?.ResultsLayout is { HasValidStructure: true, Layers.Count: > 0 } layout
+                                       && layout.StartingPoint == start
+                ? start
+                : null;
+        }
+
+        private void showArrangement()
+        {
+            arrangedStart = arrangementStart()!.Value;
+
+            var actions = createActionButtons();
+            foreach (var action in actions.Where(b => b is ReplayDownloadButton or RetryButton))
+                action.Width = 180;
+
+            StockContent.Hide();
+            popover.Add(Arranged = new RitsuArrangedResults(arrangedStart.Value, new Bindable<ScoreInfo>(SelectedScore.Value ?? Score!), withOwnScore(fetchedScores))
+            {
+                Back = this.Exit,
+                Buttons = actions.ToArray(),
+            });
+            Arranged.SelectedScore.BindValueChanged(s => SelectedScore.Value = s.NewValue);
+            BackButtonVisibility.Value = false;
+        }
+
+        private IReadOnlyList<ScoreInfo> withOwnScore(IReadOnlyList<ScoreInfo> others)
+            => others.Count == 0 ? Array.Empty<ScoreInfo>() : others.Prepend(Score!).ToArray();
+
+        private void addLegacyOverlay()
+            => AddInternal(legacyOverlay = new LegacyRankingOverlay(this, StatisticsPanel, VerticalScrollContent, bottomPanel, autoShowDetails: this is SoloResultsScreen) { Depth = float.MinValue });
+
+        /// <summary>Ritsu: follows a change of style or interface set while the screen is open.</summary>
+        private void applyStyle()
+        {
+            var style = currentStyle();
+
+            if (style != appliedStyle)
+                showingOriginalLayout = false;
+
+            appliedStyle = style;
+
+            var start = arrangementStart();
+
+            if (start != arrangedStart && Arranged != null)
+            {
+                popover.Remove(Arranged, true);
+                Arranged = null;
+                arrangedStart = null;
+                StockContent.Show();
+            }
+
+            if (legacyOverlay != null && style != ResultsScreenStyle.Legacy)
+            {
+                legacyOverlay.Restore();
+                RemoveInternal(legacyOverlay, true);
+                legacyOverlay = null;
+                LegacyStableDirectMode = false;
+                bottomPanel.Alpha = 1;
+                StatisticsPanel.Hide();
+            }
+
+            updateResultsLayout();
+
+            if (start != null && Arranged == null)
+            {
+                StatisticsPanel.Hide();
+                showArrangement();
+            }
+            else if (start == null && style == ResultsScreenStyle.Legacy && legacyOverlay == null)
+                addLegacyOverlay();
+        }
+
+        private void onSetsChanged() => Scheduler.AddOnce(applyStyle);
+
+        protected override void Dispose(bool isDisposing)
+        {
+            if (interfaces != null)
+                interfaces.Results.Store.Sets.Changed -= onSetsChanged;
+
+            base.Dispose(isDisposing);
+        }
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
 
-            if (Arranged != null)
-            {
-                fetchScores(null);
-                return;
-            }
-
             StatisticsPanel.State.BindValueChanged(onStatisticsStateChanged, true);
-            useV2ResultsScreen.BindValueChanged(_ =>
-            {
-                showingOriginalLayout = false;
-                updateResultsLayout();
-            }, true);
-            useLegacyResults.BindValueChanged(_ =>
-            {
-                showingOriginalLayout = false;
-                updateResultsLayout();
-            });
+            updateResultsLayout();
+            useV2ResultsScreen.BindValueChanged(_ => Scheduler.AddOnce(applyStyle));
+            useLegacyResults.BindValueChanged(_ => Scheduler.AddOnce(applyStyle));
+
+            if (interfaces != null)
+                interfaces.Results.Store.Sets.Changed += onSetsChanged;
 
             fetchScores(null);
         }
@@ -522,7 +595,7 @@ namespace osu.Game.Screens.Ranking
                 }
             }
 
-            BackButtonVisibility.Value = !showingV2Layout && !useLegacyResults.Value;
+            BackButtonVisibility.Value = Arranged == null && !showingV2Layout && !useLegacyResults.Value;
             VerticalScrollContent.FitToViewport = showingV2Layout;
             v2Footer.Alpha = showingV2Layout ? 1 : 0;
             classicFooterBackground.Alpha = showingV2Layout ? 0 : 1;
@@ -681,14 +754,10 @@ namespace osu.Game.Screens.Ranking
 
             Schedule(() =>
             {
-                if (Arranged is { } arranged)
+                if (scores.Length > 0)
                 {
-                    if (scores.Length > 0)
-                        arranged.SetOtherScores(new[] { Score! }.Concat(scores).ToArray());
-
-                    OnScoresAdded(scores);
-                    tcs.SetResult();
-                    return;
+                    fetchedScores.AddRange(scores);
+                    Arranged?.SetOtherScores(withOwnScore(fetchedScores));
                 }
 
                 foreach (var s in scores)
