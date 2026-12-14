@@ -1,0 +1,71 @@
+# Release build for Ritsu, on a Windows runner.
+#
+# How to run: GitHub > Actions > "Release build" > Run workflow, on the branch to build.
+# It runs Build-Release.ps1 and uploads artifacts/release-* as one workflow artifact.
+#
+# It only builds. It does not sign, create a GitHub release or upload anywhere else.
+# Signing is done locally with Sign-Release.ps1, using the private key kept outside
+# the repository. No secrets are used.
+name: Release build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      # Bootstrap.ps1 clones the framework and resources repositories and applies
+      # a patch. Long paths avoid failures in deep client paths. autocrlf is off so
+      # checkouts match the committed line endings.
+      - name: Git settings for Bootstrap.ps1
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+
+      - name: Check out the repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install the .NET SDK (global.json) and the .NET 10 runtime for vpk
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: client/global.json
+          dotnet-version: |
+            10.0.x
+
+      - name: Install Python 3 for Package.ps1
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install vpk 0.0.1298
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 0.0.1298
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet tool install vpk failed.' }
+          $tools = Join-Path $env:USERPROFILE '.dotnet\tools'
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+          $env:PATH = "$tools;$env:PATH"
+          vpk --version
+
+      - name: Build release packages
+        shell: pwsh
+        run: pwsh -NoProfile -File ./Build-Release.ps1
+
+      - name: Upload release packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ritsu-release-build
+          path: artifacts/release-*
+          if-no-files-found: error
+          retention-days: 14
