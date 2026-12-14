@@ -397,7 +397,7 @@ namespace osu.Game.Screens.Ranking
         /// <summary>
         /// los nombres de mod de lazer que no coinciden con la textura de stable.
         /// </summary>
-        private static string mapModTextureName(string name) => name switch
+        internal static string mapModTextureName(string name) => name switch
         {
             @"autopilot" => @"relax2",
             @"targetpractice" => @"target",

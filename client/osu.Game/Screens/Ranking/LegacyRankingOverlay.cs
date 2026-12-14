@@ -400,7 +400,8 @@ namespace osu.Game.Screens.Ranking
                                     {
                                         RelativeSizeAxes = Axes.X,
                                         Height = 768,
-                                        Child = new LegacyRankingPanel(score, animate),
+                                        // Ritsu: osu!lazer's stable pieces, at their stable places.
+                                        Child = new StableResultsPieces(score, animate),
                                     },
                                     // la pagina de abajo estilo stable (el RankingDialog con las
                                     // bandas LOCAL / ONLINE / BEATMAP); vacia para scores ajenos.
