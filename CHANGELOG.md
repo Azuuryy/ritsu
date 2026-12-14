@@ -28,6 +28,7 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 - **Parallax during gameplay** in **Settings › User Interface › General**, on by default; turn it off to keep the background still while playing.
 - Links to external sites open in your browser. Links to osu! and Torii stay disabled, except Torii beatmap and beatmap set pages.
 - **Settings › Torii › Catalogues** now offers the **Beatmap catalogue** setting. It stays in sync with the selector above the beatmap listing.
+- The **Frame profiler** is also offered on Linux. It has only been validated on Windows.
 
 ### Changed
 

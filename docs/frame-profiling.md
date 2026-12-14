@@ -1,6 +1,6 @@
 # Profilage local Ritsu
 
-Le profileur est disponible sous Windows. Il se pilote depuis **Réglages › Debug › Frame profiler** ou depuis la palette (Ctrl+Maj+P). Les deux entrées commandent la même capture : une seule peut tourner à la fois. Les fichiers restent en local, dans `ritsu/profiles/frame` sous le stockage par défaut du client. Le bouton **Open profiles folder** ouvre ce dossier, et un clic sur la notification de fin l’ouvre aussi. Rien n’est envoyé.
+Le profileur est disponible sous Windows et Linux. Il se pilote depuis **Réglages › Debug › Frame profiler** ou depuis la palette (Ctrl+Maj+P). Les deux entrées commandent la même capture : une seule peut tourner à la fois. Les fichiers restent en local, dans `ritsu/profiles/frame` sous le stockage par défaut du client. Le bouton **Open profiles folder** ouvre ce dossier, et un clic sur la notification de fin l’ouvre aussi. Rien n’est envoyé.
 
 ## Capture de 30 secondes
 
@@ -40,10 +40,10 @@ Pour comparer les performances avant et après une modification, enregistrer la 
 4. Jouer une map de 1 à 2 minutes, puis rester 10 secondes sur l’écran de résultats.
 5. Revenir à Song Select, puis arrêter l’enregistrement.
 
-Résumer ensuite l’enregistrement par écran :
+Le client enregistre et exporte les profils directement. Python sert uniquement à l’analyse manuelle après la capture. Pour résumer l’enregistrement par écran, utiliser `python3` sous Linux ou `python` sous Windows.
 
 ```
-python tools/Analyze-FrameCapture.py <dossier continuous-…>
+python3 tools/Analyze-FrameCapture.py <dossier continuous-…>
 ```
 
 Le script donne, par écran et par thread, les FPS moyens, les « 1 % low » et « 0,1 % low » (FPS sur les 1 % et 0,1 % de frames les plus lentes), les temps de frame p50/p95/p99, les FPS au p95 (1000 / p95), les FPS max (frames les plus rapides à 5 %), la part de frames hors budget et les allocations par frame. Il résume aussi le tas managé, le working set et les pauses GC par écran. Il lit aussi une capture de 30 secondes (`capture-…`), sans découpage par écran.
