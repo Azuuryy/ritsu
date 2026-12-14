@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -244,6 +245,11 @@ namespace osu.Game.Graphics.Containers
                 Vector2 size = areaAspect > aspect
                     ? new Vector2(aspect / areaAspect, 1) // area mas ancha: barras a los costados
                     : new Vector2(1, areaAspect / aspect); // area mas alta: barras arriba/abajo
+
+                // Ritsu: 1366x768 is 16:9 in name only. Bars of a fraction of a pixel rounded the screen's corners (the
+                // letterbox is masked) and let what is under the header show along the top.
+                if (Math.Abs(areaAspect / aspect - 1) < 0.005f)
+                    size = Vector2.One;
 
                 targetRect = new RectangleF((Vector2.One - size) / 2, size);
             }
