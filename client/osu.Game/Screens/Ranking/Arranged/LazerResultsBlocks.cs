@@ -53,6 +53,8 @@ namespace osu.Game.Screens.Ranking.Arranged
             RitsuResultsBlocks.SCORE => surface(new InstantScoreContent(score), 12),
             RitsuResultsBlocks.RANK => surface(ExpandedPanelMiddleContent.CreateAccuracyCircle(score, withFlair: false), 23),
             RitsuResultsBlocks.GRAPH => createGraph(score, previewBeatmap),
+            // A score without mods leaves no empty panel.
+            RitsuResultsBlocks.MODS when score.Mods.Length == 0 => Empty(),
             RitsuResultsBlocks.MODS => surface(new ModDisplay
             {
                 Anchor = Anchor.CentreLeft,
@@ -63,6 +65,8 @@ namespace osu.Game.Screens.Ranking.Arranged
             }, 12),
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
+
+        private static Drawable Empty() => new Container { RelativeSizeAxes = Axes.Both };
 
         private static Drawable createTitle(ScoreInfo score)
         {

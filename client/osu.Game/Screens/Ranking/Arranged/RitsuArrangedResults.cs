@@ -102,6 +102,8 @@ namespace osu.Game.Screens.Ranking.Arranged
             score.BindValueChanged(_ => Scheduler.AddOnce(updateScore), true);
         }
 
+        internal void Show(ScoreInfo selected) => score.Value = selected;
+
         internal void SetOtherScores(IReadOnlyList<ScoreInfo> scores)
         {
             otherScores = scores;

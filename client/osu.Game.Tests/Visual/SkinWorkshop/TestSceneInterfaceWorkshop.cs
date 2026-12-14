@@ -27,6 +27,8 @@ using osu.Game.Rulesets;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.InterfaceWorkshop;
 using osu.Game.Screens.Ranking.Arranged;
+using osu.Game.Rulesets.UI;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Screens.Select;
 using osu.Game.Skinning;
@@ -445,6 +447,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddAssert("selection wrote no set file", songSelectFiles, () => Is.EqualTo(files));
             AddStep("stop observing API requests", () => ((DummyAPIAccess)API).HandleRequest = originalHandler);
             AddAssert("the results preview issued no request", () => Volatile.Read(ref requests), () => Is.Zero);
+        }
+
+        [Test]
+        public void TestResultsPreviewShowsAFilledExample()
+        {
+            openWorkshop();
+            openResults();
+            AddAssert("max combo has a maximum", () => !resultsPreview()!.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "/0"));
+            AddAssert("mods are shown", () => resultsPreview()!.Slots[RitsuResultsBlocks.MODS].PartOf(RitsuComponentVersion.Lazer)!.ChildrenOfType<ModIcon>().Any());
+            AddAssert("buttons are shown", () => resultsPreview()!.Slots[RitsuResultsBlocks.BUTTONS].PartOf(RitsuComponentVersion.Lazer)!.ChildrenOfType<RoundedButton>().Count(), () => Is.EqualTo(2));
         }
 
         private WorkshopInterfaceEditor? resultsEditor() => screen.ChildrenOfType<WorkshopInterfaceEditor>().SingleOrDefault(e => e.DefaultName == "Results");

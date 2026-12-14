@@ -10,6 +10,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Input.Events;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
+using osu.Game.Graphics.UserInterfaceV2;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Overlays.SkinEditor;
 using osu.Game.Rulesets;
@@ -97,6 +98,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
                     TotalScore = total,
                     Accuracy = (88 - misses + 8.0 / 3) / 96,
                     MaxCombo = 52 - misses,
+                    Mods = new[] { ruleset.CreateModFromAcronym("HD")!, ruleset.CreateModFromAcronym("HR")! },
+                    MaximumStatistics = new Dictionary<HitResult, int> { [HitResult.Great] = 96 },
                     Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 88 - misses, [HitResult.Ok] = 8, [HitResult.Miss] = misses },
                     HitEvents = playable.HitObjects.Select((hit, i) => new HitEvent(
                         i % 11 * 7 - 34, 1, i < misses ? HitResult.Miss : i < misses + 8 ? HitResult.Ok : HitResult.Great, hit, hit, null)).ToList(),
@@ -112,6 +115,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
             })
             {
                 PreviewBeatmap = playable,
+                // Stand-ins for the real screen's buttons: the editor takes the clicks.
+                Buttons = new Drawable[] { exampleButton("Watch replay"), exampleButton("Retry") },
             };
 
             return canvas = new Container
@@ -129,6 +134,15 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 },
             };
         }
+
+        private static Drawable exampleButton(string text) => new RoundedButton
+        {
+            Anchor = Anchor.CentreLeft,
+            Origin = Anchor.CentreLeft,
+            Width = 180,
+            Text = text,
+            Action = () => { },
+        };
 
         protected override void LoadComplete()
         {

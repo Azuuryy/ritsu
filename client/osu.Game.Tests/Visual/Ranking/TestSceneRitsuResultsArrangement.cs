@@ -10,6 +10,8 @@ using osu.Framework.Testing;
 using osu.Game.Configuration;
 using osu.Game.Online.API.Requests.Responses;
 using osu.Game.Online.Rooms;
+using osu.Game.Rulesets.Mods;
+using osu.Framework.Graphics.Shapes;
 using osu.Game.Scoring;
 using osu.Game.Screens;
 using osu.Game.Screens.OnlinePlay.Playlists;
@@ -62,6 +64,21 @@ namespace osu.Game.Tests.Visual.Ranking
                 return Vector2.Distance(view.Zone.ToLocalSpace(title.ScreenSpaceDrawQuad.TopLeft), frame.Position) < 0.1f;
             });
             AddAssert("original score card is hidden", () => !screen.ChildrenOfType<ScorePanel>().Any());
+        }
+
+        [Test]
+        public void TestNoModsLeavesNoEmptyPanel()
+        {
+            show(layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.MODS, RitsuComponentVersion.Lazer)));
+            AddUntilStep("the block is laid out", () => screen.Arranged?.Slots[RitsuResultsBlocks.MODS].Driver != null);
+            AddStep("select a score without mods", () =>
+            {
+                var score = TestResources.CreateTestScoreInfo(screen.Score!.BeatmapInfo);
+                score.Mods = Array.Empty<Mod>();
+                screen.SelectedScore.Value = score;
+            });
+            AddStep("show the same score in the view", () => screen.Arranged!.Show(screen.SelectedScore.Value!));
+            AddUntilStep("no panel is drawn", () => !screen.Arranged!.Slots[RitsuResultsBlocks.MODS].PartOf(RitsuComponentVersion.Lazer)!.ChildrenOfType<Box>().Any());
         }
 
         [Test]
