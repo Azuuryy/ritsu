@@ -15,6 +15,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'A stable major.minor.patch ve
 
 $releaseDirectory = Join-Path $PSScriptRoot "artifacts/release-$Version"
 if (-not (Test-Path -LiteralPath $releaseDirectory -PathType Container)) { throw "Release directory not found: $releaseDirectory" }
+if (Test-Path -LiteralPath (Join-Path $releaseDirectory 'TRIAL-BUILD.txt') -PathType Leaf) { throw 'Trial build directories cannot be published.' }
 
 $gh = Get-Command gh -CommandType Application -ErrorAction Stop
 

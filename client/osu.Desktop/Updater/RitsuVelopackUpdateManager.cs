@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 using osu.Framework;
 using osu.Framework.Logging;
 using osu.Game.Updater;
@@ -33,7 +34,15 @@ namespace osu.Desktop.Updater
             if (channel == null)
                 return null;
 
-            var updater = new Velopack.UpdateManager(new GithubSource(RitsuUpdatePackages.REPOSITORY, null, false), new UpdateOptions { ExplicitChannel = channel }, locator);
+            var trialFeed = typeof(RitsuVelopackUpdateManager).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+                .OfType<System.Reflection.AssemblyMetadataAttribute>()
+                .FirstOrDefault(attribute => attribute.Key == "RitsuTrialFeed")?.Value;
+            if (string.IsNullOrWhiteSpace(trialFeed))
+                trialFeed = null;
+            var source = string.IsNullOrWhiteSpace(trialFeed)
+                ? (IUpdateSource)new GithubSource(RitsuUpdatePackages.REPOSITORY, null, false)
+                : new SimpleFileSource(new DirectoryInfo(trialFeed));
+            var updater = new Velopack.UpdateManager(source, new UpdateOptions { ExplicitChannel = channel }, locator);
             var update = await updater.CheckForUpdatesAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (update == null)
@@ -45,7 +54,9 @@ namespace osu.Desktop.Updater
                 return null;
 
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            byte[] signature = await client.GetByteArrayAsync($"{RitsuUpdatePackages.REPOSITORY}/releases/download/v{package.Version}/Ritsu-{channel}.update.sig", cancellationToken).ConfigureAwait(false);
+            byte[] signature = trialFeed == null
+                ? await client.GetByteArrayAsync($"{RitsuUpdatePackages.REPOSITORY}/releases/download/v{package.Version}/Ritsu-{channel}.update.sig", cancellationToken).ConfigureAwait(false)
+                : await File.ReadAllBytesAsync(Path.Combine(trialFeed, $"Ritsu-{channel}.update.sig"), cancellationToken).ConfigureAwait(false);
             await updater.DownloadUpdatesAsync(new UpdateInfo(package, false, null, Array.Empty<VelopackAsset>()), cancelToken: cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             string path = Path.Combine(locator.PackagesDir, package.FileName);

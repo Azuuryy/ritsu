@@ -16,7 +16,8 @@ param(
     [switch] $VerifyOnly,
     [string] $PublicKeyPath = (Join-Path $PSScriptRoot 'client/osu.Desktop/ritsu-update.pub.pem'),
     [string] $Version = (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'VERSION')).Trim(),
-    [string] $ReleaseDirectory
+    [string] $ReleaseDirectory,
+    [ValidateSet('win-x64', 'linux-x64', 'osx-x64', 'osx-arm64')][string[]] $Channel = @('win-x64', 'linux-x64', 'osx-x64', 'osx-arm64')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,8 @@ $targets = @(
     [pscustomobject]@{ Channel = 'osx-x64'; Folder = '.'; Filter = "Ritsu-$Version-osx-x64.zip" }
     [pscustomobject]@{ Channel = 'osx-arm64'; Folder = '.'; Filter = "Ritsu-$Version-osx-arm64.zip" }
 )
+
+$targets = @($targets | Where-Object { $Channel -contains $_.Channel })
 
 $signer = $null
 $verifier = [System.Security.Cryptography.RSA]::Create()
