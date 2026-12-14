@@ -846,6 +846,9 @@ print('torii-gpu-ok', torch.cuda.get_device_name(0))";
                 [@"PIP_CACHE_DIR"] = Path.Combine(target, @"pip-cache"),
                 [@"TMP"] = Path.Combine(target, @"tmp"),
                 [@"TEMP"] = Path.Combine(target, @"tmp"),
+                // Ritsu: the models are public; no usage report, and no Hugging Face token of the player's is sent.
+                [@"HF_HUB_DISABLE_TELEMETRY"] = @"1",
+                [@"HF_HUB_DISABLE_IMPLICIT_TOKEN"] = @"1",
             };
 
             Directory.CreateDirectory(env[@"TMP"]);
@@ -1909,6 +1912,11 @@ print('torii-gpu-ok', torch.cuda.get_device_name(0))";
         {
             psi.EnvironmentVariables[@"PYTHONUNBUFFERED"] = @"1";
             psi.EnvironmentVariables[@"HYDRA_FULL_ERROR"] = @"1";
+
+            // Ritsu: the models are public; no usage report, and no Hugging Face token of the player's is sent.
+            psi.EnvironmentVariables[@"HF_HUB_DISABLE_TELEMETRY"] = @"1";
+            psi.EnvironmentVariables[@"HF_HUB_DISABLE_IMPLICIT_TOKEN"] = @"1";
+            psi.EnvironmentVariables.Remove(@"HF_TOKEN");
 
             // con mas de una placa, torch usa la primera, y en cualquier maquina con un
             // procesador con video integrado la primera es la integrada. Se le dice cual

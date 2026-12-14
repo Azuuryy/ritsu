@@ -83,9 +83,18 @@ namespace osu.Game.Mapperatorinator
             }
         }
 
+        /// <summary>
+        /// Ritsu: the only places Mapperatorinator's setup may download from itself (AGENTS.md): its code and ffmpeg, on GitHub.
+        /// Its packages come through pip and its models through Python.
+        /// </summary>
+        internal static bool IsAllowedSource(Uri uri)
+            => uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && string.Equals(uri.Host, @"github.com", StringComparison.OrdinalIgnoreCase)
+               && (uri.AbsolutePath.StartsWith(@"/OliBomby/Mapperatorinator/", StringComparison.Ordinal)
+                   || uri.AbsolutePath.StartsWith(@"/BtbN/FFmpeg-Builds/", StringComparison.Ordinal));
+
         public static async Task DownloadAsync(Uri uri, string destination, CancellationToken cancellation)
         {
-            if (Offline.RitsuOffline.Enabled)
+            if (Offline.RitsuOffline.Enabled && !IsAllowedSource(uri))
                 throw new Offline.OfflineOperationException();
 
             using var http = new HttpClient();
@@ -94,9 +103,6 @@ namespace osu.Game.Mapperatorinator
 
         internal static async Task DownloadAsync(HttpClient http, Uri uri, string destination, CancellationToken cancellation)
         {
-            if (Offline.RitsuOffline.Enabled)
-                throw new Offline.OfflineOperationException();
-
             string partial = destination + $".{Guid.NewGuid():N}.download";
             try
             {
