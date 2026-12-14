@@ -44,7 +44,7 @@ namespace osu.Game.Screens.Select.Stable
 
         // Panels rest to the right of their place, their image running off the screen, so one can slide left without
         // showing a gap at the screen's edge. As measured on stable: the selected panel and those of the open set stand out
-        // to the left, and so does the panel under the cursor, a little less.
+        // to the left, and so does the panel under the cursor, a little less; the two add up on the selected one under the cursor.
         public const float REST_OFFSET = 17;
         public const float CLOSED_OFFSET = 80;
         public const float HOVERED_OFFSET = -65;
@@ -197,15 +197,19 @@ namespace osu.Game.Screens.Select.Stable
         {
             float rest = REST_OFFSET + (IsOpen || Selected.Value ? 0 : CLOSED_OFFSET);
 
-            if (Selected.Value)
-                return rest;
+            if (IsHovered)
+                return rest + HOVERED_OFFSET;
 
-            return rest + (IsHovered ? HOVERED_OFFSET : KeyboardSelected.Value ? KEYBOARD_OFFSET : 0);
+            return rest + (KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
         }
 
-        /// <summary>Whether the others stand clear of this panel. An open group already has its own room below it.</summary>
-        private bool standsOut => item?.IsVisible == true && (Selected.Value || IsHovered) && !(item.Model is GroupDefinition && Expanded.Value)
-                                  && !(this is StablePanelSet && Expanded.Value);
+        /// <summary>
+        /// How much room the others leave this panel: once for being selected, once for being under the cursor. An open group
+        /// already has its own room below it.
+        /// </summary>
+        private int standsOut => item?.IsVisible != true || (item.Model is GroupDefinition && Expanded.Value) || (this is StablePanelSet && Expanded.Value)
+            ? 0
+            : (Selected.Value ? 1 : 0) + (IsHovered ? 1 : 0);
 
         protected override void Update()
         {
@@ -219,8 +223,8 @@ namespace osu.Game.Screens.Select.Stable
 
             foreach (var other in carousel.StablePanelsInUse)
             {
-                if (other != this && other.standsOut)
-                    spread += Math.Sign(DrawYPosition - other.DrawYPosition) * SPREAD;
+                if (other != this)
+                    spread += Math.Sign(DrawYPosition - other.DrawYPosition) * SPREAD * other.standsOut;
             }
 
             body.Y = (float)Interpolation.DampContinuously(body.Y, spread, 50, Time.Elapsed);

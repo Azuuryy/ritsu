@@ -118,6 +118,9 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("the one above moves up", () => neighbour(-1).Body.Y, () => Is.EqualTo(-StableCarouselPanel.SPREAD).Within(0.5f));
             AddUntilStep("the one below moves down", () => neighbour(1).Body.Y, () => Is.EqualTo(StableCarouselPanel.SPREAD).Within(0.5f));
             AddAssert("itself stays", () => neighbour(0).Body.Y, () => Is.EqualTo(0).Within(0.5f));
+
+            AddStep("point at it", () => InputManager.MoveMouseTo(neighbour(0).Body.ScreenSpaceDrawQuad.TopLeft + new Vector2(150, 40)));
+            AddUntilStep("they move twice as far", () => neighbour(1).Body.Y, () => Is.EqualTo(2 * StableCarouselPanel.SPREAD).Within(0.5f));
         }
 
         private StableCarouselPanel neighbour(int step)

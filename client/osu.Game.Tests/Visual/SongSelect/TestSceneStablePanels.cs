@@ -101,7 +101,8 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("with the active text colour", () => (Color4)difficultyPanel.ChildrenOfType<OsuSpriteText>().First().Colour, () => Is.EqualTo(Color4.Black));
             AddAssert("and stays where it rests", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET));
             AddStep("point at it", () => InputManager.MoveMouseTo(difficultyPanel.Body));
-            AddAssert("selected, it does not move further", () => difficultyPanel.BodyX, () => Is.EqualTo(StableCarouselPanel.REST_OFFSET));
+            AddUntilStep("selected, it comes out further still", () => difficultyPanel.BodyX,
+                () => Is.EqualTo(StableCarouselPanel.REST_OFFSET + StableCarouselPanel.HOVERED_OFFSET).Within(0.5f));
             AddStep("unselect it", () => difficultyPanel.Selected.Value = false);
             AddUntilStep("it sticks out to the left", () => difficultyPanel.BodyX,
                 () => Is.EqualTo(StableCarouselPanel.REST_OFFSET + StableCarouselPanel.HOVERED_OFFSET).Within(0.5f));
