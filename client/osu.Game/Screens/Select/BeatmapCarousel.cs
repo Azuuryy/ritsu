@@ -131,6 +131,9 @@ namespace osu.Game.Screens.Select
             return stable_curve * Math.Abs(1 - y / halfHeight);
         }
 
+        /// <summary>Ritsu: the stable panels on screen, which make room for the selected one and the one under the cursor.</summary>
+        internal readonly HashSet<StableCarouselPanel> StablePanelsInUse = new HashSet<StableCarouselPanel>();
+
         // Stable draws each panel over the one above it.
         protected override float GetPanelDepth(CarouselItem item, double selectedY)
             => panelStyle == RitsuListStyle.Stable ? -(float)item.CarouselYPosition : base.GetPanelDepth(item, selectedY);

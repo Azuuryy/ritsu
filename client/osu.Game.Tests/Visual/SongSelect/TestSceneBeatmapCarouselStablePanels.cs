@@ -10,6 +10,7 @@ using osu.Game.Graphics.Carousel;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
 using osu.Game.Screens.Select.Stable;
+using osuTK;
 using osuTK.Input;
 
 namespace osu.Game.Tests.Visual.SongSelect
@@ -103,6 +104,26 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddAssert("and no lazer panel", () => Carousel.ChildrenOfType<Panel>().Any(p => p.Alpha > 0 && p.Item != null), () => Is.False);
             AddUntilStep("they are a pitch apart", () => stablePanels().Zip(stablePanels().Skip(1), (a, b) => b.Item!.CarouselYPosition - a.Item!.CarouselYPosition).Distinct().ToArray(),
                 () => Is.EqualTo(new double[] { StableCarouselPanel.PITCH }));
+        }
+
+        [Test]
+        public void OthersMakeRoomForTheSelectedPanel()
+        {
+            useStable();
+            AddBeatmaps(10, 3);
+            WaitForDrawablePanels();
+            AddStep("select a difficulty", () => Carousel.CurrentBeatmap = BeatmapSets[5].Beatmaps[1]);
+            AddStep("point away", () => InputManager.MoveMouseTo(Carousel.ScreenSpaceDrawQuad.TopLeft - new Vector2(20)));
+
+            AddUntilStep("the one above moves up", () => neighbour(-1).Body.Y, () => Is.EqualTo(-StableCarouselPanel.SPREAD).Within(0.5f));
+            AddUntilStep("the one below moves down", () => neighbour(1).Body.Y, () => Is.EqualTo(StableCarouselPanel.SPREAD).Within(0.5f));
+            AddAssert("itself stays", () => neighbour(0).Body.Y, () => Is.EqualTo(0).Within(0.5f));
+        }
+
+        private StableCarouselPanel neighbour(int step)
+        {
+            var panels = stablePanels();
+            return panels[System.Array.FindIndex(panels, p => p.Selected.Value) + step];
         }
 
         [Test]

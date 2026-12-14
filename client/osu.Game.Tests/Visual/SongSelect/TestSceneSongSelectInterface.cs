@@ -250,9 +250,9 @@ namespace osu.Game.Tests.Visual.SongSelect
 
                 return false;
             });
-            AddUntilStep("its right end comes to the screen's edge", () => panel.Body.ScreenSpaceDrawQuad.TopRight.X,
-                () => Is.EqualTo(SongSelect.ScreenSpaceDrawQuad.TopRight.X
-                                 - Screens.Select.Stable.StableCarouselPanel.HOVERED_MARGIN * panel.Body.ScreenSpaceDrawQuad.Width / Screens.Select.Stable.StableCarouselPanel.WIDTH).Within(2));
+            AddWaitStep("let it slide", 20);
+            AddAssert("no gap opens at the screen's edge", () => panel.Body.ScreenSpaceDrawQuad.TopRight.X,
+                () => Is.GreaterThanOrEqualTo(SongSelect.ScreenSpaceDrawQuad.TopRight.X - 1));
         }
 
         [Test]

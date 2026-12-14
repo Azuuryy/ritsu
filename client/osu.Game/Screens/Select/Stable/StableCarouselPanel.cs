@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Events;
+using osu.Framework.Utils;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Carousel;
@@ -41,15 +42,16 @@ namespace osu.Game.Screens.Select.Stable
         /// <summary>The same below an open group's heading, which stands clear of its first panel.</summary>
         public const float OPEN_GROUP_PITCH = 93;
 
-        // Panels rest to the right of their place, their image running off the screen, so one can slide left whole without
-        // showing a gap at the screen's edge. Stable sets the open beatmap set apart: every other panel rests further right.
-        // The panel under the cursor slides until its right end meets the list's, so the whole image shows; the selected one does not.
-        public const float REST_OFFSET = 80;
+        // Panels rest to the right of their place, their image running off the screen, so one can slide left without
+        // showing a gap at the screen's edge. As measured on stable: the selected panel and those of the open set stand out
+        // to the left, and so does the panel under the cursor, a little less.
+        public const float REST_OFFSET = 17;
         public const float CLOSED_OFFSET = 80;
+        public const float HOVERED_OFFSET = -65;
         public const float KEYBOARD_OFFSET = -25;
 
-        /// <summary>How far past the list's right end the hovered panel's own end comes, so the whole of its image's edge shows.</summary>
-        public const float HOVERED_MARGIN = 3;
+        /// <summary>How far the others move away from the selected panel and from the one under the cursor, as stable.</summary>
+        public const float SPREAD = OPEN_GROUP_PITCH - PITCH;
 
         public static readonly Color4 NOT_PLAYED = new Color4(235, 73, 153, 255);
         public static readonly Color4 PLAYED = new Color4(240, 144, 0, 255);
@@ -193,24 +195,35 @@ namespace osu.Game.Screens.Select.Stable
 
         private float targetX()
         {
-            float rest = REST_OFFSET + (IsOpen ? 0 : CLOSED_OFFSET);
+            float rest = REST_OFFSET + (IsOpen || Selected.Value ? 0 : CLOSED_OFFSET);
 
-            if (IsHovered)
-            {
-                // The list is narrower than its panels, and its curve pushes them further right: both are taken back.
-                return Math.Min(rest, (carousel == null ? 0 : carousel.DrawWidth - WIDTH) - X - HOVERED_MARGIN);
-            }
+            if (Selected.Value)
+                return rest;
 
-            return rest + (KeyboardSelected.Value && !Selected.Value ? KEYBOARD_OFFSET : 0);
+            return rest + (IsHovered ? HOVERED_OFFSET : KeyboardSelected.Value ? KEYBOARD_OFFSET : 0);
         }
+
+        /// <summary>Whether the others stand clear of this panel. An open group already has its own room below it.</summary>
+        private bool standsOut => item?.IsVisible == true && (Selected.Value || IsHovered) && !(item.Model is GroupDefinition && Expanded.Value)
+                                  && !(this is StablePanelSet && Expanded.Value);
 
         protected override void Update()
         {
             base.Update();
 
-            // The list scrolling under a still cursor moves the hovered panel along its curve.
-            if (IsHovered && item != null && Math.Abs(targetX() - slideTarget) > 0.5f)
-                updateState(true);
+            if (carousel == null)
+                return;
+
+            // Moved within the panel's place in the list: the list itself would move the panel under the cursor, which would then leave it.
+            float spread = 0;
+
+            foreach (var other in carousel.StablePanelsInUse)
+            {
+                if (other != this && other.standsOut)
+                    spread += Math.Sign(DrawYPosition - other.DrawYPosition) * SPREAD;
+            }
+
+            body.Y = (float)Interpolation.DampContinuously(body.Y, spread, 50, Time.Elapsed);
         }
 
         private void updateState(bool animated)
@@ -235,6 +248,8 @@ namespace osu.Game.Screens.Select.Stable
         {
             base.PrepareForUse();
 
+            carousel?.StablePanelsInUse.Add(this);
+
             updateState(false);
             this.FadeIn(400, Easing.OutQuint);
         }
@@ -248,6 +263,8 @@ namespace osu.Game.Screens.Select.Stable
 
             Hide();
             item = null;
+            carousel?.StablePanelsInUse.Remove(this);
+            body.Y = 0;
         }
 
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => body.ReceivePositionalInputAt(screenSpacePos);
@@ -311,6 +328,8 @@ namespace osu.Game.Screens.Select.Stable
         {
             if (isDisposing && skin != null)
                 skin.SourceChanged -= onSkinChanged;
+
+            carousel?.StablePanelsInUse.Remove(this);
 
             base.Dispose(isDisposing);
         }
