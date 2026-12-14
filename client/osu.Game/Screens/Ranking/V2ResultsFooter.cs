@@ -45,6 +45,19 @@ namespace osu.Game.Screens.Ranking
         public ScoreInfo? Score { get; init; }
         public bool AllowWatchingReplay { get; init; }
 
+        /// <summary>Ritsu: draws only the back button, or all but it: each is a block of the arranged results.</summary>
+        internal FooterBlock Block { get; init; }
+
+        /// <summary>Ritsu: what a block's footer draws, for its outline.</summary>
+        internal Drawable[] BlockPieces { get; private set; } = Array.Empty<Drawable>();
+
+        internal enum FooterBlock
+        {
+            None,
+            Buttons,
+            Back,
+        }
+
         public readonly BindableBool DetailsVisible = new BindableBool();
         public readonly BindableBool LeaderboardVisible = new BindableBool();
         public readonly BindableBool CanSimulate = new BindableBool();
@@ -238,7 +251,25 @@ namespace osu.Game.Screens.Ranking
                 button.OnLoadComplete += _ => button.AppearFromBottom(index * delay_per_button);
             }
 
-            if (Score != null && AllowWatchingReplay)
+            var buttonsArea = buttonsFlow.Parent!;
+
+            if (Block == FooterBlock.Buttons)
+            {
+                // The arranged screen handles Escape itself, and its back button is another block.
+                foreach (var child in InternalChildren.Where(c => c != background && c != buttonsArea).ToArray())
+                    RemoveInternal(child, true);
+
+                BlockPieces = new Drawable[] { background, buttonsFlow };
+            }
+            else if (Block == FooterBlock.Back)
+            {
+                foreach (var child in InternalChildren.Where(c => c != BackButton).ToArray())
+                    RemoveInternal(child, true);
+
+                BlockPieces = new Drawable[] { BackButton };
+            }
+
+            if (Score != null && AllowWatchingReplay && Block != FooterBlock.Back)
                 AddInternal(new ScoreDownloadTracker(Score) { State = { BindTarget = replayState } });
         }
 

@@ -5,7 +5,9 @@ using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Game.Beatmaps;
@@ -25,7 +27,7 @@ namespace osu.Game.Screens.Ranking.Arranged
         {
             // Drawn in this order, as stable stacks its own: the header last, over the light behind the rank.
             RitsuResultsBlocks.RANK, RitsuResultsBlocks.SCORE, RitsuResultsBlocks.GRAPH, RitsuResultsBlocks.PERFECT, RitsuResultsBlocks.MODS,
-            RitsuResultsBlocks.BUTTONS, RitsuResultsBlocks.BACK, RitsuResultsBlocks.OTHER_SCORES, RitsuResultsBlocks.TITLE,
+            RitsuResultsBlocks.BUTTONS, RitsuResultsBlocks.BACK, RitsuResultsBlocks.OTHER_SCORES, RitsuResultsBlocks.PLAYER, RitsuResultsBlocks.TITLE,
         };
 
         private RitsuComponentVersion start;
@@ -58,6 +60,22 @@ namespace osu.Game.Screens.Ranking.Arranged
         public Action? Applaud { get; init; }
 
         public Action? Back { get; init; }
+
+        // What Modern V2's bottom bar does, for its block.
+        public Action? Retry { get; init; }
+        public Action? Simulate { get; init; }
+        public bool AllowWatchingReplay { get; init; }
+
+        /// <summary>Whether Modern V2's pieces play the arrival after a play.</summary>
+        public bool Flair { get; init; }
+
+        private readonly BindableBool leaderboardVisible = new BindableBool();
+        private Box g0v0Dim = null!;
+        private bool detailsOpen;
+
+        /// <summary>Set once the blocks of the entrance are built: a block built later does not play it again.</summary>
+        private bool built;
+
         public Drawable[] Buttons { get; init; } = Array.Empty<Drawable>();
 
         internal IReadOnlyDictionary<string, RitsuMainComponentSlot> Slots => slots;
@@ -119,20 +137,28 @@ namespace osu.Game.Screens.Ranking.Arranged
                     space.Add(part);
                 }
 
-                if (versions.Contains(RitsuComponentVersion.Stable))
+                foreach (var version in versions.Where(v => v != RitsuComponentVersion.Lazer))
                 {
-                    var block = createStableBlock(id);
-                    var part = slot.Add(RitsuComponentVersion.Stable, block, block.Outline);
+                    var block = createBlock(id, version);
+                    var part = slot.Add(version, block, block.Outline);
                     part.RelativeSizeAxes = Axes.Both;
                     space.Add(part);
                 }
             }
+
+            built = true;
 
             space.Add(Zone);
             InternalChildren = new Drawable[]
             {
                 // Stable darkens the beatmap's background behind its results.
                 dim = new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.Black },
+                // As Modern V2 darkens its sides.
+                g0v0Dim = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = ColourInfo.GradientHorizontal(Colour4.Black.Opacity(0.3f), Colour4.Black.Opacity(0.5f)),
+                },
                 new DrawSizePreservingFillContainer
                 {
                     TargetDrawSize = new Vector2(1366, 768),
@@ -180,6 +206,12 @@ namespace osu.Game.Screens.Ranking.Arranged
         /// <summary>Goes back to the blocks from the second page; false when they are already shown.</summary>
         internal bool HandleBackScroll()
         {
+            if (detailsOpen)
+            {
+                ToggleDetails();
+                return true;
+            }
+
             if (scroll == null || scroll.Current <= 32)
                 return false;
 
@@ -197,9 +229,43 @@ namespace osu.Game.Screens.Ranking.Arranged
             applyStart();
         }
 
+        /// <summary>
+        /// Opens or closes Modern V2's details over the rank, as its button and circle do. A graph block the player has placed stays as
+        /// it is.
+        /// </summary>
+        internal void ToggleDetails()
+        {
+            var graph = slots[RitsuResultsBlocks.GRAPH];
+
+            if (graph.Driver != null)
+                return;
+
+            if (detailsOpen)
+            {
+                applyStart();
+                return;
+            }
+
+            detailsOpen = true;
+            graph.DefaultVersion.Value = RitsuComponentVersion.G0v0;
+            graph.ShownByDefault.Value = true;
+            slots[RitsuResultsBlocks.RANK].ShownByDefault.Value = false;
+        }
+
+        /// <summary>Opens Modern V2's list of scores from the player block, which shows for it where the layout leaves it out.</summary>
+        internal void ToggleLeaderboard()
+        {
+            var player = slots[RitsuResultsBlocks.PLAYER];
+            player.ShownByDefault.Value = true;
+            // Once it is on screen: the list opens from its button.
+            Schedule(() => (player.DrawableOf(RitsuComponentVersion.G0v0) as G0v0ResultsBlock)?.Panel?.ToggleLeaderboard());
+        }
+
         private void applyStart()
         {
+            detailsOpen = false;
             dim.Alpha = start == RitsuComponentVersion.Stable ? 0.8f : 0;
+            g0v0Dim.Alpha = start == RitsuComponentVersion.G0v0 ? 1 : 0;
 
             foreach (var (id, slot) in slots)
             {
@@ -210,9 +276,46 @@ namespace osu.Game.Screens.Ranking.Arranged
 
         /// <summary>What the library's picture of a block's version shows: a stable block's main piece rather than the whole space it covers.</summary>
         internal Drawable? PictureSubject(RitsuMainComponentSlot slot, RitsuComponentVersion version)
-            => slot.DrawableOf(version) is StableResultsBlock block ? block.Subject : slot.DrawableOf(version);
+            => slot.DrawableOf(version) is WholeSpaceResultsBlock block ? block.Subject : slot.DrawableOf(version);
 
-        private StableResultsBlock createStableBlock(string id) => StableResultsBlock.Create(id, displayed, Back, PreviewBeatmap != null);
+        private WholeSpaceResultsBlock createBlock(string id, RitsuComponentVersion version)
+        {
+            if (version == RitsuComponentVersion.Stable)
+                return StableResultsBlock.Create(id, displayed, Back, PreviewBeatmap != null);
+
+            var shown = displayed;
+            bool entrance = !built && Animate;
+
+            if (G0v0ResultsBlock.DrawsFooter(id))
+            {
+                var footer = new V2ResultsFooter
+                {
+                    Block = id == RitsuResultsBlocks.BACK ? V2ResultsFooter.FooterBlock.Back : V2ResultsFooter.FooterBlock.Buttons,
+                    Score = shown,
+                    AllowWatchingReplay = AllowWatchingReplay,
+                    BackAction = () => Back?.Invoke(),
+                    RankingAction = ToggleLeaderboard,
+                    DetailsAction = ToggleDetails,
+                    RetryAction = Retry,
+                    SimulateAction = Simulate,
+                };
+                footer.LeaderboardVisible.BindTo(leaderboardVisible);
+                footer.CanSimulate.Value = shown.BeatmapInfo != null;
+                return new G0v0ResultsBlock(footer);
+            }
+
+            var panel = new V2ResultsPanel(shown, entrance && Flair)
+            {
+                Block = id,
+                Instant = !entrance,
+                PreviewBeatmap = PreviewBeatmap,
+                BlockDetailsAction = ToggleDetails,
+                SelectOverride = selected => score.Value = selected,
+                ScoresOverride = () => otherScores.Count == 0 ? new[] { shown } : otherScores,
+            };
+            panel.LeaderboardVisible.BindTo(leaderboardVisible);
+            return new G0v0ResultsBlock(panel);
+        }
 
         protected override void Update()
         {
@@ -243,8 +346,12 @@ namespace osu.Game.Screens.Ranking.Arranged
 
             StableResultsLayout.Animate(pieces, Time.Current);
 
+            // Modern V2's circle applauds itself at the end of its arrival.
+            var rank = slots[RitsuResultsBlocks.RANK];
+            bool circleApplauds = Flair && rank.Version.Value == RitsuComponentVersion.G0v0 && (rank.Driver != null || rank.ShownByDefault.Value);
+
             // The stable rank piece applauds from a B up.
-            if (displayed.Rank < ScoreRank.B || !pieces.OfType<LegacyRankingGrade>().Any())
+            if (!circleApplauds && (displayed.Rank < ScoreRank.B || !pieces.OfType<LegacyRankingGrade>().Any()))
                 Applaud?.Invoke();
         }
 
@@ -275,13 +382,18 @@ namespace osu.Game.Screens.Ranking.Arranged
             foreach (string id in LazerResultsBlocks.ScoreDependent)
                 slots[id].PartOf(RitsuComponentVersion.Lazer)!.SetContent(LazerResultsBlocks.CreateForScore(id, next, PreviewBeatmap));
 
+            leaderboardVisible.Value = false;
+
             foreach (var (id, slot) in slots)
             {
-                if (id == RitsuResultsBlocks.BACK || slot.PartOf(RitsuComponentVersion.Stable) is not RitsuSlotPart part)
+                if (id == RitsuResultsBlocks.BACK)
                     continue;
 
-                var block = createStableBlock(id);
-                part.SetContent(block, block.Outline);
+                foreach (var version in RitsuResultsBlocks.VersionsOf(id).Where(v => v != RitsuComponentVersion.Lazer))
+                {
+                    var block = createBlock(id, version);
+                    slot.PartOf(version)!.SetContent(block, block.Outline);
+                }
             }
 
             if (secondPageHolder != null)

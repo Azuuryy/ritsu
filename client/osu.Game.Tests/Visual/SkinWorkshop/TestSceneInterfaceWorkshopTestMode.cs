@@ -521,7 +521,7 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
             AddStep("open the results category", () => screen.SelectedCategory.Value = InterfaceWorkshopCategory.Results);
             AddAssert("stopped", () => testing, () => Is.False);
             press(Key.F5);
-            AddAssert("not started there", () => testing, () => Is.False);
+            AddUntilStep("the results can be tried too", () => testing);
         }
 
         [Test]

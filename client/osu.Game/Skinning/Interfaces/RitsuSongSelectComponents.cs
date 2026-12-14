@@ -12,6 +12,9 @@ namespace osu.Game.Skinning.Interfaces
 
         /// <summary>osu!stable's layout, drawn with the skin's images.</summary>
         Stable,
+
+        /// <summary>g0v0's Modern V2 layout; only the results have it.</summary>
+        G0v0,
     }
 
     /// <summary>Ritsu: Song Select's own components, which an interface can move and switch between versions (Interface Workshop, part 1a).</summary>

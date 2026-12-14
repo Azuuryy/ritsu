@@ -39,6 +39,7 @@ using osu.Game.Screens.Ranking.Expanded;
 using osu.Game.Screens.Ranking.Expanded.Accuracy;
 using osu.Game.Screens.Ranking.Expanded.Statistics;
 using osu.Game.Screens.Ranking.Statistics;
+using osu.Game.Skinning.Interfaces;
 using osu.Game.Users;
 using osu.Game.Users.Drawables;
 using osuTK;
@@ -75,6 +76,36 @@ namespace osu.Game.Screens.Ranking
         public readonly BindableBool DetailsVisible = new BindableBool();
         public readonly BindableBool LeaderboardVisible = new BindableBool();
         public Func<IEnumerable<ScoreInfo>>? ScoresOverride { get; set; }
+
+        /// <summary>Ritsu: the block of the arranged results this panel draws alone, or null for the whole panel.</summary>
+        internal string? Block { get; init; }
+
+        /// <summary>Ritsu: skips the entrance, for a block built on a screen already shown.</summary>
+        internal bool Instant { get; init; }
+
+        /// <summary>Ritsu: the beatmap of an example score: set in the workshop's preview.</summary>
+        internal IBeatmap? PreviewBeatmap { get; init; }
+
+        /// <summary>Ritsu: what the circle and the details' close button do in a block, which has no details of its own.</summary>
+        internal Action? BlockDetailsAction { get; init; }
+
+        /// <summary>Ritsu: shows another score, in place of the results screen's own way.</summary>
+        internal Action<ScoreInfo>? SelectOverride { get; init; }
+
+        /// <summary>Ritsu: what a block's panel draws, for its outline.</summary>
+        internal IEnumerable<Drawable> BlockPieces => owned.Where(o => o.block == Block).Select(o => o.piece);
+
+        private readonly List<(Drawable piece, string block)> owned = new List<(Drawable, string)>();
+
+        private bool draws(string block) => Block == null || Block == block;
+
+        /// <summary>Notes which block of the arranged results a piece belongs to.</summary>
+        private T of<T>(string block, T piece)
+            where T : Drawable
+        {
+            owned.Add((piece, block));
+            return piece;
+        }
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
@@ -200,11 +231,17 @@ namespace osu.Game.Screens.Ranking
             {
                 isPersonalBest.BindTo(resultsScreen.IsPersonalBest);
                 ComparisonScore.BindTo(resultsScreen.ComparisonScore);
-                DetailsVisible.BindTo(resultsScreen.V2DetailsVisible);
-                LeaderboardVisible.BindTo(resultsScreen.V2LeaderboardVisible);
+
+                // The arranged screen opens the details and the list through its blocks.
+                if (Block == null)
+                {
+                    DetailsVisible.BindTo(resultsScreen.V2DetailsVisible);
+                    LeaderboardVisible.BindTo(resultsScreen.V2LeaderboardVisible);
+                }
             }
 
-            DetailsVisible.BindValueChanged(v => setDetailsVisible(v.NewValue));
+            if (Block == null)
+                DetailsVisible.BindValueChanged(v => setDetailsVisible(v.NewValue));
             LeaderboardVisible.BindValueChanged(v =>
             {
                 if (v.NewValue)
@@ -279,12 +316,18 @@ namespace osu.Game.Screens.Ranking
                 Width = 473,
                 Children = new Drawable[]
                 {
-                    new ClickableAccuracyCircle(score, withFlair)
+                    of(RitsuResultsBlocks.RANK, new ClickableAccuracyCircle(score, withFlair)
                     {
                         Position = new Vector2(0, 118),
                         Size = new Vector2(414),
-                        Action = ToggleDetails,
-                    },
+                        Action = () =>
+                        {
+                            if (Block == null)
+                                ToggleDetails();
+                            else
+                                BlockDetailsAction?.Invoke();
+                        },
+                    }),
                 },
             };
 
@@ -308,7 +351,13 @@ namespace osu.Game.Screens.Ranking
                         Name = "Close score details",
                         Position = new Vector2(-6, 4),
                         Size = new Vector2(48),
-                        Action = () => CloseDetails(),
+                        Action = () =>
+                        {
+                            if (Block == null)
+                                CloseDetails();
+                            else
+                                BlockDetailsAction?.Invoke();
+                        },
                     },
                     new BasicScrollContainer
                     {
@@ -321,14 +370,17 @@ namespace osu.Game.Screens.Ranking
                             Direction = FillDirection.Vertical,
                             Children = new Drawable[]
                             {
-                                new StatisticsPanel(embedded: true)
-                                {
-                                    RelativeSizeAxes = Axes.X,
-                                    AutoSizeAxes = Axes.Y,
-                                    Score = { Value = score },
-                                    AchievedScore = resultsScreen?.Score,
-                                    State = { Value = Visibility.Visible },
-                                },
+                                // An example score has no beatmap in the library.
+                                PreviewBeatmap == null
+                                    ? new StatisticsPanel(embedded: true)
+                                    {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
+                                        Score = { Value = score },
+                                        AchievedScore = resultsScreen?.Score,
+                                        State = { Value = Visibility.Visible },
+                                    }
+                                    : exampleStatistics(PreviewBeatmap),
                                 new StatisticItemContainer(new StatisticItem("Play progression", () => progression = new ScoreProgressionGraph(score))),
                             },
                         },
@@ -340,12 +392,12 @@ namespace osu.Game.Screens.Ranking
             {
                 // Same idea as song select: darker on the left (behind wedges) and on the right (behind the circle),
                 // and it keeps going beneath the footer instead of ending at the buttons' top edge.
-                dimmer = new Box
+                of("dimmer", dimmer = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
                     Height = 1.25f,
                     Colour = ColourInfo.GradientHorizontal(Colour4.Black.Opacity(0.3f), Colour4.Black.Opacity(0.5f)),
-                },
+                }),
                 new DrawSizePreservingFillContainer
                 {
                     TargetDrawSize = new Vector2(1280, 610),
@@ -353,7 +405,7 @@ namespace osu.Game.Screens.Ranking
                     Child = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Children = new Drawable[] { leftColumn, rightColumn, detailsPanel },
+                        Children = new Drawable[] { leftColumn, rightColumn, of(RitsuResultsBlocks.GRAPH, detailsPanel) },
                     },
                 },
             };
@@ -371,7 +423,7 @@ namespace osu.Game.Screens.Ranking
                 RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
                 {
-                    new Container
+                    of(RitsuResultsBlocks.PLAYER, new Container
                     {
                         Name = "User strip background",
                         Position = new Vector2(-8, 570),
@@ -391,8 +443,8 @@ namespace osu.Game.Screens.Ranking
                             RelativeSizeAxes = Axes.Both,
                             Colour = ColourInfo.GradientHorizontal(titleBackground.Opacity(0.95f), scoreBackground.Opacity(0.7f)),
                         },
-                    },
-                    new Container
+                    }),
+                    of(RitsuResultsBlocks.PLAYER, new Container
                     {
                         Name = "User cover",
                         Position = new Vector2(97, 570),
@@ -409,48 +461,54 @@ namespace osu.Game.Screens.Ranking
                                 Colour = ColourInfo.GradientHorizontal(coverTint.Opacity(0.5f), coverTint.Opacity(0.15f)),
                             },
                         },
-                    },
-                    scoreButton = new V2ResultsScoreButton(
+                    }),
+                    of(RitsuResultsBlocks.PLAYER, scoreButton = new V2ResultsScoreButton(
                         () => ScoresOverride?.Invoke() ?? resultsScreen?.GetOverviewScores() ?? new[] { score },
-                        selected => resultsScreen?.SelectOverviewScore(selected),
+                        selected =>
+                        {
+                            if (SelectOverride != null)
+                                SelectOverride(selected);
+                            else
+                                resultsScreen?.SelectOverviewScore(selected);
+                        },
                         () => score)
                     {
                         Name = "Score selection button",
                         Position = new Vector2(0, 570),
                         Size = new Vector2(56, 40),
                         Children = new Drawable[] { positionText },
-                    }.With(b => b.LeaderboardVisible.BindTo(LeaderboardVisible)),
-                    new UpdateableAvatar(score.User)
+                    }.With(b => b.LeaderboardVisible.BindTo(LeaderboardVisible))),
+                    of(RitsuResultsBlocks.PLAYER, new UpdateableAvatar(score.User)
                     {
                         Position = new Vector2(60, 570),
                         Size = new Vector2(40),
                         CornerRadius = 7,
                         Masking = true,
-                    },
-                    username = new ClickableUsername(score.User, useV2Style: true)
+                    }),
+                    of(RitsuResultsBlocks.PLAYER, username = new ClickableUsername(score.User, useV2Style: true)
                     {
                         Position = new Vector2(106, 573),
                         Scale = Vector2.One,
-                    },
-                    new TruncatingSpriteText
+                    }),
+                    of(RitsuResultsBlocks.PLAYER, new TruncatingSpriteText
                     {
                         Position = new Vector2(106, 593),
                         MaxWidth = 190,
                         Text = ResultsScreenStrings.AchievedOn(score.Date.ToLocalTime().ToString("yyyy/MM/dd HH:mm")),
                         Font = OsuFont.Default.With(size: 10),
                         Shadow = false,
-                    },
-                    new V2PerformanceChange(score)
+                    }),
+                    of(RitsuResultsBlocks.PLAYER, new V2PerformanceChange(score)
                     {
                         Position = new Vector2(106, 545),
                         Width = 198,
-                    },
-                    text(323, 554, ResultsScreenStrings.Mods, 12, FontWeight.Bold).With(d =>
+                    }),
+                    of(RitsuResultsBlocks.MODS, text(323, 554, ResultsScreenStrings.Mods, 12, FontWeight.Bold).With(d =>
                     {
                         d.Name = "Mods header";
                         d.Alpha = score.Mods.Length > 0 ? 1 : 0;
-                    }),
-                    new Container
+                    })),
+                    of(RitsuResultsBlocks.MODS, new Container
                     {
                         Name = "Mods area",
                         Position = new Vector2(320, 573),
@@ -462,7 +520,7 @@ namespace osu.Game.Screens.Ranking
                             Direction = FillDirection.Horizontal,
                             Spacing = new Vector2(5, 0),
                         },
-                    },
+                    }),
                 },
             };
 
@@ -487,7 +545,7 @@ namespace osu.Game.Screens.Ranking
                     Shear = OsuGame.SHEAR,
                     Children = new Drawable[]
                     {
-                        new Container
+                        of(RitsuResultsBlocks.TITLE, new Container
                         {
                             Name = "Title wedge",
                             Y = 0,
@@ -511,8 +569,8 @@ namespace osu.Game.Screens.Ranking
                                     Colour = ColourInfo.GradientHorizontal(titleBackground.Opacity(0.95f), titleBackground.Opacity(0.9f)),
                                 },
                             },
-                        },
-                        new Container
+                        }),
+                        of(RitsuResultsBlocks.SCORE, new Container
                         {
                             Name = "Score wedge",
                             RelativeSizeAxes = Axes.X,
@@ -537,8 +595,8 @@ namespace osu.Game.Screens.Ranking
                                     Colour = ColourInfo.GradientHorizontal(scoreBackground.Opacity(0.9f), scoreBackground.Opacity(0.8f)),
                                 },
                             },
-                        },
-                        new Container
+                        }),
+                        of(RitsuResultsBlocks.TITLE, new Container
                         {
                             Name = "Difficulty strip background",
                             Size = new Vector2(wedge_width - 20, 34f),
@@ -554,10 +612,10 @@ namespace osu.Game.Screens.Ranking
                                 Offset = new Vector2(5, 4),
                             },
                             Child = new Box() {RelativeSizeAxes = Axes.Both,                                    Colour = stripBackground.Opacity(1.0f),}
-                        },
+                        }),
                     },
                 },
-                new FillFlowContainer
+                of(RitsuResultsBlocks.TITLE, new FillFlowContainer
                 {
                     Name = "Status badges",
                     Position = new Vector2(66, 20),
@@ -582,24 +640,24 @@ namespace osu.Game.Screens.Ranking
                             d.AlwaysPresent = true;
                         }),
                     },
-                },
-                new TruncatingSpriteText
+                }),
+                of(RitsuResultsBlocks.TITLE, new TruncatingSpriteText
                 {
                     Position = new Vector2(66, 35),
                     MaxWidth = 480,
                     Text = new RomanisableString(metadata.TitleUnicode, metadata.Title),
                     Font = OsuFont.TorusAlternate.With(size: 32, weight: FontWeight.SemiBold),
                     Shadow = false,
-                },
-                new TruncatingSpriteText
+                }),
+                of(RitsuResultsBlocks.TITLE, new TruncatingSpriteText
                 {
                     Position = new Vector2(66, 68),
                     MaxWidth = 470,
                     Text = new RomanisableString(metadata.ArtistUnicode, metadata.Artist),
                     Font = OsuFont.Default.With(size: 22),
                     Shadow = false,
-                },
-                new Container
+                }),
+                of(RitsuResultsBlocks.TITLE, new Container
                 {
                     Name = "Difficulty indicators",
                     Position = new Vector2(61, difficulty_strip_y),
@@ -621,8 +679,8 @@ namespace osu.Game.Screens.Ranking
                             X = 24,
                         },
                     },
-                },
-                difficultyName = new TruncatingSpriteText
+                }),
+                of(RitsuResultsBlocks.TITLE, difficultyName = new TruncatingSpriteText
                 {
                     Position = new Vector2(144, 131),
                     MaxWidth = 407,
@@ -630,16 +688,16 @@ namespace osu.Game.Screens.Ranking
                     Font = OsuFont.Default.With(size: 15, weight: FontWeight.SemiBold),
                     Colour = difficultyColour,
                     Shadow = false,
-                },
-                new TruncatingSpriteText
+                }),
+                of(RitsuResultsBlocks.TITLE, new TruncatingSpriteText
                 {
                     Position = new Vector2(144, 146),
                     MaxWidth = 407,
                     Text = ResultsScreenStrings.MappedBy(metadata.Author.Username),
                     Font = OsuFont.Default.With(size: 13),
                     Shadow = false,
-                },
-                scoreArea = new Container
+                }),
+                of(RitsuResultsBlocks.SCORE, scoreArea = new Container
                 {
                     Position = new Vector2(48, 192),
                     Size = new Vector2(412, 101),
@@ -649,13 +707,14 @@ namespace osu.Game.Screens.Ranking
                         Origin = Anchor.CentreLeft,
                         Colour = ColourInfo.GradientVertical(Colour4.White, Colour4.FromHex("#AFE8FF")),
                     },
-                },
-                new V2ScoreFlair
+                }),
+                of(RitsuResultsBlocks.PERFECT, new V2ScoreFlair
                 {
                     Position = new Vector2(478, 208),
-                    Alpha = score.IsPerfectCombo() ? 1 : 0,
-                },
-                new FillFlowContainer
+                    // The workshop's preview shows where it goes, whatever the example score.
+                    Alpha = score.IsPerfectCombo() || Block != null && PreviewBeatmap != null ? 1 : 0,
+                }),
+                of(RitsuResultsBlocks.SCORE, new FillFlowContainer
                 {
                     Position = new Vector2(50, 314),
                     Width = 495,
@@ -686,7 +745,7 @@ namespace osu.Game.Screens.Ranking
                                 .Select(s => statisticRow(s, false, separatorColour)),
                         },
                     },
-                },
+                }),
                 footerStrip,
             });
 
@@ -717,17 +776,17 @@ namespace osu.Game.Screens.Ranking
                     },
                 },
             };
-            leftColumn.Add(personalBest);
+            leftColumn.Add(of(RitsuResultsBlocks.SCORE, personalBest));
             isPersonalBest.BindValueChanged(v => personalBest.FadeTo(v.NewValue ? 1 : 0, 150), true);
 
             if (beatmap.BeatmapSet != null)
             {
-                leftColumn.Add(new FavouriteButton(beatmap.BeatmapSet)
+                leftColumn.Add(of(RitsuResultsBlocks.TITLE, new FavouriteButton(beatmap.BeatmapSet)
                 {
                     Position = new Vector2(63, 94),
                     Size = new Vector2(69, 27),
                     ShowCount = true,
-                });
+                }));
             }
 
             if (difficultyTask != null && initialDifficulty.Stars < 0)
@@ -766,6 +825,24 @@ namespace osu.Game.Screens.Ranking
                     scoreCounter.StopRolling();
             };
 
+            if (Block != null)
+            {
+                if (Block == RitsuResultsBlocks.GRAPH)
+                {
+                    detailsPanel.X = 0;
+                    detailsPanel.Alpha = 1;
+                }
+
+                // Before loading, so nothing of another block is ever built.
+                foreach (var (piece, _) in owned.Where(o => o.block != Block).ToArray())
+                {
+                    if (piece.Parent == this)
+                        RemoveInternal(piece, true);
+                    else
+                        ((Container<Drawable>)piece.Parent!).Remove(piece, true);
+                }
+            }
+
             // Initial state for the enter animation (played in LoadComplete).
             dimmer.Alpha = 0;
 
@@ -778,6 +855,16 @@ namespace osu.Game.Screens.Ranking
             rightColumn.Alpha = 0;
             rightColumn.X = right_slide_offset;
         }
+
+        private Drawable exampleStatistics(IBeatmap beatmap) => new FillFlowContainer
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            Direction = FillDirection.Vertical,
+            ChildrenEnumerable = score.Ruleset.CreateInstance().CreateStatisticsForScore(score, beatmap)
+                                      .Where(item => item.RequiresHitEvents)
+                                      .Select(item => new StatisticItemContainer(item)),
+        };
 
         private static LocalisableString? v2HeaderFor(HitResult result) => result switch
         {
@@ -879,14 +966,14 @@ namespace osu.Game.Screens.Ranking
             base.LoadComplete();
 
             // TrackId is not stored in the local Realm model. Only reveal the badge after an online lookup confirms it.
-            if (score.BeatmapInfo?.BeatmapSet is { OnlineID: > 0 } beatmapSet)
+            if (draws(RitsuResultsBlocks.TITLE) && score.BeatmapInfo?.BeatmapSet is { OnlineID: > 0 } beatmapSet)
             {
                 metadataRequest = new GetBeatmapSetRequest(beatmapSet.OnlineID);
                 metadataRequest.Success += result => Schedule(() => featuredArtist.FadeTo(result.TrackId.HasValue ? 1 : 0, 150));
                 api.Queue(metadataRequest);
             }
 
-            if (scoreCounter.DrawableCount is OsuSpriteText counterText)
+            if (draws(RitsuResultsBlocks.SCORE) && scoreCounter.DrawableCount is OsuSpriteText counterText)
             {
                 counterText.Font = OsuFont.Numeric.With(size: 118, weight: FontWeight.Light);
                 counterText.Spacing = new Vector2(-2, 0);
@@ -895,6 +982,23 @@ namespace osu.Game.Screens.Ranking
             }
 
             PlayEnter();
+
+            if (Block == RitsuResultsBlocks.GRAPH)
+                ScheduleAfterChildren(() => progression?.Start());
+
+            if (Instant)
+            {
+                ScheduleAfterChildren(() =>
+                {
+                    if (draws(RitsuResultsBlocks.SCORE))
+                    {
+                        foreach (var statistic in statistics)
+                            statistic.Appear();
+                    }
+
+                    FinishTransforms(true);
+                });
+            }
         }
 
         /// <summary>
@@ -903,7 +1007,7 @@ namespace osu.Game.Screens.Ranking
         /// </summary>
         public void PlayEnter()
         {
-            if (withFlair)
+            if (withFlair && draws(RitsuResultsBlocks.RANK))
                 appearanceSample?.Play();
 
             dimmer.FadeIn(enter_duration / 2);
@@ -918,6 +1022,9 @@ namespace osu.Game.Screens.Ranking
             rightColumn.Delay(enter_duration / 6)
                        .MoveToX(0, enter_duration, Easing.OutQuint)
                        .FadeIn(enter_duration / 3, Easing.In);
+
+            if (Instant || !draws(RitsuResultsBlocks.SCORE))
+                return;
 
             ScheduleAfterChildren(() => Scheduler.AddDelayed(() =>
             {
@@ -955,10 +1062,15 @@ namespace osu.Game.Screens.Ranking
             base.UpdateAfterChildren();
 
             // Scores fit their column. Mods retain a fixed readable scale and are clipped by their viewport.
-            scoreCounter.DrawableCount.Scale = new Vector2(Math.Min(1, scoreArea.Width / Math.Max(1, scoreCounter.DrawableCount.DrawWidth)));
-            username.Scale = new Vector2(Math.Min(1, 190 / Math.Max(1, username.DrawWidth)));
-            positionText.Text = score.Position.HasValue ? $"#{score.Position}" : "—";
-            positionText.Scale = new Vector2(Math.Min(1, 44 / Math.Max(1, positionText.DrawWidth)));
+            if (draws(RitsuResultsBlocks.SCORE))
+                scoreCounter.DrawableCount.Scale = new Vector2(Math.Min(1, scoreArea.Width / Math.Max(1, scoreCounter.DrawableCount.DrawWidth)));
+
+            if (draws(RitsuResultsBlocks.PLAYER))
+            {
+                username.Scale = new Vector2(Math.Min(1, 190 / Math.Max(1, username.DrawWidth)));
+                positionText.Text = score.Position.HasValue ? $"#{score.Position}" : "—";
+                positionText.Scale = new Vector2(Math.Min(1, 44 / Math.Max(1, positionText.DrawWidth)));
+            }
         }
 
         private partial class ClickableAccuracyCircle : OsuClickableContainer

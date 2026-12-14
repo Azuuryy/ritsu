@@ -4,10 +4,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Game.Collections;
 using osu.Game.Configuration;
-using osu.Game.Graphics;
-using osu.Game.Graphics.Containers;
 using osu.Game.Screens.SkinWorkshop;
 using osu.Game.Skinning.Interfaces;
 
@@ -20,7 +17,6 @@ namespace osu.Game.Screens.InterfaceWorkshop
         public WorkshopOptionSwitch<ResultsScreenStyle> StyleSwitch { get; }
 
         internal WorkshopResultsLayoutEditor? LayoutEditor { get; set; }
-        internal bool CanArrange => RitsuResultsBlocks.StartingPointFor(Style.Value) != null;
 
         private readonly RitsuInterfaceSetStore sets;
         private ResultsScreenStyle saved;
@@ -46,25 +42,10 @@ namespace osu.Game.Screens.InterfaceWorkshop
         [BackgroundDependencyLoader]
         private void load()
         {
-            var unsupported = new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: 16, weight: FontWeight.SemiBold))
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                RelativeSizeAxes = Axes.X,
-                AutoSizeAxes = Axes.Y,
-                Padding = new MarginPadding { Horizontal = 40 },
-                TextAnchor = Anchor.TopCentre,
-                Colour = RitsuCollectionStyle.SecondaryText,
-                Text = "Nothing to arrange in this style. Choose Default to arrange the Results screen.",
-            };
-
-            InternalChild = unsupported;
             Style.BindValueChanged(change =>
             {
                 if (!restoring)
                     LayoutEditor?.ChangeStyle(change.OldValue, change.NewValue);
-
-                unsupported.Alpha = CanArrange ? 0 : 1;
             }, true);
         }
 
@@ -74,7 +55,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
         {
             set.Results = Style.Value;
 
-            if (CanArrange && LayoutEditor?.Kept.edited == true)
+            if (LayoutEditor?.Kept.edited == true)
                 set.ResultsLayout = LayoutEditor.LayoutToSave();
         }
 

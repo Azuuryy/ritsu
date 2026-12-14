@@ -46,7 +46,8 @@ namespace osu.Game.Screens.SkinWorkshop
 
         // The stable top bar is no bar at all: its tile says so.
         private static string versionName(string id, RitsuComponentVersion version)
-            => id == RitsuSongSelectComponents.TOP_BAR && version == RitsuComponentVersion.Stable ? "No top bar" : version.ToString();
+            => id == RitsuSongSelectComponents.TOP_BAR && version == RitsuComponentVersion.Stable ? "No top bar"
+                : version == RitsuComponentVersion.G0v0 ? "g0v0" : version.ToString();
     }
 
     public static class WorkshopInterfaceCatalogue

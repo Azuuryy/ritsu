@@ -19,6 +19,9 @@ using osu.Game.Screens.OnlinePlay.Playlists;
 using osu.Game.Screens.Play;
 using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Contracted;
+using osu.Game.Screens.Ranking.Expanded.Accuracy;
+using osu.Game.Screens.Play.HUD;
+using osu.Game.Screens.Ranking.Expanded;
 using osu.Framework.Graphics.Containers;
 using osu.Game.Screens.Ranking.Arranged;
 using osu.Game.Skinning;
@@ -212,6 +215,83 @@ namespace osu.Game.Tests.Visual.Ranking
             show(layout, ResultsScreenStyle.Legacy);
             AddUntilStep("the score block is lazer's", () => screen.Arranged?.Slots[RitsuResultsBlocks.SCORE] is { Driver: not null, Version.Value: RitsuComponentVersion.Lazer });
             AddAssert("the rank block is stable's", () => screen.Arranged!.Slots[RitsuResultsBlocks.RANK].Version.Value, () => Is.EqualTo(RitsuComponentVersion.Stable));
+        }
+
+        [TestCase(RitsuResultsBlocks.PERFECT, RitsuComponentVersion.Stable, ResultsScreenStyle.Default)]
+        [TestCase(RitsuResultsBlocks.OTHER_SCORES, RitsuComponentVersion.Lazer, ResultsScreenStyle.Legacy)]
+        public void TestBlockWithoutTheStartingVersionIsKept(string id, RitsuComponentVersion version, ResultsScreenStyle style)
+        {
+            var layout = layoutWith(RitsuMainComponent.For(id, version));
+            layout.StartingPoint = style == ResultsScreenStyle.Legacy ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
+            show(layout, style);
+            AddUntilStep("the block is laid out", () => screen.Arranged?.Slots[id].Driver != null);
+        }
+
+        [Test]
+        public void TestG0v0LayoutShowsItsBlocks()
+        {
+            show(g0v0Layout(), ResultsScreenStyle.V2);
+            AddUntilStep("the g0v0 blocks are shown", () => screen.Arranged?.Slots[RitsuResultsBlocks.SCORE] is { Version.Value: RitsuComponentVersion.G0v0 }
+                                                            && blockPanel(RitsuResultsBlocks.SCORE) is { IsLoaded: true, IsPresent: true });
+            AddAssert("each panel draws its block alone", () => blockPanel(RitsuResultsBlocks.SCORE)!.ChildrenOfType<AccuracyCircle>().Count() == 0
+                                                                 && blockPanel(RitsuResultsBlocks.RANK)!.ChildrenOfType<AccuracyCircle>().Count() == 1
+                                                                 && !blockPanel(RitsuResultsBlocks.RANK)!.ChildrenOfType<TotalScoreCounter>().Any());
+            AddAssert("in place of the Modern V2 screen", () => !screen.StockContent.IsPresent);
+            AddUntilStep("the blocks have an outline", () => new[] { RitsuResultsBlocks.TITLE, RitsuResultsBlocks.SCORE, RitsuResultsBlocks.RANK, RitsuResultsBlocks.PLAYER,
+                    RitsuResultsBlocks.BUTTONS, RitsuResultsBlocks.BACK }
+                .All(id => screen.Arranged!.Slots[id].DefaultScreenBounds is { Width: > 10, Height: > 10 }));
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("Escape leaves", () => !screen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestG0v0DetailsOpenOverTheRank()
+        {
+            show(g0v0Layout(), ResultsScreenStyle.V2);
+            AddUntilStep("the blocks are shown", () => screen.Arranged?.IsLoaded == true && blockPanel(RitsuResultsBlocks.RANK)?.IsLoaded == true);
+            AddAssert("no details", () => !screen.Arranged!.Slots[RitsuResultsBlocks.GRAPH].ShownByDefault.Value);
+            AddStep("click the circle", () =>
+            {
+                InputManager.MoveMouseTo(blockPanel(RitsuResultsBlocks.RANK)!.ChildrenOfType<AccuracyCircle>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the details are open", () => screen.Arranged!.Slots[RitsuResultsBlocks.GRAPH].ShownByDefault.Value
+                                                       && !screen.Arranged.Slots[RitsuResultsBlocks.RANK].ShownByDefault.Value);
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the details close", () => !screen.Arranged!.Slots[RitsuResultsBlocks.GRAPH].ShownByDefault.Value
+                                                    && screen.Arranged.Slots[RitsuResultsBlocks.RANK].ShownByDefault.Value);
+            AddAssert("the screen stays", () => screen.IsCurrentScreen());
+        }
+
+        [Test]
+        public void TestG0v0PlayerPicksAnotherScore()
+        {
+            show(g0v0Layout(), ResultsScreenStyle.V2, otherScores: true);
+            AddUntilStep("the blocks are shown", () => blockPanel(RitsuResultsBlocks.PLAYER)?.IsLoaded == true);
+            AddStep("open the list from the buttons", () => screen.Arranged!.ToggleLeaderboard());
+            AddUntilStep("the list opens", () => screen.Arranged!.ChildrenOfType<V2ResultsScoreButton>().Single().LeaderboardVisible.Value);
+            AddStep("select the other score", () => screen.Arranged!.Show(screen.GetOverviewScores().First()));
+            AddUntilStep("the blocks show it", () => blockPanel(RitsuResultsBlocks.PLAYER)?.IsLoaded == true);
+        }
+
+        [Test]
+        public void TestG0v0BlockInALazerArrangement()
+        {
+            var layout = layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.SCORE, RitsuComponentVersion.G0v0));
+            show(layout);
+            AddUntilStep("the score block is g0v0's", () => screen.Arranged?.Slots[RitsuResultsBlocks.SCORE] is { Driver: not null, Version.Value: RitsuComponentVersion.G0v0 }
+                                                            && blockPanel(RitsuResultsBlocks.SCORE) is { IsLoaded: true, IsPresent: true });
+            AddAssert("the rank block is lazer's", () => screen.Arranged!.Slots[RitsuResultsBlocks.RANK].Version.Value, () => Is.EqualTo(RitsuComponentVersion.Lazer));
+        }
+
+        private V2ResultsPanel? blockPanel(string id)
+            => (screen.Arranged?.Slots[id].DrawableOf(RitsuComponentVersion.G0v0) as G0v0ResultsBlock)?.Panel;
+
+        private static RitsuInterfaceVersion g0v0Layout()
+        {
+            var layout = layoutWith(RitsuMainComponent.For(RitsuResultsBlocks.TITLE, RitsuComponentVersion.G0v0));
+            layout.StartingPoint = RitsuComponentVersion.G0v0;
+            return layout;
         }
 
         [Test]

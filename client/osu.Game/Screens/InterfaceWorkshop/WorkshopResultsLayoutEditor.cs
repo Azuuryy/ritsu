@@ -48,7 +48,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
         public override bool HasPlayfield => false;
 
         internal bool CanReset => Session is { ReloadPending: false, Draft: { } draft }
-                                  && draft.Layers.Any(l => l.Elements.Count > 0) && !Comparing.Value && styles.CanArrange;
+                                  && draft.Layers.Any(l => l.Elements.Count > 0) && !Comparing.Value;
 
         public WorkshopResultsLayoutEditor(WorkshopResultsEditor styles)
         {
@@ -132,6 +132,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
             })
             {
                 PreviewBeatmap = playable,
+                Retry = () => { },
+                Simulate = () => { },
                 // Stand-ins for the real screen's buttons: the editor takes the clicks.
                 Buttons = new Drawable[] { exampleButton("Watch replay"), exampleButton("Retry") },
             };
@@ -177,7 +179,6 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 else
                     Photographer.Stop();
             }, true);
-            styles.Style.BindValueChanged(_ => canvas.Alpha = styles.CanArrange ? 1 : 0, true);
         }
 
         protected override IEnumerable<SkinnableContainer> Targets()
@@ -188,83 +189,75 @@ namespace osu.Game.Screens.InterfaceWorkshop
             base.Update();
 
             // The preview follows the style, and an undo which changes it.
-            if (RitsuResultsBlocks.StartingPointFor(styles.Style.Value) is RitsuComponentVersion shown)
-                preview.SetStart(shown);
+            preview.SetStart(start);
             if (AttachedPreview != null || !preview.Zone.ComponentsLoaded || preview.Zone.InterfaceReloadScheduled)
                 return;
 
             AttachTargets(preview);
             observedSession = Session;
             observedSession!.DraftChanged += restoreStyleFromDraft;
-            var start = RitsuResultsBlocks.StartingPointFor(styles.Style.Value);
-            if (start == null || observedSession.Draft?.StartingPoint != start)
-                observedSession.Show(emptyDraft(start ?? RitsuComponentVersion.Stable));
+            if (observedSession.Draft?.StartingPoint != start)
+                observedSession.Show(emptyDraft(start));
         }
+
+        /// <summary>The starting point of the style picked.</summary>
+        private RitsuComponentVersion start => RitsuResultsBlocks.StartingPointFor(styles.Style.Value);
 
         internal void ChangeStyle(ResultsScreenStyle previous, ResultsScreenStyle next)
         {
-            var start = RitsuResultsBlocks.StartingPointFor(next);
-            var previousStart = RitsuResultsBlocks.StartingPointFor(previous);
+            var nextStart = RitsuResultsBlocks.StartingPointFor(next);
 
-            if (Session == null || start == previousStart)
+            if (Session == null || nextStart == RitsuResultsBlocks.StartingPointFor(previous))
                 return;
 
             Comparing.Value = false;
             ShowLibrary.Value = false;
 
-            if (start is RitsuComponentVersion supported)
+            if (Layouts.Store.Sets.Active.Results == previous && Layouts.Store.Active is { } saved && saved.StartingPoint == nextStart)
             {
-                if (Layouts.Store.Sets.Active.Results == previous && Layouts.Store.Active is { } saved && saved.StartingPoint == supported)
-                {
-                    SaveState();
-                    SelectedComponents.Clear();
-                    Session.Show(RitsuInterfaceEditSession.Clone(saved));
-                }
-                else
-                    SetStartingPoint(supported);
+                SaveState();
+                SelectedComponents.Clear();
+                Session.Show(RitsuInterfaceEditSession.Clone(saved));
             }
             else
-                showEmptyDraft(RitsuComponentVersion.Stable);
+                SetStartingPoint(nextStart);
         }
 
-        public override bool SetStartingPoint(RitsuComponentVersion start)
+        public override bool SetStartingPoint(RitsuComponentVersion value)
         {
-            if (Session == null || start != RitsuResultsBlocks.StartingPointFor(styles.Style.Value))
+            if (Session == null || value != start)
                 return false;
 
-            showEmptyDraft(start);
+            showEmptyDraft(value);
             return true;
         }
 
-        private void showEmptyDraft(RitsuComponentVersion start)
+        private void showEmptyDraft(RitsuComponentVersion value)
         {
             SaveState();
             SelectedComponents.Clear();
-            Session!.Show(emptyDraft(start));
+            Session!.Show(emptyDraft(value));
         }
 
-        private RitsuInterfaceVersion emptyDraft(RitsuComponentVersion start) => new RitsuInterfaceVersion
+        private RitsuInterfaceVersion emptyDraft(RitsuComponentVersion value) => new RitsuInterfaceVersion
         {
             ID = Layouts.Store.ActiveID,
             Name = Layouts.Store.Sets.Active.Name,
-            StartingPoint = start,
+            StartingPoint = value,
         };
 
         private void restoreStyleFromDraft()
         {
-            var start = observedSession?.Draft?.StartingPoint;
+            var drafted = observedSession?.Draft?.StartingPoint;
 
-            // A style without blocks shows an empty stable draft: that says nothing about the style.
-            if (start == null || start == RitsuResultsBlocks.StartingPointFor(styles.Style.Value) || !styles.CanArrange && start == RitsuComponentVersion.Stable)
-                return;
-
-            styles.RestoreStyle(start == RitsuComponentVersion.Lazer ? ResultsScreenStyle.Default : ResultsScreenStyle.Legacy);
+            if (drafted is RitsuComponentVersion version && version != start)
+                styles.RestoreStyle(RitsuResultsBlocks.StyleFor(version));
         }
 
         internal void ResetLayout()
         {
             if (CanReset)
-                SetStartingPoint(RitsuResultsBlocks.StartingPointFor(styles.Style.Value)!.Value);
+                SetStartingPoint(start);
         }
 
         internal void ReloadSaved()
@@ -303,7 +296,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
         internal RitsuInterfaceVersion? LayoutToSave()
         {
             Session?.Capture();
-            if (Session?.Draft is not { } draft || draft.StartingPoint is not RitsuComponentVersion start)
+            if (Session?.Draft is not { } draft || draft.StartingPoint is not RitsuComponentVersion drafted)
                 return null;
 
             bool hasChanges = draft.Layers.Any(layer => layer.Readable().Any(e =>
@@ -315,7 +308,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 bool atDefaultPlace = frame.FollowsDefault.Value == true || (frame.Anchor == Anchor.TopLeft && frame.Origin == Anchor.TopLeft
                     && Vector2.Distance(frame.Position, preview.Zone.ToLocalSpace(slot.DefaultScreenBounds.TopLeft)) < 0.1f);
 
-                return layer.Hidden || layer.Locked || !atDefaultPlace || !slot.ShownByDefault.Value || frame.Version.Value != slot.Offered(start)
+                return layer.Hidden || layer.Locked || !atDefaultPlace || !slot.ShownByDefault.Value || frame.Version.Value != slot.Offered(drafted)
                        || frame.Opacity.Value != 1 || frame.Tint.Value != Colour4.White || frame.Scale != Vector2.One || frame.Rotation != 0;
             }));
 
@@ -324,7 +317,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         private bool selectAt(Vector2 position)
         {
-            if (!styles.CanArrange || Testing.Value || Comparing.Value || ShowLibrary.Value)
+            if (Testing.Value || Comparing.Value || ShowLibrary.Value)
                 return false;
 
             var slot = preview.Slots.Values.LastOrDefault(s => s.Driver == null && s.ShownByDefault.Value && s.DefaultScreenBounds.Contains(position));
@@ -333,8 +326,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         public override bool SetVersion(string componentID, RitsuComponentVersion version)
         {
-            if (!styles.CanArrange
-                || Session is not { ReloadPending: false } session || !CanPlace(out var target)
+            if (Session is not { ReloadPending: false } session || !CanPlace(out var target)
                 || !target.ComponentsLoaded || !preview.Slots.TryGetValue(componentID, out var slot) || slot.PartOf(version) == null)
                 return false;
 
@@ -376,7 +368,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         protected override Drawable? CreateLibrary()
         {
-            if (!styles.CanArrange || PlacementTarget is not SkinnableContainer target)
+            if (PlacementTarget is not SkinnableContainer target)
                 return null;
 
             var entries = RitsuResultsBlocks.All.SelectMany(id => RitsuResultsBlocks.VersionsOf(id).Select(v => new MainComponentEntry(id, v))).ToArray();

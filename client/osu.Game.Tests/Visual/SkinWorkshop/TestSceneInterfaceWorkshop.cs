@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
+﻿// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
 using System.Collections.Generic;
@@ -28,6 +28,7 @@ using osu.Game.Overlays.Toolbar;
 using osu.Game.Rulesets;
 using osu.Game.Screens.Footer;
 using osu.Game.Screens.InterfaceWorkshop;
+using osu.Game.Screens.Ranking;
 using osu.Game.Screens.Ranking.Arranged;
 using osu.Game.Rulesets.UI;
 using osu.Game.Graphics.UserInterfaceV2;
@@ -384,16 +385,33 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void TestModernV2ShowsNothingToArrange()
+        public void TestG0v0PictureIsCutToWhatIsDrawn()
+        {
+            AddAssert("only the drawn part is kept", () =>
+            {
+                using var image = new SixLabors.ImageSharp.Image<Rgba32>(100, 80);
+                image[10, 20] = new Rgba32(255, 0, 0, 255);
+                image[39, 29] = new Rgba32(0, 255, 0, 128);
+                return WorkshopComponentPhotographer.CropToDrawn(image) && image.Width == 30 && image.Height == 10;
+            });
+            AddAssert("an empty picture is not kept", () =>
+            {
+                using var image = new SixLabors.ImageSharp.Image<Rgba32>(10, 10);
+                return !WorkshopComponentPhotographer.CropToDrawn(image);
+            });
+        }
+
+        [Test]
+        public void TestModernV2IsArrangeable()
         {
             openWorkshop();
             openResults();
-            AddStep("choose a style without blocks", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.V2).TriggerClick());
-            AddUntilStep("there is nothing to arrange", () => screen.ChildrenOfType<OsuTextFlowContainer>()
-                .Any(t => t.IsPresent && string.Concat(t.ChildrenOfType<OsuSpriteText>().Select(text => text.Text.ToString())).Contains("Nothing to arrange")));
-            AddAssert("layout tools are hidden", () => !screen.Panel.ShowsLayout.Value);
-            AddStep("try to open the library", () => InputManager.Key(Key.Tab));
-            AddAssert("no results library opens", () => resultsEditor()?.ShowLibrary.Value == false);
+            AddStep("pick Modern V2", () => screen.Results!.StyleSwitch.OptionFor(ResultsScreenStyle.V2).TriggerClick());
+            AddUntilStep("the preview shows g0v0's blocks", () => resultsPreview()?.Slots[RitsuResultsBlocks.SCORE].Version.Value == RitsuComponentVersion.G0v0
+                                                                && resultsPreview()!.ChildrenOfType<V2ResultsPanel>().Any());
+            AddAssert("layout tools are shown", () => screen.Panel.ShowsLayout.Value);
+            AddStep("open the library", () => InputManager.Key(Key.Tab));
+            AddUntilStep("the results library opens", () => resultsEditor()?.ShowLibrary.Value == true);
         }
 
         [Test]

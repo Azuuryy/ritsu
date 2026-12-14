@@ -371,7 +371,7 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
         private bool showsPlayMenu => SelectedCategory.Value == InterfaceWorkshopCategory.SongSelect;
 
-        private WorkshopInterfaceEditor? shownEditor => showsPlayMenu ? Editor : Results?.CanArrange == true ? resultsLayout : null;
+        private WorkshopInterfaceEditor? shownEditor => showsPlayMenu ? Editor : Results != null ? resultsLayout : null;
 
         private void refreshLayoutTools()
         {

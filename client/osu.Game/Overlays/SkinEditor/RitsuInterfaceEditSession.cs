@@ -225,7 +225,7 @@ namespace osu.Game.Overlays.SkinEditor
                 Draft.StartingPoint ??= Store.Sets.Active.PlayMenuStart;
 
             if (Store.Screen == RitsuInterfaceScreen.Results)
-                Draft.StartingPoint ??= Store.Sets.Active.Results == ResultsScreenStyle.Legacy ? RitsuComponentVersion.Stable : RitsuComponentVersion.Lazer;
+                Draft.StartingPoint ??= RitsuResultsBlocks.StartingPointFor(Store.Sets.Active.Results);
 
             if (Draft.Layers.Count == 0)
                 Draft.Layers.Add(new RitsuInterfaceLayer { Name = RitsuInterfaceVersion.FIRST_LAYER_NAME });

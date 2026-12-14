@@ -580,7 +580,7 @@ namespace osu.Game.Screens.SkinWorkshop
                         AutoSizeAxes = Axes.Both,
                         Child = new OsuSpriteText
                         {
-                            Text = version == RitsuComponentVersion.Lazer ? "lazer" : "stable",
+                            Text = version.ToString().ToLowerInvariant(),
                             Font = OsuFont.GetFont(size: 14, weight: FontWeight.SemiBold),
                             Colour = version == shown ? colours.Pink1 : RitsuCollectionStyle.SecondaryText,
                         },

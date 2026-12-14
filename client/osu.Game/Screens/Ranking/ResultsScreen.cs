@@ -445,7 +445,7 @@ namespace osu.Game.Screens.Ranking
         {
             var style = currentStyle();
             var active = interfaces?.Results.Store.Sets.Active;
-            var start = active?.Results == style ? RitsuResultsBlocks.StartingPointFor(style) : null;
+            RitsuComponentVersion? start = active?.Results == style ? RitsuResultsBlocks.StartingPointFor(style) : null;
 
             return SupportsArrangement && Score?.BeatmapInfo != null
                                        && active?.ResultsLayout is { HasValidStructure: true, Layers.Count: > 0 } layout
@@ -466,9 +466,17 @@ namespace osu.Game.Screens.Ranking
             StockContent.Hide();
             popover.Add(Arranged = new RitsuArrangedResults(arrangedStart.Value, new Bindable<ScoreInfo>(shown), withOwnScore(fetchedScores))
             {
-                Back = this.Exit,
+                Back = () =>
+                {
+                    if (!OnBackButton())
+                        this.Exit();
+                },
                 Buttons = actions.ToArray(),
                 Animate = entering,
+                Flair = entering && shouldFlairForCurrentScore,
+                Retry = player != null && AllowRetry ? restartPlayer : null,
+                Simulate = openSimulation,
+                AllowWatchingReplay = AllowWatchingReplay,
                 Applaud = () => PlayApplause(shown.Rank),
                 // Like the unarranged stable screen: only the player's own scores have an online ranking page.
                 SecondPage = shown.UserID == localApi.LocalUser.Value?.OnlineID ? s => new LegacyOnlineRanking(s) : null,
@@ -640,7 +648,8 @@ namespace osu.Game.Screens.Ranking
             foreach (var button in buttons.Children.OfType<RetryButton>())
                 button.Width = v2LayoutEnabled ? 180 : 300;
 
-            if (showingV2Layout && v2PanelContainer.Count == 0 && !v2PanelLoading && Score != null)
+            // The arranged screen draws Modern V2 through its blocks: the panel would only load out of sight.
+            if (showingV2Layout && v2PanelContainer.Count == 0 && !v2PanelLoading && Score != null && arrangementStart() == null)
             {
                 v2PanelLoading = true;
                 LoadComponentAsync(new V2ResultsPanel(Score, shouldFlairForCurrentScore), panel =>
@@ -825,7 +834,7 @@ namespace osu.Game.Screens.Ranking
 
             ApplyToBackground(b =>
             {
-                b.BlurAmount.Value = Arranged == null && showingV2Layout ? 0 : BACKGROUND_BLUR;
+                b.BlurAmount.Value = showingV2Layout ? 0 : BACKGROUND_BLUR;
                 b.FadeColour(OsuColour.Gray(0.5f), 250);
             });
 

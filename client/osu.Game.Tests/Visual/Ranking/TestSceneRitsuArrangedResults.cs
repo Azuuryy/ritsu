@@ -43,7 +43,7 @@ namespace osu.Game.Tests.Visual.Ranking
             show();
             AddAssert("one Lazer part for every Lazer block", () =>
             {
-                var ids = RitsuResultsBlocks.All.Where(id => id != RitsuResultsBlocks.PERFECT);
+                var ids = RitsuResultsBlocks.All.Where(id => id is not (RitsuResultsBlocks.PERFECT or RitsuResultsBlocks.PLAYER));
                 return view.Slots.Keys.ToHashSet().SetEquals(RitsuResultsBlocks.All) && ids.All(id => part(id) != null);
             });
         }
@@ -110,11 +110,12 @@ namespace osu.Game.Tests.Visual.Ranking
         public void TestStableStartShowsStableBlocks()
         {
             show(RitsuComponentVersion.Stable);
-            AddAssert("every block but Other scores has a stable version", () => RitsuResultsBlocks.All.Where(id => id != RitsuResultsBlocks.OTHER_SCORES)
+            AddAssert("every block but Other scores and Player has a stable version", () => RitsuResultsBlocks.All.Where(id => id is not (RitsuResultsBlocks.OTHER_SCORES or RitsuResultsBlocks.PLAYER))
                                                                                               .All(id => view.Slots[id].PartOf(RitsuComponentVersion.Stable) != null));
             AddAssert("Perfect has no lazer version", () => view.Slots[RitsuResultsBlocks.PERFECT].PartOf(RitsuComponentVersion.Lazer), () => Is.Null);
-            AddAssert("Other scores is hidden", () => view.Slots[RitsuResultsBlocks.OTHER_SCORES].ShownByDefault.Value, () => Is.False);
-            AddAssert("the others show their stable version", () => view.Slots.Values.Where(s => s.ID != RitsuResultsBlocks.OTHER_SCORES)
+            AddAssert("Other scores and Player are hidden", () => !view.Slots[RitsuResultsBlocks.OTHER_SCORES].ShownByDefault.Value
+                                                                  && !view.Slots[RitsuResultsBlocks.PLAYER].ShownByDefault.Value);
+            AddAssert("the others show their stable version", () => view.Slots.Values.Where(s => s.ID is not (RitsuResultsBlocks.OTHER_SCORES or RitsuResultsBlocks.PLAYER))
                                                                         .All(s => s.ShownByDefault.Value && s.Version.Value == RitsuComponentVersion.Stable));
         }
 
@@ -122,8 +123,8 @@ namespace osu.Game.Tests.Visual.Ranking
         public void TestLazerStartKeepsStableVersionsAvailable()
         {
             show();
-            AddAssert("a block offers both", () => view.Slots[RitsuResultsBlocks.SCORE].Versions,
-                () => Is.EqualTo(new[] { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable }));
+            AddAssert("a block offers all three", () => view.Slots[RitsuResultsBlocks.SCORE].Versions,
+                () => Is.EqualTo(new[] { RitsuComponentVersion.Lazer, RitsuComponentVersion.Stable, RitsuComponentVersion.G0v0 }));
             AddAssert("Perfect is hidden", () => view.Slots[RitsuResultsBlocks.PERFECT].ShownByDefault.Value, () => Is.False);
         }
 

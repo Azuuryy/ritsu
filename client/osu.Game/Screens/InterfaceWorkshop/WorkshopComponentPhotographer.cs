@@ -153,7 +153,8 @@ namespace osu.Game.Screens.InterfaceWorkshop
                 if (job != taken)
                     return;
 
-                if (image != null)
+                // A g0v0 block covers the whole screen and draws a part of it: its picture is that part.
+                if (image != null && (taken.Version != RitsuComponentVersion.G0v0 || CropToDrawn(image)))
                 {
                     try
                     {
@@ -167,6 +168,37 @@ namespace osu.Game.Screens.InterfaceWorkshop
 
                 finish();
             }
+        }
+
+        /// <summary>Cuts the image down to what is drawn on it, or returns false if nothing is.</summary>
+        internal static bool CropToDrawn(Image<Rgba32> image)
+        {
+            int left = image.Width, top = image.Height, right = -1, bottom = -1;
+
+            image.ProcessPixelRows(rows =>
+            {
+                for (int y = 0; y < rows.Height; y++)
+                {
+                    var row = rows.GetRowSpan(y);
+
+                    for (int x = 0; x < row.Length; x++)
+                    {
+                        if (row[x].A == 0)
+                            continue;
+
+                        left = Math.Min(left, x);
+                        right = Math.Max(right, x);
+                        top = Math.Min(top, y);
+                        bottom = y;
+                    }
+                }
+            });
+
+            if (right < 0)
+                return false;
+
+            image.Mutate(context => context.Crop(new Rectangle(left, top, right - left + 1, bottom - top + 1)));
+            return true;
         }
 
         private void finish()

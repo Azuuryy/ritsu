@@ -81,7 +81,7 @@ namespace osu.Game.Skinning.Interfaces
                         || draft == null && start != RitsuResultsBlocks.StartingPointFor(Store.Sets.Active.Results))
                         return null;
 
-                    return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = build(shown.Layers, false, info => isResultsFrame(info, start)) };
+                    return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = build(shown.Layers, false, isResultsFrame) };
                 }
 
                 return new Container { RelativeSizeAxes = Axes.Both, ChildrenEnumerable = Build(shown.Layers, false) };
@@ -130,11 +130,11 @@ namespace osu.Game.Skinning.Interfaces
         /// <summary>The drawables of the visible layers' elements that follow (or not) the playfield. A screen's own component is built once.</summary>
         public static IEnumerable<Drawable> Build(List<RitsuInterfaceLayer> layers, bool playfield) => build(layers, playfield, null);
 
-        private static bool isResultsFrame(SerialisedDrawableInfo info, RitsuComponentVersion start) =>
+        // A block shows the first version it has when its frame asks for another, so only what is no block is left out.
+        private static bool isResultsFrame(SerialisedDrawableInfo info) =>
             info.Settings != null
             && RitsuMainComponent.StoredComponentID(info) is string id
             && RitsuResultsBlocks.All.Contains(id)
-            && RitsuResultsBlocks.VersionsOf(id).Contains(start)
             && float.IsFinite(info.Position.X) && float.IsFinite(info.Position.Y)
             && float.IsFinite(info.Scale.X) && float.IsFinite(info.Scale.Y)
             && float.IsFinite(info.Rotation);

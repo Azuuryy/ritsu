@@ -6,8 +6,6 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Primitives;
-using osu.Framework.Graphics.Shapes;
 using osu.Game.Scoring;
 using osu.Game.Screens.RankingV2.Legacy;
 using osu.Game.Skinning;
@@ -21,18 +19,15 @@ namespace osu.Game.Screens.Ranking.Arranged
     /// Ritsu: one stable block of the arranged results. It covers the whole 1366x768 space, so its pieces sit where the unarranged
     /// stable screen puts them, and gives the frames an outline around them.
     /// </summary>
-    internal partial class StableResultsBlock : CompositeDrawable
+    internal partial class StableResultsBlock : WholeSpaceResultsBlock
     {
         private readonly Func<Drawable> create;
         private Drawable content = null!;
 
-        /// <summary>What outlines the block.</summary>
-        public Drawable Outline { get; } = new Box { Alpha = 0 };
-
         public IEnumerable<Drawable> Pieces => content is StableResultsPieces pieces ? pieces.Pieces : Enumerable.Empty<Drawable>();
 
         /// <summary>The block's main piece: for the rank, the rank and not the light behind it.</summary>
-        public Drawable Subject => content is StableResultsPieces pieces ? pieces.Pieces.First(p => p is not LegacyRankingBackgroundOverlay) : content;
+        public override Drawable Subject => content is StableResultsPieces pieces ? pieces.Pieces.First(p => p is not LegacyRankingBackgroundOverlay) : content;
 
         [Resolved]
         private SkinManager skins { get; set; } = null!;
@@ -40,7 +35,6 @@ namespace osu.Game.Screens.Ranking.Arranged
         private StableResultsBlock(Func<Drawable> create)
         {
             this.create = create;
-            RelativeSizeAxes = Axes.Both;
         }
 
         public static StableResultsBlock Create(string id, ScoreInfo score, Action? back, bool example)
@@ -86,26 +80,8 @@ namespace osu.Game.Screens.Ranking.Arranged
             };
         }
 
-        protected override void UpdateAfterChildren()
-        {
-            base.UpdateAfterChildren();
-
-            // The spinning light behind the rank is decoration: it does not count.
-            var targets = content is StableResultsPieces pieces ? pieces.Pieces.Where(p => p is not LegacyRankingBackgroundOverlay) : new[] { content };
-            RectangleF? union = null;
-
-            foreach (var target in targets)
-            {
-                var quad = target.ScreenSpaceDrawQuad.AABBFloat;
-                union = union is RectangleF so ? RectangleF.Union(so, quad) : quad;
-            }
-
-            if (union is not RectangleF bounds)
-                return;
-
-            var topLeft = ToLocalSpace(bounds.TopLeft);
-            Outline.Position = topLeft;
-            Outline.Size = ToLocalSpace(bounds.BottomRight) - topLeft;
-        }
+        // The spinning light behind the rank is decoration: it does not count.
+        protected override IEnumerable<Drawable> Outlined
+            => content is StableResultsPieces pieces ? pieces.Pieces.Where(p => p is not LegacyRankingBackgroundOverlay) : new[] { content };
     }
 }
