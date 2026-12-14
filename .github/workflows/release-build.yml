@@ -56,7 +56,7 @@ jobs:
           $tools = Join-Path $env:USERPROFILE '.dotnet\tools'
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
           $env:PATH = "$tools;$env:PATH"
-          vpk --version
+          vpk -h
 
       - name: Build release packages
         shell: pwsh

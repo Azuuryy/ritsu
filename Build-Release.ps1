@@ -31,9 +31,10 @@ $publicPem = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $PublicKeyPath).P
 if ($publicPem -match 'PRIVATE KEY') { throw 'The public key path points to a private key.' }
 
 $vpkCommand = Get-Command $Vpk -CommandType Application -ErrorAction Stop
-$vpkVersion = (& $vpkCommand.Source --version 2>&1 | Out-String).Trim()
+# vpk has no --version option: the version is in the header of its help.
+$vpkVersion = (& $vpkCommand.Source -h 2>&1 | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or $vpkVersion -notmatch '(?<![\d.])0\.0\.1298(?![\d.])') {
-    throw "vpk 0.0.1298 is required; $($vpkCommand.Source) reports: $vpkVersion"
+    throw "vpk 0.0.1298 is required: $($vpkCommand.Source)"
 }
 
 $icon = Join-Path $PSScriptRoot 'client/assets/ritsu-512.png'
