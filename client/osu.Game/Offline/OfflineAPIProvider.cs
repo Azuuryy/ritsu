@@ -101,6 +101,11 @@ namespace osu.Game.Offline
         {
             if (request is DownloadBeatmapSetRequest download)
                 return download.PerformCatalogueAsync(this);
+            if (request is GetScoresRequest { UsesRitsuServer: true } ranking && RitsuScoreServer.Enabled)
+            {
+                ranking.AttachAPI(this);
+                return RitsuScoreServer.FetchAsync(ranking);
+            }
             reject(request);
             // IAPIProvider reports request failure via APIRequest.Failure, including
             // callers that intentionally do not await this dispatch task.

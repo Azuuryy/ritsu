@@ -148,6 +148,8 @@ namespace osu.Game.Screens.Play
         [Resolved(canBeNull: true)]
         private osu.Game.Offline.RitsuProfileManager ritsuProfiles { get; set; }
 
+        private long? rankedOsuId;
+
         [Resolved]
         private BeatmapDifficultyCache difficultyCache { get; set; }
 
@@ -1519,6 +1521,7 @@ namespace osu.Game.Screens.Play
             var localProfile = localProfiles?.ActiveProfile.Value;
             var profile = localProfiles == null ? ritsuProfiles?.GetActiveProfile() : null;
             localProfileId = localProfile?.Id ?? profile?.Id;
+            rankedOsuId = localProfile?.RankedOsuId;
             return new Score
             {
                 ScoreInfo = new ScoreInfo
@@ -1597,7 +1600,10 @@ namespace osu.Game.Screens.Play
                     ppKey: calculatorVersion > 0 && score.ScoreInfo.PP.HasValue && score.ScoreInfo.BeatmapInfo is { } map
                         ? BeatmapDifficultyCache.CreateStablePerformanceKey(calculatorVersion, score.ScoreInfo.Ruleset.ShortName, map.Hash, score.ScoreInfo.ModsJson)
                         : null);
-                LocalScoreWasAssociated = true;
+                LocalScoreWasAssociated = ritsuProfiles.GetScoreProfileId(score.ScoreInfo.ID) == localProfileId;
+
+                if (this is SoloPlayer && LocalScoreWasAssociated && rankedOsuId.HasValue && score.ScoreInfo.Passed && score.ScoreInfo.Ruleset.IsLegacyRuleset())
+                    _ = osu.Game.Offline.RitsuScoreServer.SubmitAsync(score.ScoreInfo, rankedOsuId.Value);
             }
         }
 

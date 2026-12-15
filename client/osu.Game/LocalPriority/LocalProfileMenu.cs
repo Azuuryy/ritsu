@@ -23,11 +23,12 @@ namespace osu.Game.LocalPriority
         {
             Guid id = profile.Id;
 
-            var menu = new List<MenuItem>
+            var menu = new List<MenuItem>();
+            if (!profile.Ranked)
             {
-                new OsuMenuItem(@"Sync plays already saved under this name", MenuItemType.Standard,
-                    () => LocalProfileSyncDialog.Offer(manager, dialogs, id, tellWhenNoneFound: true)),
-            };
+                menu.Add(new OsuMenuItem(@"Sync plays already saved under this name", MenuItemType.Standard,
+                    () => LocalProfileSyncDialog.Offer(manager, dialogs, id, tellWhenNoneFound: true)));
+            }
 
             int synced = manager.Profiles.CountSyncedScores(id);
             if (synced > 0)
@@ -47,10 +48,13 @@ namespace osu.Game.LocalPriority
 
             menu.Add(new OsuMenuItem(profile.AutoSwitch != null ? @"Edit auto-switching instructions" : @"Add auto-switching instructions", MenuItemType.Standard, showAutoSwitchRules));
 
-            menu.Add(new OsuMenuItem(@"Delete profile (keep its scores)", MenuItemType.Destructive,
-                () => LocalProfileDeletion.Request(manager, dialogs, id, profile.Name, false)));
-            menu.Add(new OsuMenuItem(@"Delete profile and all its scores", MenuItemType.Destructive,
-                () => LocalProfileDeletion.Request(manager, dialogs, id, profile.Name, true)));
+            if (!profile.Ranked)
+            {
+                menu.Add(new OsuMenuItem(@"Delete profile (keep its scores)", MenuItemType.Destructive,
+                    () => LocalProfileDeletion.Request(manager, dialogs, id, profile.Name, false)));
+                menu.Add(new OsuMenuItem(@"Delete profile and all its scores", MenuItemType.Destructive,
+                    () => LocalProfileDeletion.Request(manager, dialogs, id, profile.Name, true)));
+            }
 
             return menu.ToArray();
         }
@@ -61,6 +65,7 @@ namespace osu.Game.LocalPriority
         public static string Tooltip(LocalProfile profile, string hint)
         {
             var parts = new List<string>();
+            if (profile.Ranked) parts.Add(@"Ranked profile · linked to osu!");
             if (profile.ModRules?.HasAnyRule == true) parts.Add($@"Mod rules: {profile.ModRules.Describe()}");
             if (profile.AutoSwitch?.HasAnyCondition == true) parts.Add($@"Auto-switch on: {profile.AutoSwitch.Describe()}");
             parts.Add(hint);

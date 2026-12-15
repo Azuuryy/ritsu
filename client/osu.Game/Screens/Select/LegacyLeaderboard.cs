@@ -174,10 +174,10 @@ namespace osu.Game.Screens.Select
                     AccentColour = new Color4(31 / 255f, 184 / 255f, 255 / 255f, 1f),
                     HoverColour = new Color4(255 / 255f, 102 / 255f, 171 / 255f, 1f),
                     Items = osu.Game.Offline.RitsuOffline.Enabled
-                        ? new[] { BeatmapLeaderboardScope.Local, BeatmapLeaderboardScope.LocalAll }
+                        ? osu.Game.Offline.RitsuScoreServer.Scopes
                         : Enum.GetValues<BeatmapLeaderboardScope>(),
                     RitsuOrderKey = RitsuMenuOrdering.Scope,
-                    ItemText = scope => scope == BeatmapLeaderboardScope.Local ? "Current profile" : scope == BeatmapLeaderboardScope.LocalAll ? "All profiles" : $@"{scope} Ranking",
+                    ItemText = scope => scope == BeatmapLeaderboardScope.Local ? "Current profile" : scope == BeatmapLeaderboardScope.LocalAll ? "All profiles" : scope == BeatmapLeaderboardScope.Global && osu.Game.Offline.RitsuScoreServer.Enabled ? "Ranked" : $@"{scope} Ranking",
                     Current = { BindTarget = Scope },
                 },
             };
@@ -277,6 +277,9 @@ namespace osu.Game.Screens.Select
         private bool hasOnlineLeaderboard()
         {
             var info = beatmap.Value?.BeatmapInfo;
+
+            if (osu.Game.Offline.RitsuScoreServer.Enabled)
+                return osu.Game.Offline.RitsuScoreServer.IsBeatmapHash(info?.MD5Hash);
 
             if (info == null || info.OnlineID <= 0)
                 return false;
@@ -613,7 +616,7 @@ namespace osu.Game.Screens.Select
                         items.Add(osu.Game.LocalPriority.LocalPerformanceExclusions.CreateScoreMenuItem(localProfiles, score));
                     }
 
-                    if (score.OnlineID > 0)
+                    if (score.OnlineID > 0 && !osu.Game.Offline.RitsuScoreServer.Enabled)
                         items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard($@"{api.Endpoints.WebsiteUrl}/scores/{score.OnlineID}")));
 
                     if (score.Files.Count <= 0)

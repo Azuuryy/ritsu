@@ -62,7 +62,7 @@ if ($TrialFeed) {
     $nuget = Join-Path $cache 'nuget'
     Write-Host 'Publishing trial win-x64...'
     & dotnet publish $project -c Release -r win-x64 --self-contained true -o $winPublish `
-        "-p:NuGetPackages=$nuget" "-p:Version=$Version" "-p:InformationalVersion=$Version" `
+        "-p:NuGetPackages=$nuget" "-p:Version=$Version" `
         "-p:FileVersion=$Version" -p:AssemblyVersion=1.0.0.0 -p:PublishSingleFile=false `
         "-p:RitsuUpdatePublicKey=$((Resolve-Path -LiteralPath $PublicKeyPath).Path)" "-p:RitsuTrialFeed=$trialFeedPath" -v:minimal
     if ($LASTEXITCODE -ne 0) { throw 'Trial publish failed for win-x64.' }

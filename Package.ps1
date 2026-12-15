@@ -43,7 +43,7 @@ if (-not $SkipPublish)
 
         Write-Host "Publishing $rid..."
         & dotnet publish $project -c Release -r $rid --self-contained true -o $publish `
-            "-p:NuGetPackages=$nuget" "-p:Version=$version" "-p:InformationalVersion=$version" `
+            "-p:NuGetPackages=$nuget" "-p:Version=$version" `
             "-p:FileVersion=$version" -p:AssemblyVersion=1.0.0.0 -p:PublishSingleFile=false -v:minimal
         if ($LASTEXITCODE -ne 0) { throw "Publish failed for $rid." }
     }

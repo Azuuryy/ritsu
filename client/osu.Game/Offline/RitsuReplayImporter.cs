@@ -87,6 +87,9 @@ namespace osu.Game.Offline
         {
             if (profiles.GetProfiles().All(profile => profile.Id != profileId))
                 throw new InvalidOperationException("The selected profile no longer exists.");
+            if (profiles.IsRankedProfile(profileId))
+                throw new InvalidOperationException("Replays cannot be imported into a ranked profile.");
+
             var decoded = new RitsuLegacyScoreDecoder(rulesets, beatmaps).Parse(new MemoryStream(bytes));
             if (decoded.Replay == null || decoded.Replay.Frames.Count == 0)
                 throw new InvalidDataException("The replay contains no frames.");

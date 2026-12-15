@@ -91,6 +91,43 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public void TestRankedProfileKeepsItsIdentityAndRejectsExistingScores()
+        {
+            using var storage = new TemporaryNativeStorage(nameof(RitsuProfileMigrationTest));
+            var store = new LocalProfileStore(storage);
+            var profiles = new RitsuProfileManager(storage, null!);
+            var local = store.CreateProfile("Player");
+            profiles.EnsureProfile(local.Id, local.Name);
+            var ranked = store.GetOrCreateRankedProfile(42, "Player");
+            profiles.EnsureProfile(ranked.Id, ranked.Name, ranked: true);
+            Assert.That(ranked.Id, Is.Not.EqualTo(local.Id));
+            Assert.That(ranked.Name, Is.Not.EqualTo(local.Name));
+            Assert.That(store.GetOrCreateRankedProfile(42, "Renamed account").Id, Is.EqualTo(ranked.Id));
+
+            var externalScore = Guid.NewGuid();
+            var playedScore = Guid.NewGuid();
+            profiles.AssociateNewScore(externalScore, ranked.Id, "osu", 0, "[]");
+            Assert.That(profiles.GetScoreProfileId(externalScore), Is.Null);
+            Assert.That(profiles.AssignStoredScore(externalScore, ranked.Id), Is.False);
+            Assert.That(profiles.TransferScore(externalScore, local.Id, ranked.Id), Is.False);
+
+            profiles.AssociateNewScore(playedScore, ranked.Id, "osu", 0, "[]", localPlay: true);
+            Assert.That(profiles.GetScoreProfileId(playedScore), Is.EqualTo(ranked.Id));
+            Assert.That(profiles.TransferScore(playedScore, ranked.Id, local.Id), Is.False);
+
+            using var manager = new LocalProfileManager(store, profiles, linkedStorage: false, migratingProfiles: false);
+            manager.Delete(ranked.Id, deleteScores: true);
+            profiles.DeleteProfile(ranked.Id);
+            store.DeleteProfile(ranked.Id);
+            store.Flush();
+
+            var reopened = new LocalProfileStore(storage);
+            Assert.That(reopened.GetProfile(ranked.Id)?.RankedOsuId, Is.EqualTo(42));
+            Assert.That(reopened.GetOrCreateRankedProfile(42, "Player").Id, Is.EqualTo(ranked.Id));
+            Assert.That(new RitsuProfileManager(storage, null!).GetScoreProfileId(playedScore), Is.EqualTo(ranked.Id));
+        }
+
+        [Test]
         public void TestMigrationKeepsProfileIdsAndExistingScoreAssociations()
         {
             using var storage = new TemporaryNativeStorage(nameof(RitsuProfileMigrationTest));

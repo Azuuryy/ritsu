@@ -305,14 +305,17 @@ namespace osu.Game.LocalPriority
             activeProfile.BindTo(manager.ActiveProfile);
             activeProfile.BindValueChanged(p =>
             {
-                importReplaysButton.Enabled.Value = p.NewValue != null;
+                importReplaysButton.Enabled.Value = p.NewValue is { Ranked: false };
                 exportTopReplaysButton.Enabled.Value = p.NewValue != null;
                 exportAllReplaysButton.Enabled.Value = p.NewValue != null;
                 exportTopReplaysButton.Text = $@"Export top {LocalProfileManager.TOP_REPLAYS_EXPORT_COUNT} replays of {(p.NewValue != null ? $@"""{p.NewValue.Name}""" : @"the active profile")} to a folder";
                 exportAllReplaysButton.Text = $@"Export all replays of {(p.NewValue != null ? $@"""{p.NewValue.Name}""" : @"the active profile")} to a folder";
-                importReplaysButton.Text = p.NewValue != null
-                    ? $@"Import replays from a folder as ""{p.NewValue.Name}""…"
-                    : @"Import replays from a folder. Needs local profile.";
+                importReplaysButton.Text = p.NewValue switch
+                {
+                    { Ranked: true } => @"Replay import is unavailable for ranked profiles",
+                    { } profile => $@"Import replays from a folder as ""{profile.Name}""…",
+                    _ => @"Import replays from a folder. Needs local profile.",
+                };
             }, true);
         }
 

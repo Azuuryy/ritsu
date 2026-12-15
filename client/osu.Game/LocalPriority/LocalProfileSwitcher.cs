@@ -245,7 +245,7 @@ namespace osu.Game.LocalPriority
                 string name = profile.Name;
                 bool isActive = active?.Id == id;
 
-                var row = new ProfileRow(profile.ModRules?.HasAnyRule == true ? @"Local profile · mod rules" : @"Local profile", profile.Name, isActive, () =>
+                var row = new ProfileRow(profile.Ranked ? @"Ranked profile" : profile.ModRules?.HasAnyRule == true ? @"Local profile · mod rules" : @"Local profile", profile.Name, isActive, () =>
                 {
                     if (isActive)
                     {
@@ -261,7 +261,7 @@ namespace osu.Game.LocalPriority
                     Flag = new UpdateableFlag(profile.Country) { RelativeSizeAxes = Axes.Both },
                     Icon = FontAwesome.Solid.PowerOff,
                     ProfileId = id,
-                    Delete = () => LocalProfileDeletion.RequestWithChoice(manager, dialogs, id, name),
+                    Delete = profile.Ranked ? null : () => LocalProfileDeletion.RequestWithChoice(manager, dialogs, id, name),
                     Dragging = (dragged, mouse) => LocalProfileDragReorder.DragTo(rows, dragged, mouse),
                     DragEnded = () => manager.Reorder(LocalProfileDragReorder.CurrentOrder(rows)),
                     // Same right-click menu as on the profile page.
