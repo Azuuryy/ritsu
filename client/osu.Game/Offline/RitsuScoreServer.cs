@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -18,6 +19,7 @@ namespace osu.Game.Offline
     internal static class RitsuScoreServer
     {
         private static readonly Uri? endpoint = getEndpoint();
+        private static readonly (string BuildId, string CommitSha)? buildIdentity = getBuildIdentity();
         private static readonly HttpClient transport = new HttpClient(new HttpClientHandler
         {
             AllowAutoRedirect = false,
@@ -44,7 +46,18 @@ namespace osu.Game.Offline
                 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
                 return null;
 
-            return new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", uri.Port, "/api/v2/").Uri;
+            return new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", uri.Port, "/api/v1/").Uri;
+        }
+
+        private static (string BuildId, string CommitSha)? getBuildIdentity()
+        {
+            string? version = typeof(RitsuScoreServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            int metadataStart = version?.IndexOf('+') ?? -1;
+            if (version == null || metadataStart < 0)
+                return null;
+
+            string sha = version[(Math.Max(metadataStart, version.LastIndexOf('.')) + 1)..];
+            return sha.Length == 40 && sha.All(Uri.IsHexDigit) ? (version, sha) : null;
         }
 
         internal static async Task FetchAsync(GetScoresRequest request)
@@ -63,6 +76,12 @@ namespace osu.Game.Offline
 
         internal static async Task<bool> SubmitAsync(ScoreInfo score, Guid profileId, string hash)
         {
+            if (buildIdentity is not { } identity)
+            {
+                Logger.Log("Could not submit the score to the local Ritsu server: the client has no Git build identity.", LoggingTarget.Network);
+                return false;
+            }
+
             try
             {
                 var payload = JObject.FromObject(SoloScoreInfo.ForSubmission(score));
@@ -73,6 +92,8 @@ namespace osu.Game.Offline
                 {
                     ["profile_id"] = profileId,
                     ["username"] = score.User.Username,
+                    ["build_id"] = identity.BuildId,
+                    ["client_commit_sha"] = identity.CommitSha,
                     ["score"] = payload,
                 };
                 using var content = new StringContent(submission.ToString(Formatting.None), Encoding.UTF8, "application/json");
