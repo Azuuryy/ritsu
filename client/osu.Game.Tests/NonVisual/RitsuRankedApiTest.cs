@@ -114,6 +114,16 @@ namespace osu.Game.Tests.NonVisual
             Assert.ThrowsAsync<RitsuRankedUnavailableException>(() => create().GetPlayersAsync("osu", 0, CancellationToken.None));
         }
 
+        [TestCase(@"{""players"":null,""total"":0}")]
+        [TestCase(@"{""players"":[{""position"":""first""}],""total"":1}")]
+        [TestCase(@"[]")]
+        public void MalformedAnswersAreUnavailable(string body)
+        {
+            handler.Respond(ranked + "players", HttpStatusCode.OK, body);
+
+            Assert.ThrowsAsync<RitsuRankedUnavailableException>(() => create().GetPlayersAsync("osu", 0, CancellationToken.None));
+        }
+
         [Test]
         public async Task BeatmapsSendTheSessionWhenThereIsOne()
         {

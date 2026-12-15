@@ -111,6 +111,18 @@ namespace osu.Game.Tests.Visual.Online
         }
 
         [Test]
+        public void TestSignInWithTheServerDownOffersToTryAgain()
+        {
+            load(signedIn: false);
+            AddStep("server down", () => handler.Respond(origin + "api/v1/auth/osu/start", HttpStatusCode.ServiceUnavailable, string.Empty));
+            AddUntilStep("connect offered", () => button("Connect my osu! account") != null);
+            AddStep("connect", () => button("Connect my osu! account")!.TriggerClick());
+            AddUntilStep("unreachable", () => auth.State.Value, () => Is.EqualTo(RitsuRankedState.Unreachable));
+            AddUntilStep("says so", () => hasText("The Ranked server can't be reached"));
+            AddAssert("try again offered", () => button("Try again"), () => Is.Not.Null);
+        }
+
+        [Test]
         public void TestUnreachableShowsRetryNotAnEmptyTable()
         {
             load(signedIn: true);

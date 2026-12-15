@@ -39,24 +39,23 @@ namespace osu.Game.Offline.Ranked
         public virtual async Task<(IReadOnlyList<RitsuRankedPlayer> Players, int Total)> GetPlayersAsync(string mode, int offset, CancellationToken cancellationToken)
         {
             var body = await get($"players?mode={mode}&offset={offset}&limit=50", false, cancellationToken).ConfigureAwait(false);
-            var players = body!["players"]!.Select(p => readPlayer((JObject)p)).ToArray();
-            return (players, body.Value<int>("total"));
+            return parse(() => ((IReadOnlyList<RitsuRankedPlayer>)array(body, "players").Select(p => readPlayer((JObject)p)).ToArray(), body.Value<int>("total")));
         }
 
         public virtual async Task<RitsuRankedPlayer?> GetPlayerAsync(long osuId, string mode, CancellationToken cancellationToken)
         {
             var body = await get($"players/{osuId}?mode={mode}", false, cancellationToken, allowNotFound: true).ConfigureAwait(false);
-            return body == null ? null : readPlayer(body);
+            return body == null ? null : parse(() => readPlayer(body));
         }
 
         public virtual async Task<IReadOnlyList<RitsuRankedBest>> GetBestAsync(long osuId, string mode, CancellationToken cancellationToken)
         {
             var body = await get($"players/{osuId}/best?mode={mode}&limit=50", false, cancellationToken).ConfigureAwait(false);
             // The hash has its own field: `beatmap` is an object in osu! scores.
-            return body!["scores"]!.Select(s => new RitsuRankedBest(
+            return parse(() => array(body, "scores").Select(s => new RitsuRankedBest(
                 s.Value<string>("beatmap_hash")!,
                 s.Value<int>("position"),
-                s.ToObject<SoloScoreInfo>()!)).ToArray();
+                s.ToObject<SoloScoreInfo>()!)).ToArray());
         }
 
         public virtual async Task<IReadOnlyList<RitsuRankedSubmission>> GetRecentAsync(CancellationToken cancellationToken)
@@ -65,7 +64,7 @@ namespace osu.Game.Offline.Ranked
                 throw new RitsuRankedExpiredException();
 
             var body = await get("me/recent?limit=20", true, cancellationToken).ConfigureAwait(false);
-            return body!["submissions"]!.Select(s => new RitsuRankedSubmission(
+            return parse(() => array(body, "submissions").Select(s => new RitsuRankedSubmission(
                 s.Value<string>("beatmap")!,
                 s.Value<int>("ruleset_id"),
                 s.Value<long>("total_score"),
@@ -73,18 +72,35 @@ namespace osu.Game.Offline.Ranked
                 s.Value<string>("rank") ?? string.Empty,
                 s["mods"]?.Values<string>().OfType<string>().ToArray() ?? Array.Empty<string>(),
                 s.Value<bool>("new_best"),
-                DateTimeOffset.FromUnixTimeSeconds(s.Value<long>("submitted_at")))).ToArray();
+                DateTimeOffset.FromUnixTimeSeconds(s.Value<long>("submitted_at")))).ToArray());
         }
 
         public virtual async Task<IReadOnlyList<RitsuRankedBeatmap>> GetBeatmapsAsync(string mode, CancellationToken cancellationToken)
         {
             var body = await get($"beatmaps?mode={mode}&limit=50", session() != null, cancellationToken).ConfigureAwait(false);
-            return body!["beatmaps"]!.Select(b => new RitsuRankedBeatmap(
+            return parse(() => array(body, "beatmaps").Select(b => new RitsuRankedBeatmap(
                 b.Value<string>("beatmap")!,
                 b.Value<int>("players"),
                 b.Value<long?>("last_played_at") is long seconds ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null,
-                b.Value<int?>("my_position"))).ToArray();
+                b.Value<int?>("my_position"))).ToArray());
         }
+
+        /// <summary>
+        /// Reads an answer; one that does not have the expected shape counts as a server failure.
+        /// </summary>
+        private static T parse<T>(Func<T> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception ex) when (ex is JsonException or NullReferenceException or InvalidCastException or ArgumentException or FormatException or OverflowException)
+            {
+                throw new RitsuRankedUnavailableException(ex);
+            }
+        }
+
+        private static JArray array(JObject? body, string key) => body?[key] as JArray ?? throw new JsonSerializationException($"The answer has no {key} list.");
 
         private static RitsuRankedPlayer readPlayer(JObject p)
         {
@@ -124,7 +140,7 @@ namespace osu.Game.Offline.Ranked
             {
                 throw;
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or NullReferenceException or InvalidCastException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidCastException)
             {
                 throw new RitsuRankedUnavailableException(ex);
             }

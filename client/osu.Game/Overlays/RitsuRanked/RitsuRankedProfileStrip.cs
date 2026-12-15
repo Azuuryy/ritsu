@@ -106,6 +106,13 @@ namespace osu.Game.Overlays.RitsuRanked
                     countdown.RunTask();
                     break;
 
+                case RitsuRankedState.Unreachable when auth?.Session.Value == null:
+                    // A sign-in that could not reach the server: there is no account to show yet.
+                    content.Child = prompt("The Ranked server can't be reached",
+                        "Your plays stay saved locally. Try again in a moment.",
+                        button("Try again", signIn));
+                    break;
+
                 default:
                     content.Child = account();
                     break;
