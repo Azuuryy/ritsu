@@ -763,6 +763,8 @@ namespace osu.Game
 
         internal void OpenTwitchSignIn(Uri address) => waitForReady(() => externalLinkOpener, opener => opener.OpenTwitchSignIn(address));
 
+        internal void OpenRankedSignIn(Uri address) => waitForReady(() => externalLinkOpener, opener => opener.OpenRankedSignIn(address));
+
         internal void OpenBeatmapRecommendations(int beatmapId) => waitForReady(() => externalLinkOpener, opener => opener.OpenBeatmapRecommendations(beatmapId));
 
         /// <summary>
@@ -1336,6 +1338,7 @@ namespace osu.Game
             {
                 ritsuFrameProfiler?.StopAndWait();
                 disposeRitsuTwitch();
+                disposeRitsuRanked();
             }
 
             if (overlayVisibilityChanged != null)
@@ -1499,6 +1502,7 @@ namespace osu.Game
             Add(ritsuFrameProfiler);
 
             loadRitsuTwitch();
+            loadRitsuRanked();
 
             // frame captures show when the separate Max PP process was running, and at which priority.
             performanceWarmup?.WorkerActivity.BindValueChanged(activity => ritsuFrameProfiler.SetActivity("max-pp-worker", activity.NewValue), true);

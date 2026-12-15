@@ -324,8 +324,6 @@ namespace osu.Game.LocalPriority
                 gameRuleset.BindValueChanged(_ => scheduleAutoSwitchCheck());
             }
 
-            if (RitsuScoreServer.Enabled)
-                _ = connectRankedProfile();
 
             if (migratingProfiles)
                 migrateProfileScores();
@@ -1044,26 +1042,24 @@ namespace osu.Game.LocalPriority
                 applyStoreState();
         }
 
-        private async Task connectRankedProfile()
+        /// <summary>
+        /// Makes sure the osu! account has its permanent Ranked profile, and switches to it when <paramref name="switchTo"/> is set (a new sign-in).
+        /// </summary>
+        internal void OpenRankedProfile(long osuId, string username, bool switchTo) => Schedule(() =>
         {
-            var account = await RitsuScoreServer.GetAccountAsync().ConfigureAwait(false);
-            if (account == null)
-                return;
-
-            Schedule(() =>
+            try
             {
-                try
-                {
-                    var profile = Store.GetOrCreateRankedProfile(account.OsuId, account.Username);
-                    Profiles.EnsureProfile(profile.Id, profile.Name, ranked: true);
+                var profile = Store.GetOrCreateRankedProfile(osuId, username);
+                Profiles.EnsureProfile(profile.Id, profile.Name, ranked: true);
+
+                if (switchTo)
                     Switch(profile.Id);
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex, "Could not open the ranked profile.");
-                }
-            });
-        }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Could not open the ranked profile.");
+            }
+        });
 
         public LocalProfile CreateProfile(string name, CountryCode country = CountryCode.Unknown) =>
             mirrorNewProfile(Store.CreateProfile(name, country));

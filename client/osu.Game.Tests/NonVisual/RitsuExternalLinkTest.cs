@@ -42,5 +42,19 @@ namespace osu.Game.Tests.NonVisual
         [TestCase("https://osu.ppy.sh/beatmapsets/1")]
         [TestCase("/beatmapsets/1")]
         public void OtherServerPagesStayClosed(string url) => Assert.That(ExternalLinkOpener.IsToriiBeatmapPage(url), Is.False);
+
+        [TestCase("https://play.ritsu-dev.eu/api/v1/auth/osu/browser/0f8fad5b-d9cb-469f-a165-70867728950e")]
+        [TestCase("http://127.0.0.1:5123/api/v1/auth/osu/browser/0f8fad5b-d9cb-469f-a165-70867728950e")]
+        public void RankedSignInPageOpens(string url)
+            => Assert.That(ExternalLinkOpener.IsRankedSignInPage(new System.Uri(url), new System.Uri(new System.Uri(url).GetLeftPart(System.UriPartial.Authority) + "/")), Is.True);
+
+        [TestCase("https://play.ritsu-dev.eu/api/v1/auth/osu/callback")]
+        [TestCase("https://play.ritsu-dev.eu/api/v1/auth/osu/browser/not-a-guid")]
+        [TestCase("https://play.ritsu-dev.eu/api/v1/auth/osu/browser/0f8fad5b-d9cb-469f-a165-70867728950e/../x")]
+        [TestCase("https://evil.example/api/v1/auth/osu/browser/0f8fad5b-d9cb-469f-a165-70867728950e")]
+        [TestCase("https://play.ritsu-dev.eu:8443/api/v1/auth/osu/browser/0f8fad5b-d9cb-469f-a165-70867728950e")]
+        [TestCase("https://osu.ppy.sh/oauth/authorize")]
+        public void OtherRankedPagesStayClosed(string url)
+            => Assert.That(ExternalLinkOpener.IsRankedSignInPage(new System.Uri(url), new System.Uri("https://play.ritsu-dev.eu/")), Is.False);
     }
 }

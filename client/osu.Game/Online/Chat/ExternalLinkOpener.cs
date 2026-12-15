@@ -112,6 +112,26 @@ namespace osu.Game.Online.Chat
                 openUrl(address.AbsoluteUri, LinkWarnMode.NeverWarn);
         }
 
+        // Ritsu: the Ranked server's sign-in page, opened from the player's click. The server sends the browser on to osu!.
+        internal void OpenRankedSignIn(Uri address)
+        {
+            if (Offline.Ranked.RitsuRankedEndpoint.Origin is { } origin && IsRankedSignInPage(address, origin))
+                openUrl(address.AbsoluteUri, LinkWarnMode.NeverWarn);
+        }
+
+        /// <summary>
+        /// Ritsu: whether an address is the sign-in page of one osu! authorisation on the configured Ranked server, and nothing else.
+        /// </summary>
+        internal static bool IsRankedSignInPage(Uri address, Uri origin) =>
+            address.IsAbsoluteUri
+            && string.Equals(address.GetLeftPart(UriPartial.Authority), origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase)
+            && address.UserInfo.Length == 0
+            && address.Query.Length == 0
+            && address.AbsolutePath.StartsWith(ranked_sign_in_path, StringComparison.Ordinal)
+            && Guid.TryParseExact(address.AbsolutePath[ranked_sign_in_path.Length..], "D", out _);
+
+        private const string ranked_sign_in_path = "/api/v1/auth/osu/browser/";
+
         private void openUrl(string url, LinkWarnMode warnMode)
         {
 
