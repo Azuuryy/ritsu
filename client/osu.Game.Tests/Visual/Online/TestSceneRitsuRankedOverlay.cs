@@ -69,8 +69,12 @@ namespace osu.Game.Tests.Visual.Online
             AddUntilStep("players listed", () => overlay.ChildrenOfType<RitsuRankedPlayersTable>().Any());
             AddStep("scroll to the top", () => overlay.ChildrenOfType<OverlayScrollContainer>().First().ScrollToStart(false));
             AddUntilStep("own row pinned", () => overlay.ChildrenOfType<RitsuRankedPinnedRow>().Single().Alpha, () => Is.EqualTo(1));
-            AddStep("scroll to the own row", () => overlay.ChildrenOfType<OverlayScrollContainer>().First()
-                                                          .ScrollIntoView(overlay.ChildrenOfType<RitsuRankedPlayersTable>().Single().OwnRow!, false));
+            AddStep("scroll the own row to the middle", () =>
+            {
+                var scroll = overlay.ChildrenOfType<OverlayScrollContainer>().First();
+                var row = overlay.ChildrenOfType<RitsuRankedPlayersTable>().Single().OwnRow!;
+                scroll.ScrollTo(scroll.GetChildPosInContent(row) - scroll.DrawHeight / 2, false);
+            });
             AddUntilStep("pin hidden while the row is in view", () => overlay.ChildrenOfType<RitsuRankedPinnedRow>().Single().Alpha, () => Is.EqualTo(0));
         }
 
