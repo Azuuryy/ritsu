@@ -4,6 +4,28 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+### Changed
+
+- **Settings are reorganised.** The sidebar is grouped into **You** (**General**, **Library**, **Local profiles**, **Twitch**), **Game** (**Input**, **Gameplay** and the game modes), **Look & sound** (**Appearance**, **Menus**, **Audio**, **Graphics**) and **System** (**Maintenance**, **Debug**), and lists the parts of the current category. No setting is reset.
+  - **Appearance** replaces **Skin**: cards for the **Skin Workshop** and the new **Interface Workshop** entry, the current skin and its options, then the interface set and style, theme and backgrounds, which were under **User Interface**.
+  - **Menus** replaces **User Interface** (cursor, main menu, Song Select).
+  - **Library** holds the data folders, **Import files** and the download options, with **Prefer downloads without video** and **Show explicit content** available again.
+  - **Twitch** has its own category (**Connection**, **Requests**, **Moderation**), and **Local profiles** is split into **Profiles**, **Statistics & PP**, **Replays**, **Profile colours** and **Danger zone**.
+  - Every mass deletion is in a **Danger zone** at the end of **Maintenance** or **Local profiles**.
+- Settings that only apply with another one turned on (custom UI hues, the double-tap threshold, the Twitch options) are hidden until then. A search still finds them and says what to turn on.
+- The stable **Beatmap list** always curves and scrolls like stable's; the temporary **Stable list movement** setting is gone.
+- Importing files and replays, exporting replays and importing mod presets open the system's own file or folder window where available, with the in-game browser as the fallback for files and folders.
+- The Twitch sign-in code is blurred until you click it, and **Copy code** copies it without showing it.
+
+### Removed
+
+- The **Skin layout editor** button in the settings. The editor still opens with **Ctrl+Shift+S** in gameplay.
+
+### Fixed
+
+- **Import mod presets from JSON** no longer answers "File selection is unavailable on this platform" on desktop.
+- The Twitch sign-in no longer shows buttons that do not apply, such as **Open Twitch page** and **Cancel** before a sign-in has started.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

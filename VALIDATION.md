@@ -2,6 +2,13 @@
 
 This file records what has actually been verified, by whom and on which build, and what still needs checking. Sections are dated; a check only covers the build it was run on. The most recent releases come first, followed by the historical validation of the offline foundation.
 
+## Settings reorganisation — 2026-12-15
+
+Nathan reviewed the reorganised settings in game on 2026-12-15, on `feat/settings-reorg` (uncommitted at the time), and asked for the adjustments made during that review.
+
+- **Automated.** 269 targeted settings, Twitch, stable list and workshop tests passed. `TestGameplayKeyBindings` failed in an earlier run: the start-up briefing pop-up takes the keyboard in that test.
+- **Not checked in game.** The last two changes, made after the review: the mod preset import through the system file window, and the stable list's movement following the list style.
+
 ## 0.7.0: results in blocks — 2026-12-14
 
 Nathan validated in game, on `feat/skin-workshop-retouches`, the results screen's stable and lazer blocks at commit `ed0762e5d3`, then the g0v0 blocks at commit `e93a903dd0`, both on 2026-12-14.

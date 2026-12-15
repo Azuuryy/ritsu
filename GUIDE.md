@@ -12,11 +12,11 @@ Original archives are kept after import.
 
 ## Profiles and training
 
-The active profile decides who is playing: new scores are saved under it, and its page shows recent plays, best performances and play statistics. Failed and quit plays appear in recent plays for 24 hours, without PP, and are never saved as scores. They count in your play statistics once one object has been judged. A profile can have its own colour (**Settings › Ritsu › Profile Colors**), mod rules that select, allow only or block mods, and auto-switch rules that change the active profile when a beatmap starts.
+The active profile decides who is playing: new scores are saved under it, and its page shows recent plays, best performances and play statistics. Failed and quit plays appear in recent plays for 24 hours, without PP, and are never saved as scores. They count in your play statistics once one object has been judged. A profile can have its own colour (**Settings › Local profiles › Profile colours**), mod rules that select, allow only or block mods, and auto-switch rules that change the active profile when a beatmap starts.
 
 Three special profiles add a challenge. **Sudden Death** and **Perfect Death** profiles always play with their mod, and their first failed play ends them: the profile's scores stay on screen for 30 seconds (a minute with the matching setting), then the profile and the scores played with it are deleted. A **Speedrun** profile sets a PP or estimated rank goal and times how long the profile is active until the goal is reached.
 
-**Settings › Ritsu › Rebuild play statistics from saved scores** recalculates every profile's play statistics from its associated scores. A new profile can also be offered the plays already saved under the same player name; they are only associated after you confirm.
+**Settings › Local profiles › Statistics & PP › Rebuild play statistics from saved scores** recalculates every profile's play statistics from its associated scores. A new profile can also be offered the plays already saved under the same player name; they are only associated after you confirm.
 
 Open profiles with the player-name button in the top bar, or press **Ctrl+P**. Use the profile chips below the name to switch profiles; select **+** to create one. Right-click a chip to rename or delete that profile and, for the active profile, choose whether Relax and Autopilot count toward PP. Right-click an individual score in the profile or beatmap ranking to include or exclude it from that profile's PP while keeping its score and replay. In song select, the beatmap and beatmap set menus also let you include or exclude all of that profile's existing scores for the difficulty or set; the action appears below **Edit** when available. The page shows recent scores and best performances for the mode selected in the game bar.
 
@@ -62,19 +62,19 @@ In osu!standard, **Streamline** is in **Difficulty Reduction**. It removes alter
 
 ## Interface background
 
-With **Interface style** on **Ritsu background**, pop-ups, menus and side panels show what the main menu shows: the Ritsu background in use (with **Rotation**, the current one), or the beatmap or skin picture, darkened. **Settings › User Interface › General › Interface background** is **Same as the menu** by default; pick a Ritsu background there if a picture reads badly.
+With **Interface style** on **Ritsu background**, pop-ups, menus and side panels show what the main menu shows: the Ritsu background in use (with **Rotation**, the current one), or the beatmap or skin picture, darkened. **Settings › Appearance › Backgrounds › Interface background** is **Same as the menu** by default; pick a Ritsu background there if a picture reads badly.
 
 ## Twitch requests
 
-Off by default. In **Settings › General › Twitch requests** (or from the play queue, **Tab** in Song Select), enter your channel and turn on **Read requests from Twitch chat**. The chat is read anonymously and nothing is sent to Twitch.
+Off by default. In **Settings › Twitch** (or from the play queue, **Tab** in Song Select), enter your channel and turn on **Read requests from Twitch chat**. The chat is read anonymously and nothing is sent to Twitch.
 
 - Each beatmap link becomes a request in the play queue: **Add** it, **Download** a missing map from the catalogues, copy its link or dismiss it. **Add requests automatically** queues installed difficulties by itself and downloads nothing.
 - **Queue limit**, **Requests per viewer**, the star rating range and **Blocked viewers** limit what arrives. Requests last until the game is closed.
-- You can connect your Twitch account instead of typing a channel: your own chat is then read, and Ritsu can reply in it (off by default). The token is kept in Ritsu's data; disconnecting revokes and removes it.
+- You can connect your Twitch account instead of typing a channel: your own chat is then read, and Ritsu can reply in it (off by default). The sign-in code is blurred until you click it, and **Copy code** copies it without showing it; the page opened by **Open Twitch page** may show the code in your browser. The token is kept in Ritsu's data; disconnecting revokes and removes it.
 
 ## Skin Workshop
 
-Open **workshop** in the main menu (**W**), then **skin workshop** (**W**), or **Settings › Skin › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, the library in the centre, and the selected category's settings on the right. **Tab** (or **Gameplay** in the footer) switches the centre between the library and a gameplay preview of the current map.
+Open **workshop** in the main menu (**W**), then **skin workshop** (**W**), or **Settings › Appearance › Skin Workshop**, or **File › Open Skin Workshop** in the skin editor. Choose the skin to retouch at the top; this does not change the skin you play with. Categories are on the left, the library in the centre, and the selected category's settings on the right. **Tab** (or **Gameplay** in the footer) switches the centre between the library and a gameplay preview of the current map.
 
 - **Circles** change combo colours, the size (0.25× to 3×), and the approach circle's colour (in place of the combo colour) and size (on top of the circle's). Under **Judgements**, **300**, **100**, **50** and **Miss** set the colour a circle, a slider head and a slider take once judged, in place of the combo colour, while they grow and fade: on Legacy skins the circle, its overlay and its number; on Argon and Triangles the circle and its number, and Argon's ring as it fades. A slider head takes the colour of its own judgement (with the **Classic** mod a head is only hit, in the 300 colour, or missed), and the slider's body takes the colour of the slider's final judgement as it fades (without the **Classic** mod a slider is only hit, in the 300 colour, or missed); the tail, repeats and ticks keep the combo colour. The slider's body follows the same rules as a gradient combo colour: a Legacy skin's own slider track colour wins over it, and Argon's body shows a gradient's first colour. The ball is mostly gone by then: the Legacy ball disappears when the slider ends, and Triangles' stays white. On Legacy skins with a circle image per combo colour (`hitcircle1.png`…), a judged circle keeps its combo's image. With a mod that recolours circles, such as **Synesthesia**, the mod's colour stays on the circle while the overlay and number take the judgement colour. A judgement colour is **Fixed** or a **Gradient** (linear, radial or conic, without rotation); one left unset leaves the skin as it is. The preview's autoplay hits every circle for 300, so only the 300 colour shows there.
 - **Sliders** change the size of the whole slider (0.25× to 3×), the **Body width** (0.1× to 1.5×, the body only) and the **Border width** (0× to 3×; 0 draws no border). Slider colours are offered for Legacy skins only.
@@ -111,11 +111,11 @@ The **Gameplay** category arranges what is drawn over gameplay. The centre shows
 - **Full preview** (**F4**) shows the screen alone, without the workshop's bars or tools; **Escape** returns.
 - **Save** (Ctrl+S) saves the retouches and the interface together. **Reset** (F2) returns the version to what the screen shows without it, the skin's layout or the default one, and can be undone. **Compare** (F3) shows the screen without the version.
 
-Until a version is saved, gameplay shows the skin's layout or the default one. Versions are stored in `ritsu/interfaces/gameplay/`, are shared by every profile and are never written into a skin, so other clients keep showing the skin's own layout. **Settings › User Interface › Skin interfaces override the current interface when they exist** (off by default) lets a skin that lays out a zone itself win for that zone. The skin layout editor (**Ctrl+Shift+S** in gameplay) saves into the active version too. Interfaces are made for osu!standard; other rulesets keep the skin's HUD.
+Until a version is saved, gameplay shows the skin's layout or the default one. Versions are stored in `ritsu/interfaces/gameplay/`, are shared by every profile and are never written into a skin, so other clients keep showing the skin's own layout. **Settings › Appearance › Interface › Skin interfaces override the current interface when they exist** (off by default) lets a skin that lays out a zone itself win for that zone. The skin layout editor (**Ctrl+Shift+S** in gameplay) saves into the active version too. Interfaces are made for osu!standard; other rulesets keep the skin's HUD.
 
 ## Interface sets
 
-An **interface set** holds how every screen looks: the Play menu (Song Select), gameplay and results. Pick one in **Settings › User Interface › Interface set**, or in the **Sets** list of either workshop.
+An **interface set** holds how every screen looks: the Play menu (Song Select), gameplay and results. Pick one in **Settings › Appearance › Interface › Interface set**, or in the **Sets** list of either workshop.
 
 - **Lazer**, **Stable** and **g0v0** (lazer with the **Modern V2** results) are built in. They can't be renamed, deleted or changed: editing one makes a draft, and **Save** creates your own copy and selects it.
 - **New set** copies the selected set. Right-click a set of yours to **Rename**, **Duplicate** or delete it.
@@ -140,7 +140,7 @@ Open **workshop** in the main menu (**W**), then **interface workshop** (**I**).
 - Panels are drawn with the skin's `menu-button-background`, star and rank images, its song select text colours and its font. A skin without them gets the classic ones, or a plain panel.
 - The open beatmap set stands apart from the others. The panel under the cursor slides out until its right end shows.
 - A click selects, a click on the selected difficulty plays, and right-click opens the same menu as the lazer list.
-- **Settings › Debug › Stable list movement** picks **Lazer** (default) or **Stable** for the curve and scrolling, while the two are being compared.
+- The stable list curves and scrolls like stable's.
 - On a stable bottom bar, the profile card opens your local profile and the button left of **mods** picks the game mode.
 
 ### Results
@@ -158,7 +158,7 @@ The in-game skin layout editor (**Ctrl+Shift+S**) saves Song Select to the activ
 
 - **Settings › Debug › Frame profiler** records a 30-second capture or a continuous recording until stopped, and opens the folder with the recordings. The command palette drives the same profiler.
 - **Settings › Debug › Interface inspector** (also **Ctrl+F1**) shows every element of the interface as a tree.
-- **Settings › Debug › Max PP › Clear Max PP cache** removes the calculated Max PP values so they are calculated again; scores and their PP are not affected.
+- **Settings › Maintenance › Max PP › Clear Max PP cache** removes the calculated Max PP values so they are calculated again; scores and their PP are not affected.
 
 Decoy Circles can display a fixed number from 0 to 99 instead of the cross. Set **Decoy number** to -1 to keep the cross.
 
