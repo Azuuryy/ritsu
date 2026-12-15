@@ -1788,6 +1788,9 @@ namespace osu.Game
             loadComponentSingleFile(dashboard = new DashboardOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(news = new NewsOverlay(), overlayContent.Add, true);
             var rankingsOverlay = loadComponentSingleFile(new RankingsOverlay(), overlayContent.Add, true);
+
+            // Ritsu: the Ranked board, only when a Ranked server is configured.
+            ritsuRankedOverlay = ritsuRankedAuth != null ? loadComponentSingleFile(new Overlays.RitsuRanked.RitsuRankedOverlay(), overlayContent.Add, true) : null;
             loadComponentSingleFile(channelManager = new ChannelManager(API), Add, true);
             loadComponentSingleFile(chatOverlay = new ChatOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(new MessageNotifier(), Add, true);
@@ -1915,7 +1918,8 @@ namespace osu.Game
             }
 
             // ensure only one of these overlays are open at once.
-            var singleDisplayOverlays = new OverlayContainer[] { chatOverlay, news, dashboard, beatmapListing, changelogOverlay, rankingsOverlay, wikiOverlay };
+            var singleDisplayOverlays = new OverlayContainer[] { chatOverlay, news, dashboard, beatmapListing, changelogOverlay, rankingsOverlay, wikiOverlay, ritsuRankedOverlay }
+                                        .Where(o => o != null).ToArray();
 
             foreach (var overlay in singleDisplayOverlays)
             {

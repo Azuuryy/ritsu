@@ -344,6 +344,8 @@ namespace osu.Game.Overlays.Toolbar
                                         AutoSizeAxes = Axes.X,
                                         Children = new Drawable[]
                                         {
+                                            // Ritsu: the Ranked board, only when a Ranked server is configured.
+                                            osu.Game.Offline.RitsuScoreServer.Enabled ? new ToolbarRitsuRankedButton() : Empty(),
                                             new ToolbarBeatmapListingButton(),
                                             new ToolbarMusicButton(),
                                             new ToolbarClock(),

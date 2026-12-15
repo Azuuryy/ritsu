@@ -6,12 +6,24 @@ using osu.Game.IO;
 using osu.Game.LocalPriority;
 using osu.Game.Offline;
 using osu.Game.Offline.Ranked;
+using osu.Game.Overlays.RitsuRanked;
 
 namespace osu.Game
 {
     public partial class OsuGame
     {
         private RitsuRankedAuth? ritsuRankedAuth;
+        private RitsuRankedApi? ritsuRankedApi;
+        private RitsuRankedOverlay? ritsuRankedOverlay;
+
+        /// <summary>
+        /// Runs <paramref name="action"/> once the Ranked board has loaded, for a top bar that loaded first.
+        /// </summary>
+        internal void WhenRitsuRankedReady(Action<RitsuRankedOverlay> action)
+        {
+            if (ritsuRankedAuth != null)
+                waitForReady(() => ritsuRankedOverlay, action);
+        }
 
         /// <summary>
         /// Prepares the Ranked sign-in. Nothing is sent to the server unless a session was saved earlier or the player signs in.
@@ -27,6 +39,9 @@ namespace osu.Game
                 url => OpenRankedSignIn(new Uri(url)), schedule: action => Schedule(action));
 
             Dependencies.CacheAs(auth);
+
+            // Reads of the board send the session only while the server has not refused it.
+            Dependencies.CacheAs(ritsuRankedApi = new RitsuRankedApi(origin, null, () => RitsuScoreServer.Session));
 
             var profiles = Dependencies.Get<LocalProfileManager>();
             RitsuRankedState previous = auth.State.Value;
@@ -49,6 +64,10 @@ namespace osu.Game
                 _ = auth.CheckAsync();
         }
 
-        private void disposeRitsuRanked() => ritsuRankedAuth?.Dispose();
+        private void disposeRitsuRanked()
+        {
+            ritsuRankedAuth?.Dispose();
+            ritsuRankedApi?.Dispose();
+        }
     }
 }
