@@ -97,6 +97,10 @@ Wiring slider and spinner colours and element toggles to Argon and Triangles, an
 
 Write a separate specification for composing menus, Song Select, results, and gameplay from components, layers, animations, and event responses. Define limits, rendering budgets, formats, compatibility, and creation scenarios. Keep scripting and map-specific gameplay changes as separate design topics.
 
+## Private ranked beta
+
+The experimental client uses the private server's existing osu! sign-in launcher through an SSH tunnel. The verified osu! ID opens a separate local profile, which persists across restarts. Profile deletion, score transfer, replay imports and syncing existing scores are disabled for this profile. New plays made on it can be sent while the matching Ritsu session is active. The server groups the leaderboard by osu! identity and does not award PP from client submissions. Provider sign-in on the deployed instance and in-game validation are pending.
+
 ## Ritsu identity
 
 Decide which parts of Torii's visual identity carry over to Ritsu. Before renaming internal identifiers, inventory names stored in skins, profiles, settings, and replays and plan how to read or convert them. Retain the original notices and credits.

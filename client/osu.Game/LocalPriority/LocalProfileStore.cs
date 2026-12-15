@@ -209,7 +209,7 @@ namespace osu.Game.LocalPriority
                 data.ActiveProfileId = profiles.ActiveProfileId;
 
             foreach (var profile in data.Profiles)
-                profiles.EnsureProfile(profile.Id, profile.Name);
+                profiles.EnsureProfile(profile.Id, profile.Name, profile.Ranked);
 
             return true;
         }
@@ -444,6 +444,52 @@ namespace osu.Game.LocalPriority
         /// </summary>
         public LocalProfile CreateProfile(string name, CountryCode country = CountryCode.Unknown, LocalDeathMode deathMode = LocalDeathMode.None) =>
             createProfile(name, country, deathMode, 0);
+
+        internal LocalProfile GetOrCreateRankedProfile(long osuId, string username)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(osuId);
+
+            LocalProfile profile;
+            lock (sync)
+            {
+                var existing = data.Profiles.Find(p => p.RankedOsuId == osuId);
+                if (existing != null)
+                    return existing.Clone();
+
+                string name = username.Trim();
+                if (name.Length == 0 || name.Length > MAX_NAME_LENGTH)
+                    name = $@"osu! {osuId}";
+
+                string uniqueName = name;
+                for (int suffix = 2; data.Profiles.Any(p => string.Equals(p.Name, uniqueName, StringComparison.OrdinalIgnoreCase)); suffix++)
+                {
+                    string end = $@" ({suffix})";
+                    uniqueName = name[..Math.Min(name.Length, MAX_NAME_LENGTH - end.Length)] + end;
+                }
+
+                profile = new LocalProfile
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = allocateUserId(),
+                    Name = uniqueName,
+                    Created = DateTimeOffset.Now,
+                    RankedOsuId = osuId,
+                };
+                data.Profiles.Add(profile);
+                try
+                {
+                    save();
+                }
+                catch
+                {
+                    data.Profiles.Remove(profile);
+                    throw;
+                }
+            }
+
+            Changed?.Invoke();
+            return profile.Clone();
+        }
 
         private LocalProfile createProfile(string name, CountryCode country, LocalDeathMode deathMode, int deathNumber, LocalSpeedrun? speedrun = null)
         {
@@ -925,6 +971,9 @@ namespace osu.Game.LocalPriority
             {
                 var profile = data.Profiles.FirstOrDefault(p => p.Id == id);
                 if (profile == null)
+                    return;
+
+                if (profile.Ranked)
                     return;
 
                 avatar = profile.AvatarFile;
@@ -1428,6 +1477,11 @@ namespace osu.Game.LocalPriority
     {
         public Guid Id { get; set; }
 
+        public long? RankedOsuId { get; set; }
+
+        [JsonIgnore]
+        public bool Ranked => RankedOsuId.HasValue;
+
         /// <summary>
         /// The (negative) user ID saved into every score set on this profile. Never changes, so renames keep their scores.
         /// </summary>
@@ -1521,6 +1575,7 @@ namespace osu.Game.LocalPriority
         public LocalProfile Clone() => new LocalProfile
         {
             Id = Id,
+            RankedOsuId = RankedOsuId,
             UserId = UserId,
             Name = Name,
             Country = Country,

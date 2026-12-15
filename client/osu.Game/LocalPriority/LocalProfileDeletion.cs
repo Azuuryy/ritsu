@@ -16,6 +16,9 @@ namespace osu.Game.LocalPriority
         /// </summary>
         public static void Request(LocalProfileManager manager, IDialogOverlay? dialogs, Guid id, string name, bool withScores)
         {
+            if (manager.Store.GetProfile(id) is not { Ranked: false })
+                return;
+
             var counts = manager.CountScoresForDeletion(id);
             withScores = withScores && counts.Deleted > 0;
             bool skipConfirmation = withScores ? manager.DeleteWithScoresWithoutAsking.Value : manager.DeleteKeepingScoresWithoutAsking.Value;
@@ -45,6 +48,9 @@ namespace osu.Game.LocalPriority
         /// </summary>
         public static void RequestWithChoice(LocalProfileManager manager, IDialogOverlay? dialogs, Guid id, string name)
         {
+            if (manager.Store.GetProfile(id) is not { Ranked: false })
+                return;
+
             if (manager.DeleteKeepingScoresWithoutAsking.Value || dialogs == null)
             {
                 manager.Delete(id);

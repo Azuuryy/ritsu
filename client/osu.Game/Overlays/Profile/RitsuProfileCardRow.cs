@@ -186,7 +186,7 @@ namespace osu.Game.Overlays.Profile
                     };
                     if (active)
                         items.Add(new MenuItem(profile.IncludeRelaxAutopilot ? "Exclude Relax / Autopilot from PP" : "Include Relax / Autopilot in PP", () => profiles.SetIncludeRelaxAutopilot(!profile.IncludeRelaxAutopilot)));
-                    if (canDelete)
+                    if (canDelete && !profile.Ranked)
                         items.Add(new MenuItem("Delete profile", confirmDelete));
                     return items.ToArray();
                 }

@@ -45,7 +45,7 @@ try {
     }
 
     & dotnet publish $project -c Release -r win-x64 --self-contained true -o $payload `
-        "-p:NuGetPackages=$(Join-Path $cache 'nuget')" "-p:Version=$Version" "-p:InformationalVersion=$Version" `
+        "-p:NuGetPackages=$(Join-Path $cache 'nuget')" "-p:Version=$Version" `
         "-p:FileVersion=$Version" "-p:RitsuUpdatePublicKey=$publicKey" -m:1 -p:UseSharedCompilation=false
     if ($LASTEXITCODE -ne 0) { throw 'Could not publish the Windows payload.' }
 

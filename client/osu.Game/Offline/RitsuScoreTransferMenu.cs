@@ -18,7 +18,11 @@ namespace osu.Game.Offline
             if (profiles.GetScoreProfileId(scoreId) is not Guid sourceId)
                 return profiles.CanAssignStoredScore(scoreId) ? createAssignmentMenu(profiles, dialogs, scoreId) : null;
 
-            var targets = profiles.GetProfiles().Where(profile => profile.Id != sourceId).ToArray();
+            var available = profiles.GetProfiles();
+            if (available.Any(profile => profile.Id == sourceId && profile.Ranked))
+                return null;
+
+            var targets = available.Where(profile => profile.Id != sourceId && !profile.Ranked).ToArray();
             if (targets.Length == 0)
                 return null;
 
@@ -32,7 +36,7 @@ namespace osu.Game.Offline
 
         private static OsuMenuItem createAssignmentMenu(RitsuProfileManager profiles, IDialogOverlay dialogs, Guid scoreId)
         {
-            var targets = profiles.GetProfiles().Select(profile => new OsuMenuItem(profile.Name, MenuItemType.Standard, () =>
+            var targets = profiles.GetProfiles().Where(profile => !profile.Ranked).Select(profile => new OsuMenuItem(profile.Name, MenuItemType.Standard, () =>
                 dialogs.Push(new ConfirmDialog($"Assign this score to {profile.Name}?", () =>
                 {
                     if (!profiles.AssignStoredScore(scoreId, profile.Id))

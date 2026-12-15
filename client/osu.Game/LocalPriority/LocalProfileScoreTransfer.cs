@@ -15,7 +15,10 @@ namespace osu.Game.LocalPriority
         public static MenuItem CreateMenuItem(LocalProfileManager manager, ScoreInfo score, Action? transferred = null)
         {
             Guid? sourceId = manager.Profiles.GetScoreProfileId(score.ID);
-            var targets = manager.GetProfiles().Where(p => p.Id != sourceId).ToArray();
+            if (sourceId.HasValue && manager.Store.GetProfile(sourceId.Value)?.Ranked == true)
+                return new OsuMenuItem(@"Ranked scores stay on their profile", MenuItemType.Standard) { Action = { Disabled = true } };
+
+            var targets = manager.GetProfiles().Where(p => p.Id != sourceId && !p.Ranked).ToArray();
 
             MenuItem[] items = targets.Length == 0
                 ? new MenuItem[] { new OsuMenuItem(@"No other local profiles", MenuItemType.Standard) { Action = { Disabled = true } } }

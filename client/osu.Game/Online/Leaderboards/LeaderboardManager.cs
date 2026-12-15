@@ -111,7 +111,14 @@ namespace osu.Game.Online.Leaderboards
                     if (newCriteria.Sorting != LeaderboardSortMode.Score)
                         throw new NotSupportedException($@"Requesting online scores with a {nameof(LeaderboardSortMode)} other than {nameof(LeaderboardSortMode.Score)} is not supported");
 
-                    if (!api.IsLoggedIn)
+                    bool ritsuRanked = newCriteria.Scope == BeatmapLeaderboardScope.Global && osu.Game.Offline.RitsuScoreServer.Enabled;
+                    if (ritsuRanked && !osu.Game.Offline.RitsuScoreServer.IsBeatmapHash(newCriteria.Beatmap.MD5Hash))
+                    {
+                        scores.Value = LeaderboardScores.Failure(LeaderboardFailState.BeatmapUnavailable);
+                        return;
+                    }
+
+                    if (!ritsuRanked && !api.IsLoggedIn)
                     {
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NotLoggedIn);
                         return;
@@ -123,17 +130,17 @@ namespace osu.Game.Online.Leaderboards
                         return;
                     }
 
-                    if (newCriteria.Beatmap.OnlineID <= 0 || newCriteria.Beatmap.Status <= BeatmapOnlineStatus.Pending)
+                    if (!ritsuRanked && (newCriteria.Beatmap.OnlineID <= 0 || newCriteria.Beatmap.Status <= BeatmapOnlineStatus.Pending))
                         BeatmapOnlineInfoRecovery.RefreshFromRealm(newCriteria.Beatmap, realm);
 
-                    if (newCriteria.Beatmap.OnlineID <= 0 || newCriteria.Beatmap.Status <= BeatmapOnlineStatus.Pending)
+                    if (!ritsuRanked && (newCriteria.Beatmap.OnlineID <= 0 || newCriteria.Beatmap.Status <= BeatmapOnlineStatus.Pending))
                     {
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.BeatmapUnavailable);
                         watchForBeatmapUpdate(newCriteria);
                         return;
                     }
 
-                    if ((newCriteria.Scope.RequiresSupporter(newCriteria.ExactMods != null)) && !api.LocalUser.Value.IsSupporter)
+                    if (!ritsuRanked && newCriteria.Scope.RequiresSupporter(newCriteria.ExactMods != null) && !api.LocalUser.Value.IsSupporter)
                     {
                         scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NotSupporter);
                         return;
@@ -156,7 +163,7 @@ namespace osu.Game.Online.Leaderboards
                             requestMods = newCriteria.ExactMods;
                     }
 
-                    var newRequest = new GetScoresRequest(newCriteria.Beatmap, newCriteria.Ruleset, newCriteria.Scope, requestMods);
+                    var newRequest = new GetScoresRequest(newCriteria.Beatmap, newCriteria.Ruleset, newCriteria.Scope, requestMods, ritsuRanked);
                     newRequest.Success += response =>
                     {
                         if (IsDisposed || !ReferenceEquals(inFlightOnlineRequest, newRequest))

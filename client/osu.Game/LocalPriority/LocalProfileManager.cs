@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
@@ -11,6 +12,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using osu.Game.Beatmaps;
@@ -320,6 +322,9 @@ namespace osu.Game.LocalPriority
                 gameMods?.BindValueChanged(_ => scheduleAutoSwitchCheck());
                 gameRuleset.BindValueChanged(_ => scheduleAutoSwitchCheck());
             }
+
+            if (RitsuScoreServer.Enabled)
+                _ = connectRankedProfile();
 
             if (migratingProfiles)
                 migrateProfileScores();
@@ -1038,6 +1043,27 @@ namespace osu.Game.LocalPriority
                 applyStoreState();
         }
 
+        private async Task connectRankedProfile()
+        {
+            var account = await RitsuScoreServer.GetAccountAsync().ConfigureAwait(false);
+            if (account == null)
+                return;
+
+            Schedule(() =>
+            {
+                try
+                {
+                    var profile = Store.GetOrCreateRankedProfile(account.OsuId, account.Username);
+                    Profiles.EnsureProfile(profile.Id, profile.Name, ranked: true);
+                    Switch(profile.Id);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, "Could not open the ranked profile.");
+                }
+            });
+        }
+
         public LocalProfile CreateProfile(string name, CountryCode country = CountryCode.Unknown) =>
             mirrorNewProfile(Store.CreateProfile(name, country));
 
@@ -1258,7 +1284,7 @@ namespace osu.Game.LocalPriority
             var profiles = Store.GetProfiles();
             int index = profiles.ToList().FindIndex(profile => profile.Id == id);
 
-            if (index < 0)
+            if (index < 0 || profiles[index].Ranked)
                 return;
 
             if (deleteScores)
@@ -1283,7 +1309,7 @@ namespace osu.Game.LocalPriority
         {
             var profiles = Store.GetProfiles();
             var profile = profiles.FirstOrDefault(p => p.Id == profileId);
-            if (profile == null)
+            if (profile == null || profile.Ranked)
                 return (Array.Empty<LinkedScoreOwner>(), 0);
 
             var profileUserIds = profiles.Select(p => p.UserId).ToHashSet();
@@ -1300,6 +1326,9 @@ namespace osu.Game.LocalPriority
 
         private void associateOwners(Guid id, IEnumerable<LinkedScoreOwner> owners, bool synced)
         {
+            if (Store.GetProfile(id) is not { Ranked: false })
+                return;
+
             var scores = realm.Run(r => owners.SelectMany(owner => r.All<ScoreInfo>()
                 .Filter($@"{nameof(ScoreInfo.User)}.{nameof(Models.RealmUser.OnlineID)} == $0 AND {nameof(ScoreInfo.User)}.{nameof(Models.RealmUser.Username)} == $1 AND {nameof(ScoreInfo.DeletePending)} == false",
                     owner.UserId, owner.Username).AsEnumerable()).Detach());
@@ -1378,10 +1407,13 @@ namespace osu.Game.LocalPriority
 
         public void TransferScore(ScoreInfo score, Guid targetProfileId)
         {
-            if (Store.GetProfile(targetProfileId) == null)
+            if (Store.GetProfile(targetProfileId) is not { Ranked: false })
                 return;
 
             Guid? source = Profiles.GetScoreProfileId(score.ID);
+            if (source.HasValue && Store.GetProfile(source.Value)?.Ranked == true)
+                return;
+
             if (!source.HasValue)
             {
                 Profiles.AssignStoredScore(score.ID, targetProfileId);
@@ -1622,7 +1654,7 @@ namespace osu.Game.LocalPriority
         {
             var profile = Store.GetProfile(profileId);
 
-            if (profile == null || game == null)
+            if (profile == null || profile.Ranked || game == null)
                 return;
 
             Guid id = profile.Id;
@@ -1641,7 +1673,7 @@ namespace osu.Game.LocalPriority
         {
             var profile = Store.GetProfile(profileId);
 
-            if (profile == null)
+            if (profile == null || profile.Ranked)
                 return;
 
             var notification = new Overlays.Notifications.ProgressNotification
@@ -1686,7 +1718,7 @@ namespace osu.Game.LocalPriority
         {
             var profile = Store.GetProfile(profileId);
 
-            if (profile == null || found == 0)
+            if (profile == null || profile.Ranked || found == 0)
                 return;
 
             var scores = realm.Run(r => importedIds.Distinct().Select(id => r.Find<ScoreInfo>(id))

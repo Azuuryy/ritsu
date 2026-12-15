@@ -176,14 +176,23 @@ namespace osu.Game.Offline
             Changed?.Invoke();
         }
 
-        internal void EnsureProfile(Guid id, string name)
+        internal void EnsureProfile(Guid id, string name, bool ranked = false)
         {
             lock (sync)
             {
-                if (data.Profiles.Any(profile => profile.Id == id))
-                    return;
+                var existing = data.Profiles.Find(profile => profile.Id == id);
+                if (existing != null)
+                {
+                    if (ranked && !existing.Ranked)
+                    {
+                        existing.Ranked = true;
+                        save();
+                    }
 
-                data.Profiles.Add(new RitsuProfile { Id = id, Name = validateName(name) });
+                    return;
+                }
+
+                data.Profiles.Add(new RitsuProfile { Id = id, Name = validateName(name), Ranked = ranked });
                 try
                 {
                     save();
@@ -240,6 +249,9 @@ namespace osu.Game.Offline
             string? newActiveName = null;
             lock (sync)
             {
+                if (data.Profiles.Any(p => p.Id == id && p.Ranked))
+                    return;
+
                 if (!allowLast && data.Profiles.Count <= 1)
                     throw new InvalidOperationException("At least one local profile must remain.");
                 if (data.Profiles.All(p => p.Id != id))
@@ -276,7 +288,7 @@ namespace osu.Game.Offline
         {
             lock (sync)
             {
-                if (data.Profiles.All(p => p.Id != profileId) || data.Scores.ContainsKey(scoreId))
+                if (!data.Profiles.Any(p => p.Id == profileId && (!p.Ranked || localPlay)) || data.Scores.ContainsKey(scoreId))
                     return;
                 data.Scores.Add(scoreId, new RitsuScoreMetadata
                 {
@@ -297,7 +309,7 @@ namespace osu.Game.Offline
             var added = new List<Guid>();
             lock (sync)
             {
-                if (data.Profiles.All(profile => profile.Id != profileId))
+                if (!data.Profiles.Any(profile => profile.Id == profileId && !profile.Ranked))
                     return;
 
                 foreach (var score in scores)
@@ -391,6 +403,12 @@ namespace osu.Game.Offline
             return true;
         }
 
+        internal bool IsRankedProfile(Guid id)
+        {
+            lock (sync)
+                return data.Profiles.Any(p => p.Id == id && p.Ranked);
+        }
+
         internal bool CanAssignStoredScore(Guid scoreId) => readStoredScore(scoreId) != null;
 
         public bool AssignStoredScore(Guid scoreId, Guid profileId) => assignStoredScore(scoreId, profileId, null);
@@ -399,6 +417,9 @@ namespace osu.Game.Offline
 
         private bool assignStoredScore(Guid scoreId, Guid? profileId, string? newProfileName)
         {
+            if (profileId.HasValue && IsRankedProfile(profileId.Value))
+                return false;
+
             var metadata = readStoredScore(scoreId);
             if (metadata == null)
                 return false;
@@ -411,7 +432,7 @@ namespace osu.Game.Offline
                 RitsuProfile? newProfile = null;
                 if (profileId.HasValue)
                 {
-                    if (data.Profiles.All(p => p.Id != profileId.Value))
+                    if (!data.Profiles.Any(p => p.Id == profileId.Value && !p.Ranked))
                         return false;
 
                     metadata.ProfileId = profileId.Value;
@@ -461,12 +482,14 @@ namespace osu.Game.Offline
 
         public bool TransferScore(Guid scoreId, Guid sourceProfileId, Guid targetProfileId)
         {
-            if (!realm.Run(r => r.Find<ScoreInfo>(scoreId) is { DeletePending: false }))
+            if (IsRankedProfile(sourceProfileId) || IsRankedProfile(targetProfileId) || !realm.Run(r => r.Find<ScoreInfo>(scoreId) is { DeletePending: false }))
                 return false;
 
             lock (sync)
             {
-                if (sourceProfileId == targetProfileId || data.Profiles.All(p => p.Id != targetProfileId)
+                if (sourceProfileId == targetProfileId
+                    || data.Profiles.Any(p => p.Id == sourceProfileId && p.Ranked)
+                    || !data.Profiles.Any(p => p.Id == targetProfileId && !p.Ranked)
                     || !data.Scores.TryGetValue(scoreId, out var metadata) || metadata.ProfileId != sourceProfileId)
                     return false;
 
@@ -810,6 +833,7 @@ namespace osu.Game.Offline
         private static RitsuProfile cloneProfile(RitsuProfile profile) => new RitsuProfile
         {
             Id = profile.Id,
+            Ranked = profile.Ranked,
             Name = profile.Name,
             IncludeRelaxAutopilot = profile.IncludeRelaxAutopilot,
             AvatarFileName = profile.AvatarFileName,
@@ -914,6 +938,7 @@ namespace osu.Game.Offline
     public sealed class RitsuProfile
     {
         public Guid Id { get; set; }
+        public bool Ranked { get; set; }
         public string Name { get; set; } = string.Empty;
         public bool IncludeRelaxAutopilot { get; set; }
         public string? AvatarFileName { get; set; }
