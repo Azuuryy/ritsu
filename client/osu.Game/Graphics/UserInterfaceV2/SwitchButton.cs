@@ -131,7 +131,7 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
         protected override void Dispose(bool isDisposing)
         {
-            if (isDisposing)
+            if (isDisposing && colourProvider != null)
                 colourProvider.ColoursChanged -= updateState;
 
             base.Dispose(isDisposing);

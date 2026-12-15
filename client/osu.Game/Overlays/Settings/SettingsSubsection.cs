@@ -22,6 +22,11 @@ namespace osu.Game.Overlays.Settings
 
         protected abstract LocalisableString Header { get; }
 
+        /// <summary>
+        /// The heading, as listed in the sidebar.
+        /// </summary>
+        public LocalisableString Title => Header;
+
         public virtual IEnumerable<LocalisableString> FilterTerms => new[] { Header };
 
         public bool MatchingFilter
@@ -48,6 +53,7 @@ namespace osu.Game.Overlays.Settings
 
         private const int header_height = 43;
         private const int header_font_size = 20;
+        private const int separation = 14;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -72,7 +78,7 @@ namespace osu.Game.Overlays.Settings
             {
                 Text = Header,
                 Font = OsuFont.GetFont(size: header_font_size),
-                Margin = new MarginPadding { Vertical = VERTICAL_PADDING, Horizontal = 5 },
+                Margin = new MarginPadding { Top = VERTICAL_PADDING + separation, Bottom = VERTICAL_PADDING, Horizontal = 5 },
                 Padding = SettingsPanel.CONTENT_PADDING,
             };
         }

@@ -3,6 +3,9 @@
 
 #nullable disable
 
+using osu.Game.Overlays.Settings.Sections.UserInterface;
+using osu.Game.Overlays.Settings.Sections.Torii;
+using osu.Game.Overlays.Settings.Sections.Appearance;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,158 +40,25 @@ namespace osu.Game.Overlays.Settings.Sections
 {
     public partial class SkinSection : SettingsSection
     {
-        private SkinDropdown skinDropdown;
-
-        public override LocalisableString Header => SkinSettingsStrings.SkinSectionHeader;
+        public override LocalisableString Header => @"Appearance";
 
         public override Drawable CreateIcon() => new SpriteIcon
         {
             Icon = OsuIcon.SkinB
         };
 
-        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "skins" });
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { "skins", "interface" });
 
-        private readonly List<Live<SkinInfo>> dropdownItems = new List<Live<SkinInfo>>();
-
-        [Resolved]
-        private SkinManager skins { get; set; }
-
-        [Resolved]
-        private RealmAccess realm { get; set; }
-
-        private IDisposable realmSubscription;
-
-        [BackgroundDependencyLoader(permitNulls: true)]
-        private void load(OsuConfigManager config, [CanBeNull] SkinEditorOverlay skinEditor, [CanBeNull] IPerformFromScreenRunner performer)
+        public SkinSection()
         {
             Children = new Drawable[]
             {
-                new SettingsItemV2(skinDropdown = new SkinDropdown
-                {
-                    AlwaysShowSearchBar = true,
-                    AllowNonContiguousMatching = true,
-                    Caption = SkinSettingsStrings.CurrentSkin,
-                    Current = skins.CurrentSkinInfo,
-                }),
-                new FillFlowContainer
-                {
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Direction = FillDirection.Horizontal,
-                    Padding = SettingsPanel.CONTENT_PADDING,
-                    Children = new Drawable[]
-                    {
-                        // This is all super-temporary until we move skin settings to their own panel / overlay.
-                        new RenameSkinButton { Padding = new MarginPadding { Right = 2.5f }, RelativeSizeAxes = Axes.X, Width = 1 / 3f },
-                        new ExportSkinButton { Padding = new MarginPadding { Horizontal = 2.5f }, RelativeSizeAxes = Axes.X, Width = 1 / 3f },
-                        new DeleteSkinButton { Padding = new MarginPadding { Left = 2.5f }, RelativeSizeAxes = Axes.X, Width = 1 / 3f },
-                    }
-                },
-                new SkinFavouriteButton(),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = "Show hit circle numbers",
-                    Current = config.GetBindable<bool>(OsuSetting.ShowHitCircleNumbers),
-                })
-                {
-                    Keywords = new[] { "skin", "numbers", "circles", "slider heads" },
-                },
-                new SettingsButtonV2
-                {
-                    Text = SkinSettingsStrings.SkinLayoutEditor,
-                    Action = () => skinEditor?.ToggleVisibility(),
-                },
-                // Ritsu: retouch colours, cursor and elements of any installed skin without changing its files.
-                new SettingsButtonV2
-                {
-                    Text = "Skin Workshop",
-                    Action = () => performer?.PerformFromScreen(screen => screen.Push(new SkinWorkshopScreen())),
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = SkinSettingsStrings.CycleSkinsThroughFavoritesOnly,
-                    HintText = SkinSettingsStrings.CycleSkinsThroughFavoritesOnlyDescription,
-                    Current = config.GetBindable<bool>(OsuSetting.CycleSkinsThroughFavoritesOnly),
-                })
-                {
-                    Keywords = new[] { "skin", "cycle", "favourite", "favorite", "pin", "hotkey", "keybind" },
-                },
-                // torii: el dropdown del UI theme cosmetico, mirroreado aca (tambien vive en Torii >
-                // Interface, mismo key) porque quien navega skins espera el switch de paleta cerca.
+                new WorkshopSettings(),
+                new SkinPartsSettings(),
+                new InterfaceSetSettings(),
+                new ToriiMenusSettings(),
+                new MenuBackgroundSettings(),
             };
-        }
-
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-
-            realmSubscription = realm.RegisterForNotifications(_ => realm.Realm.All<SkinInfo>()
-                                                                         .Where(s => !s.DeletePending)
-                                                                         .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase), skinsChanged);
-
-            // torii: el estado pinneado vive en un sidecar JSON (no en el realm), asi que togglearlo NO
-            // dispara la subscripcion de realm de arriba. escuchamos el evento propio del store para que
-            // el dropdown reordene + refresque el prefijo corazon despues de un pin/unpin.
-            skins.PinnedSkins.Changed += refreshSkinList;
-
-            skinDropdown.Current.BindValueChanged(skin =>
-            {
-                if (skin.NewValue.ID == SkinInfo.RANDOM_SKIN)
-                {
-                    // before selecting random, set the skin back to the previous selection.
-                    // this is done because at this point it will be random_skin_info, and would
-                    // cause SelectRandomSkin to be unable to skip the previous selection.
-                    skins.CurrentSkinInfo.Value = skin.OldValue;
-                    skins.SelectRandomSkin();
-                }
-            });
-        }
-
-        private void skinsChanged(IRealmCollection<SkinInfo> sender, ChangeSet changes)
-        {
-            // This can only mean that realm is recycling, else we would see the protected skins.
-            // Because we are using `Live<>` in this class, we don't need to worry about this scenario too much.
-            if (!sender.Any())
-                return;
-            // For simplicity repopulate the full list.
-            dropdownItems.Clear();
-            dropdownItems.AddRange(skins.GetAllUsableSkins());
-
-            Schedule(() => skinDropdown.Items = dropdownItems);
-        }
-
-        // torii: rebuild del dropdown desde la lista ordenada (pinneadas primero). lo marshaleamos al
-        // update thread porque PinnedSkinsStore.Changed puede venir de cualquier hilo.
-        private void refreshSkinList() => Schedule(() =>
-        {
-            dropdownItems.Clear();
-            dropdownItems.AddRange(skins.GetAllUsableSkins());
-            skinDropdown.Items = dropdownItems;
-        });
-
-        protected override void Dispose(bool isDisposing)
-        {
-            base.Dispose(isDisposing);
-
-            realmSubscription?.Dispose();
-
-            // torii: desenganchamos el evento del store asi no nos llega un callback sobre una seccion
-            // ya disposeada si algo muta el sidecar despues de cerrar settings.
-            if (skins != null)
-                skins.PinnedSkins.Changed -= refreshSkinList;
-        }
-
-        private partial class SkinDropdown : FormDropdown<Live<SkinInfo>>
-        {
-            [Resolved]
-            private SkinManager skinManager { get; set; }
-
-            protected override LocalisableString GenerateItemText(Live<SkinInfo> item)
-            {
-                // torii: prefijo de corazon en las skins pinneadas.
-                bool pinned = skinManager.PinnedSkins.IsPinned(item.ID);
-                return item.PerformRead(s => pinned ? $"♥ {s}" : s.ToString());
-            }
         }
 
         public partial class SkinFavouriteButton : SettingsButtonV2

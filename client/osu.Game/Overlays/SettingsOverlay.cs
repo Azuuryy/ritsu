@@ -36,6 +36,8 @@ namespace osu.Game.Overlays
 
         protected override Drawable CreateHeader() => new SettingsHeader(Title, Description);
 
+        protected override bool ShowSidebarSubsections => true;
+
         protected override Drawable CreateFooter() => new OsuContextMenuContainer
         {
             RelativeSizeAxes = Axes.X,
@@ -75,11 +77,12 @@ namespace osu.Game.Overlays
             var sections = new List<SettingsSection>
             {
                 // This list should be kept in sync with ScreenBehaviour.
-                new GeneralSection(),
-                new SkinSection(),
-                new InputSection(createSubPanel(new KeyBindingPanel())),
-                new UserInterfaceSection(),
-                new GameplaySection()
+                new GeneralSection { SidebarGroup = @"You" },
+                new LibrarySection { SidebarGroup = @"You" },
+                new LocalPrioritySection { SidebarGroup = @"You" },
+                new TwitchSection { SidebarGroup = @"You" },
+                new InputSection(createSubPanel(new KeyBindingPanel())) { SidebarGroup = @"Game" },
+                new GameplaySection { SidebarGroup = @"Game" },
             };
 
             foreach (Ruleset ruleset in rulesets.AvailableRulesets.Select(info => info.CreateInstance()))
@@ -89,7 +92,7 @@ namespace osu.Game.Overlays
                     SettingsSubsection? section = ruleset.CreateSettings();
 
                     if (section != null)
-                        sections.Add(new RulesetSection(ruleset, section));
+                        sections.Add(new RulesetSection(ruleset, section) { SidebarGroup = @"Game" });
                 }
                 catch (Exception e)
                 {
@@ -99,18 +102,18 @@ namespace osu.Game.Overlays
 
             sections.AddRange(new SettingsSection[]
             {
-                new AudioSection(),
-                new GraphicsSection(),
-                new OnlineSection(),
-                // Ritsu: its own tab, right under Online.
-                new LocalPrioritySection(),
-                new MaintenanceSection(),
-                new DebugSection()
+                new SkinSection { SidebarGroup = @"Look & sound" },
+                new UserInterfaceSection { SidebarGroup = @"Look & sound" },
+                new AudioSection { SidebarGroup = @"Look & sound" },
+                new GraphicsSection { SidebarGroup = @"Look & sound" },
+                new OnlineSection { SidebarGroup = @"System" },
+                new MaintenanceSection { SidebarGroup = @"System" },
+                new DebugSection { SidebarGroup = @"System" }
             });
 
             var today = DateTimeOffset.Now;
             if (today.Month == 4 && today.Day == 1)
-                sections.Insert(8, new AfToggleSection());
+                sections.Insert(sections.FindIndex(s => s is MaintenanceSection), new AfToggleSection { SidebarGroup = @"System" });
 
             foreach (var s in sections)
                 if (!Offline.RitsuOffline.Enabled || s is not OnlineSection)

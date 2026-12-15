@@ -4,7 +4,8 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Testing;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Overlays.Settings.Sections.General;
+using osu.Game.Graphics.UserInterfaceV2;
+using osu.Game.Overlays.Settings.Sections.Twitch;
 
 namespace osu.Game.Tests.Visual.Navigation
 {
@@ -17,6 +18,12 @@ namespace osu.Game.Tests.Visual.Navigation
             AddUntilStep("twitch settings loaded", () => Game.Settings.ChildrenOfType<RitsuTwitchSettings>().SingleOrDefault()?.IsLoaded == true);
             AddUntilStep("nothing connected", () => Game.Settings.ChildrenOfType<RitsuTwitchSettings>().Single()
                                                         .ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString() == "Off."));
+            // Loading the sections runs a search with an empty term, which must not bring back the other buttons.
+            AddAssert("only the current state's buttons", () => Game.Settings.ChildrenOfType<RitsuTwitchSettings>().Single()
+                                                                   .ChildrenOfType<RoundedButton>()
+                                                                   .Where(button => button.Parent!.IsPresent && button.IsPresent)
+                                                                   .Select(button => button.Text.ToString()),
+                () => Is.SubsetOf(new[] { "Connect Twitch" }));
         }
     }
 }

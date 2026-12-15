@@ -242,6 +242,7 @@ namespace osu.Game.LocalPriority
         [BackgroundDependencyLoader]
         private void load(GameHost host, IRenderer renderer)
         {
+            this.host = host;
             AvatarTextures = new LargeTextureStore(renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(Store.AvatarStorage)));
             BannerTextures = new LargeTextureStore(renderer, host.CreateTextureLoaderStore(new StorageBackedResourceStore(Store.BannerStorage)));
         }
@@ -1629,8 +1630,26 @@ namespace osu.Game.LocalPriority
             pickFolder($@"Pick a folder with replays (.osr) to import as ""{profile.Name}"" (subfolders included)", folder => ImportReplays(id, folder.FullName));
         }
 
-        private void pickFolder(string header, Action<DirectoryInfo> selected) =>
-            game?.PerformFromScreen(screen => osu.Framework.Screens.ScreenExtensions.Push(screen, new LocalFolderSelectScreen(header, selected)));
+        private GameHost? host;
+
+        // The system's own folder window first; the in-game browser when the system cannot show one.
+        private void pickFolder(string header, Action<DirectoryInfo> selected)
+        {
+            void showInGameBrowser() => game?.PerformFromScreen(screen => osu.Framework.Screens.ScreenExtensions.Push(screen, new LocalFolderSelectScreen(header, selected)));
+
+            if (host == null)
+            {
+                showInGameBrowser();
+                return;
+            }
+
+            Utils.RitsuNativeFileDialog.ChooseFolder(host, header, LocalFolderSelectScreen.LastFolder?.FullName, path =>
+            {
+                var folder = new DirectoryInfo(path);
+                LocalFolderSelectScreen.LastFolder = folder;
+                selected(folder);
+            }, showInGameBrowser);
+        }
 
         /// <summary>
         /// Imports every replay (.osr) in the folder and its subfolders, then moves the imported plays to the profile like syncing does

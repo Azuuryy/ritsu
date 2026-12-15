@@ -25,11 +25,9 @@ namespace osu.Game.Overlays.Settings.Sections
             {
                 new GeneralSettings(),
                 new BeatmapSettings(),
-                new SkinSettings(),
-                new CollectionsSettings(),
                 new PerfectPerformanceSettings(),
-                new ScoreSettings(),
                 new ModPresetSettings(),
+                new MaintenanceDangerSettings(),
             };
         }
     }

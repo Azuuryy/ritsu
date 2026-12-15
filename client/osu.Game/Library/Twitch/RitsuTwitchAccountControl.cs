@@ -5,8 +5,10 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Platform;
 using osu.Game.Configuration;
 using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterfaceV2;
 using osuTK;
@@ -14,7 +16,7 @@ using osuTK;
 namespace osu.Game.Library.Twitch
 {
     /// <summary>
-    /// The Twitch sign-in shown in the play queue and in Settings › General: connect, the code to enter on Twitch, the signed-in account,
+    /// The Twitch sign-in shown in the play queue and in Settings › Twitch: connect, the code to enter on Twitch, the signed-in account,
     /// and the reply option. It drives the shared <see cref="RitsuTwitchAccount"/>, so one attempt runs at a time whichever place started it.
     /// The verification page is only opened by the player's click.
     /// </summary>
@@ -24,9 +26,11 @@ namespace osu.Game.Library.Twitch
         private readonly Bindable<bool> replies;
         private readonly Bindable<RitsuTwitchAccountState> state = new Bindable<RitsuTwitchAccountState>();
 
-        private readonly OsuSpriteText statusText;
-        private readonly OsuSpriteText codeText;
-        private readonly OsuSpriteText errorText;
+        private readonly OsuTextFlowContainer statusText;
+        private readonly RitsuTwitchCodeSpoiler codeSpoiler;
+        private readonly Container codeRow;
+        private readonly RoundedButton copyButton;
+        private readonly OsuTextFlowContainer errorText;
         private readonly RoundedButton connectButton;
         private readonly RoundedButton openButton;
         private readonly RoundedButton cancelButton;
@@ -37,6 +41,9 @@ namespace osu.Game.Library.Twitch
 
         [Resolved(canBeNull: true)]
         private OsuGame? game { get; set; }
+
+        [Resolved]
+        private Clipboard clipboard { get; set; } = null!;
 
         /// <param name="account">The Twitch account. Null shows that sign-in is not available.</param>
         /// <param name="config">The configuration, for the reply option.</param>
@@ -52,20 +59,35 @@ namespace osu.Game.Library.Twitch
 
             Children = new Drawable[]
             {
-                statusText = new OsuSpriteText { Font = OsuFont.GetFont(size: 13) },
-                codeText = new OsuSpriteText { Font = OsuFont.GetFont(size: 22, weight: FontWeight.SemiBold) },
-                errorText = new OsuSpriteText { Font = OsuFont.GetFont(size: 12) },
-                new FillFlowContainer
+                statusText = createText(13),
+                codeRow = new Container
                 {
                     AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Horizontal,
-                    Spacing = new Vector2(8, 0),
+                    Child = new FillFlowContainer
+                    {
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Spacing = new Vector2(8, 0),
+                        Children = new Drawable[]
+                        {
+                            codeSpoiler = new RitsuTwitchCodeSpoiler(),
+                            wrap(copyButton = createButton("Copy code", copyCode)),
+                        }
+                    }
+                },
+                errorText = createText(12),
+                new FillFlowContainer
+                {
+                    RelativeSizeAxes = Axes.X,
+                    AutoSizeAxes = Axes.Y,
+                    Direction = FillDirection.Full,
+                    Spacing = new Vector2(8, 6),
                     Children = new Drawable[]
                     {
-                        connectButton = createButton("Connect Twitch", () => account?.Connect()),
-                        openButton = createButton("Open Twitch page", openVerificationPage),
-                        cancelButton = createButton("Cancel", () => account?.CancelSignIn()),
-                        disconnectButton = createButton("Disconnect Twitch", () => account?.Disconnect()),
+                        wrap(connectButton = createButton("Connect Twitch", () => account?.Connect())),
+                        wrap(openButton = createButton("Open Twitch page", openVerificationPage)),
+                        wrap(cancelButton = createButton("Cancel", () => account?.CancelSignIn())),
+                        wrap(disconnectButton = createButton("Disconnect Twitch", () => account?.Disconnect())),
                     }
                 },
                 replyCheckBox = new FormCheckBox { Caption = "Reply in chat", Current = replies },
@@ -76,7 +98,6 @@ namespace osu.Game.Library.Twitch
         private void load(OsuColour colours)
         {
             errorText.Colour = colours.Red1;
-            codeText.Colour = colours.Pink1;
 
             if (account == null)
             {
@@ -105,28 +126,41 @@ namespace osu.Game.Library.Twitch
             code = value.Code;
 
             statusText.Text = describe(value);
-            codeText.Text = value.Code?.UserCode ?? string.Empty;
+            codeSpoiler.Code = value.Code?.UserCode ?? string.Empty;
+            copyButton.Text = "Copy code";
             errorText.Text = value.Message ?? string.Empty;
 
-            setShown(codeText, value.Code != null);
+            setShown(codeRow, value.Code != null);
+            setButtonShown(copyButton, value.Code != null);
             setShown(errorText, value.Message != null);
-            setShown(connectButton, value.Status == RitsuTwitchAccountStatus.SignedOut);
-            setShown(openButton, value.Status == RitsuTwitchAccountStatus.Waiting);
-            setShown(cancelButton, value.Status == RitsuTwitchAccountStatus.Starting || value.Status == RitsuTwitchAccountStatus.Waiting);
-            setShown(disconnectButton, value.Status == RitsuTwitchAccountStatus.SignedIn);
+            setButtonShown(connectButton, value.Status == RitsuTwitchAccountStatus.SignedOut);
+            setButtonShown(openButton, value.Status == RitsuTwitchAccountStatus.Waiting);
+            setButtonShown(cancelButton, value.Status == RitsuTwitchAccountStatus.Starting || value.Status == RitsuTwitchAccountStatus.Waiting);
+            setButtonShown(disconnectButton, value.Status == RitsuTwitchAccountStatus.SignedIn);
             setShown(replyCheckBox, value.Status == RitsuTwitchAccountStatus.SignedIn);
         }
 
         // Shows the controls that are present, and nothing else: the buttons of the current state only.
         private void showOnly()
         {
-            setShown(codeText, false);
+            setShown(codeRow, false);
+            setButtonShown(copyButton, false);
             setShown(errorText, false);
-            setShown(connectButton, false);
-            setShown(openButton, false);
-            setShown(cancelButton, false);
-            setShown(disconnectButton, false);
+            setButtonShown(connectButton, false);
+            setButtonShown(openButton, false);
+            setButtonShown(cancelButton, false);
+            setButtonShown(disconnectButton, false);
             setShown(replyCheckBox, false);
+        }
+
+        // Copying works without showing the code.
+        private void copyCode()
+        {
+            if (code == null)
+                return;
+
+            clipboard.SetText(code.UserCode);
+            copyButton.Text = "Copied";
         }
 
         private void openVerificationPage()
@@ -140,10 +174,21 @@ namespace osu.Game.Library.Twitch
             RitsuTwitchAccountStatus.Starting => "Starting the sign-in...",
             RitsuTwitchAccountStatus.Waiting => "Enter this code on Twitch, then the sign-in completes here:",
             RitsuTwitchAccountStatus.SignedIn => $"Signed in as {value.Login}.",
-            _ => "Not connected: the typed channel is read anonymously.",
+            _ => "No account connected: the typed channel is read anonymously.",
         };
 
         private static void setShown(Drawable drawable, bool shown) => drawable.Alpha = shown ? 1 : 0;
+
+        // A settings search sets the alpha of every button, so a button is shown or hidden through its wrapper.
+        private static Container wrap(Drawable button) => new Container { AutoSizeAxes = Axes.Both, Child = button };
+
+        private static void setButtonShown(Drawable button, bool shown) => setShown(button.Parent!, shown);
+
+        private static OsuTextFlowContainer createText(float size) => new OsuTextFlowContainer(t => t.Font = OsuFont.GetFont(size: size))
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+        };
 
         private static RoundedButton createButton(string text, System.Action action) => new RoundedButton
         {

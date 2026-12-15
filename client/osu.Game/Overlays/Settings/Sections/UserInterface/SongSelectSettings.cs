@@ -52,7 +52,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 },
                 new SettingsItemV2(new FormCheckBox
                 {
-                    Caption = GameplaySettingsStrings.BackgroundBlur,
+                    Caption = "Song select background blur",
                     Current = config.GetBindable<bool>(OsuSetting.SongSelectBackgroundBlur),
                 }),
                 // Strictly-vertical song select layout. The game shears most

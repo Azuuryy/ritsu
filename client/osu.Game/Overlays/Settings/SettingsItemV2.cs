@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,6 +75,51 @@ namespace osu.Game.Overlays.Settings
                 },
             };
         }
+
+        #region Dependencies
+
+        private string? requirement;
+        private IBindable<bool>[] parents = Array.Empty<IBindable<bool>>();
+        private IBindable<bool>? searching;
+        private SettingsNote.Data? requirementNote;
+
+        /// <summary>
+        /// Hides this setting while any of <paramref name="required"/> is off. A search still finds it and says what to turn on.
+        /// </summary>
+        public SettingsItemV2 ShowOnlyWith(string requirementName, params IBindable<bool>[] required)
+        {
+            requirement = requirementName;
+            parents = required.Select(p => p.GetBoundCopy()).ToArray();
+            return this;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(SettingsPanel? panel)
+        {
+            if (requirement == null)
+                return;
+
+            searching = panel?.Searching.GetBoundCopy();
+            searching?.BindValueChanged(_ => updateRequirement());
+
+            foreach (var parent in parents)
+                parent.BindValueChanged(_ => updateRequirement());
+
+            updateRequirement();
+        }
+
+        private void updateRequirement()
+        {
+            bool met = parents.All(p => p.Value);
+            CanBeShown.Value = met || searching?.Value == true;
+
+            if (!met)
+                Note.Value = requirementNote = new SettingsNote.Data($"Needs \u201c{requirement}\u201d to be on.", SettingsNote.Type.Informational);
+            else if (requirementNote != null && Note.Value == requirementNote)
+                Note.Value = null;
+        }
+
+        #endregion
 
         protected override void LoadComplete()
         {

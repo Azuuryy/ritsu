@@ -1,7 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Game.Overlays.Settings.Sections.Torii;
+using System.Linq;
+using System.Collections.Generic;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
@@ -13,7 +14,9 @@ namespace osu.Game.Overlays.Settings.Sections
 {
     public partial class UserInterfaceSection : SettingsSection
     {
-        public override LocalisableString Header => UserInterfaceStrings.UserInterfaceSectionHeader;
+        public override LocalisableString Header => @"Menus";
+
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[] { UserInterfaceStrings.UserInterfaceSectionHeader });
 
         public override Drawable CreateIcon() => new SpriteIcon
         {
@@ -24,8 +27,6 @@ namespace osu.Game.Overlays.Settings.Sections
         {
             Children = new Drawable[]
             {
-                new InterfaceSetSettings(),
-                new ToriiMenusSettings(),
                 new GeneralSettings(),
                 new MainMenuSettings(),
                 new SongSelectSettings(),

@@ -45,26 +45,6 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     Caption = UserInterfaceStrings.IntroSequence,
                     Current = config.GetBindable<IntroSequence>(OsuSetting.IntroSequence),
                 }),
-                new SettingsItemV2(new FormEnumDropdown<BackgroundSource>
-                {
-                    Caption = UserInterfaceStrings.BackgroundSource,
-                    Current = config.GetBindable<BackgroundSource>(OsuSetting.MenuBackgroundSource),
-                }),
-                new SettingsItemV2(new FormEnumDropdown<RitsuBackgroundStyle>
-                {
-                    Caption = UserInterfaceStrings.RitsuBackground,
-                    Current = config.GetBindable<RitsuBackgroundStyle>(OsuSetting.RitsuBackgroundStyle),
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = UserInterfaceStrings.RitsuBackgroundAnimation,
-                    Current = config.GetBindable<bool>(OsuSetting.RitsuBackgroundAnimation),
-                }),
-                new SettingsItemV2(new FormEnumDropdown<SeasonalBackgroundMode>
-                {
-                    Caption = UserInterfaceStrings.SeasonalBackgrounds,
-                    Current = config.GetBindable<SeasonalBackgroundMode>(OsuSetting.SeasonalBackgroundMode),
-                })
             };
         }
     }

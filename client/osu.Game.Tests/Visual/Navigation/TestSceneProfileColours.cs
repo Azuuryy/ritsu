@@ -59,13 +59,8 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("turn colouring off", () => manager.ProfileColouring.Value = false);
             AddAssert("picker hidden", () => Game.Settings.ChildrenOfType<LocalProfileColourSettings>().Single()
                                                       .ChildrenOfType<LocalCompactColourPicker>().Single() is LocalCompactColourPicker p && !shown(p));
-            // Ritsu leaves the online lookup settings out, so Profile Colors is the only group.
-            AddAssert("groups inside the local profiles subsection", () =>
-            {
-                var patch2 = Game.Settings.ChildrenOfType<LocalProfileBehaviourSettings>().Single();
-                var groups = patch2.ChildrenOfType<LocalSettingsGroup>().ToList();
-                return groups.Count == 1 && groups[0] is LocalProfileColourSettings;
-            });
+            // Ritsu leaves the online lookup settings out, so no group is left: the colour has its own subsection.
+            AddAssert("no settings group left", () => !Game.Settings.ChildrenOfType<LocalSettingsGroup>().Any());
         }
 
         private static bool shown(Drawable d)

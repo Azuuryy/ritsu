@@ -319,16 +319,16 @@ namespace osu.Game.Tests.Visual.SkinWorkshop
         }
 
         [Test]
-        public void SettingIsInUserInterfaceGeneral()
+        public void SettingIsInAppearanceInterface()
         {
-            GeneralSettings settings = null!;
+            InterfaceSetSettings settings = null!;
             FormCheckBox? box() => settings.ChildrenOfType<FormCheckBox>().SingleOrDefault(c => c.Caption.ToString() == "Skin interfaces override the current interface when they exist");
 
             AddStep("show settings", () => Child = new DependencyProvidingContainer
             {
                 RelativeSizeAxes = Axes.Both,
                 CachedDependencies = new (System.Type, object)[] { (typeof(OverlayColourProvider), new OverlayColourProvider(OverlayColourScheme.Purple)) },
-                Child = settings = new GeneralSettings(),
+                Child = settings = new InterfaceSetSettings(),
             });
             AddUntilStep("checkbox shown", () => box() != null);
             AddAssert("off by default", () => box()!.Current.Value, () => Is.False);

@@ -295,7 +295,8 @@ namespace osu.Game.Graphics.UserInterfaceV2
 
             protected override void Dispose(bool isDisposing)
             {
-                if (isDisposing)
+                // Null when the settings are closed before the dropdown has loaded.
+                if (isDisposing && colourProvider != null)
                     colourProvider.ColoursChanged -= updateState;
 
                 base.Dispose(isDisposing);

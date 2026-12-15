@@ -42,34 +42,15 @@ namespace osu.Game.LocalPriority
 
         public LocalPrioritySection()
         {
-            // Every patch with settings here has its own "Patch N. …" subsection (a PatchSettingsSubsection in one of its own files),
-            // so no patch has to edit this list. They are shown in patch order.
-            Children = typeof(LocalPrioritySection).Assembly.GetTypes()
-                                                   .Where(t => t.IsSubclassOf(typeof(PatchSettingsSubsection)) && !t.IsAbstract)
-                                                   .Select(t => (PatchSettingsSubsection)Activator.CreateInstance(t)!)
-                                                   .OrderBy(s => s.PatchNumber)
-                                                   .ToArray();
+            Children = new Drawable[]
+            {
+                new LocalProfileBehaviourSettings(),
+                new LocalProfileStatisticsSettings(),
+                new LocalProfileReplaySettings(),
+                new LocalProfileColourSettings(),
+                new LocalProfileDangerSettings(),
+            };
         }
-    }
-
-    /// <summary>
-    /// The subsection of Settings → Local profiles that belongs to one part of the local profiles code, titled by its summary
-    /// (Patchsu titles these "Patch N. Summary"; Ritsu has no numbered patches, so only the summary shows).
-    /// Settings → Local profiles finds every subclass by itself, so a subclass only needs a public parameterless constructor.
-    /// </summary>
-    public abstract partial class PatchSettingsSubsection : SettingsSubsection
-    {
-        /// <summary>
-        /// The number of the patch file (0002 → 2).
-        /// </summary>
-        public abstract int PatchNumber { get; }
-
-        /// <summary>
-        /// What the patch does, in three words at most.
-        /// </summary>
-        protected abstract string Summary { get; }
-
-        protected sealed override LocalisableString Header => Summary;
     }
 
     /// <summary>
@@ -132,28 +113,20 @@ namespace osu.Game.LocalPriority
     }
 
     /// <summary>
-    /// Patch 2: how local profiles are created and deleted, with the profile colour and online lookup groups under it.
+    /// How local profiles are created and switched.
     /// </summary>
-    public partial class LocalProfileBehaviourSettings : PatchSettingsSubsection
+    public partial class LocalProfileBehaviourSettings : SettingsSubsection
     {
-        public override int PatchNumber => 2;
-
-        protected override string Summary => @"Local profiles";
+        protected override LocalisableString Header => @"Profiles";
 
         public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[]
         {
-            @"delete", @"confirm", @"sync", @"mods", @"account", @"create", @"switch", @"accuracy", @"ranked", @"unranked", @"pp",
+            @"sync", @"mods", @"create", @"switch",
         });
 
         [Resolved]
         private LocalProfileManager manager { get; set; } = null!;
 
-        private readonly IBindable<LocalProfile?> activeProfile = new Bindable<LocalProfile?>();
-
-        private SettingsButtonV2 importReplaysButton = null!;
-        private SettingsButtonV2 exportTopReplaysButton = null!;
-        private SettingsButtonV2 exportAllReplaysButton = null!;
-        private SettingsButtonV2 rebuildStatisticsButton = null!;
         private SettingsButtonV2 resetDeathCountsButton = null!;
         private readonly IBindable<int> revision = new Bindable<int>();
 
@@ -171,37 +144,119 @@ namespace osu.Game.LocalPriority
         {
             base.LoadComplete();
 
-            activeProfile.BindTo(manager.ActiveProfile);
-            activeProfile.BindValueChanged(p =>
-            {
-                importReplaysButton.Enabled.Value = p.NewValue != null;
-                exportTopReplaysButton.Enabled.Value = p.NewValue != null;
-                exportAllReplaysButton.Enabled.Value = p.NewValue != null;
-                exportTopReplaysButton.Text = $@"Export top {LocalProfileManager.TOP_REPLAYS_EXPORT_COUNT} replays of {(p.NewValue != null ? $@"""{p.NewValue.Name}""" : @"the active profile")} to a folder";
-                exportAllReplaysButton.Text = $@"Export all replays of {(p.NewValue != null ? $@"""{p.NewValue.Name}""" : @"the active profile")} to a folder";
-                importReplaysButton.Text = p.NewValue != null
-                    ? $@"Import replays from a folder as ""{p.NewValue.Name}""…"
-                    : @"Import replays from a folder. Needs local profile.";
-            }, true);
-
             revision.BindTo(manager.Revision);
             revision.BindValueChanged(_ => Scheduler.AddOnce(updateDeathCountsButton), true);
         }
 
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            Children = new Drawable[]
+            {
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Create profiles with mod rules",
+                    HintText = @"Adds a second ""New Profile"" button to the profile page. It opens mod select where you can configure everything",
+                    Current = manager.ProfilesWithModRules,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Switch profiles on beatmap start if rules are true",
+                    Current = manager.SwitchOnBeatmapStart,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Notify when switching profiles automatically",
+                    Current = manager.AutoSwitchNotifications,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Suggest syncing plays saved under the same name",
+                    HintText = @"After creating or renaming a profile to a name that already has scores in local database, offer to count them towards this profile",
+                    Current = manager.SuggestSyncingSameNamePlays,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Extend SD/PF death timer to 1 minute",
+                    HintText = @"How long a failed Sudden Death / Perfect Death profile's page stays open before the profile is deleted. 30 seconds by default.",
+                    Current = manager.LongerLastLook,
+                }),
+                resetDeathCountsButton = new SettingsButtonV2
+                {
+                    TooltipText = @"New Sudden Death / Perfect Death / Speedrun profiles are numbered by how many were ever created. This starts them back at ""SD Profile 1"", ""PF Profile 1"" and ""SP Profile 1"".",
+                    Keywords = new[] { @"sudden", @"death", @"perfect", @"speedrun", @"sd", @"pf", @"sp", @"count", @"number", @"reset" },
+                    Action = () =>
+                    {
+                        manager.ResetDeathProfileCounts();
+                        updateDeathCountsButton();
+                    },
+                },
+            };
+        }
+    }
+
+    /// <summary>
+    /// What counts towards a local profile's statistics and PP.
+    /// </summary>
+    public partial class LocalProfileStatisticsSettings : SettingsSubsection
+    {
+        protected override LocalisableString Header => @"Statistics & PP";
+
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[]
+        {
+            @"accuracy", @"ranked", @"unranked", @"pp",
+        });
+
+        [Resolved]
+        private LocalProfileManager manager { get; set; } = null!;
+
         [Resolved]
         private IDialogOverlay? dialogs { get; set; }
 
-        private void requestRemoveOldPlays()
+        private SettingsButtonV2 rebuildStatisticsButton = null!;
+
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config)
         {
-            var (scores, plays) = manager.CountPlaysBefore2000();
-
-            if (scores == 0 && plays == 0)
+            Children = new Drawable[]
             {
-                dialogs?.Push(new LocalPriorityInfoDialog(@"Nothing to remove", @"No local profile has plays dated before the year 2000."));
-                return;
-            }
-
-            dialogs?.Push(new RemoveOldPlaysDialog(scores, plays, manager.RemovePlaysBefore2000));
+                new SettingsItemV2(new FormEnumDropdown<RitsuPlaytimeMode>
+                {
+                    Caption = "Local profile playtime method",
+                    Current = config.GetBindable<RitsuPlaytimeMode>(OsuSetting.RitsuPlaytimeMode),
+                    HintText = "Estimate from recorded scores, using the playable map length with or without breaks. Failed attempts may be overestimated.",
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Count every map and play as ranked",
+                    Current = manager.CountEverythingAsRanked,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Count LOCAL maps towards PP",
+                    HintText = @"When off, plays on beatmaps marked LOCAL (changed in the editor) do not contribute to profile PP.",
+                    Current = manager.LocalMapsGivePerformance,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Gray out scores that do not go towards PP instead of hiding",
+                    Current = manager.ShowNonCountingScores,
+                }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = @"Show total hit accuracy",
+                    HintText = @"Calculated from every judgment recorded that can be seen in local profile page. Purely statistical.",
+                    Current = manager.ShowTotalAccuracy,
+                }),
+                rebuildStatisticsButton = new SettingsButtonV2
+                {
+                    Text = @"Rebuild play statistics from saved scores (every profile)",
+                    TooltipText = @"Counts every saved score (replay) of every local profile again: play count, play time, hits, most played beatmaps "
+                                  + @"and play history. Values only go up, so attempts recorded without a score are kept.",
+                    Keywords = new[] { @"statistics", @"stats", @"rebuild", @"recalculate", @"repair", @"replay", @"play count", @"history" },
+                    Action = rebuildStatistics,
+                },
+            };
         }
 
         private void rebuildStatistics()
@@ -225,31 +280,44 @@ namespace osu.Game.LocalPriority
                     + @"Values only go up, so attempts recorded without a score (failed, quit or restarted) are kept."));
             }));
         }
+    }
 
-        private partial class RemoveOldPlaysDialog : DangerousActionDialog
-        {
-            public RemoveOldPlaysDialog(int scores, long plays, Action remove)
-            {
-                HeaderText = @"Remove every play dated before 2000?";
-                BodyText = $@"{scores:N0} score(s) of local profiles will be deleted and {plays:N0} recorded play(s) on such days forgotten. "
-                           + @"Their dates are broken (usually 1 January 0001), which stretches the play history back to year 1.";
-                DangerousAction = remove;
-            }
-        }
+    /// <summary>
+    /// Moving replays of the active profile in and out.
+    /// </summary>
+    public partial class LocalProfileReplaySettings : SettingsSubsection
+    {
+        protected override LocalisableString Header => @"Replays";
 
-        private partial class LocalPriorityInfoDialog : PopupDialog
+        [Resolved]
+        private LocalProfileManager manager { get; set; } = null!;
+
+        private readonly IBindable<LocalProfile?> activeProfile = new Bindable<LocalProfile?>();
+
+        private SettingsButtonV2 importReplaysButton = null!;
+        private SettingsButtonV2 exportTopReplaysButton = null!;
+        private SettingsButtonV2 exportAllReplaysButton = null!;
+
+        protected override void LoadComplete()
         {
-            public LocalPriorityInfoDialog(string header, string body)
+            base.LoadComplete();
+
+            activeProfile.BindTo(manager.ActiveProfile);
+            activeProfile.BindValueChanged(p =>
             {
-                HeaderText = header;
-                BodyText = body;
-                Icon = FontAwesome.Solid.InfoCircle;
-                Buttons = new PopupDialogButton[] { new PopupDialogOkButton { Text = @"OK" } };
-            }
+                importReplaysButton.Enabled.Value = p.NewValue != null;
+                exportTopReplaysButton.Enabled.Value = p.NewValue != null;
+                exportAllReplaysButton.Enabled.Value = p.NewValue != null;
+                exportTopReplaysButton.Text = $@"Export top {LocalProfileManager.TOP_REPLAYS_EXPORT_COUNT} replays of {(p.NewValue != null ? $@"""{p.NewValue.Name}""" : @"the active profile")} to a folder";
+                exportAllReplaysButton.Text = $@"Export all replays of {(p.NewValue != null ? $@"""{p.NewValue.Name}""" : @"the active profile")} to a folder";
+                importReplaysButton.Text = p.NewValue != null
+                    ? $@"Import replays from a folder as ""{p.NewValue.Name}""…"
+                    : @"Import replays from a folder. Needs local profile.";
+            }, true);
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuConfigManager config)
+        private void load()
         {
             Children = new Drawable[]
             {
@@ -280,24 +348,31 @@ namespace osu.Game.LocalPriority
                             manager.BeginReplayExport(activeProfile.Value.Id, false);
                     },
                 },
-                rebuildStatisticsButton = new SettingsButtonV2
-                {
-                    Text = @"Rebuild play statistics from saved scores (every profile)",
-                    TooltipText = @"Counts every saved score (replay) of every local profile again: play count, play time, hits, most played beatmaps "
-                                  + @"and play history. Values only go up, so attempts recorded without a score are kept.",
-                    Keywords = new[] { @"statistics", @"stats", @"rebuild", @"recalculate", @"repair", @"replay", @"play count", @"history" },
-                    Action = rebuildStatistics,
-                },
-                resetDeathCountsButton = new SettingsButtonV2
-                {
-                    TooltipText = @"New Sudden Death / Perfect Death / Speedrun profiles are numbered by how many were ever created. This starts them back at ""SD Profile 1"", ""PF Profile 1"" and ""SP Profile 1"".",
-                    Keywords = new[] { @"sudden", @"death", @"perfect", @"speedrun", @"sd", @"pf", @"sp", @"count", @"number", @"reset" },
-                    Action = () =>
-                    {
-                        manager.ResetDeathProfileCounts();
-                        updateDeathCountsButton();
-                    },
-                },
+            };
+        }
+    }
+
+    /// <summary>
+    /// What deletes profiles or their data.
+    /// </summary>
+    public partial class LocalProfileDangerSettings : DangerZoneSubsection
+    {
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[]
+        {
+            @"delete", @"confirm",
+        });
+
+        [Resolved]
+        private LocalProfileManager manager { get; set; } = null!;
+
+        [Resolved]
+        private IDialogOverlay? dialogs { get; set; }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            Children = new Drawable[]
+            {
                 new DangerousSettingsButtonV2
                 {
                     Text = @"Remove scores for beatmaps that can't be calculated",
@@ -320,82 +395,59 @@ namespace osu.Game.LocalPriority
                     Caption = @"Delete profiles without asking WITH their scores",
                     Current = manager.DeleteWithScoresWithoutAsking,
                 }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Extend SD/PF death timer to 1 minute",
-                    HintText = @"How long a failed Sudden Death / Perfect Death profile's page stays open before the profile is deleted. 30 seconds by default.",
-                    Current = manager.LongerLastLook,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Suggest syncing plays saved under the same name",
-                    HintText = @"After creating or renaming a profile to a name that already has scores in local database, offer to count them towards this profile",
-                    Current = manager.SuggestSyncingSameNamePlays,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Create profiles with mod rules",
-                    HintText = @"Adds a second ""New Profile"" button to the profile page. It opens mod select where you can configure everything",
-                    Current = manager.ProfilesWithModRules,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Notify when switching profiles automatically",
-                    Current = manager.AutoSwitchNotifications,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Switch profiles on beatmap start if rules are true",
-                    Current = manager.SwitchOnBeatmapStart,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Show total hit accuracy",
-                    HintText = @"Calculated from every judgment recorded that can be seen in local profile page. Purely statistical.",
-                    Current = manager.ShowTotalAccuracy,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Count every map and play as ranked",
-                    Current = manager.CountEverythingAsRanked,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Count LOCAL maps towards PP",
-                    HintText = @"When off, plays on beatmaps marked LOCAL (changed in the editor) do not contribute to profile PP.",
-                    Current = manager.LocalMapsGivePerformance,
-                }),
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Gray out scores that do not go towards PP rather instead of hiding",
-                    Current = manager.ShowNonCountingScores,
-                }),
-                new SettingsItemV2(new FormEnumDropdown<RitsuPlaytimeMode>
-                {
-                    Caption = "Local profile playtime method",
-                    Current = config.GetBindable<RitsuPlaytimeMode>(OsuSetting.RitsuPlaytimeMode),
-                    HintText = "Estimate from recorded scores, using the playable map length with or without breaks. Failed attempts may be overestimated.",
-                }),
-                new LocalProfileColourSettings(),
-                // Ritsu never signs in to an online account, so the online lookup settings are left out.
             };
+        }
+
+        private void requestRemoveOldPlays()
+        {
+            var (scores, plays) = manager.CountPlaysBefore2000();
+
+            if (scores == 0 && plays == 0)
+            {
+                dialogs?.Push(new LocalPriorityInfoDialog(@"Nothing to remove", @"No local profile has plays dated before the year 2000."));
+                return;
+            }
+
+            dialogs?.Push(new RemoveOldPlaysDialog(scores, plays, manager.RemovePlaysBefore2000));
+        }
+
+        private partial class RemoveOldPlaysDialog : DangerousActionDialog
+        {
+            public RemoveOldPlaysDialog(int scores, long plays, Action remove)
+            {
+                HeaderText = @"Remove every play dated before 2000?";
+                BodyText = $@"{scores:N0} score(s) of local profiles will be deleted and {plays:N0} recorded play(s) on such days forgotten. "
+                           + @"Their dates are broken (usually 1 January 0001), which stretches the play history back to year 1.";
+                DangerousAction = remove;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A message with a single button to close it.
+    /// </summary>
+    internal partial class LocalPriorityInfoDialog : PopupDialog
+    {
+        public LocalPriorityInfoDialog(string header, string body)
+        {
+            HeaderText = header;
+            BodyText = body;
+            Icon = FontAwesome.Solid.InfoCircle;
+            Buttons = new PopupDialogButton[] { new PopupDialogOkButton { Text = @"OK" } };
         }
     }
 
     /// <summary>
     /// A colour for the local profile pages, like the profile colour osu!supporters pick on the website.
     /// </summary>
-    public partial class LocalProfileColourSettings : LocalSettingsGroup
+    public partial class LocalProfileColourSettings : SettingsSubsection
     {
-        public LocalProfileColourSettings()
-            : base(@"Profile Colors")
-        {
-        }
+        protected override LocalisableString Header => @"Profile colours";
 
-        protected override IEnumerable<LocalisableString> Keywords => new LocalisableString[]
+        public override IEnumerable<LocalisableString> FilterTerms => base.FilterTerms.Concat(new LocalisableString[]
         {
             @"colour", @"color", @"hue", @"tint", @"theme", @"supporter", @"rgb",
-        };
+        });
 
         [Resolved]
         private LocalProfileManager manager { get; set; } = null!;

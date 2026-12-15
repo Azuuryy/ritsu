@@ -28,6 +28,15 @@ namespace osu.Game.Overlays.Settings
 
         protected override bool ExpandOnHover => false;
 
+        /// <summary>
+        /// Lists from the top instead of centring, so entries stay put when subsections appear under the current section.
+        /// </summary>
+        public void AlignToTop()
+        {
+            FillFlow.Anchor = Anchor.TopLeft;
+            FillFlow.Origin = Anchor.TopLeft;
+        }
+
         private readonly bool showBackButton;
         private Box background = null!;
         private OverlayColourProvider colourProvider = null!;

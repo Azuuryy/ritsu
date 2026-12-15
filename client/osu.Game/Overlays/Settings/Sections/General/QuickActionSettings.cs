@@ -35,38 +35,41 @@ namespace osu.Game.Overlays.Settings.Sections.General
         [BackgroundDependencyLoader]
         private void load(OsuColour colours, Storage storage)
         {
-            AddRange(new Drawable[]
+            var setupWizard = new SettingsButtonV2
             {
-                new SettingsButtonV2
-                {
-                    Text = GeneralSettingsStrings.RunSetupWizard,
-                    Keywords = new[] { @"first run", @"initial", @"getting started", @"import", @"tutorial", @"recommended beatmaps" },
-                    TooltipText = FirstRunSetupOverlayStrings.FirstRunSetupDescription,
-                    Action = () => firstRunSetupOverlay?.Show(),
-                },
-                new SettingsButtonV2
-                {
-                    Text = GeneralSettingsStrings.LearnMoreAboutLazer,
-                    TooltipText = GeneralSettingsStrings.LearnMoreAboutLazerTooltip,
-                    BackgroundColour = colours.YellowDark,
-                    Action = () => game?.ShowWiki(@"Help_centre/Upgrading_to_lazer")
-                },
-                new SettingsButtonV2
-                {
-                    Text = GeneralSettingsStrings.ReportIssue,
-                    TooltipText = GeneralSettingsStrings.ReportIssueTooltip,
-                    BackgroundColour = colours.YellowDarker,
-                    Action = () => game?.OpenUrlExternally(@"https://osu.ppy.sh/community/forums/topics/create?forum_id=5", LinkWarnMode.NeverWarn)
-                },
-            }.Take(Offline.RitsuOffline.Enabled ? 1 : 3).ToArray());
+                Text = GeneralSettingsStrings.RunSetupWizard,
+                Keywords = new[] { @"first run", @"initial", @"getting started", @"import", @"tutorial", @"recommended beatmaps" },
+                TooltipText = FirstRunSetupOverlayStrings.FirstRunSetupDescription,
+                Action = () => firstRunSetupOverlay?.Show(),
+            };
 
-            Add(new SettingsButtonV2
+            var exportLogsButton = new SettingsButtonV2
             {
                 Text = GeneralSettingsStrings.ExportLogs,
                 BackgroundColour = colours.YellowDarker.Darken(0.5f),
                 Keywords = new[] { @"bug", "report", "logs", "files" },
                 Action = () => Task.Run(exportLogs),
-            });
+            };
+
+            Add(new SettingsButtonRow(setupWizard, exportLogsButton));
+
+            if (!Offline.RitsuOffline.Enabled)
+            {
+                Add(new SettingsButtonV2
+                {
+                    Text = GeneralSettingsStrings.LearnMoreAboutLazer,
+                    TooltipText = GeneralSettingsStrings.LearnMoreAboutLazerTooltip,
+                    BackgroundColour = colours.YellowDark,
+                    Action = () => game?.ShowWiki(@"Help_centre/Upgrading_to_lazer")
+                });
+                Add(new SettingsButtonV2
+                {
+                    Text = GeneralSettingsStrings.ReportIssue,
+                    TooltipText = GeneralSettingsStrings.ReportIssueTooltip,
+                    BackgroundColour = colours.YellowDarker,
+                    Action = () => game?.OpenUrlExternally(@"https://osu.ppy.sh/community/forums/topics/create?forum_id=5", LinkWarnMode.NeverWarn)
+                });
+            }
 
             exportStorage = (storage as OsuStorage)?.GetExportStorage() ?? storage.GetStorageForDirectory(@"exports");
         }

@@ -20,6 +20,7 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
+            var customHueEnabled = config.GetBindable<bool>(OsuSetting.CustomUIHueEnabled);
             var accentHueEnabled = config.GetBindable<bool>(OsuSetting.CustomUIAccentEnabled);
             var accentHuePicker = new FormHuePicker
             {
@@ -38,7 +39,7 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                 {
                     Caption = "Custom UI hue",
                     HintText = "Tint the UI (menus, overlays, settings) to a custom hue instead of the theme default.",
-                    Current = config.GetBindable<bool>(OsuSetting.CustomUIHueEnabled),
+                    Current = customHueEnabled,
                 })
                 {
                     Keywords = new[] { @"hue", @"colour", @"color", @"accent", @"tint", @"theme" },
@@ -51,7 +52,7 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                 })
                 {
                     Keywords = new[] { @"hue", @"colour", @"color", @"tint" },
-                },
+                }.ShowOnlyWith("Custom UI hue", customHueEnabled),
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = "Separate accent hue",
@@ -60,11 +61,11 @@ namespace osu.Game.Overlays.Settings.Sections.Torii
                 })
                 {
                     Keywords = new[] { @"accent", @"hue", @"highlight", @"hover" },
-                },
+                }.ShowOnlyWith("Custom UI hue", customHueEnabled),
                 new SettingsItemV2(accentHuePicker)
                 {
                     Keywords = new[] { @"accent", @"hue", @"highlight" },
-                },
+                }.ShowOnlyWith("Separate accent hue", customHueEnabled, accentHueEnabled),
             };
 
             // Master "Custom UI hue" toggle drives all three per-scope apply

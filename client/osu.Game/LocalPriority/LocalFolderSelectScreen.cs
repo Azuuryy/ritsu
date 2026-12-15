@@ -16,7 +16,7 @@ namespace osu.Game.LocalPriority
         /// <summary>
         /// The folder picked last time (this session), to start from next time.
         /// </summary>
-        private static DirectoryInfo? lastFolder;
+        internal static DirectoryInfo? LastFolder { get; set; }
 
         private readonly string header;
         private readonly Action<DirectoryInfo> selected;
@@ -31,13 +31,13 @@ namespace osu.Game.LocalPriority
 
         public override LocalisableString HeaderText => header;
 
-        protected override DirectoryInfo? InitialPath => lastFolder != null && lastFolder.Exists ? lastFolder : null;
+        protected override DirectoryInfo? InitialPath => LastFolder != null && LastFolder.Exists ? LastFolder : null;
 
         protected override bool IsValidDirectory(DirectoryInfo? info) => info != null;
 
         protected override void OnSelection(DirectoryInfo directory)
         {
-            lastFolder = directory;
+            LastFolder = directory;
             selected(directory);
             this.Exit();
         }

@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using osu.Framework.Localisation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,6 +75,18 @@ namespace osu.Game.Overlays
         private Task sectionsLoadingTask;
 
         public IBindable<SettingsSection> CurrentSection = new Bindable<SettingsSection>();
+
+        /// <summary>
+        /// Whether a search term is filtering the settings.
+        /// </summary>
+        public readonly Bindable<bool> Searching = new Bindable<bool>();
+
+        /// <summary>
+        /// Whether the subsections of the current section are listed under it in the sidebar.
+        /// </summary>
+        protected virtual bool ShowSidebarSubsections => false;
+
+        private readonly Dictionary<SettingsSection, FillFlowContainer> sidebarSubsections = new Dictionary<SettingsSection, FillFlowContainer>();
 
         [Cached]
         private OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
@@ -284,7 +297,12 @@ namespace osu.Game.Overlays
 
                 loading.Hide();
 
-                SearchTextBox.Current.BindValueChanged(term => SectionsContainer.SearchTerm = term.NewValue, true);
+                SearchTextBox.Current.BindValueChanged(term =>
+                {
+                    // Set first: settings hidden by a dependency show themselves before they are filtered.
+                    Searching.Value = !string.IsNullOrWhiteSpace(term.NewValue);
+                    SectionsContainer.SearchTerm = term.NewValue;
+                }, true);
 
                 loadSidebarButtons();
             });
@@ -317,14 +335,47 @@ namespace osu.Game.Overlays
                     selectedSidebarButton = Sidebar.Children.OfType<SidebarIconButton>().FirstOrDefault(b => b.Section == section.NewValue);
 
                     selectedSidebarButton?.Selected = true;
+                    updateSidebarSubsections();
                 }, true);
+
+                Searching.BindValueChanged(_ => updateSidebarSubsections());
             });
         }
 
-        private IEnumerable<SidebarIconButton> createSidebarButtons()
+        private void updateSidebarSubsections()
         {
+            foreach (var (section, list) in sidebarSubsections)
+            {
+                list.Clear();
+
+                if (section != SectionsContainer.SelectedSection.Value || Searching.Value)
+                    continue;
+
+                var subsections = section.Children.OfType<SettingsSubsection>().ToList();
+
+                if (subsections.Count < 2)
+                    continue;
+
+                list.AddRange(subsections.Select(subsection => new SidebarSubsectionButton(subsection.Title)
+                {
+                    Action = () => SectionsContainer.ScrollTo(subsection),
+                }));
+            }
+        }
+
+        private IEnumerable<Drawable> createSidebarButtons()
+        {
+            LocalisableString? group = null;
+
             foreach (var section in SectionsContainer)
             {
+                if (section.SidebarGroup != null && section.SidebarGroup != group)
+                {
+                    group = section.SidebarGroup;
+                    Sidebar.AlignToTop();
+                    yield return new SidebarGroupLabel(group.Value, Sidebar.Expanded);
+                }
+
                 yield return new SidebarIconButton
                 {
                     Section = section,
@@ -336,6 +387,16 @@ namespace osu.Game.Overlays
                         SectionsContainer.ScrollTo(section);
                     },
                 };
+
+                if (ShowSidebarSubsections)
+                {
+                    yield return sidebarSubsections[section] = new FillFlowContainer
+                    {
+                        RelativeSizeAxes = Axes.X,
+                        AutoSizeAxes = Axes.Y,
+                        Direction = FillDirection.Vertical,
+                    };
+                }
             }
         }
 

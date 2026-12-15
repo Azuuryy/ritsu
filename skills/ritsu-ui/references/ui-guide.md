@@ -35,7 +35,7 @@ Validated by Nathan in game. Reference implementations: `client/osu.Game/Library
 - **Hints go in tooltips**, not in coloured text in the layout. Keep visible text for state that matters (for example a note about a "One folder only" rule).
 - **Consistent removal.** Every remove control in the same window has the same effect: in Manage collections, the ✕, the menu entry and the − buttons in the tree all remove the difficulty from the collection and all its folders, and Undo restores it. Taking a difficulty out of a folder only is done by dragging it onto its collection.
 
-## Approved: Skin Workshop (Settings › Skin › Skin Workshop)
+## Approved: Skin Workshop (Settings › Appearance › Skin Workshop)
 
 Validated by Nathan in game on 2026-12-04. Reference implementation: `client/osu.Game/Screens/SkinWorkshop/` (`SkinWorkshopScreen.cs`, `WorkshopSimulation.cs`, `WorkshopSettingRow.cs`). Start from it for editors that change something drawn in gameplay.
 
@@ -126,3 +126,16 @@ Use for any block of an arranged screen (`RitsuArrangedResults`, `RitsuResultsBl
 - A version is the original screen's own drawing, not a lookalike: build the screen's pieces and keep one block's.
 - A set without a saved layout keeps the unchanged screen.
 - A screen's buttons act on the blocks: details open over the rank and Escape closes them; a block the player has placed is never moved by a button.
+
+## Approved: settings (Nathan, 2026-12-15)
+
+Use for any setting added or moved. Reference: `client/osu.Game/Overlays/SettingsOverlay.cs` and the sections it lists.
+
+- **Four levels of headings.** Category (**Appearance**), part (**Skin**), sub-part (**Current skin**, small capitals, `SettingsSubPart`), then the settings. Leave clear room above each part so where one ends is plain.
+- **Sidebar.** Categories are grouped by what the player is after (**You**, **Game**, **Look & sound**, **System**), and the current one lists its parts.
+- **A setting that needs another one is hidden until it applies** (`SettingsItemV2.ShowOnlyWith`); a search still finds it and names what to turn on.
+- **Weight by importance.** A screen of its own gets a card (`SettingsWorkshopCard`, content centred), not a button. Short related actions share a row (`SettingsButtonRow`). A deletion takes a full line of its own.
+- **Mass deletions live in a Danger zone** at the end of their category (`DangerZoneSubsection`), never among everyday actions.
+- **Files and folders are picked in the system's window** (`RitsuNativeFileDialog`), with the in-game browser only as a fallback.
+- **What a stream must not show is blurred until clicked**, with a button to copy it unseen; blur other letters, not the value itself.
+- **No option for what follows from another choice.** The stable list moves like stable because the interface is stable.

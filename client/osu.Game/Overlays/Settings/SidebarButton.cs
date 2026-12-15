@@ -69,7 +69,7 @@ namespace osu.Game.Overlays.Settings
 
         protected override void Dispose(bool isDisposing)
         {
-            if (isDisposing)
+            if (isDisposing && ColourProvider != null)
                 ColourProvider.ColoursChanged -= updateTheme;
 
             base.Dispose(isDisposing);

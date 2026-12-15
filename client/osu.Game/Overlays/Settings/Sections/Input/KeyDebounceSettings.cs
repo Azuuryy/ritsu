@@ -22,6 +22,8 @@ namespace osu.Game.Overlays.Settings.Sections.Input
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
+            var debounce = config.GetBindable<bool>(OsuSetting.ToriiKeyDebounceEnabled);
+
             Children = new Drawable[]
             {
                 new SettingsItemV2(new FormCheckBox
@@ -30,7 +32,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                     HintText = "Drops a gameplay key press that fires within the threshold of that key's last release - the spurious "
                                + "double-tap from rapid-trigger / hall-effect boards or worn switches. Gameplay keys only; never touches "
                                + "typing or replays. It can only remove too-fast repeats, so it can't help you score better.",
-                    Current = config.GetBindable<bool>(OsuSetting.ToriiKeyDebounceEnabled),
+                    Current = debounce,
                     NewFeatureId = NewFeatureRegistry.KeyDebounce,
                 })
                 {
@@ -46,7 +48,7 @@ namespace osu.Game.Overlays.Settings.Sections.Input
                 })
                 {
                     Keywords = new[] { @"debounce", @"chatter", @"threshold", @"ms", @"milliseconds" },
-                },
+                }.ShowOnlyWith("Filter double-taps", debounce),
             };
         }
     }

@@ -38,6 +38,11 @@ namespace osu.Game.Overlays.Settings
 
         public bool UseSmallerSidebarButton { get; init; }
 
+        /// <summary>
+        /// Heading of the sidebar group this section starts or belongs to.
+        /// </summary>
+        public LocalisableString? SidebarGroup { get; set; }
+
         public virtual IEnumerable<LocalisableString> FilterTerms => new[] { Header };
 
         public const int ITEM_SPACING = 14;

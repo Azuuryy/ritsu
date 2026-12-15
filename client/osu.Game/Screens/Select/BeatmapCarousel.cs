@@ -113,15 +113,14 @@ namespace osu.Game.Screens.Select
             }
         }
 
-        private readonly Bindable<RitsuStableListMovement> stableMovement = new Bindable<RitsuStableListMovement>();
-        private RitsuListMovement movement = RitsuListMovement.For(RitsuStableListMovement.Lazer);
+        private RitsuListMovement movement = RitsuListMovement.For(RitsuListStyle.Lazer);
 
         internal double ScrollDecay => Scroll.DistanceDecayScroll;
 
-        // The setting only moves the stable list.
+        // Each list style moves in its own way.
         private void applyMovement()
         {
-            movement = RitsuListMovement.For(panelStyle == RitsuListStyle.Stable ? stableMovement.Value : RitsuStableListMovement.Lazer);
+            movement = RitsuListMovement.For(panelStyle);
 
             Scroll.DistanceDecayScroll = movement.ScrollDecay;
             Scroll.DistanceDecayDrag = movement.DragDecay;
@@ -262,8 +261,6 @@ namespace osu.Game.Screens.Select
             loadSamples(audio);
 
             config.BindWith(OsuSetting.RandomSelectAlgorithm, randomAlgorithm);
-            config.BindWith(OsuSetting.RitsuStableListMovement, stableMovement);
-            stableMovement.BindValueChanged(_ => applyMovement(), true);
         }
 
         protected override void LoadComplete()

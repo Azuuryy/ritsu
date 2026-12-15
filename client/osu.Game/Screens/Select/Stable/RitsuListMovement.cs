@@ -2,13 +2,6 @@
 
 namespace osu.Game.Screens.Select
 {
-    /// <summary>Ritsu: how the stable beatmap list moves. Temporary: both are kept while they are compared (part 2e).</summary>
-    public enum RitsuStableListMovement
-    {
-        Lazer,
-        Stable,
-    }
-
     /// <summary>Ritsu: the figures of a list's movement.</summary>
     internal sealed class RitsuListMovement
     {
@@ -36,6 +29,6 @@ namespace osu.Game.Screens.Select
             DragDecay = 0.002,
         };
 
-        public static RitsuListMovement For(RitsuStableListMovement movement) => movement == RitsuStableListMovement.Stable ? stable : lazer;
+        public static RitsuListMovement For(RitsuListStyle style) => style == RitsuListStyle.Stable ? stable : lazer;
     }
 }

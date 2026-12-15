@@ -22,6 +22,7 @@ using osu.Game.Rulesets;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Scoring;
 using osu.Game.Localisation;
+using osu.Game.Utils;
 
 namespace osu.Game.Overlays.Settings.Sections.Maintenance
 {
@@ -36,12 +37,11 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         private INotificationOverlay? notificationOverlay { get; set; }
 
         private SettingsButtonV2 undeleteButton = null!;
-        private SettingsButtonV2 deleteAllButton = null!;
         private ISystemFileSelector? presetSelector;
         private Storage exportStorage = null!;
 
         [BackgroundDependencyLoader]
-        private void load(IDialogOverlay? dialogOverlay, GameHost host, Storage storage)
+        private void load(GameHost host, Storage storage)
         {
             exportStorage = storage.GetStorageForDirectory("exports");
             presetSelector = host.CreateSystemFileSelector(new[] { ".json" });
@@ -54,26 +54,21 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
                     Text = "Import mod presets from JSON",
                     Action = () =>
                     {
-                        if (presetSelector != null) presetSelector.Present();
-                        else notificationOverlay?.Post(new SimpleErrorNotification { Text = "File selection is unavailable on this platform." });
+                        if (presetSelector != null)
+                        {
+                            presetSelector.Present();
+                            return;
+                        }
+
+                        RitsuNativeFileDialog.ChooseFile(host, "JSON files", new[] { ".json" },
+                            path => Task.Run(() => importPresets(path)),
+                            () => notificationOverlay?.Post(new SimpleErrorNotification { Text = "File selection is unavailable on this platform." }));
                     },
                 },
                 new SettingsButtonV2
                 {
                     Text = "Export mod presets to JSON",
                     Action = () => Task.Run(exportPresets),
-                },
-                deleteAllButton = new DangerousSettingsButtonV2
-                {
-                    Text = MaintenanceSettingsStrings.DeleteAllModPresets,
-                    Action = () =>
-                    {
-                        dialogOverlay?.Push(new MassDeleteConfirmationDialog(() =>
-                        {
-                            deleteAllButton.Enabled.Value = false;
-                            Task.Run(deleteAllModPresets).ContinueWith(t => Schedule(onAllModPresetsDeleted, t));
-                        }, DeleteConfirmationContentStrings.ModPresets));
-                    }
                 },
                 undeleteButton = new SettingsButtonV2
                 {
@@ -161,30 +156,6 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
         {
             if (isDisposing) presetSelector?.Dispose();
             base.Dispose(isDisposing);
-        }
-
-        private bool deleteAllModPresets() =>
-            realm.Write(r =>
-            {
-                bool anyDeleted = false;
-
-                foreach (var preset in r.All<ModPreset>())
-                {
-                    anyDeleted |= !preset.DeletePending;
-                    preset.DeletePending = true;
-                }
-
-                return anyDeleted;
-            });
-
-        private void onAllModPresetsDeleted(Task<bool> deletionTask)
-        {
-            deleteAllButton.Enabled.Value = true;
-
-            if (deletionTask.IsCompletedSuccessfully)
-                notificationOverlay?.Post(new ProgressCompletionNotification { Text = deletionTask.GetResultSafely() ? MaintenanceSettingsStrings.DeletedAllModPresets : MaintenanceSettingsStrings.NoModPresetsFoundToDelete });
-            else if (deletionTask.IsFaulted)
-                Logger.Error(deletionTask.Exception, "Failed to delete all mod presets");
         }
 
         private bool undeleteModPresets() =>

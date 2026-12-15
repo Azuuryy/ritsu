@@ -14,54 +14,12 @@ namespace osu.Game.Overlays.Settings.Sections.Maintenance
     {
         protected override LocalisableString Header => CommonStrings.Beatmaps;
 
-        private SettingsButtonV2 deleteBeatmapsButton = null!;
-        private SettingsButtonV2 deleteBeatmapVideosButton = null!;
-        private SettingsButtonV2 resetOffsetsButton = null!;
         private SettingsButtonV2 restoreButton = null!;
         private SettingsButtonV2 undeleteButton = null!;
 
         [BackgroundDependencyLoader]
-        private void load(BeatmapManager beatmaps, IDialogOverlay? dialogOverlay)
+        private void load(BeatmapManager beatmaps)
         {
-            Add(deleteBeatmapsButton = new DangerousSettingsButtonV2
-            {
-                Text = MaintenanceSettingsStrings.DeleteAllBeatmaps,
-                Action = () =>
-                {
-                    dialogOverlay?.Push(new MassDeleteConfirmationDialog(() =>
-                    {
-                        deleteBeatmapsButton.Enabled.Value = false;
-                        Task.Run(() => beatmaps.Delete()).ContinueWith(_ => Schedule(() => deleteBeatmapsButton.Enabled.Value = true));
-                    }, DeleteConfirmationContentStrings.Beatmaps));
-                }
-            });
-
-            Add(deleteBeatmapVideosButton = new DangerousSettingsButtonV2
-            {
-                Text = MaintenanceSettingsStrings.DeleteAllBeatmapVideos,
-                Action = () =>
-                {
-                    dialogOverlay?.Push(new MassDeleteConfirmationDialog(() =>
-                    {
-                        deleteBeatmapVideosButton.Enabled.Value = false;
-                        Task.Run(beatmaps.DeleteAllVideos).ContinueWith(_ => Schedule(() => deleteBeatmapVideosButton.Enabled.Value = true));
-                    }, DeleteConfirmationContentStrings.BeatmapVideos));
-                }
-            });
-
-            Add(resetOffsetsButton = new DangerousSettingsButtonV2
-            {
-                Text = MaintenanceSettingsStrings.ResetAllOffsets,
-                Action = () =>
-                {
-                    dialogOverlay?.Push(new MassDeleteConfirmationDialog(() =>
-                    {
-                        resetOffsetsButton.Enabled.Value = false;
-                        Task.Run(beatmaps.ResetAllOffsets).ContinueWith(_ => Schedule(() => resetOffsetsButton.Enabled.Value = true));
-                    }, DeleteConfirmationContentStrings.Offsets));
-                }
-            });
-
             AddRange(new Drawable[]
             {
                 restoreButton = new SettingsButtonV2

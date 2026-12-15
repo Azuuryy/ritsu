@@ -13,7 +13,7 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
 {
     public partial class GeneralSettings : SettingsSubsection
     {
-        protected override LocalisableString Header => CommonStrings.General;
+        protected override LocalisableString Header => @"Cursor & menus";
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
@@ -35,24 +35,6 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                     KeyboardStep = 0.01f,
                     LabelFormat = v => $"{v:0.##}x"
                 }),
-                // Ritsu: the look of pop-up dialogs and other panels (see RitsuInterfacePalette).
-                new SettingsItemV2(new FormEnumDropdown<RitsuInterfaceStyle>
-                {
-                    Caption = UserInterfaceStrings.InterfaceStyle,
-                    Current = config.GetBindable<RitsuInterfaceStyle>(OsuSetting.RitsuInterfaceStyle),
-                })
-                {
-                    Keywords = [@"interface", @"style", @"popup", @"dialog", @"panel", @"glass", @"calm", @"ritsu"],
-                },
-                new SettingsItemV2(new RitsuInterfaceBackgroundDropdown
-                {
-                    Caption = "Interface background",
-                    HintText = "The background drawn by the Ritsu background interface style.",
-                    Current = config.GetBindable<RitsuBackgroundStyle>(OsuSetting.RitsuInterfaceBackground),
-                })
-                {
-                    Keywords = [@"interface", @"background", @"popup", @"panel", @"ritsu"],
-                },
                 // Torii: three-way menu cursor style.
                 //   LazerDefault → upstream menu cursor (the textured
                 //                  arrow with the additive flash).
@@ -74,15 +56,6 @@ namespace osu.Game.Overlays.Settings.Sections.UserInterface
                 })
                 {
                     Keywords = [@"cursor", @"gameplay", @"skin", @"torii", @"style"],
-                },
-                // Ritsu: a skin's own HUD layout takes over the player's interface when on (Skin Workshop interfaces, part 1).
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = @"Skin interfaces override the current interface when they exist",
-                    Current = config.GetBindable<bool>(OsuSetting.RitsuSkinInterfacesOverride),
-                })
-                {
-                    Keywords = [@"skin", @"hud", @"layout", @"interface", @"workshop"],
                 },
                 new SettingsItemV2(new FormSliderBar<float>
                 {

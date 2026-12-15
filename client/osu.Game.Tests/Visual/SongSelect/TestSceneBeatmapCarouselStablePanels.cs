@@ -2,10 +2,8 @@
 
 using System.Linq;
 using NUnit.Framework;
-using osu.Framework.Allocation;
 using osu.Framework.Testing;
 using osu.Game.Beatmaps;
-using osu.Game.Configuration;
 using osu.Game.Graphics.Carousel;
 using osu.Game.Screens.Select;
 using osu.Game.Screens.Select.Filter;
@@ -17,12 +15,6 @@ namespace osu.Game.Tests.Visual.SongSelect
 {
     public partial class TestSceneBeatmapCarouselStablePanels : BeatmapCarouselTestScene
     {
-        [Resolved]
-        private OsuConfigManager config { get; set; } = null!;
-
-        private void useMovement(RitsuStableListMovement movement)
-            => AddStep($"{movement} movement", () => config.SetValue(OsuSetting.RitsuStableListMovement, movement));
-
         // How far right the panel nearest the middle of the list and the one furthest from it are.
         private (float middle, float edge) offsets()
         {
@@ -45,18 +37,18 @@ namespace osu.Game.Tests.Visual.SongSelect
         }
 
         [Test]
-        public void MovementSettingAppliesLive()
+        public void MovementFollowsTheStyle()
         {
-            useStable();
             AddBeatmaps(30, 1);
             WaitForDrawablePanels();
+            AddAssert("lazer's scroll", () => Carousel.ScrollDecay, () => Is.EqualTo(0.01));
             BeatmapInfo selected = null!;
             AddStep("select a difficulty", () => Carousel.CurrentBeatmap = selected = BeatmapSets[15].Beatmaps[0]);
-            AddWaitStep("let it settle", 30);
 
-            useMovement(RitsuStableListMovement.Stable);
+            useStable();
             AddUntilStep("the list glides longer", () => Carousel.ScrollDecay, () => Is.EqualTo(0.006));
             AddAssert("still selected", () => Carousel.CurrentBeatmap, () => Is.EqualTo(selected));
+            AddWaitStep("let it settle", 30);
 
             double before = 0;
             AddStep("scroll with the wheel", () =>
@@ -68,22 +60,9 @@ namespace osu.Game.Tests.Visual.SongSelect
             AddUntilStep("the list scrolled", () => Scroll.Current, () => Is.GreaterThan(before + 20));
         }
 
-        [Test]
-        public void LazerListIgnoresTheMovement()
-        {
-            useMovement(RitsuStableListMovement.Stable);
-            AddBeatmaps(10, 3);
-            WaitForDrawablePanels();
-
-            AddAssert("lazer's scroll", () => Carousel.ScrollDecay, () => Is.EqualTo(0.01));
-            useStable();
-            AddAssert("stable's scroll", () => Carousel.ScrollDecay, () => Is.EqualTo(0.006));
-        }
-
         [SetUpSteps]
         public void SetUpSteps()
         {
-            AddStep("lazer movement", () => config.SetValue(OsuSetting.RitsuStableListMovement, RitsuStableListMovement.Lazer));
             RemoveAllBeatmaps();
             CreateCarousel();
         }

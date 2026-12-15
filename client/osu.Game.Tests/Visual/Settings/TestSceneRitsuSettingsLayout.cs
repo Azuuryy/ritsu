@@ -5,6 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Game.Overlays.Settings.Sections.Twitch;
+using osu.Game.Overlays.Settings.Sections.General;
+using osu.Game.Overlays.Settings.Sections.Appearance;
+using osu.Game.Configuration;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -52,12 +56,19 @@ namespace osu.Game.Tests.Visual.Settings
         }
 
         [TestCase("Use stable font (Aller)", typeof(UserInterfaceSection))]
+        [TestCase("Song select background blur", typeof(UserInterfaceSection))]
         [TestCase("Menu cursor style", typeof(UserInterfaceSection))]
         [TestCase("Auto-hide toolbar", typeof(UserInterfaceSection))]
-        [TestCase("Custom UI hue", typeof(UserInterfaceSection))]
-        [TestCase("UI hue", typeof(UserInterfaceSection))]
-        [TestCase("Separate accent hue", typeof(UserInterfaceSection))]
-        [TestCase("Accent hue", typeof(UserInterfaceSection))]
+        [TestCase("Interface set", typeof(SkinSection))]
+        [TestCase("Custom UI hue", typeof(SkinSection))]
+        [TestCase("UI hue", typeof(SkinSection))]
+        [TestCase("Separate accent hue", typeof(SkinSection))]
+        [TestCase("Accent hue", typeof(SkinSection))]
+        [TestCase("Seasonal backgrounds", typeof(SkinSection))]
+        [TestCase("Prefer downloads without video", typeof(LibrarySection))]
+        [TestCase("Show explicit content in search results", typeof(LibrarySection))]
+        [TestCase("Import files", typeof(LibrarySection))]
+        [TestCase("Add requests automatically", typeof(TwitchSection))]
         [TestCase("Input/audio thread rate", typeof(GraphicsSection))]
         [TestCase("Local profile playtime method", typeof(LocalPrioritySection))]
         [TestCase("Confirm Retry/Quit on long attempts", typeof(GameplaySection))]
@@ -77,11 +88,13 @@ namespace osu.Game.Tests.Visual.Settings
                                                                                      .Count(i => i.FilterTerms.Contains(ToriiSettingsStrings.ConstantHitsoundVolume)) == 1);
         }
 
-        [TestCase(typeof(UIThemeDropdownAndRestart), typeof(UserInterfaceSection))]
+        [TestCase(typeof(UIThemeDropdownAndRestart), typeof(SkinSection))]
+        [TestCase(typeof(WorkshopSettings), typeof(SkinSection))]
         [TestCase(typeof(PotatoModeToggleAndRestart), typeof(GraphicsSection))]
         [TestCase(typeof(KeyDebounceSettings), typeof(InputSection))]
-        [TestCase(typeof(ToriiCatalogueSettings), typeof(GeneralSection))]
-        [TestCase(typeof(ToriiStorageSettings), typeof(GeneralSection))]
+        [TestCase(typeof(ToriiCatalogueSettings), typeof(LibrarySection))]
+        [TestCase(typeof(InstallationSettings), typeof(LibrarySection))]
+        [TestCase(typeof(RitsuTwitchSettings), typeof(TwitchSection))]
         [TestCase(typeof(ExclusiveAudioSettings), typeof(AudioSection))]
         public void TestBlockShownOnceInItsSection(Type block, Type section)
         {
@@ -99,6 +112,58 @@ namespace osu.Game.Tests.Visual.Settings
             AddStep("search", () => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = search);
             AddUntilStep("found", () => itemsNamed(caption).Single().IsPresent);
         }
+
+        [Test]
+        public void TestWorkshopsReplaceTheLayoutEditorButton()
+        {
+            AddUntilStep("both workshops", () => cards.Select(c => c.Title.ToString()), () => Is.EquivalentTo(new[] { "Skin Workshop", "Interface Workshop" }));
+            AddAssert("no layout editor button", () => itemsNamed(SkinSettingsStrings.SkinLayoutEditor.ToString()).Count(), () => Is.Zero);
+            AddStep("search the old name", () => search("layout editor"));
+            AddUntilStep("workshops found", () => cards.All(c => c.IsPresent));
+        }
+
+        [Test]
+        public void TestDependentSettings()
+        {
+            AddStep("custom hue off", () => config.SetValue(OsuSetting.CustomUIHueEnabled, false));
+            AddUntilStep("hue hidden", () => !item("UI hue").IsPresent);
+            AddStep("search it", () => search("UI hue"));
+            AddUntilStep("found, saying what to turn on", () => item("UI hue").IsPresent && item("UI hue").Note.Value != null);
+            AddStep("clear search", () => search(string.Empty));
+            AddUntilStep("hidden again", () => !item("UI hue").IsPresent);
+            AddStep("custom hue on", () => config.SetValue(OsuSetting.CustomUIHueEnabled, true));
+            AddUntilStep("hue shown, without the note", () => item("UI hue").IsPresent && item("UI hue").Note.Value == null);
+            AddStep("custom hue off", () => config.SetValue(OsuSetting.CustomUIHueEnabled, false));
+        }
+
+        [Test]
+        public void TestDeletionsInDangerZones()
+        {
+            AddUntilStep("every deletion is in a danger zone", () => sections.OfType<MaintenanceSection>().Single()
+                                                                             .ChildrenOfType<DangerousSettingsButtonV2>()
+                                                                             .Count(b => b.FindClosestParent<DangerZoneSubsection>() != null), () => Is.EqualTo(7));
+        }
+
+        [Test]
+        public void TestSidebar()
+        {
+            AddUntilStep("four groups", () => settings.ChildrenOfType<SidebarGroupLabel>().Select(l => l.Text.ToString()),
+                () => Is.EqualTo(new[] { "You", "Game", "Look & sound", "System" }));
+            AddStep("go to appearance", () => settings.SectionsContainer.ScrollTo(sections.OfType<SkinSection>().Single()));
+            AddUntilStep("its subsections listed", () => settings.ChildrenOfType<SidebarSubsectionButton>().Select(b => b.Title.ToString()),
+                () => Does.Contain("Workshops").And.Contain("Backgrounds"));
+            AddStep("search", () => search("hue"));
+            AddUntilStep("no subsections while searching", () => !settings.ChildrenOfType<SidebarSubsectionButton>().Any());
+        }
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
+
+        private IEnumerable<SettingsWorkshopCard> cards => settings.SectionsContainer.ChildrenOfType<SettingsWorkshopCard>();
+
+        private SettingsItemV2 item(string caption) => (SettingsItemV2)itemsNamed(caption).Single();
+
+        private void search(string term) => settings.SectionsContainer.ChildrenOfType<SettingsSearchTextBox>().First().Current.Value = term;
 
         private IEnumerable<Drawable> itemsNamed(string caption) => settings.SectionsContainer.ChildrenOfType<Drawable>()
                                                                             .Where(d => d is ISettingsItem || d is SettingsButtonV2)
