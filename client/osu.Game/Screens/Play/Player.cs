@@ -148,6 +148,12 @@ namespace osu.Game.Screens.Play
         [Resolved(canBeNull: true)]
         private osu.Game.Offline.RitsuProfileManager ritsuProfiles { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private INotificationOverlay ritsuNotifications { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private osu.Game.Offline.Ranked.RitsuRankedAuth ritsuRankedAuth { get; set; }
+
         private long? rankedOsuId;
 
         [Resolved]
@@ -1603,8 +1609,17 @@ namespace osu.Game.Screens.Play
                 LocalScoreWasAssociated = ritsuProfiles.GetScoreProfileId(score.ScoreInfo.ID) == localProfileId;
 
                 if (this is SoloPlayer && LocalScoreWasAssociated && rankedOsuId.HasValue && score.ScoreInfo.Passed && score.ScoreInfo.Ruleset.IsLegacyRuleset())
-                    _ = osu.Game.Offline.RitsuScoreServer.SubmitAsync(score.ScoreInfo, rankedOsuId.Value);
+                    _ = submitRanked(score.ScoreInfo, rankedOsuId.Value);
             }
+        }
+
+        // Ritsu: the result reaches the player as a notification; the overlay and sign-in are captured now, the player may have exited by then.
+        private async Task submitRanked(ScoreInfo scoreInfo, long osuId)
+        {
+            var notifications = ritsuNotifications;
+            var auth = ritsuRankedAuth;
+            var result = await osu.Game.Offline.RitsuScoreServer.SubmitAsync(scoreInfo, osuId).ConfigureAwait(false);
+            osu.Game.Offline.Ranked.RitsuRankedSubmitFeedback.Report(result, notifications, auth);
         }
 
         /// <summary>
