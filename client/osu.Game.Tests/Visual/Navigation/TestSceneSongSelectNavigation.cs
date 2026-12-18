@@ -258,11 +258,8 @@ namespace osu.Game.Tests.Visual.Navigation
             AddStep("open menu", () => InputManager.Key(Key.F3));
             AddUntilStep("wait for footer focus", () => InputManager.FocusedDrawable is FooterButtonOptions.Popover);
 
-            AddStep("trigger edit", () =>
-            {
-                // TODO: should be 5, not 4.
-                InputManager.Key(Key.Number4);
-            });
+            // Manage collections, profile PP exclusion, Delete and Play come before Edit.
+            AddStep("trigger edit", () => InputManager.Key(Key.Number5));
 
             waitForScreen<Editor>();
 
