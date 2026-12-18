@@ -33,7 +33,7 @@ namespace osu.Game
 {
     public partial class OsuGame
     {
-        private RitsuFrameProfiler? ritsuFrameProfiler;
+        private RitsuFrameProfilerController? ritsuFrameProfiler;
 
         private bool toggleRitsuPalette() => toggleRitsuPalette(null);
 
@@ -160,30 +160,12 @@ namespace osu.Game
                 new RitsuCommand("bpm", "/bpm", "Set target BPM", "[target] [--keep-ar]",
                     () => ScreenStack.CurrentScreen is SoloSongSelect && selectedDifficulty() != null && !SelectedMods.Disabled,
                     bindRitsuBpm),
-                simple("profiler.start", "/profiler start", "Start a 30-second frame capture", () => OperatingSystem.IsWindows() && ritsuFrameProfiler?.CanStart != false, startRitsuProfiler),
-                simple("profiler.stop", "/profiler stop", "Stop frame capture", () => ritsuFrameProfiler?.IsRunning == true, stopRitsuProfiler),
+                simple("profiler.start", "/profiler start", "Start a 30-second frame capture", () => ritsuFrameProfiler?.CanStart == true, () => ritsuFrameProfiler?.StartCapture()),
+                simple("profiler.continuous", "/profiler continuous", "Record frames until stopped", () => ritsuFrameProfiler?.CanStart == true,
+                    () => ritsuFrameProfiler?.StartContinuous()),
+                simple("profiler.stop", "/profiler stop", "Stop frame capture", () => ritsuFrameProfiler?.IsRunning == true, () => ritsuFrameProfiler?.Stop()),
             }.Concat(ritsuLocalCommands()).ToArray());
         }
-
-        private async void startRitsuProfiler()
-        {
-            try
-            {
-                var storage = Storage is OsuStorage osuStorage ? Host.GetStorage(osuStorage.DefaultStoragePath) : Storage;
-                ritsuFrameProfiler ??= new RitsuFrameProfiler(storage.GetStorageForDirectory("ritsu/profiles/frame"), Host);
-                var pending = ritsuFrameProfiler.Start(action => Scheduler.Add(action));
-                if (!pending.IsCompleted)
-                    postRitsuNotice("Frame capture started.");
-                string message = await pending.ConfigureAwait(false);
-                Scheduler.Add(() => postRitsuNotice(message));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                Scheduler.Add(() => postRitsuNotice($"Could not export the frame profile: {e.Message}"));
-            }
-        }
-
-        private void stopRitsuProfiler() => ritsuFrameProfiler?.Stop();
 
         private void withRitsuSongSelect(Action<SoloSongSelect> action)
         {

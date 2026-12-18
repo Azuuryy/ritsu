@@ -1,6 +1,20 @@
 # Profilage local Ritsu
 
-Sous Windows, ouvrir la palette avec Ctrl+Maj+P et lancer `/profiler start`. Reproduire la séquence à observer. La capture se termine au bout de 30 secondes ou via `/profiler stop` depuis un écran qui accepte la palette. Ouvrir le `report.html` indiqué par la notification. Le fichier `trace.json` de la même capture contient les données brutes, version de schéma 1. Le rapport fonctionne depuis le disque et le client enregistre les résultats sous son stockage privé.
+Le profileur est disponible sous Windows. Il se pilote depuis **Réglages › Debug › Frame profiler** ou depuis la palette (Ctrl+Maj+P). Les deux entrées commandent la même capture : une seule peut tourner à la fois. Les fichiers restent en local, dans `ritsu/profiles/frame` sous le stockage par défaut du client. Le bouton **Open profiles folder** ouvre ce dossier, et un clic sur la notification de fin l’ouvre aussi. Rien n’est envoyé.
+
+## Capture de 30 secondes
+
+Cliquer **Capture 30 s** ou lancer `/profiler start`, puis reproduire la séquence à observer. La capture se termine au bout de 30 secondes, ou plus tôt via `/profiler stop`. Ouvrir le `report.html` indiqué par la notification. Le fichier `trace.json` du dossier `capture-…` contient les données brutes, version de schéma 1.
+
+## Enregistrement continu
+
+Pour chercher l’origine de chutes de FPS, de latence ou de saccades sur une longue session, cliquer **Start continuous recording** ou lancer `/profiler continuous`. L’enregistrement continue jusqu’à **Stop continuous recording** ou `/profiler stop`. Les réglages affichent le temps écoulé.
+
+- La mémoire reste bornée. Le framework alterne deux tampons de 100 000 frames et 100 000 opérations. Un segment est écrit au moins toutes les 60 secondes, ou plus tôt quand un tampon atteint 75 %. Chaque segment est un fichier `segment-NNNN.json.gz` (schéma 2) qui contient la trace brute, la mémoire et les écrans traversés.
+- Chaque segment est associé à l’écran courant. Les changements d’écran sont horodatés, donc chaque pic indique l’écran où il s’est produit.
+- `report.html` et `summary.json` sont réécrits après chaque segment. Une session interrompue garde donc un rapport jusqu’au dernier segment écrit. Le rapport final couvre tous les segments : tableau par segment (écrans, frames, dépassements, p99 le plus haut, GC), les 200 pires frames hors budget avec les opérations qui les chevauchent sur le même thread et sur les autres, les plus grosses pauses GC par intervalle de 500 ms, les opérations nommées classées par temps total, la mémoire et les compteurs.
+- Garde-fou : l’enregistrement s’arrête seul après 2 heures ou 2 Gio de segments. La notification indique alors quel plafond a été atteint.
+- À la fermeture du jeu, le client arrête l’enregistrement et attend au plus 10 secondes l’écriture du dernier segment et du rapport.
 
 ## Comparer le menu des mods ouvert et fermé
 

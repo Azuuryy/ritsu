@@ -114,10 +114,10 @@ index 37a84f4c9..2f25cbaba 100644
              {
 diff --git a/osu.Framework/Statistics/FrameProfileCapture.cs b/osu.Framework/Statistics/FrameProfileCapture.cs
 new file mode 100644
-index 000000000..a76ac9c85
+index 000000000..9d9df21a6
 --- /dev/null
 +++ b/osu.Framework/Statistics/FrameProfileCapture.cs
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,208 @@
 +// Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 +
 +#nullable enable
@@ -134,11 +134,11 @@ index 000000000..a76ac9c85
 +    public sealed class FrameProfileCapture : IDisposable
 +    {
 +        private static FrameProfileCapture? active;
-+        private readonly FrameProfileFrame[] frames;
-+        private readonly FrameProfileOperation[] operations;
-+        private int frameCount;
-+        private int operationCount;
-+        private int writers;
++        private readonly int frameCapacity;
++        private readonly int operationCapacity;
++        private Buffer current;
++        private Buffer? spare;
++        private long segmentStart;
 +
 +        internal static FrameProfileCapture? Active => Volatile.Read(ref active);
 +
@@ -148,11 +148,23 @@ index 000000000..a76ac9c85
 +
 +        public long StartTimestamp { get; } = Stopwatch.GetTimestamp();
 +
++        /// <summary>
++        /// The number of frames recorded since the capture started or was last drained, including frames dropped by a full buffer.
++        /// </summary>
++        public int PendingFrames => Volatile.Read(ref Volatile.Read(ref current).FrameCount);
++
++        /// <summary>
++        /// The number of operations recorded since the capture started or was last drained, including operations dropped by a full buffer.
++        /// </summary>
++        public int PendingOperations => Volatile.Read(ref Volatile.Read(ref current).OperationCount);
++
 +        public FrameProfileCapture(int frameCapacity, int operationCapacity, bool includeDetails = true)
 +        {
 +            IncludeDetails = includeDetails;
-+            frames = new FrameProfileFrame[frameCapacity];
-+            operations = new FrameProfileOperation[operationCapacity];
++            this.frameCapacity = frameCapacity;
++            this.operationCapacity = operationCapacity;
++            current = new Buffer(frameCapacity, operationCapacity);
++            segmentStart = StartTimestamp;
 +            if (Interlocked.CompareExchange(ref active, this, null) != null)
 +                throw new InvalidOperationException("A frame capture is already running.");
 +        }
@@ -168,37 +180,59 @@ index 000000000..a76ac9c85
 +
 +        internal void Record(FrameProfileFrame frame)
 +        {
-+            Interlocked.Increment(ref writers);
++            var buffer = enter();
++            if (buffer == null)
++                return;
++
 +            try
 +            {
-+                if (Active != this)
-+                    return;
-+
-+                int index = Interlocked.Increment(ref frameCount) - 1;
-+                if (index < frames.Length)
-+                    frames[index] = frame;
++                int index = Interlocked.Increment(ref buffer.FrameCount) - 1;
++                if (index < buffer.Frames.Length)
++                    buffer.Frames[index] = frame;
 +            }
 +            finally
 +            {
-+                Interlocked.Decrement(ref writers);
++                Interlocked.Decrement(ref buffer.Writers);
 +            }
 +        }
 +
 +        private void record(FrameProfileOperation operation)
 +        {
-+            Interlocked.Increment(ref writers);
++            var buffer = enter();
++            if (buffer == null)
++                return;
++
 +            try
 +            {
-+                if (Active != this)
-+                    return;
-+
-+                int index = Interlocked.Increment(ref operationCount) - 1;
-+                if (index < operations.Length)
-+                    operations[index] = operation;
++                int index = Interlocked.Increment(ref buffer.OperationCount) - 1;
++                if (index < buffer.Operations.Length)
++                    buffer.Operations[index] = operation;
 +            }
 +            finally
 +            {
-+                Interlocked.Decrement(ref writers);
++                Interlocked.Decrement(ref buffer.Writers);
++            }
++        }
++
++        // Registers a writer on the current buffer. A writer that loses a race with Drain() retries on the new buffer,
++        // so a drained buffer never receives writes after its writer count has reached zero.
++        private Buffer? enter()
++        {
++            while (true)
++            {
++                var buffer = Volatile.Read(ref current);
++                Interlocked.Increment(ref buffer.Writers);
++
++                if (Active != this)
++                {
++                    Interlocked.Decrement(ref buffer.Writers);
++                    return null;
++                }
++
++                if (Volatile.Read(ref current) == buffer)
++                    return buffer;
++
++                Interlocked.Decrement(ref buffer.Writers);
 +            }
 +        }
 +
@@ -208,11 +242,57 @@ index 000000000..a76ac9c85
 +        public FrameProfileSnapshot Snapshot()
 +        {
 +            Dispose();
-+            SpinWait.SpinUntil(() => Volatile.Read(ref writers) == 0);
-+            return new FrameProfileSnapshot(StartTimestamp, Stopwatch.Frequency,
-+                frames.AsSpan(0, Math.Min(frameCount, frames.Length)).ToArray(),
-+                operations.AsSpan(0, Math.Min(operationCount, operations.Length)).ToArray(),
-+                Math.Max(0, frameCount - frames.Length), Math.Max(0, operationCount - operations.Length));
++            var buffer = Volatile.Read(ref current);
++            SpinWait.SpinUntil(() => Volatile.Read(ref buffer.Writers) == 0);
++            return buffer.ToSnapshot(Volatile.Read(ref segmentStart));
++        }
++
++        /// <summary>
++        /// Returns everything recorded since the capture started or was last drained, and keeps recording into a second buffer.
++        /// Call from a single worker thread. The two buffers are reused, so draining does not allocate new frame storage.
++        /// </summary>
++        public FrameProfileSnapshot Drain()
++        {
++            var next = spare ?? new Buffer(frameCapacity, operationCapacity);
++            next.Reset();
++            long nextStart = Stopwatch.GetTimestamp();
++            var previous = Interlocked.Exchange(ref current, next);
++            long previousStart = Interlocked.Exchange(ref segmentStart, nextStart);
++            SpinWait.SpinUntil(() => Volatile.Read(ref previous.Writers) == 0);
++            var snapshot = previous.ToSnapshot(previousStart);
++            spare = previous;
++            return snapshot;
++        }
++
++        private sealed class Buffer
++        {
++            public readonly FrameProfileFrame[] Frames;
++            public readonly FrameProfileOperation[] Operations;
++            public int FrameCount;
++            public int OperationCount;
++            public int Writers;
++
++            public Buffer(int frameCapacity, int operationCapacity)
++            {
++                Frames = new FrameProfileFrame[frameCapacity];
++                Operations = new FrameProfileOperation[operationCapacity];
++            }
++
++            public void Reset()
++            {
++                Volatile.Write(ref FrameCount, 0);
++                Volatile.Write(ref OperationCount, 0);
++            }
++
++            public FrameProfileSnapshot ToSnapshot(long start)
++            {
++                int frameCount = Volatile.Read(ref FrameCount);
++                int operationCount = Volatile.Read(ref OperationCount);
++                return new FrameProfileSnapshot(start, Stopwatch.Frequency,
++                    Frames.AsSpan(0, Math.Min(frameCount, Frames.Length)).ToArray(),
++                    Operations.AsSpan(0, Math.Min(operationCount, Operations.Length)).ToArray(),
++                    Math.Max(0, frameCount - Frames.Length), Math.Max(0, operationCount - Operations.Length));
++            }
 +        }
 +
 +        public readonly struct Operation : IDisposable

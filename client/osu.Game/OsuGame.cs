@@ -1269,7 +1269,7 @@ namespace osu.Game
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
-                ritsuFrameProfiler?.Stop();
+                ritsuFrameProfiler?.StopAndWait();
 
             // Without this, tests may deadlock due to cancellation token not becoming cancelled before disposal.
             // To reproduce, run `TestSceneButtonSystemNavigation` ensuring `TestConstructor` runs before `TestFastShortcutKeys`.
@@ -1419,6 +1419,8 @@ namespace osu.Game
             ScreenFooter.BackReceptor backReceptor;
 
             Dependencies.CacheAs(idleTracker = new GameIdleTracker(6000));
+            Dependencies.CacheAs(ritsuFrameProfiler = new RitsuFrameProfilerController());
+            Add(ritsuFrameProfiler);
 
             var sessionIdleTracker = new GameIdleTracker(300000);
             sessionIdleTracker.IsIdle.BindValueChanged(idle =>
@@ -2496,6 +2498,8 @@ namespace osu.Game
 
                 scope.SetTag(@"screen", newScreen?.GetType().ReadableName() ?? @"none");
             });
+
+            ritsuFrameProfiler?.SetScreen(newScreen?.GetType().ReadableName() ?? @"none");
 
             switch (current)
             {

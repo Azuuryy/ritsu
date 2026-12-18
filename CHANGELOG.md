@@ -4,6 +4,11 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+### Added
+
+- **Settings › Debug › Frame profiler** starts a 30-second capture, starts or stops continuous recording with its elapsed time, and opens the local profiles folder. The command palette drives the same profiler.
+- Continuous frame recording (`/profiler continuous`) runs until stopped. It writes a compressed segment at least every minute, tags frames with the current screen, and rewrites a report covering every segment with frame spikes, GC pauses and the slowest named operations. It stops by itself after 2 hours or 2 GiB.
+
 ## [0.5.1] - 2026-11-21
 
 ### Added
