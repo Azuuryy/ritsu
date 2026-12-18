@@ -148,6 +148,10 @@ namespace osu.Game.Screens.Select
             return string.Equals(author.Username, local.Username, StringComparison.OrdinalIgnoreCase);
         }
 
+        public const string LOOK_FOR_SIMILAR = "Look for similar";
+
+        public static string GetSimilarBeatmapsUrl(IBeatmapInfo beatmap) => $@"https://bobert-web.pages.dev/recommendations?beatmap={beatmap.OnlineID}";
+
         public override IEnumerable<OsuMenuItem> GetForwardActions(BeatmapInfo beatmap)
         {
             yield return new OsuMenuItem(ButtonSystemStrings.Play.ToSentence(), MenuItemType.Highlighted, () => SelectAndRun(beatmap, OnStart)) { Icon = FontAwesome.Solid.Check };
@@ -159,13 +163,12 @@ namespace osu.Game.Screens.Select
             {
                 yield return new OsuMenuItem(CommonStrings.Details, MenuItemType.Standard, () => beatmapOverlay?.FetchAndShowBeatmap(beatmap.OnlineID));
 
-                if (beatmap.GetOnlineURL(api, Ruleset.Value) is string url)
-                    yield return new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(url));
+                // ritsu: recomendaciones de mapas parecidos (sitio externo, pasa por el aviso de links).
+                yield return new OsuMenuItem(LOOK_FOR_SIMILAR, MenuItemType.Standard, () => game?.OpenUrlExternally(GetSimilarBeatmapsUrl(beatmap)));
 
-                // torii: link al osu! oficial tambien desde la dificultad individual
-                // (ya estaba en la tarjeta del set, faltaba aca).
+                // ritsu: el link de la API offline apunta a offline.invalid; solo se copia el de osu!.
                 if (beatmap.GetOfficialOnlineURL(Ruleset.Value) is string osuUrl)
-                    yield return new OsuMenuItem("Copy osu! link", MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl));
+                    yield return new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl));
 
                 yield return new OsuMenuItemSpacer();
             }

@@ -25,7 +25,6 @@ using osu.Game.Graphics.Carousel;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Localisation;
-using osu.Game.Online.API;
 using osu.Game.Offline;
 using osu.Game.Overlays;
 using osu.Game.Rulesets;
@@ -67,9 +66,6 @@ namespace osu.Game.Screens.Select
 
         [Resolved]
         private OsuGame? game { get; set; }
-
-        [Resolved]
-        private IAPIProvider api { get; set; } = null!;
 
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
@@ -293,11 +289,9 @@ namespace osu.Game.Screens.Select
                 {
                     items.Add(new OsuMenuItem(CommonStrings.Details, MenuItemType.Standard, () => beatmapOverlay?.FetchAndShowBeatmapSet(beatmapSet.OnlineID)));
 
-                    if (beatmapSet.GetOnlineURL(api, ruleset.Value) is string url)
-                        items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(url)));
-
+                    // ritsu: el link de la API offline apunta a offline.invalid; solo se copia el de osu!.
                     if (beatmapSet.GetOfficialOnlineURL(ruleset.Value) is string osuUrl)
-                        items.Add(new OsuMenuItem("Copy osu! link", MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl)));
+                        items.Add(new OsuMenuItem(CommonStrings.CopyLink, MenuItemType.Standard, () => game?.CopyToClipboard(osuUrl)));
 
                     items.Add(new OsuMenuItemSpacer());
                 }

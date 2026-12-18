@@ -3,16 +3,22 @@
 
 #nullable disable
 
+using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Logging;
 using osu.Game.Online.API;
 using osu.Game.Rulesets;
 using osu.Game.Online.API.Requests;
 using osu.Game.Online.API.Requests.Responses;
+using osu.Game.Overlays.BeatmapListing;
 using osu.Game.Overlays.BeatmapSet;
+using osu.Game.Overlays.Notifications;
 using osu.Game.Overlays.BeatmapSet.Scores;
 using osu.Game.Overlays.Comments;
 using osuTK;
@@ -37,7 +43,14 @@ namespace osu.Game.Overlays
 
         private IBindable<APIUser> apiUser;
 
+        [Resolved(canBeNull: true)]
+        private INotificationOverlay notifications { get; set; }
+
         private (BeatmapSetLookupType type, int id)? lastLookup;
+
+        // ritsu: sin sesion los detalles se piden al catalogo publico de Torii.
+        private RitsuCatalogueClient catalogue;
+        private CancellationTokenSource catalogueFetchCancellation;
 
         public BeatmapSetOverlay()
             : base(OverlayColourScheme.Blue, requiresSignIn: !Offline.RitsuOffline.Enabled)
@@ -87,6 +100,12 @@ namespace osu.Game.Overlays
 
         protected override Color4 BackgroundColour => ColourProvider.Background6;
 
+        protected override void PopOut()
+        {
+            cancelCatalogueFetch();
+            base.PopOut();
+        }
+
         protected override void PopOutComplete()
         {
             base.PopOutComplete();
@@ -129,10 +148,16 @@ namespace osu.Game.Overlays
 
         private void performFetch()
         {
-            if (!api.IsLoggedIn)
+            if (lastLookup == null)
                 return;
 
-            if (lastLookup == null)
+            if (Offline.RitsuOffline.Enabled)
+            {
+                _ = fetchFromCatalogueAsync(lastLookup.Value);
+                return;
+            }
+
+            if (!api.IsLoggedIn)
                 return;
 
             var req = new GetBeatmapSetRequest(lastLookup.Value.id, lastLookup.Value.type);
@@ -143,6 +168,74 @@ namespace osu.Game.Overlays
                     Header.HeaderContent.Picker.Beatmap.Value = Header.BeatmapSet.Value.Beatmaps.First(b => b.OnlineID == lastLookup.Value.id);
             };
             API.Queue(req);
+        }
+
+        private async Task fetchFromCatalogueAsync((BeatmapSetLookupType type, int id) lookup)
+        {
+            cancelCatalogueFetch();
+
+            var cancellation = catalogueFetchCancellation = new CancellationTokenSource();
+            var token = cancellation.Token;
+            catalogue ??= CreateCatalogueClient();
+
+            Loading.Show();
+
+            try
+            {
+                var set = lookup.type == BeatmapSetLookupType.BeatmapId
+                    ? await catalogue.GetBeatmapSetByBeatmapIdAsync(lookup.id, token).ConfigureAwait(false)
+                    : await catalogue.GetBeatmapSetAsync(lookup.id, token).ConfigureAwait(false);
+
+                Schedule(() =>
+                {
+                    if (token.IsCancellationRequested || lastLookup != lookup)
+                        return;
+
+                    Loading.Hide();
+                    ShowBeatmapSet(set);
+
+                    if (lookup.type == BeatmapSetLookupType.BeatmapId && set.Beatmaps.FirstOrDefault(b => b.OnlineID == lookup.id) is APIBeatmap difficulty)
+                    {
+                        Header.RulesetSelector.Current.Value = rulesets.GetRuleset(difficulty.RulesetID);
+                        Header.HeaderContent.Picker.Beatmap.Value = difficulty;
+                    }
+                });
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception e)
+            {
+                Logger.Error(e, $"Could not load beatmap details ({lookup.type} {lookup.id}) from the Torii catalogue.");
+
+                Schedule(() =>
+                {
+                    if (token.IsCancellationRequested || lastLookup != lookup)
+                        return;
+
+                    Loading.Hide();
+                    Hide();
+                    notifications?.Post(new SimpleErrorNotification { Text = "Could not load the beatmap details from the Torii catalogue. Check your connection and try again." });
+                });
+            }
+        }
+
+        protected virtual RitsuCatalogueClient CreateCatalogueClient() => new RitsuCatalogueClient();
+
+        private void cancelCatalogueFetch()
+        {
+            catalogueFetchCancellation?.Cancel();
+            catalogueFetchCancellation?.Dispose();
+            catalogueFetchCancellation = null;
+            Loading.Hide();
+        }
+
+        protected override void Dispose(bool isDisposing)
+        {
+            catalogueFetchCancellation?.Cancel();
+            catalogueFetchCancellation?.Dispose();
+            catalogue?.Dispose();
+            base.Dispose(isDisposing);
         }
 
         private partial class CommentsSection : BeatmapSetLayoutSection

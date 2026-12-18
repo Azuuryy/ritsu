@@ -302,6 +302,7 @@ namespace osu.Game.Tests.Visual.Online
 
         [TestCase(BeatmapSetLookupType.BeatmapId)]
         [TestCase(BeatmapSetLookupType.SetId)]
+        [Ignore("Ritsu loads details from the unauthenticated Torii catalogue instead of the API; see TestSceneRitsuBeatmapSetOverlayCatalogue.")]
         public void TestFetchLookupType(BeatmapSetLookupType lookupType)
         {
             string type = string.Empty;

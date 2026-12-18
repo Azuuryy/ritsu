@@ -88,6 +88,45 @@ namespace osu.Game.Tests.Visual.Navigation
         }
 
         [Test]
+        public void TestDifficultyContextMenuLinks()
+        {
+            BeatmapInfo beatmap = null!;
+            AddStep("import a beatmap", () =>
+            {
+                var manager = Game.Dependencies.Get<BeatmapManager>();
+                var imported = manager.Import(new ImportTask(TestResources.GetQuickTestBeatmapForImport())).GetResultSafely();
+                beatmap = manager.GetAllUsableBeatmapSets().Single(s => s.ID == imported!.ID).Beatmaps.First();
+                Game.PresentBeatmap(beatmap.BeatmapSet!, candidate => candidate.ID == beatmap.ID);
+            });
+            AddUntilStep("wait for song select", () => Game.ScreenStack.CurrentScreen is SoloSongSelect select && select.CarouselItemsPresented);
+
+            AddAssert("online difficulty: Details, Look for similar, then one osu! Copy link", () =>
+            {
+                var online = beatmap.Clone();
+                online.OnlineID = 75;
+                online.BeatmapSet = new BeatmapSetInfo { OnlineID = 1 };
+                var texts = ((SoloSongSelect)Game.ScreenStack.CurrentScreen).GetForwardActions(online)
+                                                                             .Where(i => i is not OsuMenuItemSpacer).Select(i => i.Text.Value.ToString()).ToList();
+                int details = texts.IndexOf(CommonStrings.Details.ToString());
+                return details >= 0
+                       && texts[details + 1] == SoloSongSelect.LOOK_FOR_SIMILAR
+                       && texts.Count(t => t == CommonStrings.CopyLink.ToString()) == 1
+                       && !texts.Contains("Copy osu! link");
+            });
+            AddAssert("similar beatmaps link uses the difficulty id", () => SoloSongSelect.GetSimilarBeatmapsUrl(new BeatmapInfo { OnlineID = 75 }),
+                () => Is.EqualTo("https://bobert-web.pages.dev/recommendations?beatmap=75"));
+
+            AddAssert("local-only difficulty: no online items", () =>
+            {
+                var local = beatmap.Clone();
+                local.OnlineID = -1;
+                var texts = ((SoloSongSelect)Game.ScreenStack.CurrentScreen).GetForwardActions(local).Select(i => i.Text.Value.ToString()).ToList();
+                return !texts.Contains(CommonStrings.Details.ToString()) && !texts.Contains(SoloSongSelect.LOOK_FOR_SIMILAR)
+                       && !texts.Contains(CommonStrings.CopyLink.ToString());
+            });
+        }
+
+        [Test]
         public void TestRitsuPaletteQueueAndSessionPreset()
         {
             string mapHash = string.Empty;

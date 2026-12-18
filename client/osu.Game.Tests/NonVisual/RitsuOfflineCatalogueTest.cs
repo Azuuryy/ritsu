@@ -24,6 +24,16 @@ namespace osu.Game.Tests.NonVisual
         }
 
         [Test]
+        public async Task DifficultyLookupUsesBeatmapIdWithoutAuthentication()
+        {
+            using var handler = new RecordingHandler();
+            using var catalogue = new RitsuCatalogueClient(handler);
+            await catalogue.GetBeatmapSetByBeatmapIdAsync(75, CancellationToken.None);
+            Assert.That(handler.LastRequest!.RequestUri!.PathAndQuery, Is.EqualTo("/api/v2/beatmapsets/lookup?beatmap_id=75"));
+            Assert.That(handler.LastRequest.Headers.Authorization, Is.Null);
+        }
+
+        [Test]
         public async Task OnlyTrustedCatalogueMediaReachesTransport()
         {
             using var handler = new RecordingHandler();

@@ -4,6 +4,18 @@ Notable Ritsu changes are listed here. Dates use the ISO calendar; planned featu
 
 ## Unreleased
 
+### Added
+
+- A difficulty’s context menu now has **Look for similar**, which opens external beatmap recommendations for that difficulty.
+
+### Changed
+
+- The beatmap and beatmap set context menus now have a single **Copy link** entry that copies the official osu! page. The former entry copied an unusable offline address.
+
+### Fixed
+
+- **Details** in the beatmap and beatmap set context menus now loads the set’s information from the Torii catalogue without signing in, shows a loading state and reports a notification if the request fails. Beatmap links handled by the game use the same lookup.
+
 ## [0.5.1] - 2026-11-21
 
 ### Added
