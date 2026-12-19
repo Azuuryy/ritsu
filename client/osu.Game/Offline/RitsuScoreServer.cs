@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Ritsu contributors. Licensed under the MIT Licence.
 
 using System;
+using System.Collections.Concurrent;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -34,6 +36,9 @@ namespace osu.Game.Offline
         };
 
         private static volatile RitsuRankedSession? session;
+
+        /// <summary>The replay ids the server announced in the rankings read so far, by score id.</summary>
+        private static readonly ConcurrentDictionary<long, Guid> replay_ids = new ConcurrentDictionary<long, Guid>();
 
         private static HttpMessageInvoker transport => Transport ?? default_transport;
 
@@ -86,6 +91,7 @@ namespace osu.Game.Offline
                 using var response = await transport.SendAsync(message, CancellationToken.None).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                rememberReplayIds(json);
                 var result = JsonConvert.DeserializeObject<APIScoresCollection>(json) ?? throw new JsonSerializationException("Missing leaderboard response.");
                 request.TriggerSuccess(result);
             }
@@ -94,6 +100,55 @@ namespace osu.Game.Offline
                 request.TriggerFailure(error is OperationCanceledException ? new TimeoutException("The ranked Ritsu server did not respond.", error) : error);
             }
         }
+
+        private static void rememberReplayIds(string json)
+        {
+            try
+            {
+                if (JObject.Parse(json)["scores"] is not JArray scores)
+                    return;
+
+                foreach (var entry in scores)
+                {
+                    if (entry["id"]?.Type == JTokenType.Integer && Guid.TryParse((string?)entry["replay_id"], out var replayId))
+                        replay_ids[(long)entry["id"]!] = replayId;
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        /// <summary>
+        /// Whether the server announced a replay for this Ranked score.
+        /// </summary>
+        internal static bool HasRankedReplay(long scoreId) => replay_ids.ContainsKey(scoreId);
+
+        /// <summary>
+        /// Downloads the replay of a Ranked score, as a normal <c>.osr</c> in a temporary file. Nothing is sent but the request for it.
+        /// </summary>
+        internal static async Task<string> DownloadReplayAsync(long scoreId, CancellationToken cancellation)
+        {
+            if (endpoint == null || !replay_ids.TryGetValue(scoreId, out var replayId))
+                throw new InvalidOperationException("The ranked Ritsu server has no replay for this score.");
+
+            using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, $"scores/{replayId}/replay"));
+            using var response = await transport.SendAsync(message, cancellation).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            if (response.Content.Headers.ContentLength > max_replay_bytes)
+                throw new InvalidDataException("The replay is larger than expected.");
+
+            byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
+            if (bytes.Length > max_replay_bytes)
+                throw new InvalidDataException("The replay is larger than expected.");
+
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".osr");
+            await File.WriteAllBytesAsync(path, bytes, cancellation).ConfigureAwait(false);
+            return path;
+        }
+
+        private const int max_replay_bytes = 32 * 1024 * 1024;
 
         /// <summary>
         /// Sends a passed score of the Ranked profile of <paramref name="osuId"/>, and says what happened to it.

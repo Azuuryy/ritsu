@@ -101,6 +101,8 @@ namespace osu.Game.Offline
         {
             if (request is DownloadBeatmapSetRequest download)
                 return download.PerformCatalogueAsync(this);
+            if (request is DownloadReplayRequest replay && RitsuScoreServer.Enabled && RitsuScoreServer.HasRankedReplay(replay.Model.OnlineID))
+                return replay.PerformRankedAsync(this);
             if (request is GetScoresRequest { UsesRitsuServer: true } ranking && RitsuScoreServer.Enabled)
             {
                 ranking.AttachAPI(this);
