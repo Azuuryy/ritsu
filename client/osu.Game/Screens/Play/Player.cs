@@ -1573,13 +1573,15 @@ namespace osu.Game.Screens.Play
             }
 
             ByteArrayArchiveReader replayReader = null;
+            byte[] replayBytes = null;
 
             if (score.ScoreInfo.Ruleset.IsLegacyRuleset())
             {
                 using (var stream = new MemoryStream())
                 {
                     new LegacyScoreEncoder(score, GameplayState.Beatmap).Encode(stream);
-                    replayReader = new ByteArrayArchiveReader(stream.ToArray(), "replay.osr");
+                    replayBytes = stream.ToArray();
+                    replayReader = new ByteArrayArchiveReader(replayBytes, "replay.osr");
                 }
             }
 
@@ -1609,16 +1611,16 @@ namespace osu.Game.Screens.Play
                 LocalScoreWasAssociated = ritsuProfiles.GetScoreProfileId(score.ScoreInfo.ID) == localProfileId;
 
                 if (this is SoloPlayer && LocalScoreWasAssociated && rankedOsuId.HasValue && score.ScoreInfo.Passed && score.ScoreInfo.Ruleset.IsLegacyRuleset())
-                    _ = submitRanked(score.ScoreInfo, rankedOsuId.Value);
+                    _ = submitRanked(score.ScoreInfo, rankedOsuId.Value, replayBytes);
             }
         }
 
         // Ritsu: the result reaches the player as a notification; the overlay and sign-in are captured now, the player may have exited by then.
-        private async Task submitRanked(ScoreInfo scoreInfo, long osuId)
+        private async Task submitRanked(ScoreInfo scoreInfo, long osuId, byte[] replay)
         {
             var notifications = ritsuNotifications;
             var auth = ritsuRankedAuth;
-            var result = await osu.Game.Offline.RitsuScoreServer.SubmitAsync(scoreInfo, osuId).ConfigureAwait(false);
+            var result = await osu.Game.Offline.RitsuScoreServer.SubmitAsync(scoreInfo, osuId, replay).ConfigureAwait(false);
             osu.Game.Offline.Ranked.RitsuRankedSubmitFeedback.Report(result, notifications, auth);
         }
 

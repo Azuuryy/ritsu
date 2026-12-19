@@ -98,8 +98,10 @@ namespace osu.Game.Offline
         /// <summary>
         /// Sends a passed score of the Ranked profile of <paramref name="osuId"/>, and says what happened to it.
         /// Nothing is sent without a session for that account, a beatmap hash and a build the server can check.
+        /// When the server asks for the replay of an accepted score, the same <c>.osr</c> the game keeps locally is sent as well;
+        /// a replay that cannot be sent never affects the score.
         /// </summary>
-        internal static async Task<RitsuRankedSubmitResult> SubmitAsync(ScoreInfo score, long osuId)
+        internal static async Task<RitsuRankedSubmitResult> SubmitAsync(ScoreInfo score, long osuId, byte[]? replay = null)
         {
             string? hash = score.BeatmapInfo?.MD5Hash;
             if (endpoint == null || session is not { } current || current.OsuId != osuId || !IsBeatmapHash(hash) || BuildIdentity is not { } identity)
@@ -125,7 +127,12 @@ namespace osu.Game.Offline
                 using var response = await transport.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
 
                 if (response.IsSuccessStatusCode)
+                {
+                    if (replay != null && response.Headers.TryGetValues("X-Ritsu-Replay-Wanted", out var wanted) && wanted.Contains("true"))
+                        await uploadReplayAsync(current, score.ID, replay).ConfigureAwait(false);
+
                     return RitsuRankedSubmitResult.Accepted;
+                }
 
                 switch (response.StatusCode)
                 {
@@ -147,6 +154,28 @@ namespace osu.Game.Offline
             {
                 Logger.Log($"Could not submit the score to the ranked Ritsu server: {error.Message}", LoggingTarget.Network);
                 return RitsuRankedSubmitResult.Offline;
+            }
+        }
+
+        private static async Task uploadReplayAsync(RitsuRankedSession current, Guid scoreId, byte[] replay)
+        {
+            if (endpoint == null)
+                return;
+
+            try
+            {
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(endpoint, $"scores/{scoreId}/replay"))
+                {
+                    Content = new ByteArrayContent(replay),
+                };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", current.Token.ToString());
+                using var response = await transport.SendAsync(request, cancellation.Token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                Logger.Log($"Could not send the replay to the ranked Ritsu server: {error.Message}", LoggingTarget.Network);
             }
         }
     }
